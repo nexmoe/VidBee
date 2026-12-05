@@ -133,7 +133,23 @@ export interface DownloadCookieSource {
   browser?: string
 }
 
+/** The requested transform and the measured result of a completed encode. */
+export interface MediaTransformOutputSummary {
+  operation: 'extract-audio' | 'trim' | 'convert' | 'compress-video'
+  sourceSizeBytes?: number
+  outputSizeBytes?: number
+  sourceFormat?: string
+  outputFormat?: string
+  startSeconds?: number
+  durationSeconds?: number
+  targetSizeBytes?: number
+  hasAudio?: boolean
+  hasVideo?: boolean
+}
+
 export interface TaskOutput {
+  mediaTransform?: MediaTransformOutputSummary
+  hasAudioTrack?: boolean
   /** Sources used for this download; an empty array means none, absence means unrecorded. */
   cookieSources?: DownloadCookieSource[]
   /** Immutable acquisition facts captured by the downloader process. */
@@ -168,7 +184,12 @@ export interface TaskOutput {
 }
 
 export interface TaskProgress {
-  /** 0..1 inclusive. Sparse — null while parsing or before yt-dlp emits. */
+  stage?: string | null
+  /** One-based step in a multi-stage operation. */
+  stepIndex?: number | null
+  stepTotal?: number | null
+  indeterminate?: boolean | null
+  /** 0..1 inclusive within the current step. Null when progress is unknown. */
   percent: number | null
   bytesDownloaded: number | null
   bytesTotal: number | null

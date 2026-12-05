@@ -6,12 +6,14 @@ interface RemoteImageProps {
   src?: string | null
   alt: string
   className?: string
+  fit?: 'cover' | 'natural'
   imgClassName?: string
   placeholderClassName?: string
   fallbackIcon?: React.ReactNode
   loadingIcon?: React.ReactNode
   onError?: () => void
   onLoadingChange?: (loading: boolean) => void
+  onNaturalSize?: (size: { width: number; height: number }) => void
   useCache?: boolean
   cacheResolver?: (url: string) => Promise<string | null | undefined>
   localUrlPrefixes?: string[]
@@ -73,12 +75,14 @@ export function RemoteImage({
   src,
   alt,
   className,
+  fit,
   imgClassName,
   placeholderClassName,
   fallbackIcon,
   loadingIcon,
   onError,
   onLoadingChange,
+  onNaturalSize,
   useCache = true,
   cacheResolver,
   localUrlPrefixes,
@@ -204,9 +208,11 @@ export function RemoteImage({
         alt={alt}
         className={className}
         fallbackIcon={isLoading ? displayLoadingIcon : fallbackIcon}
+        fit={fit}
         imgClassName={imgClassName}
         onError={onError}
         onLoad={() => setIsImageLoading(false)}
+        onNaturalSize={onNaturalSize}
         placeholderClassName={placeholderClassName}
         src={resolvedSrc}
       />

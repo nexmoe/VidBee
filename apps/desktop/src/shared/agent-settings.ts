@@ -5,7 +5,7 @@ import { ASR_TIER_IDS } from '@vidbee/transcription/asr'
 import { z } from 'zod'
 import { AGENT_THINKING_LEVELS } from './agent-chat'
 import { TTS_FAMILIES, ttsModelIdSchema } from './tts-models'
-import type { AppSettings } from './types'
+import { type AppSettings, DESKTOP_DOWNLOAD_TYPES } from './types'
 
 const text = z.string().max(4096)
 
@@ -23,8 +23,7 @@ export const agentSettingsSchema = z
       Object.keys(languages) as [AppSettings['language'], ...AppSettings['language'][]]
     ),
     theme: z.enum(['system', 'light', 'dark']),
-    oneClickDownload: z.boolean(),
-    oneClickDownloadType: z.enum(['video', 'audio']),
+    oneClickDownloadType: z.enum(DESKTOP_DOWNLOAD_TYPES),
     oneClickQuality: z.enum(['best', 'good', 'normal', 'bad', 'worst']),
     oneClickContainer: z.enum(['auto', 'mp4', 'mkv', 'webm', 'original']),
     closeToTray: z.boolean(),

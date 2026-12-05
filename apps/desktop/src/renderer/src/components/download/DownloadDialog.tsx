@@ -1,13 +1,16 @@
-import { AddUrlPopover } from '@renderer/components/ui/add-url-popover'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
 import { DownloadDialogLayout } from '@renderer/components/ui/download-dialog-layout'
 import { Label } from '@renderer/components/ui/label'
-import type { PlaylistInfo } from '@shared/types'
+import type { HomeMediaTransformRequest } from '@shared/media-transform'
+import { isTranscriptWorkflowSkill } from '@shared/transcript-workflow'
+import type { DesktopDownloadType, PlaylistInfo } from '@shared/types'
 import {
   buildAudioFormatPreference,
+  buildPreferredDownloadOptions,
   buildVideoFormatPreference
 } from '@shared/utils/format-preferences'
+import { buildPendingDownloadItem } from '@shared/utils/pending-download'
 import { buildVideoInfoDownloadMetadata } from '@shared/utils/video-info-metadata'
 import {
   ONE_CLICK_CONTAINER_OPTIONS,
@@ -20,21 +23,21 @@ import {
 } from '@vidbee/downloader-core/format-selector'
 import { DownloadContainerSelect } from '@vidbee/ui/components/ui/download-container-select'
 import { useDownloadTransfer } from '@vidbee/ui/components/ui/download-transfer'
-import { IngestDropOverlay } from '@vidbee/ui/components/ui/ingest-drop-overlay'
 import { WebmThumbnailNotice } from '@vidbee/ui/components/ui/webm-thumbnail-notice'
 import {
   createMetadataRequestCoordinator,
   hasPlaylistEntries
 } from '@vidbee/ui/lib/download-metadata'
+import { classifyIngestText } from '@vidbee/ui/lib/ingest'
 import { isPlaylistLikeUrl } from '@vidbee/ui/lib/url-kind'
-import { useAddUrlInteraction } from '@vidbee/ui/lib/use-add-url-interaction'
 import { useHomeIngest } from '@vidbee/ui/lib/use-home-ingest'
 import { useAtom, useSetAtom } from 'jotai'
 import { FolderOpen, Loader2 } from 'lucide-react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useImportLocalMedia } from '../../hooks/use-import-local-media'
+import { useUrlPreviewThumbnail } from '../../hooks/use-url-preview-thumbnail'
 import { resolveDownloadTargetUrl } from '../../lib/download-url'
 import { ipcEvents, ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
@@ -45,25 +48,48 @@ import {
   currentVideoInfoAtom,
   currentVideoInfoSourceUrlAtom,
   fetchVideoInfoAtom,
+  pendingDownloadLinksAtom,
   videoInfoCommandAtom,
   videoInfoErrorAtom,
   videoInfoLoadingAtom
 } from '../../store/video'
+import { HomeDownloadComposer } from './HomeDownloadComposer'
+import {
+  DEFAULT_MEDIA_TRANSFORM_SETTINGS,
+  getHomeMediaTransformOptions,
+  HomeMediaTransformOptions
+} from './HomeMediaTransformOptions'
+import { findHomeReceipt, type HomeReceipt, type HomeReceiptId } from './home-receipts'
 import { PlaylistDownload } from './PlaylistDownload'
 import { SingleVideoDownload, type SingleVideoState } from './SingleVideoDownload'
 
-interface DownloadDialogProps {
-  onOpenSupportedSites?: () => void
-  onOpenSettings?: () => void
+const HOME_INPUT_PRESET_STORAGE_KEY = 'vidbee.home-input-preset'
+
+/** Restore a supported receipt before rendering the homepage. */
+function loadHomeReceipt(): HomeReceiptId {
+  try {
+    return findHomeReceipt(localStorage.getItem(HOME_INPUT_PRESET_STORAGE_KEY))?.id ?? 'download'
+  } catch {
+    return 'download'
+  }
 }
 
-export function DownloadDialog({
-  onOpenSupportedSites,
-  onOpenSettings: _onOpenSettings
-}: DownloadDialogProps) {
-  const { contentRef, popoverRef, transferToList } = useDownloadTransfer()
+/** Handle homepage submissions and display format options for guided downloads. */
+export function DownloadDialog() {
+  const { contentRef, popoverRef: composerRef, transferToList } = useDownloadTransfer()
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const [activeReceipt, setActiveReceipt] = useState(loadHomeReceipt)
+  const receipt = findHomeReceipt(activeReceipt)
+  const mediaReceipt = receipt?.kind === 'media' ? receipt.id : null
+  const [mediaSettings, setMediaSettings] = useState(DEFAULT_MEDIA_TRANSFORM_SETTINGS)
+  const [localFiles, setLocalFiles] = useState<string[]>([])
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [queuedDownloadId, setQueuedDownloadId] = useState<string | null>(null)
+  const submittingRef = useRef(false)
+  const [addUrlValue, setAddUrlValue] = useState('')
+  const [pendingLinks, setPendingLinks] = useAtom(pendingDownloadLinksAtom)
+  const [forcedPlaylists, setForcedPlaylists] = useState<string[]>([])
   const [videoInfo, _setVideoInfo] = useAtom(currentVideoInfoAtom)
   const [videoInfoSourceUrl] = useAtom(currentVideoInfoSourceUrlAtom)
   const [videoInfoCommand] = useAtom(videoInfoCommandAtom)
@@ -76,7 +102,24 @@ export function DownloadDialog({
   const addDownload = useSetAtom(addDownloadAtom)
   const removeDownload = useSetAtom(removeDownloadAtom)
   const saveSetting = useSetAtom(saveSettingAtom)
-  const { importMediaPaths, pickAndImportMedia } = useImportLocalMedia()
+  const { applyImportResult } = useImportLocalMedia()
+
+  /** Remember manual choices without persisting temporary deep-link changes. */
+  const handleReceiptChange = (next: HomeReceiptId): void => {
+    setActiveReceipt(next)
+    try {
+      localStorage.setItem(HOME_INPUT_PRESET_STORAGE_KEY, next)
+    } catch {
+      // The selected tab still works when storage is unavailable.
+    }
+  }
+
+  // A submitted multiline draft can change the height of the composer and move the list.
+  useLayoutEffect(() => {
+    if (queuedDownloadId) {
+      transferToList(queuedDownloadId, composerRef.current, false)
+    }
+  }, [composerRef, queuedDownloadId, transferToList])
 
   const [url, setUrl] = useState('')
   const [activeTab, setActiveTab] = useState<'single' | 'playlist'>('single')
@@ -99,7 +142,7 @@ export function DownloadDialog({
   const downloadTypeId = useId()
   const advancedOptionsId = useId()
   const [playlistUrl, setPlaylistUrl] = useState('')
-  const [downloadType, setDownloadType] = useState<'video' | 'audio'>('video')
+  const [downloadType, setDownloadType] = useState<DesktopDownloadType>('video')
   const [playlistContainer, setPlaylistContainer] = useState<OneClickContainerOption>()
   const [startIndex, setStartIndex] = useState('1')
   const [endIndex, setEndIndex] = useState('')
@@ -146,13 +189,8 @@ export function DownloadDialog({
   }, [playlistInfo, computePlaylistRange, selectedEntryIds])
 
   const [metadataRequests] = useState(createMetadataRequestCoordinator)
-  const deepLinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const invalidateMetadataRequests = useCallback(() => {
-    if (deepLinkTimerRef.current !== null) {
-      clearTimeout(deepLinkTimerRef.current)
-      deepLinkTimerRef.current = null
-    }
     metadataRequests.invalidate()
     clearVideoInfo()
   }, [clearVideoInfo, metadataRequests])
@@ -203,70 +241,52 @@ export function DownloadDialog({
   }, [open, loadSettings])
 
   /**
-   * Queue a one-click download immediately so the row appears before metadata
+   * Queue an explicit submission immediately so the row appears before metadata
    * hydration. The facade fills title/thumbnail in the background.
    */
-  const startOneClickDownload = useCallback(
-    async (targetUrl: string, options?: { clearInput?: boolean; setInputValue?: boolean }) => {
+  const startDirectDownload = useCallback(
+    async (targetUrl: string, preset: Exclude<HomeReceipt, { kind: 'media' }>['id']) => {
       const trimmedUrl = targetUrl.trim()
       if (!trimmedUrl) {
         toast.error(t('errors.emptyUrl'))
-        return false
-      }
-
-      const source = popoverRef.current ?? contentRef.current
-      if (options?.setInputValue) {
-        setUrl(trimmedUrl)
+        return null
       }
 
       const id = `download_${Date.now()}_${Math.random().toString(36).slice(7)}`
-      const format =
-        settings.oneClickDownloadType === 'video'
-          ? buildVideoFormatPreference(settings)
-          : buildAudioFormatPreference(settings)
-      const containerFormat =
-        settings.oneClickDownloadType === 'video' ? settings.oneClickContainer : undefined
+      const downloadOptions =
+        preset === 'download'
+          ? { url: trimmedUrl, ...buildPreferredDownloadOptions(settings) }
+          : { url: trimmedUrl, type: 'audio' as const, transcribeFromUrl: true }
 
       // Insert the pending row first. Metadata hydration used to run here and
       // kept Bilibili (and similar) URLs out of the list for a long time.
-      const downloadItem = {
-        id,
-        url: trimmedUrl,
-        title: t('download.fetchingVideoInfo'),
-        type: settings.oneClickDownloadType,
-        status: 'pending' as const,
-        progress: { percent: 0 },
-        createdAt: Date.now()
-      }
-      addDownload(downloadItem)
+      addDownload(
+        buildPendingDownloadItem(id, { ...downloadOptions, title: t('download.fetchingVideoInfo') })
+      )
 
       try {
-        const started = await ipcServices.download.startDownload(id, {
-          url: trimmedUrl,
-          type: settings.oneClickDownloadType,
-          format,
-          containerFormat
-        })
+        if (isTranscriptWorkflowSkill(preset)) {
+          const taskId = await ipcServices.download.startTranscriptSkill(id, trimmedUrl, preset)
+          if (taskId !== id) {
+            removeDownload(id)
+          }
+          return taskId
+        }
+        const started = await ipcServices.download.startDownload(id, downloadOptions)
         if (!started) {
           removeDownload(id)
           toast.info(t('notifications.downloadAlreadyQueued'))
-          return false
+          return null
         }
-
-        toast.success(t('download.oneClickDownloadStarted'))
-        transferToList(id, source)
-        if (options?.clearInput) {
-          setUrl('')
-        }
-        return true
+        return id
       } catch (error) {
         removeDownload(id)
-        logger.error('Failed to start one-click download:', error)
+        logger.error('Failed to start download:', error)
         toast.error(t('notifications.downloadFailed'))
-        return false
+        return null
       }
     },
-    [settings, addDownload, removeDownload, t, transferToList, popoverRef, contentRef]
+    [settings, addDownload, removeDownload, t]
   )
 
   const handleParsePlaylistUrl = useCallback(
@@ -275,10 +295,11 @@ export function DownloadDialog({
       setOpen(true)
       setActiveTab('playlist')
       setPlaylistUrl(trimmedUrl)
+      setDownloadType(settings.oneClickDownloadType)
       setPlaylistCustomDownloadPath('')
       await fetchPlaylistInfo(trimmedUrl)
     },
-    [fetchPlaylistInfo, invalidateMetadataRequests]
+    [fetchPlaylistInfo, invalidateMetadataRequests, settings.oneClickDownloadType]
   )
 
   const handleParseSingleUrl = useCallback(
@@ -291,6 +312,7 @@ export function DownloadDialog({
       setUrl(trimmedUrl)
       setSingleVideoState((prev) => ({
         ...prev,
+        activeTab: settings.oneClickDownloadType === 'audio' ? 'audio' : 'video',
         selectedVideoFormat: '',
         selectedAudioFormat: '',
         startTime: '',
@@ -301,7 +323,7 @@ export function DownloadDialog({
       }))
       await fetchVideoInfo(trimmedUrl)
     },
-    [invalidateMetadataRequests, fetchVideoInfo]
+    [invalidateMetadataRequests, fetchVideoInfo, settings.oneClickDownloadType]
   )
 
   const handleFetchVideo = useCallback(async () => {
@@ -317,114 +339,198 @@ export function DownloadDialog({
     await handleParseSingleUrl(trimmedUrl)
   }, [url, handleParsePlaylistUrl, handleParseSingleUrl, t])
 
-  // Deep links share the manual parsers, but their deferred start is owned by this dialog.
   useEffect(() => {
-    const handleDeepLink = (data: unknown) => {
-      let targetUrl = ''
-      let type: 'single' | 'playlist' = 'single'
-      if (typeof data === 'string') {
-        targetUrl = data.trim()
-      } else if (data && typeof data === 'object' && 'url' in data) {
-        targetUrl = typeof data.url === 'string' ? data.url.trim() : ''
-        if ('type' in data && data.type === 'playlist') {
-          type = 'playlist'
+    if (pendingLinks.length === 0) {
+      return
+    }
+    setAddUrlValue((draft) =>
+      [
+        ...new Set([...classifyIngestText(draft).urls, ...pendingLinks.map((link) => link.url)])
+      ].join('\n')
+    )
+    setForcedPlaylists((urls) => [
+      ...new Set([...urls, ...pendingLinks.filter((link) => link.playlist).map((link) => link.url)])
+    ])
+    setActiveReceipt('download')
+    setPendingLinks([])
+  }, [pendingLinks, setPendingLinks])
+
+  const urls = classifyIngestText(addUrlValue).urls
+  const invalidUrlDraft = Boolean(addUrlValue.trim() && urls.length === 0)
+  const mediaTransform = mediaReceipt
+    ? getHomeMediaTransformOptions(mediaReceipt, mediaSettings)
+    : null
+  const playlistUrlFromDraft = urls.find(
+    (link) => forcedPlaylists.includes(link) || isPlaylistLikeUrl(link)
+  )
+  const requiresSinglePlaylist =
+    activeReceipt === 'download' && Boolean(playlistUrlFromDraft) && urls.length > 1
+  const canSubmit =
+    !(invalidUrlDraft || requiresSinglePlaylist) &&
+    (urls.length > 0 || localFiles.length > 0) &&
+    (!mediaReceipt || mediaTransform !== null)
+  const advancedUrl =
+    activeReceipt === 'download' &&
+    settings.oneClickDownloadType !== 'subtitles' &&
+    urls.length === 1 &&
+    !playlistUrlFromDraft
+      ? urls[0]
+      : undefined
+
+  /** Open the selected preview for the URL currently shown in the format dialog. */
+  const handleActiveTabChange = (tab: 'single' | 'playlist'): void => {
+    if (tab === activeTab || playlistBusy) {
+      return
+    }
+    if (tab === 'playlist') {
+      void handleParsePlaylistUrl(url)
+    } else {
+      void handleParseSingleUrl(playlistUrl)
+    }
+  }
+
+  /** Accumulate dropped and selected files in the same draft without duplicate paths. */
+  const handleMediaPaths = (paths: string[]): void => {
+    if (!submittingRef.current && paths.length > 0) {
+      setLocalFiles((files) => [...new Set([...files, ...paths])])
+    }
+  }
+
+  /** Add a batch from the native picker without submitting the draft. */
+  const handleAddLocalMedia = async (): Promise<void> => {
+    try {
+      handleMediaPaths(await ipcServices.fs.selectMediaFiles())
+    } catch (error) {
+      logger.error('Failed to select media files:', error)
+      toast.error(t('download.mediaReceipts.queueFailed'))
+    }
+  }
+
+  /** Import the staged files for transcription and attach the selected built-in skill, if any. */
+  const submitLocalTranscripts = async (): Promise<string | null> => {
+    if (localFiles.length === 0) {
+      return null
+    }
+    try {
+      const result = await ipcServices.transcript.importLocal({
+        paths: localFiles,
+        skill: isTranscriptWorkflowSkill(activeReceipt) ? activeReceipt : undefined
+      })
+      const imported = new Set(result.imported.map(({ path }) => path))
+      setLocalFiles((files) => files.filter((file) => !imported.has(file)))
+      await applyImportResult(result, { navigate: false })
+      if (result.imported.length > 0 && result.rejected.length > 0) {
+        toast.error(t('notifications.unsupportedDrop'))
+      }
+      return result.imported[0]?.downloadId ?? null
+    } catch (error) {
+      logger.error('Failed to import staged media files:', error)
+      toast.error(t('notifications.transcriptionStartFailed'))
+      return null
+    }
+  }
+
+  /** Queue each input independently and retain any source that could not be admitted. */
+  const submitMediaTransforms = async (): Promise<void> => {
+    if (!(mediaTransform && canSubmit) || submittingRef.current) {
+      return
+    }
+    const sources: HomeMediaTransformRequest['source'][] = [
+      ...urls.map((url) => ({ kind: 'url' as const, url })),
+      ...localFiles.map((path) => ({ kind: 'file' as const, path }))
+    ]
+    const acceptedUrls = new Set<string>()
+    const acceptedFiles = new Set<string>()
+    let firstQueuedId: string | null = null
+    submittingRef.current = true
+    setIsSubmitting(true)
+    try {
+      for (const source of sources) {
+        try {
+          const id = await ipcServices.download.startMediaTransform({
+            source,
+            options: mediaTransform
+          })
+          firstQueuedId ??= id
+          if (source.kind === 'file') {
+            acceptedFiles.add(source.path)
+          } else {
+            acceptedUrls.add(source.url)
+          }
+        } catch (error) {
+          logger.error('Failed to queue media processing:', error)
         }
       }
-      if (!targetUrl) {
+      if (acceptedUrls.size > 0) {
+        setAddUrlValue((draft) =>
+          draft === addUrlValue ? urls.filter((url) => !acceptedUrls.has(url)).join('\n') : draft
+        )
+      }
+      setLocalFiles((files) => files.filter((path) => !acceptedFiles.has(path)))
+      setQueuedDownloadId(firstQueuedId)
+      if (acceptedUrls.size + acceptedFiles.size !== sources.length) {
+        toast.error(t('download.mediaReceipts.queueFailed'))
+      }
+    } finally {
+      submittingRef.current = false
+      setIsSubmitting(false)
+    }
+  }
+
+  /** Confirm a playlist or start all explicitly submitted links with the visible preferences. */
+  const submitDownloads = async (): Promise<void> => {
+    if (submittingRef.current || !canSubmit) {
+      return
+    }
+    if (receipt?.kind === 'media') {
+      await submitMediaTransforms()
+      return
+    }
+    submittingRef.current = true
+    setIsSubmitting(true)
+    try {
+      const localId = await submitLocalTranscripts()
+      if (activeReceipt === 'download' && playlistUrlFromDraft) {
+        setQueuedDownloadId(localId)
+        await handleParsePlaylistUrl(playlistUrlFromDraft)
         return
       }
-      invalidateMetadataRequests()
-      const requestId = metadataRequests.beginRequest()
-      setOpen(true)
-      setActiveTab(type)
-      setPlaylistInfo(null)
-      setPlaylistPreviewError(null)
-      setPlaylistPreviewLoading(false)
-      if (type === 'playlist') {
-        setPlaylistUrl(targetUrl)
-      } else {
-        setUrl(targetUrl)
-      }
-      deepLinkTimerRef.current = setTimeout(() => {
-        deepLinkTimerRef.current = null
-        if (!metadataRequests.isCurrentRequest(requestId)) {
-          return
-        }
-        if (type === 'playlist') {
-          void handleParsePlaylistUrl(targetUrl)
-        } else {
-          void handleParseSingleUrl(targetUrl)
-        }
-      }, 100)
-    }
-    ipcEvents.on('download:deeplink', handleDeepLink)
-    return () => ipcEvents.removeListener('download:deeplink', handleDeepLink)
-  }, [handleParsePlaylistUrl, handleParseSingleUrl, invalidateMetadataRequests, metadataRequests])
-
-  const handleOneClickFromAddUrl = useCallback(
-    async (trimmedUrl: string) => {
-      return await startOneClickDownload(trimmedUrl, { setInputValue: false, clearInput: false })
-    },
-    [startOneClickDownload]
-  )
-
-  const {
-    addUrlPopoverOpen,
-    addUrlValue,
-    batchRequiresOneClick,
-    canConfirmAddUrl,
-    handleActiveTabChange,
-    handleConfirmAddUrl,
-    handleOpenAddUrlPopover,
-    hasAddUrlValue,
-    isSubmitting,
-    setAddUrlPopoverOpen,
-    setAddUrlValue,
-    submitUrl
-  } = useAddUrlInteraction({
-    activeTab,
-    sourceUrl: activeTab === 'playlist' ? playlistUrl : url,
-    isOneClickDownloadEnabled: settings.oneClickDownload,
-    isPlaylistBusy: playlistBusy,
-    onActiveTabChange: setActiveTab,
-    onEmptyUrl: () => {
-      toast.error(t('errors.emptyUrl'))
-    },
-    onInvalidUrl: () => {
-      toast.error(t('errors.invalidUrl'))
-    },
-    onOneClickDownload: handleOneClickFromAddUrl,
-    onParsePlaylist: handleParsePlaylistUrl,
-    onParseSingle: handleParseSingleUrl
-  })
-
-  /**
-   * Send pasted or dropped URLs through the existing download flow.
-   */
-  const ingestUrls = useCallback(
-    async (urls: string[]) => {
+      const remaining: string[] = []
+      let lastQueuedId = localId
       for (const nextUrl of urls) {
-        await submitUrl(nextUrl)
+        const id = await startDirectDownload(nextUrl, receipt?.id ?? 'download')
+        if (id) {
+          lastQueuedId = id
+        } else {
+          remaining.push(nextUrl)
+        }
       }
-    },
-    [submitUrl]
-  )
+      setAddUrlValue((draft) => (draft === addUrlValue ? remaining.join('\n') : draft))
+      setQueuedDownloadId(lastQueuedId)
+    } finally {
+      submittingRef.current = false
+      setIsSubmitting(false)
+    }
+  }
 
-  const { dropKind, isDragging } = useHomeIngest({
+  /** Stage pasted or dropped links for review with the current home preset. */
+  const ingestUrls = useCallback((links: string[]) => {
+    setAddUrlValue(links.join('\n'))
+  }, [])
+
+  const previewThumbnail = useUrlPreviewThumbnail(urls.length === 1 ? (urls[0] ?? null) : null)
+
+  const { dropKind, isDragging, isWindowDragging } = useHomeIngest({
     enabled: true,
+    dropTargetRef: composerRef,
     resolveFilePath: (file) => ipcEvents.getPathForFile(file),
     readClipboardPaths: () => ipcServices.fs.readClipboardFilePaths(),
     onUrls: ingestUrls,
-    onMediaPaths: importMediaPaths,
+    onMediaPaths: handleMediaPaths,
     onUnsupported: () => {
       toast.error(t('notifications.unsupportedDrop'))
     }
   })
-
-  const handleOneClickDownload = useCallback(async () => {
-    await startOneClickDownload(url, { clearInput: true })
-    setOpen(false) // Close dialog after download starts
-  }, [startOneClickDownload, url])
 
   // Playlist handlers
   const handleSelectPlaylistDirectory = useCallback(async () => {
@@ -510,12 +616,17 @@ export function DownloadDialog({
       const format =
         downloadType === 'video'
           ? buildVideoFormatPreference(settings)
-          : buildAudioFormatPreference(settings)
-      const containerFormat = resolvePlaylistContainerFormat(
-        downloadType,
-        playlistContainer,
-        settings.oneClickContainer
-      )
+          : downloadType === 'audio'
+            ? buildAudioFormatPreference(settings)
+            : undefined
+      const containerFormat =
+        downloadType === 'video'
+          ? resolvePlaylistContainerFormat(
+              downloadType,
+              playlistContainer,
+              settings.oneClickContainer
+            )
+          : undefined
 
       const result = await ipcServices.download.startPlaylistDownload({
         url: trimmedUrl,
@@ -640,21 +751,32 @@ export function DownloadDialog({
       selectedFormat: selectedDownloadFormat
     }
 
+    addDownload(downloadItem)
     try {
       const started = await ipcServices.download.startDownload(id, options)
       if (!started) {
+        removeDownload(id)
         toast.info(t('notifications.downloadAlreadyQueued'))
         return
       }
-      addDownload(downloadItem)
 
       transferToList(id)
       setOpen(false) // Close dialog after download starts
     } catch (error) {
+      removeDownload(id)
       logger.error('Failed to start download:', error)
       toast.error(t('notifications.downloadFailed'))
     }
-  }, [videoInfo, videoInfoSourceUrl, singleVideoState, addDownload, t, url, transferToList])
+  }, [
+    videoInfo,
+    videoInfoSourceUrl,
+    singleVideoState,
+    addDownload,
+    removeDownload,
+    t,
+    url,
+    transferToList
+  ])
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -740,54 +862,47 @@ export function DownloadDialog({
 
   return (
     <>
+      <HomeDownloadComposer
+        activeReceipt={activeReceipt}
+        canSubmit={canSubmit}
+        contentRef={composerRef}
+        dropKind={dropKind}
+        invalidMessage={
+          requiresSinglePlaylist
+            ? t('playlist.previewRequired')
+            : invalidUrlDraft
+              ? t('errors.invalidUrl')
+              : undefined
+        }
+        isDropActive={isDragging}
+        isWindowDragging={isWindowDragging}
+        localFiles={localFiles}
+        onAddLocalMedia={() => void handleAddLocalMedia()}
+        onOpenDownloadOptions={
+          advancedUrl ? () => void handleParseSingleUrl(advancedUrl) : undefined
+        }
+        onReceiptChange={handleReceiptChange}
+        onRemoveLocalFile={(path) =>
+          setLocalFiles((files) => files.filter((file) => file !== path))
+        }
+        onSubmit={() => void submitDownloads()}
+        onValueChange={setAddUrlValue}
+        previewThumbnail={previewThumbnail}
+        receiptOptions={
+          mediaReceipt && (
+            <HomeMediaTransformOptions
+              disabled={isSubmitting}
+              onChange={(updates) => setMediaSettings((settings) => ({ ...settings, ...updates }))}
+              receipt={mediaReceipt}
+              settings={mediaSettings}
+            />
+          )
+        }
+        submitting={isSubmitting}
+        value={addUrlValue}
+      />
       <DownloadDialogLayout
         activeTab={activeTab}
-        addUrlPopover={
-          <AddUrlPopover
-            addLocalMediaLabel={t('transcript.library.addMedia')}
-            cancelLabel={t('download.cancel')}
-            confirmDisabled={!canConfirmAddUrl}
-            confirmLabel={t('download.fetch')}
-            contentRef={popoverRef}
-            description={t('download.enterUrlDescription')}
-            invalidMessage={
-              batchRequiresOneClick
-                ? t('errors.batchRequiresOneClick')
-                : hasAddUrlValue && !canConfirmAddUrl
-                  ? t('errors.invalidUrl')
-                  : undefined
-            }
-            moreActionsLabel={t('download.moreAddActions')}
-            onAddLocalMedia={() => {
-              void pickAndImportMedia()
-            }}
-            onCancel={() => {
-              setAddUrlPopoverOpen(false)
-            }}
-            onConfirm={() => {
-              void handleConfirmAddUrl()
-            }}
-            oneClickDownloadDescription={t('download.oneClickDownloadTooltip')}
-            oneClickDownloadEnabled={settings.oneClickDownload}
-            oneClickDownloadLabel={t('download.oneClickDownload')}
-            onOpenChange={setAddUrlPopoverOpen}
-            onOpenSupportedSites={onOpenSupportedSites}
-            onToggleOneClickDownload={() => {
-              saveSetting({ key: 'oneClickDownload', value: !settings.oneClickDownload })
-            }}
-            onTriggerClick={() => {
-              void handleOpenAddUrlPopover()
-            }}
-            onValueChange={setAddUrlValue}
-            open={addUrlPopoverOpen}
-            placeholder={t('download.urlPlaceholder')}
-            submitting={isSubmitting}
-            supportedSitesLabel={t('menu.supportedSites')}
-            title={t('download.enterUrl')}
-            triggerLabel={t('download.pasteUrlButton')}
-            value={addUrlValue}
-          />
-        }
         contentRef={contentRef}
         dialogSubtitle={t('download.dialogSubtitle')}
         dialogTitle={t('download.dialogTitle')}
@@ -904,13 +1019,8 @@ export function DownloadDialog({
                     </Button>
                   ) : null
                 ) : (
-                  <Button
-                    disabled={loading || !url.trim()}
-                    onClick={settings.oneClickDownload ? handleOneClickDownload : handleFetchVideo}
-                  >
-                    {settings.oneClickDownload
-                      ? t('download.oneClickDownloadNow')
-                      : t('download.startDownload')}
+                  <Button disabled={loading || !url.trim()} onClick={handleFetchVideo}>
+                    {t('download.startDownload')}
                   </Button>
                 )
               ) : playlistInfo && !playlistPreviewLoading ? (
@@ -998,14 +1108,6 @@ export function DownloadDialog({
         }
         singleTabLabel={t('download.singleVideo')}
         tabsDisabled={playlistBusy}
-      />
-      <IngestDropOverlay
-        description={t('download.ingestDropDescription')}
-        kind={dropKind}
-        mediaTitle={t('download.ingestDropMedia')}
-        mixedTitle={t('download.ingestDropMixed')}
-        urlTitle={t('download.ingestDropUrl')}
-        visible={isDragging}
       />
     </>
   )

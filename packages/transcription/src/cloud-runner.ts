@@ -138,6 +138,7 @@ export async function runCloudTranscription(
   )
   const directory = join(input.workRoot, 'vidbee-transcript', key)
   await mkdir(directory, { recursive: true })
+  await writeFile(join(directory, 'task-id'), input.taskId)
   const progressPath = join(directory, 'cloud.json')
   let saved: CloudProgress
   try {

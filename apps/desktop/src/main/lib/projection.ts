@@ -16,14 +16,22 @@
 import type { DownloadRuntimeSettings } from '@vidbee/downloader-core'
 import { cookieSourcesFromArgs } from '@vidbee/downloader-core/yt-dlp-args'
 import type { Task, TaskCreationMetadata } from '@vidbee/task-queue'
-import { projectTaskToLegacy } from '@vidbee/task-queue'
+import { isDownloadTaskKind, projectTaskToLegacy } from '@vidbee/task-queue'
 
+import {
+  getMediaTransformOperation,
+  queuedMediaTransformSchema
+} from '../../shared/media-transform'
+import { readTranscriptWorkflowSkills } from '../../shared/transcript-workflow'
 import type {
   DownloadHistoryItem,
   DownloadItem,
   DownloadProgress,
+  MediaTransformSummary,
+  TaskIntent,
   VideoFormat
 } from '../../shared/types'
+import { isCaptionOnlyTask } from './source-file'
 
 interface RendererTaskOptions {
   origin: TaskCreationMetadata['origin']
@@ -105,6 +113,71 @@ const readConfiguredCookieSources = (
   return cookieSourcesFromArgs(args, settings)
 }
 
+/** Recover the requested settings from old and new conversion records. */
+function readMediaTransform(
+  task: Readonly<Task>,
+  output: MediaTransformSummary | undefined
+): MediaTransformSummary | undefined {
+  if (task.kind !== 'conversion') {
+    return output
+  }
+  const input = queuedMediaTransformSchema.safeParse(task.input.options?.transform)
+  if (!input.success) {
+    return output ?? { operation: 'convert' }
+  }
+  return {
+    operation: getMediaTransformOperation(input.data),
+    outputFormat: input.data.format,
+    startSeconds: input.data.startSeconds,
+    durationSeconds: input.data.durationSeconds,
+    targetSizeBytes: input.data.targetSizeBytes,
+    ...output
+  }
+}
+
+type RendererTaskDetails = Pick<
+  DownloadItem,
+  | 'taskIntent'
+  | 'mediaTransform'
+  | 'hasAudioTrack'
+  | 'transcribeFromUrl'
+  | 'transcriptSkills'
+  | 'canPause'
+>
+
+/** Keep the task intent and media capabilities consistent between active and historical rows. */
+function readRendererTaskDetails(
+  task: Readonly<Task>,
+  proj: ReturnType<typeof projectTaskToLegacy>,
+  selectedFormat: VideoFormat | undefined
+): RendererTaskDetails {
+  const options = task.input.options
+  const transcribeFromUrl = options?.transcribeFromUrl === true
+  const transcriptSkills = readTranscriptWorkflowSkills(options?.transcriptSkills)
+  const captionOnly = isCaptionOnlyTask(task)
+  const mediaTransform = readMediaTransform(task, proj.mediaTransform)
+  let taskIntent: TaskIntent = 'download'
+  if (task.kind === 'conversion') {
+    taskIntent = mediaTransform?.operation ?? 'convert'
+  } else if (transcriptSkills[0]) {
+    taskIntent = transcriptSkills[0]
+  } else if (transcribeFromUrl || task.kind === 'transcription') {
+    taskIntent = 'transcribe'
+  } else if (captionOnly) {
+    taskIntent = 'subtitles'
+  }
+  return {
+    taskIntent,
+    mediaTransform,
+    hasAudioTrack:
+      proj.hasAudioTrack ?? (captionOnly || selectedFormat?.acodec === 'none' ? false : undefined),
+    transcribeFromUrl: transcribeFromUrl || undefined,
+    transcriptSkills: transcriptSkills.length > 0 ? transcriptSkills : undefined,
+    canPause: isDownloadTaskKind(task.kind) && !captionOnly
+  }
+}
+
+/** Copy the legacy percentage and per-stage transfer details into Desktop IPC. */
 const buildProgress = (
   proj: ReturnType<typeof projectTaskToLegacy>
 ): DownloadProgress | undefined => {
@@ -113,11 +186,24 @@ const buildProgress = (
   }
   return {
     percent: proj.progress.percent,
+    stage: proj.progress.stage,
+    stepIndex: proj.progress.stepIndex,
+    stepTotal: proj.progress.stepTotal,
+    indeterminate: proj.progress.indeterminate,
     currentSpeed: proj.progress.currentSpeed,
     eta: proj.progress.eta,
     downloaded: proj.progress.downloaded,
     total: proj.progress.total
   }
+}
+
+/** Use the saved filename for linked conversions once their output is available. */
+function displayTaskTitle(
+  task: Readonly<Task>,
+  proj: ReturnType<typeof projectTaskToLegacy>
+): string {
+  const outputTitle = task.input.options?.downloadSource === true ? proj.savedFileName : undefined
+  return proj.title ?? outputTitle ?? proj.url
 }
 
 /**
@@ -129,10 +215,11 @@ export const projectTaskForRenderer = (task: Readonly<Task>): DownloadItem => {
   const proj = projectTaskToLegacy(task)
   const renderer = readRendererOptions(task)
   const item: DownloadItem = {
+    ...readRendererTaskDetails(task, proj, renderer.selectedFormat),
     configuredCookieSources: readConfiguredCookieSources(task),
     id: proj.id,
     url: proj.url,
-    title: proj.title ?? proj.url,
+    title: displayTaskTitle(task, proj),
     type: proj.type,
     status: proj.status,
     createdAt: proj.createdAt
@@ -205,7 +292,7 @@ export const projectTaskForRenderer = (task: Readonly<Task>): DownloadItem => {
   }
   item.agentConversation = renderer.agentConversation
   item.parentId = task.parentId ?? undefined
-  item.taskKind = task.kind
+  item.taskKind = isCaptionOnlyTask(task) ? 'subtitles' : task.kind
   if (task.input.subscriptionId !== undefined) {
     item.subscriptionId = task.input.subscriptionId
   }
@@ -254,10 +341,11 @@ export const projectTaskForRendererHistory = (task: Readonly<Task>): DownloadHis
   }
   const renderer = readRendererOptions(task)
   const item: DownloadHistoryItem = {
+    ...readRendererTaskDetails(task, proj, renderer.selectedFormat),
     configuredCookieSources: readConfiguredCookieSources(task),
     id: proj.id,
     url: proj.url,
-    title: proj.title ?? proj.url,
+    title: displayTaskTitle(task, proj),
     type: proj.type,
     status: proj.status,
     createdAt: proj.createdAt,
@@ -329,7 +417,7 @@ export const projectTaskForRendererHistory = (task: Readonly<Task>): DownloadHis
   }
   item.agentConversation = renderer.agentConversation
   item.parentId = task.parentId ?? undefined
-  item.taskKind = task.kind
+  item.taskKind = isCaptionOnlyTask(task) ? 'subtitles' : task.kind
   if (task.input.subscriptionId !== undefined) {
     item.subscriptionId = task.input.subscriptionId
   }

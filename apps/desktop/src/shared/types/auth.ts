@@ -21,6 +21,7 @@ export interface DesktopAiCreditUsage {
   bySource?: {
     granted: DesktopAiCreditSourceUsage
     purchased: DesktopAiCreditSourceUsage
+    subscription?: DesktopAiCreditSourceUsage
   }
   expiringSoonCredits: number
   /** Settled charges from failed, cancelled, or timed-out prompts, included in usedCredits. */
@@ -69,10 +70,32 @@ export interface DesktopAiCreditSnapshot {
   reservations: DesktopAiReservation[]
 }
 
+export interface DesktopAccountSubscription {
+  planId: 'free' | 'starter' | 'plus' | 'pro'
+  status:
+    | 'free'
+    | 'pending'
+    | 'active'
+    | 'canceling'
+    | 'past_due'
+    | 'superseded'
+    | 'canceled'
+    | 'expired'
+  interval: 'month' | 'year' | null
+  currentPeriodStart: string | null
+  currentPeriodEnd: string | null
+  cancelAt: string | null
+  pendingPlanId: 'starter' | 'plus' | 'pro' | null
+  pendingEffectiveAt: string | null
+  canManagePortal: boolean
+  limits: { concurrentStreams: number }
+}
+
 export interface DesktopAccountOverview extends DesktopAiCreditSnapshot {
   invitationOverview: DesktopInvitationOverview
   invitedUsers: DesktopPaginatedResult<DesktopInvitedUser>
   giftedCreditRecords: DesktopPaginatedResult<DesktopGiftedCreditRecord>
+  subscription?: DesktopAccountSubscription
 }
 
 export type DesktopCloudCacheStats = Record<

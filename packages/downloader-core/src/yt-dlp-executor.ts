@@ -56,7 +56,7 @@ interface YtDlpExecProcess {
 }
 
 interface YtDlpWrapInstance {
-  exec(args: string[], options?: { signal?: AbortSignal; detached?: boolean }): YtDlpExecProcess
+  exec(args: string[], options?: Parameters<YTDlpWrap['exec']>[1]): YtDlpExecProcess
 }
 
 type YtDlpWrapConstructor = new (binaryPath: string) => YtDlpWrapInstance
@@ -77,6 +77,7 @@ export interface YtDlpTaskOptions {
   endTime?: string
   customDownloadPath?: string
   customFilenameTemplate?: string
+  firstPlaylistItemOnly?: boolean
   containerFormat?: OneClickContainerOption
   /** Per-task overrides on top of the executor's default DownloadRuntimeSettings. */
   settings?: DownloadRuntimeSettings
@@ -115,6 +116,8 @@ export interface YtDlpExecutorOptions {
    * so adapters can plumb their own runtime resolution.
    */
   extraArgs?: () => readonly string[]
+  /** Environment for yt-dlp and its runtime subprocesses. */
+  spawnEnv?: () => NodeJS.ProcessEnv | undefined
   /**
    * Override args builder. Mostly used by the CLI's `yt-dlp-forward` flow
    * which passes raw argv unchanged.
@@ -201,15 +204,8 @@ const resolveSubtitleOutcome = (input: {
 }
 
 export class YtDlpExecutor implements Executor {
-  private readonly opts: Required<
-    Omit<
-      YtDlpExecutorOptions,
-      'extraArgs' | 'buildArgs' | 'spawnFn' | 'defaultRuntimeSettings' | 'prepareSettings'
-    >
-  > &
-    Pick<YtDlpExecutorOptions, 'extraArgs' | 'buildArgs' | 'spawnFn' | 'prepareSettings'> & {
-      defaultRuntimeSettings: DownloadRuntimeSettings
-    }
+  private readonly opts: YtDlpExecutorOptions &
+    Required<Pick<YtDlpExecutorOptions, 'clock' | 'defaultRuntimeSettings' | 'killGraceMs'>>
   private cachedYtDlp: YtDlpWrapInstance | null = null
   private cachedYtDlpPath: string | null = null
 
@@ -224,6 +220,7 @@ export class YtDlpExecutor implements Executor {
       prepareSettings: options.prepareSettings,
       killGraceMs: options.killGraceMs ?? DEFAULT_KILL_GRACE_MS,
       clock: options.clock ?? Date.now,
+      spawnEnv: options.spawnEnv,
       spawnFn: options.spawnFn
     }
   }
@@ -402,6 +399,7 @@ export class YtDlpExecutor implements Executor {
         const proc = this.opts.spawnFn
           ? this.opts.spawnFn(ytDlpPath, processArgs, controller.signal)
           : this.getYtDlp(ytDlpPath).exec(processArgs, {
+              env: this.opts.spawnEnv?.(),
               signal: controller.signal,
               ...backgroundChildSpawnOptions()
             })
@@ -785,6 +783,7 @@ export class YtDlpExecutor implements Executor {
         endTime: opts.endTime,
         customDownloadPath: opts.customDownloadPath,
         customFilenameTemplate: opts.customFilenameTemplate,
+        firstPlaylistItemOnly: opts.firstPlaylistItemOnly,
         containerFormat: opts.containerFormat
       },
       this.opts.defaultDownloadDir,

@@ -14,9 +14,13 @@
  * are read on demand from the persisted attempt tail (`queue.getTaskLog`).
  * `glitchTipEventId` remains a best-effort no-op in this iteration.
  */
+import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
+import { resolveSubtitleLanguages } from '@vidbee/downloader-core/subtitle-languages'
 import {
   downloadIdentity,
   isLibraryTaskKind,
@@ -26,7 +30,15 @@ import {
   type TaskQueueAPI
 } from '@vidbee/task-queue'
 import { appendCappedLog } from '../../shared/live-log'
+import { getMediaTransformOperation, homeMediaTransformSchema } from '../../shared/media-transform'
+import { isAudioTransformFormat } from '../../shared/media-transform-formats'
+import {
+  isTranscriptWorkflowSkill,
+  readTranscriptWorkflowSkills,
+  type TranscriptWorkflowSkill
+} from '../../shared/transcript-workflow'
 import type {
+  AppSettings,
   DownloadItem,
   DownloadOptions,
   DownloadProgress,
@@ -39,10 +51,11 @@ import type {
 import { buildPendingDownloadItem } from '../../shared/utils/pending-download'
 import { settingsManager } from '../settings'
 import { scopedLoggers } from '../utils/logger'
-import { cancelledPartTargets, deleteCancelledDownloadParts } from './cancelled-download-parts'
+import { cleanupDownloadPartials } from './cancelled-download-parts'
 import { toSharedSettings } from './command-utils'
 import { hydrateDownloadMetadata } from './download-metadata'
 import { shouldSurfaceQueuedDownload } from './download-queue-events'
+import { localMediaKind } from './import-local-media'
 import { applyAutoVideoDownloadPath } from './path-resolver'
 import { projectProgressForRenderer, projectTaskForRenderer } from './projection'
 import {
@@ -75,12 +88,22 @@ const ensureDirectoryExists = (dir?: string): void => {
   }
 }
 
-const buildTaskInput = (id: string, options: DownloadOptions): TaskInput => {
-  const settings = settingsManager.getAll()
-  const downloadPath = options.customDownloadPath?.trim() || settings.downloadPath || ''
+/** Capture the caption preferences used by both single and playlist tasks. */
+const buildSubtitleTaskOptions = (settings: AppSettings, format = 'srt') => ({
+  format,
+  languages: resolveSubtitleLanguages(settings.subtitleLanguages, settings.language)
+})
+
+/** Build a queue input with canonical display metadata and the appropriate executor options. */
+const buildTaskInput = (id: string, options: DownloadOptions, settings: AppSettings): TaskInput => {
+  const subtitleOnly = options.type === 'subtitles'
+  const transcribeFromUrl = options.type === 'audio' && options.transcribeFromUrl === true
+  const downloadPath =
+    options.customDownloadPath?.trim() ||
+    (subtitleOnly ? path.join(settings.downloadPath, 'Exports') : settings.downloadPath || '')
   return {
     url: options.url,
-    kind: options.type === 'audio' ? 'audio' : 'video',
+    kind: options.type,
     subscriptionId: options.subscriptionId,
     // Stash renderer-fetched metadata at the canonical TaskInput slots so
     // projectTaskToLegacy round-trips them. Without these, the renderer's
@@ -90,19 +113,27 @@ const buildTaskInput = (id: string, options: DownloadOptions): TaskInput => {
     thumbnail: options.thumbnail,
     options: {
       type: options.type,
-      format: options.format,
-      audioFormat: options.audioFormat,
-      audioFormatIds: options.audioFormatIds,
-      startTime: options.startTime,
-      endTime: options.endTime,
       customDownloadPath: options.customDownloadPath || downloadPath,
-      customFilenameTemplate: options.customFilenameTemplate,
-      containerFormat: options.containerFormat,
-      // Snapshot the runtime download settings (cookies, proxy, embed flags) at
-      // enqueue time. Without these the task-queue executor falls back to empty
-      // defaults, so cookie-gated sites (e.g. Bilibili) fail with HTTP 412 and
-      // embed/proxy preferences are silently ignored.
-      settings: toSharedSettings(settings),
+      ...(subtitleOnly
+        ? buildSubtitleTaskOptions(settings, options.format)
+        : {
+            format: options.format,
+            audioFormat: options.audioFormat,
+            audioFormatIds: options.audioFormatIds,
+            startTime: options.startTime,
+            endTime: options.endTime,
+            customFilenameTemplate: options.customFilenameTemplate,
+            containerFormat: options.containerFormat,
+            settings: toSharedSettings(settings)
+          }),
+      ...(transcribeFromUrl && {
+        transcribeFromUrl: true,
+        format: 'bestaudio/best',
+        languages: buildSubtitleTaskOptions(settings).languages,
+        transcriptSkills: readTranscriptWorkflowSkills(options.transcriptSkills),
+        subtitleDownloadPath: path.join(settings.downloadPath, 'Exports'),
+        settings: { ...toSharedSettings(settings), downloadSubtitles: false }
+      }),
       // Renderer hint: stash original client id for diagnostics; not used
       // for correlation (the kernel id is canonical).
       clientId: id,
@@ -124,12 +155,15 @@ const buildTaskInput = (id: string, options: DownloadOptions): TaskInput => {
 /** Share metadata, directory and settings preparation with callers that await queue admission. */
 export const prepareDownloadTaskInput = async (
   id: string,
-  options: DownloadOptions
+  options: DownloadOptions,
+  subtitleSettings?: AppSettings
 ): Promise<TaskInput> => {
   const hydrated = await hydrateDownloadMetadata(options)
-  const resolved = applyAutoVideoDownloadPath(hydrated, settingsManager.getAll())
+  const settings = subtitleSettings ?? settingsManager.getAll()
+  const resolved =
+    options.type === 'subtitles' ? hydrated : applyAutoVideoDownloadPath(hydrated, settings)
   ensureDirectoryExists(resolved.customDownloadPath)
-  return buildTaskInput(id, resolved)
+  return buildTaskInput(id, resolved, settings)
 }
 
 class DownloadFacade extends EventEmitter {
@@ -139,7 +173,7 @@ class DownloadFacade extends EventEmitter {
   /** Starts that have been shown in the list but are still hydrating metadata. */
   private readonly pendingStarts = new Map<
     string,
-    { cancelled: boolean; identity: string | null }
+    { cancelled: boolean; identity: string | null; transcriptSkills: Set<TranscriptWorkflowSkill> }
   >()
 
   private get queue(): TaskQueueAPI {
@@ -191,7 +225,9 @@ class DownloadFacade extends EventEmitter {
         }
         case 'cancelled':
           this.logBuffers.delete(event.taskId)
-          void this.removeCancelledPartialFiles(task)
+          if (!queue.isRemoving(task.id)) {
+            void this.removeCancelledPartialFiles(task)
+          }
           this.emit('download-cancelled', event.taskId)
           break
         default:
@@ -235,10 +271,128 @@ class DownloadFacade extends EventEmitter {
 
   // ───────────── Queue control ─────────────
 
+  /** Admit a homepage conversion with its source and options fixed for the life of the task. */
+  async startMediaTransform(request: unknown): Promise<string> {
+    const { source, options } = homeMediaTransformSchema.parse(request)
+    const settings = settingsManager.getAll()
+    const outputDirectory = path.join(settings.downloadPath, 'Conversions')
+    const type =
+      options.format === 'auto'
+        ? 'auto'
+        : isAudioTransformFormat(options.format)
+          ? 'audio'
+          : 'video'
+    let sourceFilePath: string | undefined
+    let title: string | undefined
+    let url: string
+    if (source.kind === 'file') {
+      if (!path.isAbsolute(source.path)) {
+        throw new Error('Choose a local audio or video file')
+      }
+      sourceFilePath = await realpath(source.path)
+      const stat = await lstat(sourceFilePath)
+      if (!(localMediaKind(sourceFilePath) && stat.isFile() && stat.size > 0)) {
+        throw new Error('Choose a non-empty local audio or video file')
+      }
+      title = path.basename(source.path)
+      if (options.format !== 'auto') {
+        title += ` (${options.format.toUpperCase()})`
+      }
+      url = pathToFileURL(sourceFilePath).href
+    } else {
+      url = source.url
+    }
+
+    this.subscribeOnce()
+    await startDesktopTaskQueue()
+    const { id } = await this.queue.add({
+      id: randomUUID(),
+      groupKey: 'conversion',
+      input: {
+        kind: 'conversion',
+        url,
+        title,
+        options: {
+          origin: 'manual',
+          type,
+          homeReceipt: true,
+          downloadSource: source.kind === 'url',
+          sourceFilePath,
+          operation: getMediaTransformOperation(options),
+          transform: options,
+          outputDirectory,
+          downloadPath: outputDirectory,
+          settings:
+            source.kind === 'url'
+              ? {
+                  ...toSharedSettings(settings),
+                  downloadSubtitles: false,
+                  embedThumbnail: false,
+                  embedMetadata: false,
+                  embedChapters: false
+                }
+              : undefined
+        }
+      }
+    })
+    return id
+  }
+
+  /** Reuse the link transcript and persist the additional skill before checking its readiness. */
+  async startTranscriptSkill(
+    id: string,
+    url: string,
+    skill: TranscriptWorkflowSkill
+  ): Promise<string | null> {
+    if (!isTranscriptWorkflowSkill(skill)) {
+      throw new Error('Unsupported transcript skill')
+    }
+    const options: DownloadOptions = {
+      url,
+      type: 'audio',
+      transcribeFromUrl: true,
+      transcriptSkills: [skill]
+    }
+    const input = buildTaskInput(id, options, settingsManager.getAll())
+    const duplicate = this.queue.findDuplicateDownload(input)
+    if (duplicate) {
+      await this.attachTranscriptSkills(duplicate.id, [skill])
+      return duplicate.id
+    }
+    const identity = downloadIdentity(input)
+    if (identity) {
+      for (const [pendingId, pending] of this.pendingStarts) {
+        if (!pending.cancelled && pending.identity === identity) {
+          pending.transcriptSkills.add(skill)
+          return pendingId
+        }
+      }
+    }
+    return this.startDownload(id, options) ? id : null
+  }
+
+  /** Add an explicit request to an existing link task and run it immediately if ready. */
+  private async attachTranscriptSkills(
+    id: string,
+    skills: Iterable<TranscriptWorkflowSkill>
+  ): Promise<void> {
+    await this.queue.updateTaskOptions(id, (options) => ({
+      ...options,
+      transcriptSkills: [
+        ...new Set([...readTranscriptWorkflowSkills(options.transcriptSkills), ...skills])
+      ]
+    }))
+    if (this.queue.get(id)?.status === 'completed') {
+      const { runRequestedTranscriptSkills } = await import('./transcript-host')
+      runRequestedTranscriptSkills(id)
+    }
+  }
+
   /** Reject duplicate requests before displaying or hydrating another pending download. */
   startDownload(id: string, options: DownloadOptions): boolean {
     this.subscribeOnce()
-    const input = buildTaskInput(id, options)
+    const settings = settingsManager.getAll()
+    const input = buildTaskInput(id, options, settings)
     const identity = downloadIdentity(input)
     if (
       this.queue.get(id) ||
@@ -252,7 +406,11 @@ class DownloadFacade extends EventEmitter {
     // Show the row immediately. Bilibili (and similar) metadata probes can
     // take tens of seconds; the list must not wait on that hydration.
     this.emit('download-queued', buildPendingDownloadItem(id, options))
-    const pending = { cancelled: false, identity }
+    const pending = {
+      cancelled: false,
+      identity,
+      transcriptSkills: new Set(readTranscriptWorkflowSkills(options.transcriptSkills))
+    }
     this.pendingStarts.set(id, pending)
     void (async () => {
       try {
@@ -260,9 +418,16 @@ class DownloadFacade extends EventEmitter {
         if (pending.cancelled) {
           return
         }
-        const input = await prepareDownloadTaskInput(id, options)
+        const input = await prepareDownloadTaskInput(
+          id,
+          options,
+          options.type === 'subtitles' || options.transcribeFromUrl === true ? settings : undefined
+        )
         if (pending.cancelled) {
           return
+        }
+        if (pending.transcriptSkills.size > 0) {
+          input.options = { ...input.options, transcriptSkills: [...pending.transcriptSkills] }
         }
         // Pass the renderer-generated id through so optimistic-UI rows merge
         // with the real task instead of showing as two separate entries.
@@ -273,6 +438,9 @@ class DownloadFacade extends EventEmitter {
         })
         if (result.id !== id) {
           this.emit('download-removed', id)
+          if (!pending.cancelled && pending.transcriptSkills.size > 0) {
+            await this.attachTranscriptSkills(result.id, pending.transcriptSkills)
+          }
           return
         }
         if (pending.cancelled) {
@@ -304,25 +472,7 @@ class DownloadFacade extends EventEmitter {
       return
     }
     try {
-      const options = task.input.options ?? {}
-      let configured = ''
-      if (typeof options.customDownloadPath === 'string') {
-        configured = options.customDownloadPath
-      } else if (typeof options.downloadPath === 'string') {
-        configured = options.downloadPath
-      }
-      const downloadDir = configured.trim()
-      const log = await this.queue.getTaskLog(task.id)
-      const targets = cancelledPartTargets({
-        downloadDir,
-        filePath: task.output?.filePath,
-        log,
-        outputTemplate:
-          typeof options.customFilenameTemplate === 'string' ? options.customFilenameTemplate : null
-      })
-      for (const target of targets) {
-        await deleteCancelledDownloadParts(target.directory, target.basenames)
-      }
+      await cleanupDownloadPartials(task, await this.queue.getTaskLog(task.id))
     } catch (err) {
       logger.warn('download-facade: failed to remove cancelled partial files', err)
     }
@@ -404,6 +554,7 @@ class DownloadFacade extends EventEmitter {
     return true
   }
 
+  /** Queue each selected playlist entry using the requested download type. */
   async startPlaylistDownload(options: PlaylistDownloadOptions): Promise<PlaylistDownloadResult> {
     this.subscribeOnce()
     await startDesktopTaskQueue()
@@ -442,6 +593,15 @@ class DownloadFacade extends EventEmitter {
       options.customDownloadPath?.trim() ||
       path.join(settings.downloadPath, 'Playlists', sanitizePathSegment(playlist.title))
     ensureDirectoryExists(resolvedDownloadPath)
+    const executorOptions =
+      options.type === 'subtitles'
+        ? buildSubtitleTaskOptions(settings, options.format)
+        : {
+            format: options.format,
+            audioFormat: options.type === 'audio' ? options.format : undefined,
+            containerFormat: options.containerFormat,
+            settings: toSharedSettings(settings)
+          }
 
     const entries: PlaylistDownloadResult['entries'] = []
     for (const entry of selected) {
@@ -449,19 +609,14 @@ class DownloadFacade extends EventEmitter {
         const result = await this.queue.add({
           input: {
             url: entry.url,
-            kind: options.type === 'audio' ? 'audio' : 'video',
+            kind: options.type,
             title: entry.title,
             playlistId: groupId,
             playlistIndex: entry.index,
             options: {
+              ...executorOptions,
               type: options.type,
-              format: options.format,
-              audioFormat: options.type === 'audio' ? options.format : undefined,
               customDownloadPath: resolvedDownloadPath,
-              containerFormat: options.containerFormat,
-              // Same runtime settings (cookies, proxy, embed flags) as single
-              // downloads, otherwise playlist entries ignore them too.
-              settings: toSharedSettings(settings),
               title: entry.title,
               playlistTitle: playlist.title,
               playlistSize: selected.length,

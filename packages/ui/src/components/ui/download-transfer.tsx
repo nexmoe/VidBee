@@ -74,7 +74,7 @@ function acknowledgeLanding(target: HTMLElement, reducedMotion: boolean): Animat
   )
 }
 
-/** Transfer a successful download dialog or URL popover into the list. */
+/** Animate a queued download into the list, with optional hiding of its source. */
 export function useDownloadTransfer() {
   const contentRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
@@ -83,7 +83,7 @@ export function useDownloadTransfer() {
   useEffect(() => () => cleanupRef.current?.(), [])
 
   const transferToList = useCallback(
-    (downloadId?: string, source = contentRef.current ?? popoverRef.current) => {
+    (downloadId?: string, source = contentRef.current ?? popoverRef.current, hideSource = true) => {
       if (
         !source?.isConnected ||
         source.style.visibility === 'hidden' ||
@@ -150,7 +150,9 @@ export function useDownloadTransfer() {
 
       if (!reducedMotion && typeof clone.animate === 'function') {
         document.body.appendChild(clone)
-        source.style.visibility = 'hidden'
+        if (hideSource) {
+          source.style.visibility = 'hidden'
+        }
       }
 
       // React commits the new row before the next frame; measure its actual resting position.

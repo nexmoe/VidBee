@@ -6,30 +6,54 @@ interface ImageWithPlaceholderProps {
   src?: string
   alt: string
   className?: string
+  fit?: 'cover' | 'natural'
   imgClassName?: string
   placeholderClassName?: string
   fallbackIcon?: React.ReactNode
   onError?: () => void
   onLoad?: () => void
+  onNaturalSize?: (size: { width: number; height: number }) => void
 }
 
+/**
+ * Notify a natural-size callback when an image element has valid decoded dimensions.
+ */
+const notifyNaturalSize = (
+  node: HTMLImageElement | null,
+  callback: ((size: { width: number; height: number }) => void) | undefined
+): void => {
+  if (node && node.naturalWidth > 0 && node.naturalHeight > 0) {
+    callback?.({
+      height: node.naturalHeight,
+      width: node.naturalWidth
+    })
+  }
+}
+
+/**
+ * Render an image with a fallback placeholder while loading or after an error.
+ */
 export function ImageWithPlaceholder({
   src,
   alt,
   className,
+  fit = 'cover',
   imgClassName,
   placeholderClassName,
   fallbackIcon,
   onError,
-  onLoad
+  onLoad,
+  onNaturalSize
 }: ImageWithPlaceholderProps) {
   const imageRef = useRef<HTMLImageElement>(null)
   const onLoadRef = useRef(onLoad)
   const onErrorRef = useRef(onError)
+  const onNaturalSizeRef = useRef(onNaturalSize)
   const [hasError, setHasError] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   onLoadRef.current = onLoad
   onErrorRef.current = onError
+  onNaturalSizeRef.current = onNaturalSize
 
   const handleError = () => {
     setHasError(true)
@@ -39,6 +63,7 @@ export function ImageWithPlaceholder({
 
   const handleLoad = () => {
     setIsLoading(false)
+    notifyNaturalSize(imageRef.current, onNaturalSizeRef.current)
     onLoadRef.current?.()
   }
 
@@ -51,6 +76,7 @@ export function ImageWithPlaceholder({
     const node = imageRef.current
     if (node?.complete && node.naturalWidth > 0) {
       setIsLoading(false)
+      notifyNaturalSize(node, onNaturalSizeRef.current)
       onLoadRef.current?.()
       return
     }
@@ -68,8 +94,16 @@ export function ImageWithPlaceholder({
     )
   }
 
+  const isNatural = fit === 'natural'
+
   return (
-    <div className={cn('relative h-full w-full overflow-hidden', className)}>
+    <div
+      className={cn(
+        'relative w-full overflow-hidden',
+        (!isNatural || isLoading) && 'h-full',
+        className
+      )}
+    >
       {isLoading && (
         <div
           className={cn(
@@ -82,7 +116,14 @@ export function ImageWithPlaceholder({
       )}
       <img
         alt={alt}
-        className={cn('h-full w-full object-cover', imgClassName, isLoading && 'opacity-0')}
+        className={cn(
+          isNatural
+            ? isLoading
+              ? 'absolute inset-0 h-full w-full object-cover opacity-0'
+              : 'block h-auto w-full'
+            : cn('h-full w-full object-cover', isLoading && 'opacity-0'),
+          imgClassName
+        )}
         decoding="async"
         loading="lazy"
         onError={handleError}

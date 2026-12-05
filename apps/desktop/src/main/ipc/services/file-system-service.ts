@@ -134,7 +134,7 @@ class FileSystemService extends IpcService {
       return null
     }
 
-    const normalizedPath = path.normalize(this.sanitizePath(result.filePath))
+    const normalizedPath = path.normalize(FileSystemService.sanitizePath(result.filePath))
     let content = await markdownWithEmbeddedImages(options.content, options.threadId)
     if (options.threadId) {
       content = withVidBeeExportAttribution(content, options.thinkingLabel)
@@ -182,7 +182,7 @@ class FileSystemService extends IpcService {
       return null
     }
 
-    const normalizedPath = path.normalize(this.sanitizePath(result.filePath))
+    const normalizedPath = path.normalize(FileSystemService.sanitizePath(result.filePath))
     await writeMarkdownPdf(normalizedPath, options)
     return { path: normalizedPath }
   }
@@ -216,7 +216,7 @@ class FileSystemService extends IpcService {
       return null
     }
 
-    const normalizedPath = path.normalize(this.sanitizePath(result.filePath))
+    const normalizedPath = path.normalize(FileSystemService.sanitizePath(result.filePath))
     await fs.writeFile(normalizedPath, Buffer.from(new Uint8Array(options.data)))
     return { path: normalizedPath }
   }
@@ -294,7 +294,7 @@ class FileSystemService extends IpcService {
       return { valid: false, reason: 'not-found' }
     }
 
-    const sanitizedPath = this.sanitizePath(filePath)
+    const sanitizedPath = FileSystemService.sanitizePath(filePath)
     const normalizedPath = path.normalize(sanitizedPath)
 
     let handle: fs.FileHandle | null = null
@@ -367,7 +367,7 @@ class FileSystemService extends IpcService {
         return false
       }
 
-      const sanitizedPath = this.sanitizePath(filePath)
+      const sanitizedPath = FileSystemService.sanitizePath(filePath)
       const normalizedPath = path.normalize(sanitizedPath)
       const stats = await fs.stat(normalizedPath).catch(() => null)
 
@@ -413,7 +413,7 @@ class FileSystemService extends IpcService {
         return false
       }
 
-      const sanitizedPath = this.sanitizePath(filePath)
+      const sanitizedPath = FileSystemService.sanitizePath(filePath)
       const normalizedPath = path.normalize(sanitizedPath)
       const stats = await fs.stat(normalizedPath).catch(() => null)
 
@@ -442,7 +442,7 @@ class FileSystemService extends IpcService {
         return false
       }
 
-      const sanitizedPath = this.sanitizePath(filePath)
+      const sanitizedPath = FileSystemService.sanitizePath(filePath)
       const normalizedPath = path.normalize(sanitizedPath)
       const stats = await fs.stat(normalizedPath)
       if (!stats.isFile()) {
@@ -460,7 +460,7 @@ class FileSystemService extends IpcService {
     }
   }
 
-  private sanitizePath(target: string): string {
+  private static sanitizePath(target: string): string {
     return target.trim().replace(/^['"]|['"]$/g, '')
   }
 
@@ -544,7 +544,7 @@ class FileSystemService extends IpcService {
    */
   private async openNotificationTarget(filePaths: string[], downloadPath: string): Promise<void> {
     for (const filePath of filePaths) {
-      const sanitizedPath = this.sanitizePath(filePath)
+      const sanitizedPath = FileSystemService.sanitizePath(filePath)
       const normalizedPath = path.normalize(sanitizedPath)
       const stats = await fs.stat(normalizedPath).catch(() => null)
 
@@ -564,7 +564,7 @@ class FileSystemService extends IpcService {
       return
     }
 
-    const normalizedDownloadPath = path.normalize(this.sanitizePath(downloadPath))
+    const normalizedDownloadPath = path.normalize(FileSystemService.sanitizePath(downloadPath))
     const result = await shell.openPath(normalizedDownloadPath)
     if (result) {
       scopedLoggers.system.error('Failed to open notification download path:', result)
@@ -658,7 +658,7 @@ class FileSystemService extends IpcService {
         return false
       }
 
-      const sanitizedPath = this.sanitizePath(filePath)
+      const sanitizedPath = FileSystemService.sanitizePath(filePath)
       const normalizedPath = path.normalize(sanitizedPath)
 
       const stats = await fs.stat(normalizedPath).catch(() => null)
@@ -673,12 +673,17 @@ class FileSystemService extends IpcService {
   /** Delete a resolved path; optionally treat an already removed file as successful cleanup. */
   @IpcMethod()
   async deleteFile(_context: IpcContext, filePath: string, allowMissing = false): Promise<boolean> {
+    return await FileSystemService.deleteLocalFile(filePath, allowMissing)
+  }
+
+  /** Delete a file using the same path and error handling for all Desktop IPC callers. */
+  static async deleteLocalFile(filePath: string, allowMissing = false): Promise<boolean> {
     try {
       if (!filePath) {
         return false
       }
 
-      const sanitizedPath = this.sanitizePath(filePath)
+      const sanitizedPath = FileSystemService.sanitizePath(filePath)
       const normalizedPath = path.normalize(sanitizedPath)
 
       const stats = await fs.stat(normalizedPath).catch((error) => {

@@ -86,6 +86,9 @@ export const pickOneClickSelectedFormat = (
   videoInfo: VideoInfo | null | undefined,
   settings: Pick<AppSettings, 'oneClickDownloadType' | 'oneClickQuality'>
 ): VideoFormat | undefined => {
+  if (settings.oneClickDownloadType === 'subtitles') {
+    return undefined
+  }
   const formats = videoInfo?.formats ?? []
 
   if (settings.oneClickDownloadType === 'audio') {

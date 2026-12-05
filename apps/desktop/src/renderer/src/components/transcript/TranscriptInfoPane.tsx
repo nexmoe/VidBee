@@ -132,7 +132,7 @@ export function TranscriptInfoPane(info: TranscriptInfoFields) {
   }
 
   return (
-    <div className="pb-3" data-testid="transcript-info">
+    <div className="select-text pb-3" data-testid="transcript-info">
       {groups.map((group) => (
         <section data-testid={`transcript-info-group-${group.key}`} key={group.key}>
           <h3 className="bg-muted/50 px-4 py-1.5 font-medium text-muted-foreground text-xs">

@@ -6,6 +6,10 @@ import type {
   SpeakerCount
 } from '@vidbee/transcription'
 import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
+import {
+  isTranscriptWorkflowSkill,
+  type TranscriptWorkflowSkill
+} from '../../../shared/transcript-workflow'
 import { loadCloudTranscriptionModels } from '../../lib/cloud-transcription'
 import {
   cancelVideoSubtitleExport,
@@ -106,13 +110,17 @@ class TranscriptService extends IpcService {
     return getTranscriptStatusMap()
   }
 
+  /** Import one batch and optionally request a skill for each completed transcript. */
   @IpcMethod()
   async importLocal(
     _context: IpcContext,
-    input: { paths: string[] }
+    input: { paths: string[]; skill?: TranscriptWorkflowSkill }
   ): Promise<ImportLocalMediaResult> {
+    if (input.skill !== undefined && !isTranscriptWorkflowSkill(input.skill)) {
+      throw new Error('Unsupported transcript skill')
+    }
     await startDesktopTaskQueue()
-    return importLocalMediaForTranscription(input.paths)
+    return importLocalMediaForTranscription(input.paths, input.skill)
   }
 
   @IpcMethod()

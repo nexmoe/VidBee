@@ -1,5 +1,5 @@
 import { Button } from '@renderer/components/ui/button'
-import { CardContent, CardHeader } from '@renderer/components/ui/card'
+import { CardContent } from '@renderer/components/ui/card'
 import { Checkbox } from '@renderer/components/ui/checkbox'
 import {
   Dialog,
@@ -16,6 +16,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@renderer/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { cn } from '@renderer/lib/utils'
 import { DownloadEmptyState } from '@vidbee/ui/components/ui/download-empty-state'
 import {
@@ -29,8 +30,8 @@ import {
   listDownloadPlatformCounts,
   matchesDownloadPlatformFilter
 } from '@vidbee/ui/lib/download-platform'
-import { useAtomValue, useSetAtom, useStore } from 'jotai'
-import { ChevronDown, Layers, ListFilter } from 'lucide-react'
+import { useAtomValue, useSetAtom } from 'jotai'
+import { ChevronDown, Layers, LayoutDashboard, LayoutList, ListFilter } from 'lucide-react'
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -50,11 +51,18 @@ import {
 import { useDownloadOriginContexts } from '../../hooks/use-download-origin-contexts'
 import { useDownloadSelection } from '../../hooks/use-download-selection'
 import { useExtensionCookieConnection } from '../../hooks/use-extension-cookie-connection'
+import {
+  type DownloadListLayout,
+  loadDownloadListLayout,
+  saveDownloadListLayout
+} from '../../lib/download-list-masonry'
 import { buildDownloadListModel } from '../../lib/download-list-rows'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
+import { isTaskRecordActive, matchesTaskCategoryFilter } from '../../lib/task-pipeline'
 import { buildTranscriptPlaybackInput } from '../../lib/transcript-playback-source'
 import { flyCoverToPlaylistButton } from '../../lib/transcript-playlist-fly'
+import { agentTasksByDownloadAtom } from '../../store/agent-tasks'
 import type { DownloadRecord } from '../../store/downloads'
 import {
   downloadsArrayAtom,
@@ -66,7 +74,7 @@ import { takePlaybackSessionAtom } from '../../store/transcript-playback'
 import { addPlaybackPlaylistItemsAtom } from '../../store/transcript-playlist'
 import { transcriptMapAtom } from '../../store/transcripts'
 import { ScrollArea } from '../ui/scroll-area'
-import { DownloadDialog } from './DownloadDialog'
+import { DownloadHistoryMasonryList } from './DownloadHistoryMasonryList'
 import { DownloadHistoryVirtualList } from './DownloadHistoryVirtualList'
 import { DownloadSelectionContextMenuItems } from './DownloadSelectionContextMenuItems'
 import { usePlaylistExpanded } from './playlist-expanded-state'
@@ -76,6 +84,14 @@ const SOURCE_FILTER_OPTIONS = [
   ['manual', 'download.createdManually'],
   ['agent', 'download.createdByAgent'],
   ['subscription', 'download.createdBySubscription']
+] as const
+
+const TASK_FILTER_OPTIONS = [
+  ['all', 'download.taskQueue.filters.all'],
+  ['active', 'download.taskQueue.filters.active'],
+  ['download', 'download.taskQueue.filters.download'],
+  ['transcript', 'download.taskQueue.filters.transcript'],
+  ['media', 'download.taskQueue.filters.media']
 ] as const
 
 type ConfirmAction =
@@ -131,33 +147,100 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
   return tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT'
 }
 
+/** Render one compact library filter with a single selected option. */
+function DownloadHistoryFilter<Value extends string>({
+  name,
+  label,
+  options,
+  value,
+  onChange
+}: {
+  name: 'source' | 'task'
+  label: string
+  options: readonly [readonly [Value, string], ...(readonly [Value, string])[]]
+  value: Value
+  onChange: (value: Value) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          aria-label={label}
+          className={cn(
+            'h-7 max-w-40 gap-1.5 rounded-full border border-black/[0.08] px-2.5 text-xs dark:border-white/12 [&_svg]:size-3.5',
+            value === 'all'
+              ? 'text-muted-foreground'
+              : 'border-transparent bg-muted text-foreground'
+          )}
+          data-testid={`download-${name}-filter`}
+          size="sm"
+          variant="ghost"
+        >
+          <ListFilter />
+          <span className="truncate">
+            {t(options.find(([option]) => option === value)?.[1] ?? options[0][1])}
+          </span>
+          <ChevronDown className="opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-40 rounded-xl" sideOffset={6}>
+        <DropdownMenuRadioGroup
+          onValueChange={(nextValue) => {
+            const option = options.find(([key]) => key === nextValue)
+            if (option) {
+              onChange(option[0])
+            }
+          }}
+          value={value}
+        >
+          {options.map(([key, optionLabel]) => (
+            <DropdownMenuRadioItem
+              className="rounded-lg text-xs"
+              data-source-filter={name === 'source' ? key : undefined}
+              data-task-filter={name === 'task' ? key : undefined}
+              key={key}
+              value={key}
+            >
+              {t(optionLabel)}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 interface UnifiedDownloadHistoryProps {
   topContent?: ReactNode
-  onOpenSupportedSites?: () => void
   onOpenSettings?: () => void
   onOpenCookiesSettings?: () => void
 }
 
+/** Render the desktop library with shared filtering and selection across layouts. */
 export function UnifiedDownloadHistory({
   topContent,
-  onOpenSupportedSites,
   onOpenSettings,
   onOpenCookiesSettings
 }: UnifiedDownloadHistoryProps) {
   const { t } = useTranslation()
   const allRecords = useAtomValue(downloadsArrayAtom)
+  const transcriptMap = useAtomValue(transcriptMapAtom)
+  const agentTasksByDownload = useAtomValue(agentTasksByDownloadAtom)
   const removeHistoryRecords = useSetAtom(removeHistoryRecordsAtom)
   const removeHistoryRecordsByPlaylist = useSetAtom(removeHistoryRecordsByPlaylistAtom)
   const addPlaylistItems = useSetAtom(addPlaybackPlaylistItemsAtom)
   const takePlaybackSession = useSetAtom(takePlaybackSessionAtom)
-  const store = useStore()
   const settings = useAtomValue(settingsAtom)
   const extensionConnection = useExtensionCookieConnection()
   const [platformFilter, setPlatformFilter] = useState(ALL_DOWNLOAD_PLATFORM_FILTER)
-  const [originFilter, setOriginFilter] = useState('all')
+  const [originFilter, setOriginFilter] = useState<(typeof SOURCE_FILTER_OPTIONS)[number][0]>('all')
+  const [taskFilter, setTaskFilter] = useState<(typeof TASK_FILTER_OPTIONS)[number][0]>('all')
+  const [layout, setLayout] = useState<DownloadListLayout>(loadDownloadListLayout)
   const listRef = useRef<HTMLDivElement>(null)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const prefixRef = useRef<HTMLDivElement>(null)
+  const filterBarRef = useRef<HTMLDivElement>(null)
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
   const [alsoDeleteFiles, setAlsoDeleteFiles] = useState(false)
@@ -187,21 +270,54 @@ export function UnifiedDownloadHistory({
     return allRecords.filter(
       (record) =>
         matchesDownloadPlatformFilter(record.url, platformFilter) &&
-        (originFilter === 'all' || (record.origin ?? 'manual') === originFilter)
+        (originFilter === 'all' || (record.origin ?? 'manual') === originFilter) &&
+        matchesTaskCategoryFilter(
+          taskFilter,
+          record,
+          transcriptMap[record.id],
+          agentTasksByDownload[record.id]
+        )
     )
-  }, [allRecords, platformFilter, originFilter])
+  }, [agentTasksByDownload, allRecords, originFilter, platformFilter, taskFilter, transcriptMap])
   const originContexts = useDownloadOriginContexts(allRecords, originFilter, platformFilter)
   const { expand, isExpanded, toggle } = usePlaylistExpanded()
-  const listModel = useMemo(
-    () =>
-      buildDownloadListModel({
-        contexts: originContexts,
-        filtered: filteredRecords,
-        isExpanded,
-        records: allRecords
-      }),
-    [allRecords, filteredRecords, isExpanded, originContexts]
-  )
+  const historyList = useMemo(() => {
+    const contexts = originContexts.filter((record) =>
+      matchesTaskCategoryFilter(
+        taskFilter,
+        record,
+        transcriptMap[record.id],
+        agentTasksByDownload[record.id]
+      )
+    )
+    const input = {
+      contexts,
+      filtered: filteredRecords,
+      isExpanded,
+      records: allRecords
+    }
+    if (layout === 'masonry') {
+      return { layout, model: buildDownloadListModel(input) }
+    }
+    const activeIds = new Set(
+      [...filteredRecords, ...contexts]
+        .filter((record) =>
+          isTaskRecordActive(record, transcriptMap[record.id], agentTasksByDownload[record.id])
+        )
+        .map((record) => record.id)
+    )
+    return { layout, model: buildDownloadListModel({ ...input, activeIds }) }
+  }, [
+    agentTasksByDownload,
+    allRecords,
+    filteredRecords,
+    isExpanded,
+    layout,
+    originContexts,
+    taskFilter,
+    transcriptMap
+  ])
+  const listModel = historyList.model
 
   const visibleHistoryIds = useMemo(
     () =>
@@ -302,7 +418,6 @@ export function UnifiedDownloadHistory({
       return
     }
     addPlaylistItems(selectedInOrder)
-    const transcriptMap = store.get(transcriptMapAtom)
     const recordsById = new Map(historyRecords.map((record) => [record.id, record]))
     const firstPlayable = selectedInOrder
       .map((id) => recordsById.get(id) ?? null)
@@ -330,7 +445,10 @@ export function UnifiedDownloadHistory({
       const row = listRef.current?.querySelector(`[data-download-id="${firstPlayable.id}"]`)
       const image = row?.querySelector('img')
       flyCoverToPlaylistButton({
-        from: row?.querySelector('.aspect-video')?.getBoundingClientRect() ?? null,
+        from:
+          row
+            ?.querySelector('[data-download-transfer-cover], .aspect-video')
+            ?.getBoundingClientRect() ?? null,
         src: image?.currentSrc || image?.src || firstPlayable.thumbnail || null
       })
     }
@@ -498,6 +616,12 @@ export function UnifiedDownloadHistory({
     }
   }
 
+  /** Switch between the default list layout and the masonry waterfall layout, persisting locally. */
+  const handleLayoutChange = (nextLayout: DownloadListLayout): void => {
+    setLayout(nextLayout)
+    saveDownloadListLayout(nextLayout)
+  }
+
   /** Clear the selection when clicking unused scrollport space rather than rows or controls. */
   const handleBackgroundClick = (event: MouseEvent<HTMLDivElement>): void => {
     if (!(event.target instanceof Node && event.currentTarget.contains(event.target))) {
@@ -506,7 +630,7 @@ export function UnifiedDownloadHistory({
     if (
       event.target instanceof Element &&
       event.target.closest(
-        '[data-download-id], button, a, input, [role="checkbox"], [data-download-list-prefix]'
+        '[data-download-id], button, a, input, [role="checkbox"], [data-download-list-prefix], [data-download-filter-bar]'
       )
     ) {
       return
@@ -517,86 +641,50 @@ export function UnifiedDownloadHistory({
     }
   }
 
+  const listProps = {
+    expandPlaylist: expand,
+    isPlaylistExpanded: isExpanded,
+    listRef,
+    onContextMenuSelect: handleContextMenuSelect,
+    onDeletePlaylist:
+      originFilter === 'all' && taskFilter === 'all' ? handleRequestDeletePlaylist : undefined,
+    onSelectIds: selectIds,
+    onTogglePlaylist: toggle,
+    onToggleSelect: selectItem,
+    prefixRef,
+    selectedIds,
+    selectionActive: selectedCount > 0,
+    selectionContextMenu:
+      selectedRecords.length > 1 ? (
+        <DownloadSelectionContextMenuItems
+          onAddToPlaylist={handleAddSelectedToPlaylist}
+          onDelete={handleRequestDeleteSelected}
+          records={selectedRecords}
+        />
+      ) : undefined,
+    stickyHeaderRef: filterBarRef,
+    viewport
+  }
+
   return (
     // biome-ignore lint/a11y/useSemanticElements: library group scopes keyboard events for the list and floating toolbar
     <div className={cn('flex h-full flex-col')} onKeyDown={handleSelectionKeyDown} role="group">
-      <CardHeader className="z-50 gap-4 bg-background p-0 px-6 py-4 backdrop-blur">
-        <DownloadFilterBar
-          actions={
-            <div className="flex items-center gap-2">
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    aria-label={t('download.creationSource')}
-                    className={cn(
-                      'h-7 max-w-40 gap-1.5 rounded-full border border-black/[0.08] px-2.5 text-xs dark:border-white/12 [&_svg]:size-3.5',
-                      originFilter === 'all'
-                        ? 'text-muted-foreground'
-                        : 'border-transparent bg-muted text-foreground'
-                    )}
-                    data-testid="download-source-filter"
-                    size="sm"
-                    variant="ghost"
-                  >
-                    <ListFilter />
-                    <span className="truncate">
-                      {t(
-                        SOURCE_FILTER_OPTIONS.find(([value]) => value === originFilter)?.[1] ??
-                          'download.allSources'
-                      )}
-                    </span>
-                    <ChevronDown className="opacity-50" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-40 rounded-xl" sideOffset={6}>
-                  <DropdownMenuRadioGroup
-                    onValueChange={(value) => {
-                      setOriginFilter(value)
-                      clearSelection()
-                    }}
-                    value={originFilter}
-                  >
-                    {SOURCE_FILTER_OPTIONS.map(([value, label]) => (
-                      <DropdownMenuRadioItem
-                        className="rounded-lg text-xs"
-                        data-source-filter={value}
-                        key={value}
-                        value={value}
-                      >
-                        {t(label)}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <DownloadDialog
-                onOpenSettings={onOpenSettings}
-                onOpenSupportedSites={onOpenSupportedSites}
-              />
-            </div>
-          }
-          activeFilter={platformFilter}
-          filters={filters}
-          onFilterChange={(value) => {
-            setPlatformFilter(value)
-            clearSelection()
-          }}
-          overflowLabel={t('download.morePlatforms')}
-        />
-      </CardHeader>
       <ScrollArea
         className="flex-1 overflow-y-auto"
         viewportProps={{ onClick: handleBackgroundClick }}
         viewportRef={setViewport}
       >
-        <CardContent
-          className="w-full space-y-3 overflow-x-hidden p-0"
-          data-download-transfer-list=""
-        >
-          <div data-download-list-prefix="" ref={prefixRef}>
+        <CardContent className="w-full overflow-x-clip p-0" data-download-transfer-list="">
+          <div
+            className={topContent || showCookiesTip ? 'pb-2' : undefined}
+            data-download-list-prefix=""
+            ref={prefixRef}
+          >
             {topContent}
             {showCookiesTip && (
-              <div className="mx-6 mt-4 rounded-xl bg-muted/40 px-6 py-5">
+              <div
+                className={cn('mx-6 mb-4 rounded-xl bg-muted/40 px-6 py-5', !topContent && 'mt-4')}
+              >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex flex-col items-start gap-2.5">
                     <div className="space-y-1">
@@ -632,37 +720,112 @@ export function UnifiedDownloadHistory({
               </div>
             )}
           </div>
+          <div
+            className="sticky top-0 z-40 bg-background/95 px-6 py-3 backdrop-blur"
+            data-download-filter-bar=""
+            ref={filterBarRef}
+          >
+            <DownloadFilterBar
+              actions={
+                <div className="flex items-center gap-2">
+                  <DownloadHistoryFilter
+                    label={t('download.creationSource')}
+                    name="source"
+                    onChange={(value) => {
+                      setOriginFilter(value)
+                      clearSelection()
+                    }}
+                    options={SOURCE_FILTER_OPTIONS}
+                    value={originFilter}
+                  />
+                  <DownloadHistoryFilter
+                    label={t('download.taskQueue.filterLabel')}
+                    name="task"
+                    onChange={(value) => {
+                      setTaskFilter(value)
+                      clearSelection()
+                    }}
+                    options={TASK_FILTER_OPTIONS}
+                    value={taskFilter}
+                  />
+                  {/* biome-ignore lint/a11y/useSemanticElements: segmented layout switcher groups two pressed toggle buttons */}
+                  <div
+                    aria-label={t('download.layout')}
+                    className="relative grid h-7 grid-cols-2 items-center rounded-full border border-black/[0.08] bg-muted/40 p-0.5 dark:border-white/12"
+                    data-testid="download-layout-toggle"
+                    role="group"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'pointer-events-none absolute inset-y-0.5 start-0.5 w-[calc(50%-2px)] rounded-full bg-surface-3 shadow-surface-2 duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-safe:transition-transform',
+                        layout === 'masonry'
+                          ? 'translate-x-full rtl:-translate-x-full'
+                          : 'translate-x-0'
+                      )}
+                    />
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          aria-label={t('download.layoutList')}
+                          aria-pressed={layout === 'list'}
+                          className={cn(
+                            'relative z-10 inline-flex h-full w-7 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1',
+                            layout === 'list'
+                              ? 'text-foreground'
+                              : 'text-muted-foreground hover:text-foreground'
+                          )}
+                          data-layout-mode="list"
+                          onClick={() => handleLayoutChange('list')}
+                          type="button"
+                        >
+                          <LayoutList aria-hidden="true" className="size-3.5" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent sideOffset={6}>{t('download.layoutList')}</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          aria-label={t('download.layoutMasonry')}
+                          aria-pressed={layout === 'masonry'}
+                          className={cn(
+                            'relative z-10 inline-flex h-full w-7 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1',
+                            layout === 'masonry'
+                              ? 'text-foreground'
+                              : 'text-muted-foreground hover:text-foreground'
+                          )}
+                          data-layout-mode="masonry"
+                          onClick={() => handleLayoutChange('masonry')}
+                          type="button"
+                        >
+                          <LayoutDashboard aria-hidden="true" className="size-3.5" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent sideOffset={6}>{t('download.layoutMasonry')}</TooltipContent>
+                    </Tooltip>
+                  </div>
+                </div>
+              }
+              activeFilter={platformFilter}
+              filters={filters}
+              onFilterChange={(value) => {
+                setPlatformFilter(value)
+                clearSelection()
+              }}
+              overflowLabel={t('download.morePlatforms')}
+            />
+          </div>
           {listModel.rows.length === 0 ? (
             <DownloadEmptyState
               className="mx-6 mb-4"
               hint={t('download.ingestEmptyHint')}
               message={t('download.noItems')}
             />
+          ) : historyList.layout === 'masonry' ? (
+            <DownloadHistoryMasonryList {...listProps} model={historyList.model} />
           ) : (
-            <DownloadHistoryVirtualList
-              expandPlaylist={expand}
-              isPlaylistExpanded={isExpanded}
-              listRef={listRef}
-              model={listModel}
-              onContextMenuSelect={handleContextMenuSelect}
-              onDeletePlaylist={originFilter === 'all' ? handleRequestDeletePlaylist : undefined}
-              onSelectIds={selectIds}
-              onTogglePlaylist={toggle}
-              onToggleSelect={selectItem}
-              prefixRef={prefixRef}
-              selectedIds={selectedIds}
-              selectionActive={selectedCount > 0}
-              selectionContextMenu={
-                selectedRecords.length > 1 ? (
-                  <DownloadSelectionContextMenuItems
-                    onAddToPlaylist={handleAddSelectedToPlaylist}
-                    onDelete={handleRequestDeleteSelected}
-                    records={selectedRecords}
-                  />
-                ) : undefined
-              }
-              viewport={viewport}
-            />
+            <DownloadHistoryVirtualList {...listProps} model={historyList.model} />
           )}
         </CardContent>
       </ScrollArea>

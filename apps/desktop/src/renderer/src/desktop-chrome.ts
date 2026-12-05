@@ -5,7 +5,6 @@ export interface DesktopChromeContextValue {
   onOpenAbout: () => void
   onOpenCookiesSettings: () => void
   onOpenSettings: () => void
-  onOpenSupportedSites: () => void
   setTitleBar: (content: ReactNode) => void
 }
 

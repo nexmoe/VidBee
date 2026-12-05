@@ -63,14 +63,14 @@ const binaries = [
     }
   },
   {
-    label: 'Node.js',
+    label: 'QuickJS-ng',
     paths: {
-      win: ['node/node.exe'],
-      mac: ['node/node'],
-      linux: ['node/node']
+      win: ['quickjs/qjs.exe'],
+      mac: ['quickjs/qjs'],
+      linux: ['quickjs/qjs']
     },
     help: {
-      default: 'https://nodejs.org/en/download'
+      default: 'https://github.com/quickjs-ng/quickjs/releases'
     }
   }
 ]

@@ -529,22 +529,6 @@ importers:
       vite:
         specifier: '>=8.2.1'
         version: 8.2.1(@types/node@22.19.21)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0)
-    optionalDependencies:
-      sherpa-onnx-darwin-arm64:
-        specifier: 1.13.8
-        version: 1.13.8
-      sherpa-onnx-darwin-x64:
-        specifier: 1.13.8
-        version: 1.13.8
-      sherpa-onnx-linux-arm64:
-        specifier: 1.13.8
-        version: 1.13.8
-      sherpa-onnx-linux-x64:
-        specifier: 1.13.8
-        version: 1.13.8
-      sherpa-onnx-win-x64:
-        specifier: 1.13.8
-        version: 1.13.8
 
   apps/extension:
     dependencies:
@@ -965,6 +949,9 @@ importers:
       react-resizable-panels:
         specifier: ^4.12.3
         version: 4.12.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      shiki:
+        specifier: 3.23.0
+        version: 3.23.0
       sonner:
         specifier: ^2.0.7
         version: 2.0.8(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)

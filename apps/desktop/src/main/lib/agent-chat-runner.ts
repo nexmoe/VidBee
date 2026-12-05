@@ -110,6 +110,7 @@ import { loadCloudCapabilities } from './cloud-capabilities'
 import { getDesktopTaskQueueRef, peekDesktopTaskQueueRef } from './queue-ref'
 
 interface ActiveAgentRun {
+  discarded?: boolean
   analyticsOrigin: 'manual' | 'automatic'
   analyticsProviderType?: 'cloud' | 'byok'
   thread: AgentThread
@@ -250,6 +251,9 @@ function persist(
   immediate = false,
   scope?: SaveScope
 ): boolean {
+  if (entry.discarded) {
+    return true
+  }
   const status =
     type === 'run.retrying'
       ? 'retrying'
@@ -333,12 +337,24 @@ function resolveAgentPrompt(promptId: string, hasSource = true): AiPrompt {
   return prompt
 }
 
+/** Reject new work for video conversations while their source is being deleted. */
+function requireAgentVideo(downloadId: string): void {
+  if (downloadId === AGENT_WORKSPACE_ID) {
+    return
+  }
+  const queue = peekDesktopTaskQueueRef()
+  if (!queue?.get(downloadId) || queue.isRemoving(downloadId)) {
+    throw new Error('Video no longer exists')
+  }
+}
+
 /** Open a thread while preserving an in-flight execution's identity. */
 export function openAgentThread(
   downloadId: string,
   promptId: string,
   threadId?: string
 ): AgentThread {
+  requireAgentVideo(downloadId)
   if (downloadId === AGENT_WORKSPACE_ID && promptId !== AI_CHAT_PROMPT_ID) {
     throw new Error('Standalone conversations must use the chat agent')
   }
@@ -359,9 +375,7 @@ export function createAgentThread(downloadId: string): AgentThread {
   if (!downloadId || downloadId.length > 256) {
     throw new Error('Invalid thread identity')
   }
-  if (downloadId !== AGENT_WORKSPACE_ID && !peekDesktopTaskQueueRef()?.get(downloadId)) {
-    throw new Error('Video no longer exists')
-  }
+  requireAgentVideo(downloadId)
   const thread = getAgentChatStore().create(downloadId, AI_CHAT_PROMPT_ID)
   broadcastCatalog(thread, 'thread.created', agentCatalogUpsert(thread))
   return publicAgentThread(thread)
@@ -388,6 +402,7 @@ export function sendAgentMessage(
   input: AgentChatInput,
   origin: 'manual' | 'automatic' = 'manual'
 ): AgentThread {
+  requireAgentVideo(input.downloadId)
   if (
     (input.thinkingLevel !== undefined && !AGENT_THINKING_LEVELS.includes(input.thinkingLevel)) ||
     (input.transcriptText !== undefined &&
@@ -426,9 +441,6 @@ export function sendAgentMessage(
     throw new Error('Standalone conversations must use the chat agent')
   }
   const prompt = resolveAgentPrompt(thread.promptId, hasSource)
-  if (input.downloadId !== AGENT_WORKSPACE_ID && !getDesktopTaskQueueRef().get(input.downloadId)) {
-    throw new Error('Video no longer exists')
-  }
   const instruction = resolveAiPromptContent(prompt.content, input.uiLanguage ?? 'en')
   let text = input.text?.trim()
   let imageIds = input.imageIds ?? []
@@ -644,15 +656,26 @@ export async function stopAllAgentRuns(): Promise<void> {
   await Promise.all([...active.keys()].map(stopAgentRun))
 }
 
-/** Delete only agent-owned state and artifacts after its source video is removed. */
+/** Stop video conversations and independent runs using this video as their source. */
+export async function stopAgentRunsForVideos(downloadIds: ReadonlySet<string>): Promise<void> {
+  const relatedRuns = [...active.values()].filter(
+    (entry) =>
+      downloadIds.has(entry.thread.downloadId) ||
+      (entry.run.sourceDownloadId && downloadIds.has(entry.run.sourceDownloadId))
+  )
+  await Promise.all(relatedRuns.map((entry) => stopAgentRun(entry.thread.id)))
+  for (const entry of relatedRuns) {
+    if (downloadIds.has(entry.thread.downloadId)) {
+      entry.discarded = true
+      clearTimeout(entry.flush)
+    }
+  }
+}
+
+/** Delete the stored conversations and agent-owned files for a video. */
 export async function deleteAgentVideo(downloadId: string): Promise<void> {
   const store = getAgentChatStore()
   const threadIds = store.listVideo(downloadId)
-  for (const entry of active.values()) {
-    if (entry.thread.downloadId === downloadId) {
-      await stopAgentRun(entry.thread.id)
-    }
-  }
   for (const threadId of threadIds) {
     await rm(agentMediaDirectory(threadId), { recursive: true, force: true })
     await rm(join(app.getPath('userData'), 'agent', 'tasks', threadId), {
@@ -1294,6 +1317,7 @@ async function selectRunVideo(ctx: AgentRunContext, id: string): Promise<Record<
   }
   await access(task.output.filePath)
   ctx.entry.controller.signal.throwIfAborted()
+  requireAgentVideo(id)
   const previous = ctx.source.evidenceSource
   const previousId = ctx.source.downloadId
   ctx.source = buildAgentRunSource(
@@ -1819,7 +1843,9 @@ async function prepareRun(ctx: AgentRunContext): Promise<void> {
     const { waitForDesktopTaskQueueReady } = await import('./task-queue-host')
     await waitForDesktopTaskQueueReady(controller.signal)
   }
-  const selectedTask = selectedId ? peekDesktopTaskQueueRef()?.get(selectedId) : undefined
+  const queue = peekDesktopTaskQueueRef()
+  const selectedTask =
+    selectedId && !queue?.isRemoving(selectedId) ? queue?.get(selectedId) : undefined
   ctx.source = buildAgentRunSource(
     selectedTask?.status === 'completed' && isMediaTaskKind(selectedTask.kind)
       ? { downloadId: selectedTask.id, promptId: thread.promptId }

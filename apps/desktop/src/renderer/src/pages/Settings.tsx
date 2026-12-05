@@ -33,13 +33,7 @@ import { Switch } from '@renderer/components/ui/switch'
 import { TabItem, TabPanel, Tabs, TabsList } from '@renderer/components/ui/tabs'
 import { TitleBar } from '@renderer/components/ui/title-bar'
 import { AGENT_PERMISSION_MODES, parseAgentPermissionMode } from '@shared/agent-permissions'
-import {
-  type DownloadMirror,
-  defaultSettings,
-  type FilenameStyle,
-  type OneClickContainerOption,
-  type OneClickQualityPreset
-} from '@shared/types'
+import { type DownloadMirror, defaultSettings, type FilenameStyle } from '@shared/types'
 import { useNavigate, useRouteContext, useSearch } from '@tanstack/react-router'
 import {
   FILENAME_STYLE_PREVIEWS,
@@ -299,134 +293,6 @@ export function Settings() {
                       </Select>
                     </ItemActions>
                   </Item>
-                </ItemGroup>
-
-                <ItemGroup>
-                  <Item variant="muted">
-                    <ItemContent>
-                      <ItemTitle>{t('settings.oneClickDownload')}</ItemTitle>
-                      <ItemDescription>{t('settings.oneClickDownloadDescription')}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        checked={settings.oneClickDownload}
-                        label=""
-                        onToggle={() =>
-                          handleSettingChange('oneClickDownload', !settings.oneClickDownload)
-                        }
-                      />
-                    </ItemActions>
-                  </Item>
-
-                  {settings.oneClickDownload && (
-                    <>
-                      <ItemSeparator />
-                      <Item variant="muted">
-                        <ItemContent>
-                          <ItemTitle>{t('settings.oneClickDownloadType')}</ItemTitle>
-                          <ItemDescription>
-                            {t('settings.oneClickDownloadTypeDescription')}
-                          </ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                          <Select
-                            onValueChange={(value) =>
-                              handleSettingChange('oneClickDownloadType', value)
-                            }
-                            value={settings.oneClickDownloadType}
-                          >
-                            <SelectTrigger className="w-32">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="video">{t('download.video')}</SelectItem>
-                              <SelectItem value="audio">{t('download.audio')}</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </ItemActions>
-                      </Item>
-                      <ItemSeparator />
-                      <Item variant="muted">
-                        <ItemContent>
-                          <ItemTitle>{t('settings.oneClickQuality')}</ItemTitle>
-                          <ItemDescription>
-                            {t('settings.oneClickQualityDescription')}
-                          </ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                          <Select
-                            onValueChange={(value) =>
-                              handleSettingChange('oneClickQuality', value as OneClickQualityPreset)
-                            }
-                            value={settings.oneClickQuality}
-                          >
-                            <SelectTrigger className="w-40">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="best">
-                                {t('settings.oneClickQualityOptions.best')}
-                              </SelectItem>
-                              <SelectItem value="good">
-                                {t('settings.oneClickQualityOptions.good')}
-                              </SelectItem>
-                              <SelectItem value="normal">
-                                {t('settings.oneClickQualityOptions.normal')}
-                              </SelectItem>
-                              <SelectItem value="bad">
-                                {t('settings.oneClickQualityOptions.bad')}
-                              </SelectItem>
-                              <SelectItem value="worst">
-                                {t('settings.oneClickQualityOptions.worst')}
-                              </SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </ItemActions>
-                      </Item>
-                      <ItemSeparator />
-                      <Item variant="muted">
-                        <ItemContent>
-                          <ItemTitle>{t('settings.oneClickContainer')}</ItemTitle>
-                          <ItemDescription>
-                            {t('settings.oneClickContainerDescription')}
-                          </ItemDescription>
-                          <WebmThumbnailNotice container={settings.oneClickContainer} />
-                        </ItemContent>
-                        <ItemActions>
-                          <Select
-                            onValueChange={(value) =>
-                              handleSettingChange(
-                                'oneClickContainer',
-                                value as OneClickContainerOption
-                              )
-                            }
-                            value={settings.oneClickContainer ?? 'auto'}
-                          >
-                            <SelectTrigger className="w-40">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="auto">
-                                {t('settings.oneClickContainerOptions.auto')}
-                              </SelectItem>
-                              <SelectItem value="mp4">
-                                {t('settings.oneClickContainerOptions.mp4')}
-                              </SelectItem>
-                              <SelectItem value="mkv">
-                                {t('settings.oneClickContainerOptions.mkv')}
-                              </SelectItem>
-                              <SelectItem value="webm">
-                                {t('settings.oneClickContainerOptions.webm')}
-                              </SelectItem>
-                              <SelectItem value="original">
-                                {t('settings.oneClickContainerOptions.original')}
-                              </SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </ItemActions>
-                      </Item>
-                    </>
-                  )}
                 </ItemGroup>
 
                 <ItemGroup>

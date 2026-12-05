@@ -1,21 +1,31 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { link, lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
+import type { YtDlpTaskOptions } from '@vidbee/downloader-core'
 import {
   classify,
   EMPTY_PROGRESS,
   type Executor,
   type ExecutorContext,
   type ExecutorEvents,
+  type ExecutorFinishEvent,
   type ExecutorRun,
+  type MediaTransformOutputSummary,
   readPidStartTime,
   sanitizeOutput
 } from '@vidbee/task-queue'
 import { backgroundChildSpawnOptions, lowerChildPriority } from '@vidbee/task-queue/process'
-import { buildMediaTransformArgs, mediaTransformSchema } from '../../shared/media-transform'
+import {
+  buildMediaTransformArgs,
+  getMediaTransformOperation,
+  queuedMediaTransformSchema
+} from '../../shared/media-transform'
+import { isAudioTransformFormat } from '../../shared/media-transform-formats'
+import type { TaskProgressStage } from '../../shared/types'
 import { ffmpegManager } from './ffmpeg-manager'
 import { createKeyedCoalescer, PROGRESS_IPC_INTERVAL_MS } from './ipc-coalescer'
 import { probeLocalMedia } from './media-probe'
+import { encodeVideoToTargetSize } from './video-compression'
 
 /**
  * Read the last `out_time_us=` integer from an ffmpeg progress buffer.
@@ -69,11 +79,26 @@ export function classifyMediaTransformError(error: unknown) {
   return classified
 }
 
+const TRANSFORM_STAGES = {
+  'extract-audio': 'extracting-audio',
+  trim: 'trimming',
+  convert: 'converting',
+  'compress-video': 'converting'
+} as const satisfies Record<MediaTransformOutputSummary['operation'], TaskProgressStage>
+
 /** Execute conversions inside the common queue with durable logs and cancellable attempts. */
 export class MediaTransformExecutor implements Executor {
+  private readonly downloader: Executor
+
+  /** Reuse the normal downloader for homepage conversions from a link. */
+  constructor(downloader: Executor) {
+    this.downloader = downloader
+  }
+
   /** Create one process attempt; publish success only after an atomic, non-overwriting commit. */
   run(context: ExecutorContext, events: ExecutorEvents): ExecutorRun {
     let child: ChildProcess | undefined
+    let downloadRun: ExecutorRun | undefined
     let cancelled = false
     const controller = new AbortController()
     let stderr = ''
@@ -81,114 +106,295 @@ export class MediaTransformExecutor implements Executor {
     let work: string | undefined
     const identity = { taskId: context.taskId, attemptId: context.attemptId }
     /** Reap the owned child before the queue transitions to paused or cancelled. */
-    const cancel = async (): Promise<void> => {
+    const cancel = async (timeout?: number): Promise<void> => {
       cancelled = true
       controller.abort()
       child?.kill('SIGKILL')
-      await done
-    }
-    const done = (async () => {
       try {
-        const input = mediaTransformSchema.parse(context.input.options?.transform)
-        const source = String(context.input.options?.sourceFilePath ?? '')
-        const directory = String(context.input.options?.outputDirectory ?? '')
-        if (
-          !(path.isAbsolute(source) && path.isAbsolute(directory) && (await lstat(source)).isFile())
-        ) {
-          throw new Error(
-            'Conversion requires an existing local media file and absolute output directory'
-          )
+        await downloadRun?.cancel(timeout)
+      } finally {
+        await done
+      }
+    }
+    const done = (async (): Promise<ExecutorFinishEvent> => {
+      try {
+        const options = context.input.options
+        const input = queuedMediaTransformSchema.parse(options?.transform)
+        const operation = getMediaTransformOperation(input)
+        const targetSize = input.targetSizeBytes
+        const remote = options?.downloadSource === true
+        const firstEncodeStep = remote ? 2 : 1
+        const stepTotal = firstEncodeStep + (targetSize === undefined ? 0 : 1)
+        /** Publish an encoding step or an indeterminate preparation stage. */
+        const emitStep = (
+          stage: TaskProgressStage,
+          stepIndex: number,
+          percent: number | null,
+          enteredProcessing = true
+        ): void => {
+          events.onProgress({
+            ...identity,
+            enteredProcessing,
+            progress: {
+              ...EMPTY_PROGRESS,
+              stage,
+              stepIndex,
+              stepTotal,
+              percent,
+              indeterminate: percent === null,
+              ticks: Date.now()
+            }
+          })
+        }
+        const directory = String(options?.outputDirectory ?? '')
+        if (!path.isAbsolute(directory)) {
+          throw new Error('Conversion requires an absolute output directory')
+        }
+        if (remote) {
+          emitStep('downloading-source', 1, null, false)
+        } else {
+          emitStep('probing', firstEncodeStep, null)
         }
         const ffmpeg = await ffmpegManager.ensureInitialized()
+        controller.signal.throwIfAborted()
         await mkdir(directory, { recursive: true })
         work = await mkdtemp(path.join(directory, '.convert-'))
-        const temporary = path.join(work, `output.${input.format}`)
-        const target = path.join(directory, `${context.taskId}.${input.format}`)
-        if (cancelled) {
-          throw new Error('Cancelled')
+        controller.signal.throwIfAborted()
+        let source = String(options?.sourceFilePath ?? '')
+        let sourceDuration = Number(options?.durationSeconds)
+        if (remote) {
+          const sourceDirectory = path.join(work, 'source')
+          await mkdir(sourceDirectory)
+          controller.signal.throwIfAborted()
+          const automatic = input.format === 'auto'
+          const type =
+            input.format !== 'auto' && isAudioTransformFormat(input.format) ? 'audio' : 'video'
+          const downloadOptions: YtDlpTaskOptions = {
+            type,
+            format: automatic
+              ? 'bestvideo+bestaudio/best/bestvideo/bestaudio'
+              : type === 'audio'
+                ? 'bestaudio/best'
+                : undefined,
+            customDownloadPath: sourceDirectory,
+            customFilenameTemplate: '%(title).100B.%(ext)s',
+            firstPlaylistItemOnly: true,
+            settings: options?.settings as YtDlpTaskOptions['settings']
+          }
+          const downloaded = await new Promise<ExecutorFinishEvent>((resolve) => {
+            downloadRun = this.downloader.run(
+              {
+                ...context,
+                input: { kind: type, url: context.input.url, options: { ...downloadOptions } }
+              },
+              {
+                ...events,
+                onFinish: resolve,
+                onProcessing: undefined,
+                /** Keep yt-dlp metrics scoped to the source download step. */
+                onProgress: ({ progress, ...event }) =>
+                  events.onProgress({
+                    ...event,
+                    enteredProcessing: false,
+                    progress: {
+                      ...progress,
+                      stage: 'downloading-source',
+                      stepIndex: 1,
+                      stepTotal,
+                      indeterminate: progress.percent === null
+                    }
+                  })
+              }
+            )
+          })
+          downloadRun = undefined
+          controller.signal.throwIfAborted()
+          if (downloaded.result.type !== 'success') {
+            return downloaded
+          }
+          const output = downloaded.result.output
+          source = output.filePath ?? ''
+          if (
+            !(
+              path.isAbsolute(source) && path.relative(sourceDirectory, path.dirname(source)) === ''
+            )
+          ) {
+            throw new Error(
+              'The downloaded conversion source was saved outside its working directory'
+            )
+          }
+          sourceDuration = Number(output.durationMs) / 1000
+          emitStep('downloading-source', 1, 1, false)
+          emitStep('probing', firstEncodeStep, null)
         }
-        await new Promise<void>((resolve, reject) => {
-          child = spawn(ffmpeg, buildMediaTransformArgs(input, source, temporary), {
-            shell: false,
-            windowsHide: true,
-            stdio: ['ignore', 'pipe', 'pipe'],
-            ...backgroundChildSpawnOptions()
-          })
-          lowerChildPriority(child.pid)
-          const timeout = setTimeout(
-            () => {
-              child?.kill('SIGKILL')
-            },
-            6 * 60 * 60 * 1000
-          )
-          child.once('spawn', () => {
-            if (child?.pid) {
-              events.onSpawn({
-                ...identity,
-                pid: child.pid,
-                pidStartedAt: readPidStartTime(child.pid),
-                kind: 'ffmpeg',
-                spawnedAt: Date.now()
-              })
-            }
-          })
-          const duration = input.durationSeconds ?? Number(context.input.options?.durationSeconds)
-          const progressGate = createKeyedCoalescer<number>({
-            intervalMs: PROGRESS_IPC_INTERVAL_MS,
-            merge: (_pending, next) => next,
-            emit: (_key, microseconds) => {
-              events.onProgress({
-                ...identity,
-                enteredProcessing: true,
-                progress: {
-                  ...EMPTY_PROGRESS,
-                  percent:
-                    duration > 0 ? Math.min(0.99, microseconds / 1_000_000 / duration) : null,
-                  ticks: Date.now()
-                }
-              })
-            }
-          })
-          child.stdout?.on('data', (chunk: Buffer) => {
-            const text = chunk.toString()
-            stdout = (stdout + text).slice(-8000)
-            const microseconds = latestOutTimeUs(stdout)
-            if (microseconds !== null) {
-              progressGate.push('progress', microseconds)
-            }
-          })
-          child.stderr?.on('data', (chunk: Buffer) => {
-            const text = sanitizeOutput(chunk.toString())
-            stderr = (stderr + text).slice(-8000)
-            events.onStd({ ...identity, stream: 'stderr', line: text })
-          })
-          child.once('error', (error) => {
-            clearTimeout(timeout)
-            progressGate.dispose()
-            reject(error)
-          })
-          child.once('close', (code, signal) => {
-            clearTimeout(timeout)
-            progressGate.flush('progress')
-            progressGate.dispose()
-            if (code === 0) {
-              resolve()
-            } else {
-              reject(
-                Object.assign(
-                  new Error(`FFmpeg exited ${code}${signal ? ` (${signal})` : ''}: ${stderr}`),
-                  { code: signal ?? String(code) }
+        if (!path.isAbsolute(source)) {
+          throw new Error('Conversion requires an existing local media file')
+        }
+        const sourceStat = await lstat(source)
+        if (!sourceStat.isFile() || sourceStat.size === 0) {
+          throw new Error('Conversion requires a non-empty local media file')
+        }
+        const inspectSource =
+          input.format === 'auto' || targetSize !== undefined || !(sourceDuration > 0)
+        const sourceProbe = inspectSource ? await probeLocalMedia(source, controller.signal) : null
+        if (sourceProbe?.format?.duration) {
+          sourceDuration = Number(sourceProbe.format.duration)
+        }
+        const sourceHasVideo = sourceProbe?.streams.some(
+          ({ codec_type, disposition }) => codec_type === 'video' && !disposition?.attached_pic
+        )
+        const format = input.format === 'auto' ? (sourceHasVideo ? 'mp4' : 'm4a') : input.format
+        if (targetSize !== undefined) {
+          if (!(sourceHasVideo && Number.isFinite(sourceDuration)) || sourceDuration <= 0) {
+            throw Object.assign(
+              new Error('Target-size compression requires a video with a known duration'),
+              {
+                code: 'EINVAL'
+              }
+            )
+          }
+          if (sourceStat.size <= targetSize) {
+            throw Object.assign(new Error('The source video already fits within the target size'), {
+              code: 'EINVAL'
+            })
+          }
+        }
+        const name =
+          options?.homeReceipt === true
+            ? `${path.basename(source, path.extname(source)).slice(0, 60)}-${context.taskId.slice(0, 13)}`
+            : context.taskId
+        const temporary = path.join(work, `output.${format}`)
+        const target = path.join(directory, `${name}.${format}`)
+        const inputDuration = input.durationSeconds ?? sourceDuration - (input.startSeconds ?? 0)
+        /** Run one encoding pass while keeping the current FFmpeg process cancellable. */
+        const encode = (
+          args: string[],
+          stage: TaskProgressStage,
+          stepIndex: number
+        ): Promise<void> => {
+          controller.signal.throwIfAborted()
+          const determinate = inputDuration > 0 && stage !== 'compressing-retry'
+          const maxPercent = targetSize === undefined ? 0.99 : 1
+          emitStep(stage, stepIndex, determinate ? 0 : null)
+          let progressBuffer = ''
+          return new Promise<void>((resolve, reject) => {
+            child = spawn(ffmpeg, args, {
+              shell: false,
+              windowsHide: true,
+              stdio: ['ignore', 'pipe', 'pipe'],
+              ...backgroundChildSpawnOptions()
+            })
+            lowerChildPriority(child.pid)
+            const timeout = setTimeout(
+              () => {
+                child?.kill('SIGKILL')
+              },
+              6 * 60 * 60 * 1000
+            )
+            child.once('spawn', () => {
+              if (child?.pid) {
+                events.onSpawn({
+                  ...identity,
+                  pid: child.pid,
+                  pidStartedAt: readPidStartTime(child.pid),
+                  kind: 'ffmpeg',
+                  spawnedAt: Date.now()
+                })
+              }
+            })
+            const progressGate = createKeyedCoalescer<number>({
+              intervalMs: PROGRESS_IPC_INTERVAL_MS,
+              merge: (_pending, next) => next,
+              emit: (_key, microseconds) => {
+                emitStep(
+                  stage,
+                  stepIndex,
+                  Math.min(maxPercent, microseconds / 1_000_000 / inputDuration)
                 )
-              )
-            }
+              }
+            })
+            child.stdout?.on('data', (chunk: Buffer) => {
+              const text = chunk.toString()
+              stdout = (stdout + text).slice(-8000)
+              if (determinate) {
+                progressBuffer = (progressBuffer + text).slice(-8000)
+                const microseconds = latestOutTimeUs(progressBuffer)
+                if (microseconds !== null) {
+                  progressGate.push('progress', microseconds)
+                }
+              }
+            })
+            child.stderr?.on('data', (chunk: Buffer) => {
+              const text = sanitizeOutput(chunk.toString())
+              stderr = (stderr + text).slice(-8000)
+              events.onStd({ ...identity, stream: 'stderr', line: text })
+            })
+            child.once('error', (error) => {
+              clearTimeout(timeout)
+              progressGate.dispose()
+              reject(error)
+            })
+            child.once('close', (code, signal) => {
+              clearTimeout(timeout)
+              progressGate.flush('progress')
+              progressGate.dispose()
+              if (code === 0) {
+                if (determinate) {
+                  emitStep(stage, stepIndex, maxPercent)
+                }
+                resolve()
+              } else {
+                reject(
+                  Object.assign(
+                    new Error(`FFmpeg exited ${code}${signal ? ` (${signal})` : ''}: ${stderr}`),
+                    { code: signal ?? String(code) }
+                  )
+                )
+              }
+            })
           })
-        })
+        }
+        if (targetSize === undefined) {
+          await encode(
+            buildMediaTransformArgs({ ...input, format }, source, temporary),
+            TRANSFORM_STAGES[operation],
+            firstEncodeStep
+          )
+        } else {
+          await encodeVideoToTargetSize({
+            source,
+            output: temporary,
+            maxBytes: targetSize,
+            duration: sourceDuration,
+            hasAudio:
+              sourceProbe?.streams.some(({ codec_type }) => codec_type === 'audio') ?? false,
+            /** Keep retries on the final step while both passes are repeated. */
+            encode: (args, pass, retry) =>
+              encode(
+                args,
+                retry
+                  ? 'compressing-retry'
+                  : pass === 1
+                    ? 'compressing-pass-1'
+                    : 'compressing-pass-2',
+                retry ? stepTotal : firstEncodeStep + pass - 1
+              )
+          })
+        }
         if (cancelled) {
           throw new Error('Cancelled')
         }
         const stat = await lstat(temporary)
         if (!stat.isFile() || stat.size === 0) {
           throw new Error('FFmpeg output is missing or empty')
+        }
+        if (input.compression && stat.size >= sourceStat.size) {
+          throw Object.assign(
+            new Error(
+              'The compressed video would not be smaller than the original. Try a stronger compression level.'
+            ),
+            { code: 'EINVAL' }
+          )
         }
         const probe = await probeLocalMedia(temporary, controller.signal)
         const duration = Number(probe.format?.duration)
@@ -201,8 +407,13 @@ export class MediaTransformExecutor implements Executor {
         if (cancelled) {
           throw new Error('Cancelled')
         }
+        const hasAudio = probe.streams.some(({ codec_type }) => codec_type === 'audio')
+        const hasVideo = probe.streams.some(
+          ({ codec_type, disposition }) => codec_type === 'video' && !disposition?.attached_pic
+        )
+        const sourceFormat = path.extname(source).slice(1).toLowerCase()
         await link(temporary, target)
-        events.onFinish({
+        return {
           ...identity,
           result: {
             type: 'success',
@@ -210,16 +421,29 @@ export class MediaTransformExecutor implements Executor {
               filePath: target,
               size: stat.size,
               durationMs: Math.round(duration * 1000),
-              sha256: null
+              sha256: null,
+              hasAudioTrack: hasAudio,
+              mediaTransform: {
+                operation,
+                sourceSizeBytes: sourceStat.size,
+                outputSizeBytes: stat.size,
+                sourceFormat: sourceFormat || sourceProbe?.format?.format_name,
+                outputFormat: format,
+                startSeconds: input.startSeconds,
+                durationSeconds: input.durationSeconds ?? duration,
+                targetSizeBytes: targetSize,
+                hasAudio,
+                hasVideo
+              }
             }
           },
           closedAt: Date.now(),
           stdoutTail: stdout,
           stderrTail: stderr
-        })
+        }
       } catch (error) {
         const message = sanitizeOutput(error instanceof Error ? error.message : String(error))
-        events.onFinish({
+        return {
           ...identity,
           result: cancelled
             ? { type: 'cancelled' }
@@ -227,13 +451,14 @@ export class MediaTransformExecutor implements Executor {
           closedAt: Date.now(),
           stdoutTail: stdout,
           stderrTail: message
-        })
+        }
       } finally {
         if (work) {
           await rm(work, { recursive: true, force: true }).catch(() => undefined)
         }
       }
     })()
+    void done.then(events.onFinish)
     return { cancel, pause: cancel }
   }
 }

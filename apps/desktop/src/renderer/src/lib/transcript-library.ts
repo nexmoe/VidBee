@@ -101,16 +101,6 @@ export const resolveTranscriptWorkspaceView = (
 }
 
 /**
- * Start local ASR when the transcript page opens and no captions were imported.
- *
- * @param snapshot Compact status after `getForDownload` has tried caption import.
- */
-export const shouldAutoStartAsr = (snapshot: {
-  listState: TranscriptListState
-  sourceFilePath?: string | null
-}): boolean => snapshot.listState === 'none' && Boolean(snapshot.sourceFilePath)
-
-/**
  * True when local ASR is already queued or running, not a captions speaker overlay.
  *
  * @param snapshot Compact transcript status for the open download.

@@ -20,14 +20,15 @@ import {
 } from '@renderer/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import {
+  activeCreditSources,
   creditUsageBarSegments,
   formatAiCredits,
   hasSplitCreditSources
 } from '@renderer/lib/ai-credits'
 import { ipcEvents, ipcServices } from '@renderer/lib/ipc'
-import { buildLocalizedVidBeeUrl, withDesktopUtm } from '@renderer/lib/url'
+import { openDesktopPricing } from '@renderer/lib/pricing'
 import type {
-  DesktopAiCreditSnapshot,
+  DesktopAccountSubscription,
   DesktopAiCreditSourceUsage,
   DesktopAiCreditUsage,
   DesktopAiReservation,
@@ -97,11 +98,114 @@ function RemainingCreditTrack(props: { remainingLabel: string | null }) {
   )
 }
 
-type CreditBarTone = 'granted' | 'purchased'
+type CreditBarTone = keyof NonNullable<DesktopAiCreditUsage['bySource']>
 
 const CREDIT_BAR_TONE: Record<CreditBarTone, { track: string; used: string }> = {
   granted: { track: 'bg-chart-2/20', used: 'bg-chart-2' },
-  purchased: { track: 'bg-primary/20', used: 'bg-primary' }
+  purchased: { track: 'bg-primary/20', used: 'bg-primary' },
+  subscription: { track: 'bg-chart-4/20', used: 'bg-chart-4' }
+}
+
+const CREDIT_SOURCE_LABEL = {
+  granted: 'settings.account.grantedCredits',
+  purchased: 'settings.account.purchasedCredits',
+  subscription: 'settings.account.planCredits'
+} as const
+
+const PLAN_LABEL = {
+  free: 'settings.account.plans.free',
+  starter: 'settings.account.plans.starter',
+  plus: 'settings.account.plans.plus',
+  pro: 'settings.account.plans.pro'
+} as const
+
+/** Show the current Cloud entitlement, billing dates, and actions. */
+function SubscriptionPlan({
+  busy,
+  onManage,
+  onPricing,
+  onResume,
+  subscription
+}: {
+  busy: boolean
+  onManage: () => void
+  onPricing: () => void
+  onResume: () => void
+  subscription: DesktopAccountSubscription
+}) {
+  const { i18n, t } = useTranslation()
+  const { cancelAt, currentPeriodEnd, interval, limits, pendingEffectiveAt, pendingPlanId } =
+    subscription
+  const isPaidPlan = subscription.planId !== 'free'
+  const canRenew = isPaidPlan && subscription.status === 'active' && !cancelAt
+  const streamLimit = new Intl.NumberFormat(i18n.language).format(limits.concurrentStreams)
+
+  return (
+    <ItemGroup>
+      <Item variant="muted">
+        <ItemContent className="gap-3">
+          <div className="space-y-1">
+            <ItemTitle className="flex-wrap">
+              {t('settings.account.planTitle')}
+              <Badge variant="secondary">{t(PLAN_LABEL[subscription.planId])}</Badge>
+              {interval ? (
+                <Badge variant="outline">{t(`settings.account.billingInterval.${interval}`)}</Badge>
+              ) : null}
+            </ItemTitle>
+            <ItemDescription className="line-clamp-none">
+              {t('settings.account.planStreamLimit', { limit: streamLimit })}
+            </ItemDescription>
+          </div>
+          {subscription.status === 'past_due' ? (
+            <p
+              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive text-sm"
+              role="alert"
+            >
+              {t('settings.account.planPaymentFailed')}
+            </p>
+          ) : null}
+          {canRenew && currentPeriodEnd ? (
+            <p className="text-muted-foreground text-sm">
+              {t('settings.account.planRenews', {
+                date: formatDate(currentPeriodEnd, i18n.language)
+              })}
+            </p>
+          ) : null}
+          {cancelAt ? (
+            <p className="text-muted-foreground text-sm">
+              {t('settings.account.planCancels', { date: formatDate(cancelAt, i18n.language) })}
+            </p>
+          ) : null}
+          {pendingPlanId && pendingEffectiveAt ? (
+            <p className="text-muted-foreground text-sm">
+              {t('settings.account.planChanges', {
+                date: formatDate(pendingEffectiveAt, i18n.language),
+                plan: t(PLAN_LABEL[pendingPlanId])
+              })}
+            </p>
+          ) : null}
+          <ItemActions className="flex-wrap">
+            <Button disabled={busy} onClick={isPaidPlan ? onManage : onPricing} size="sm">
+              {t(isPaidPlan ? 'settings.account.manageBilling' : 'settings.account.upgradePlan')}
+            </Button>
+            {!isPaidPlan && subscription.canManagePortal ? (
+              <Button disabled={busy} onClick={onManage} size="sm" variant="outline">
+                {t('settings.account.manageBilling')}
+              </Button>
+            ) : null}
+            {subscription.status === 'canceling' ? (
+              <Button disabled={busy} onClick={onResume} size="sm" variant="outline">
+                {t('settings.account.resumeSubscription')}
+              </Button>
+            ) : null}
+            <Button disabled={busy} onClick={onPricing} size="sm" variant="outline">
+              {t('settings.account.creditsTopUp')}
+            </Button>
+          </ItemActions>
+        </ItemContent>
+      </Item>
+    </ItemGroup>
+  )
 }
 
 /** Distinguish settled usage, active reservations, and available credits. */
@@ -239,6 +343,7 @@ function CreditUsageSummary(props: {
 /** Render one credit bar with its compact usage line, optionally labeled by source. */
 function CreditBalanceBlock(props: {
   source: CreditBarTone
+  subtitle?: string
   title?: string
   usage: Pick<
     DesktopAiCreditSourceUsage,
@@ -255,7 +360,12 @@ function CreditBalanceBlock(props: {
     <div className="flex flex-col gap-2">
       {props.title ? (
         <div className="flex items-baseline justify-between gap-3">
-          <p className="font-medium text-foreground text-sm">{props.title}</p>
+          <div className="space-y-0.5">
+            <p className="font-medium text-foreground text-sm">{props.title}</p>
+            {props.subtitle ? (
+              <p className="text-muted-foreground text-xs">{props.subtitle}</p>
+            ) : null}
+          </div>
           <p className="shrink-0 text-muted-foreground text-sm tabular-nums">
             {t('settings.account.creditsUsedShare', { percent })}
           </p>
@@ -276,6 +386,43 @@ function CreditBalanceBlock(props: {
         showUsage
         usedCredits={props.usage.usedCredits}
       />
+    </div>
+  )
+}
+
+/** Show each active credit source, with a combined-balance fallback for older servers. */
+function CreditBalances({
+  credits,
+  periodEnd
+}: {
+  credits: DesktopAiCreditUsage
+  periodEnd?: string | null
+}) {
+  const { i18n, t } = useTranslation()
+  const sources = activeCreditSources(credits)
+  if (sources.length === 0) {
+    return <CreditBalanceBlock source="purchased" usage={credits} />
+  }
+  const subtitles: Partial<Record<CreditBarTone, string>> = {
+    purchased: t('settings.account.topUpCreditsNeverExpire'),
+    subscription: periodEnd
+      ? t('settings.account.planCreditsPeriodEnd', { date: formatDate(periodEnd, i18n.language) })
+      : undefined
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      {sources.map((source) => {
+        const usage = credits.bySource?.[source]
+        return usage ? (
+          <CreditBalanceBlock
+            key={source}
+            source={source}
+            subtitle={subtitles[source]}
+            title={t(CREDIT_SOURCE_LABEL[source])}
+            usage={usage}
+          />
+        ) : null
+      })}
     </div>
   )
 }
@@ -412,11 +559,14 @@ function GiftHistoryTable(props: {
   )
 }
 
+type AccountRefresh = 'credits' | 'overview' | 'initial'
+
 /** Render the optional GitHub account controls in Desktop preferences. */
 export function AccountPanel() {
   const { t, i18n } = useTranslation()
   const [user, setUser] = useState<DesktopAuthUser | null>(null)
   const [credits, setCredits] = useState<DesktopAiCreditUsage | null>(null)
+  const [subscription, setSubscription] = useState<DesktopAccountSubscription>()
   const [overview, setOverview] = useState<DesktopInvitationOverview | null>(null)
   const [invitedUsers, setInvitedUsers] = useState<DesktopInvitedUser[]>([])
   const [invitedCursor, setInvitedCursor] = useState<string | null>(null)
@@ -425,41 +575,57 @@ export function AccountPanel() {
   const [loading, setLoading] = useState(true)
   const [accountDataLoading, setAccountDataLoading] = useState(false)
   const [working, setWorking] = useState(false)
+  const [billingBusy, setBillingBusy] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [accountDataError, setAccountDataError] = useState(false)
   const [reservations, setReservations] = useState<DesktopAiReservation[] | null>(null)
   const [reservationsError, setReservationsError] = useState(false)
   const creditRequestVersion = useRef(0)
-  const creditRefresh = useRef<{ version: number; promise: Promise<boolean> } | undefined>(
-    undefined
-  )
+  const creditRefresh = useRef<
+    { kind: AccountRefresh; version: number; promise: Promise<boolean> } | undefined
+  >(undefined)
   const lastCreditData = useRef<string | undefined>(undefined)
   const [creditHistoryVersion, setCreditHistoryVersion] = useState(0)
 
-  /** Ignore stale account responses and refresh the balance alongside its underlying holds. */
-  const refreshCreditData = useCallback(
-    (initial?: Promise<DesktopAiCreditSnapshot>): Promise<boolean> => {
-      const version = creditRequestVersion.current
-      if (creditRefresh.current?.version === version) {
-        return creditRefresh.current.promise
-      }
-      /** Apply one snapshot only while it still belongs to the current account. */
-      const refresh = async (): Promise<boolean> => {
-        let data: DesktopAiCreditSnapshot
-        try {
-          data = await (initial ?? ipcServices.account.getAiCreditSnapshot())
-        } catch {
-          if (version === creditRequestVersion.current) {
-            setAccountDataError(true)
-            setReservationsError(true)
-          }
-          return false
-        }
-        if (version !== creditRequestVersion.current) {
+  /** Refresh the balance and holds, with the plan and invitation pages when requested. */
+  const refreshAccount = useCallback((kind: AccountRefresh = 'credits'): Promise<boolean> => {
+    const version = creditRequestVersion.current
+    const pending = creditRefresh.current
+    if (
+      pending?.version === version &&
+      (kind === 'credits' || pending.kind === 'initial' || pending.kind === kind)
+    ) {
+      return pending.promise
+    }
+    if (kind === 'initial') {
+      setAccountDataLoading(true)
+      setAccountDataError(false)
+    }
+
+    /** Ignore responses superseded by a new account or a higher-priority overview read. */
+    const isCurrent = (): boolean =>
+      version === creditRequestVersion.current && creditRefresh.current?.promise === promise
+
+    /** Apply a validated snapshot while it still belongs to the current account. */
+    const refresh = async (): Promise<boolean> => {
+      try {
+        const account = kind === 'credits' ? undefined : await ipcServices.account.getOverview()
+        const data = account ?? (await ipcServices.account.getAiCreditSnapshot())
+        if (!isCurrent()) {
           return false
         }
         setCredits(data.credits)
         setReservations(data.reservations)
+        if (account) {
+          setSubscription(account.subscription)
+          if (kind === 'initial') {
+            setOverview(account.invitationOverview)
+            setInvitedUsers(account.invitedUsers.items)
+            setInvitedCursor(account.invitedUsers.nextCursor)
+            setGiftRecords(account.giftedCreditRecords.items)
+            setGiftCursor(account.giftedCreditRecords.nextCursor)
+          }
+        }
         const snapshot = JSON.stringify([data.credits, data.reservations])
         if (snapshot !== lastCreditData.current) {
           lastCreditData.current = snapshot
@@ -468,17 +634,29 @@ export function AccountPanel() {
         setAccountDataError(false)
         setReservationsError(false)
         return true
+      } catch {
+        if (isCurrent()) {
+          setAccountDataError(true)
+          setReservationsError(true)
+        }
+        return false
+      } finally {
+        if (kind === 'initial' && isCurrent()) {
+          setAccountDataLoading(false)
+        }
       }
-      const promise = refresh().finally(() => {
+    }
+
+    const promise = Promise.resolve()
+      .then(refresh)
+      .finally(() => {
         if (creditRefresh.current?.promise === promise) {
           creditRefresh.current = undefined
         }
       })
-      creditRefresh.current = { version, promise }
-      return promise
-    },
-    []
-  )
+    creditRefresh.current = { kind, version, promise }
+    return promise
+  }, [])
 
   const hasReservedCredits =
     (credits?.reservedCredits ?? 0) > 0 &&
@@ -489,6 +667,7 @@ export function AccountPanel() {
     }
     let stopped = false
     let running = false
+    let planRefreshRequested = false
     let failures = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     /** Schedule only after completion, with bounded backoff and jitter. */
@@ -511,15 +690,22 @@ export function AccountPanel() {
         clearTimeout(timer)
         timer = undefined
       }
-      const success = await refreshCreditData()
+      const kind = planRefreshRequested ? 'overview' : 'credits'
+      planRefreshRequested = false
+      const success = await refreshAccount(kind)
       running = false
       failures = success ? 0 : failures + 1
-      schedule()
+      if (planRefreshRequested) {
+        void poll()
+      } else {
+        schedule()
+      }
     }
     /** A visible account event explicitly starts a fresh, bounded polling cycle. */
     const refreshVisible = () => {
       if (!document.hidden) {
         failures = 0
+        planRefreshRequested = true
         void poll()
       }
     }
@@ -536,37 +722,8 @@ export function AccountPanel() {
         clearTimeout(timer)
       }
     }
-  }, [user, hasReservedCredits, refreshCreditData])
+  }, [user, hasReservedCredits, refreshAccount])
   const [copied, setCopied] = useState(false)
-
-  /** Refresh credits and the first invitation pages through the secure main bridge. */
-  const refreshAccountData = useCallback(async () => {
-    const version = creditRequestVersion.current
-    setAccountDataLoading(true)
-    setAccountDataError(false)
-    const pending = ipcServices.account.getOverview()
-    const creditResult = refreshCreditData(pending)
-    try {
-      const data = await pending
-      await creditResult
-      if (version !== creditRequestVersion.current) {
-        return
-      }
-      setOverview(data.invitationOverview)
-      setInvitedUsers(data.invitedUsers.items)
-      setInvitedCursor(data.invitedUsers.nextCursor)
-      setGiftRecords(data.giftedCreditRecords.items)
-      setGiftCursor(data.giftedCreditRecords.nextCursor)
-    } catch {
-      if (version === creditRequestVersion.current) {
-        setAccountDataError(true)
-      }
-    } finally {
-      if (version === creditRequestVersion.current) {
-        setAccountDataLoading(false)
-      }
-    }
-  }, [refreshCreditData])
 
   useEffect(() => {
     let active = true
@@ -576,7 +733,7 @@ export function AccountPanel() {
         if (active) {
           setUser(nextUser as DesktopAuthUser | null)
           if (nextUser) {
-            void refreshAccountData()
+            void refreshAccount('initial')
           }
         }
       })
@@ -594,17 +751,19 @@ export function AccountPanel() {
     const removeAuthenticated = window.onAuthenticated((nextUser) => {
       creditRequestVersion.current++
       lastCreditData.current = undefined
+      setSubscription(undefined)
       setUser(nextUser as DesktopAuthUser)
-      void refreshAccountData()
+      void refreshAccount('initial')
       setWorking(false)
       setErrorMessage(null)
     })
     const removeUpdated = window.onUserUpdated((nextUser) => {
       creditRequestVersion.current++
       lastCreditData.current = undefined
+      setSubscription(undefined)
       setUser(nextUser as DesktopAuthUser | null)
       if (nextUser) {
-        void refreshAccountData()
+        void refreshAccount('initial')
       } else {
         creditRequestVersion.current++
         setCredits(null)
@@ -627,23 +786,55 @@ export function AccountPanel() {
       removeUpdated()
       removeError()
     }
-  }, [refreshAccountData, t])
+  }, [refreshAccount, t])
 
   /** Open localized pricing and bind checkout to the current desktop account. */
-  const topUpCredits = useCallback(async () => {
+  const openPricing = useCallback(async () => {
     if (!user) {
       return
     }
-    const url = new URL(buildLocalizedVidBeeUrl('/pricing/', i18n.language))
-    url.searchParams.set('from', 'desktop')
-    url.searchParams.set('account', user.id)
     setErrorMessage(null)
-    try {
-      await ipcServices.fs.openExternal(withDesktopUtm(url.toString()))
-    } catch {
+    const opened = await openDesktopPricing(i18n.language, user.id)
+    if (!opened) {
       setErrorMessage(t('settings.account.creditsTopUpError'))
     }
   }, [i18n.language, t, user])
+
+  /** Run a billing action and show a localized error without rendering provider details. */
+  const runBillingAction = useCallback(
+    async (action: 'manage' | 'resume') => {
+      const version = creditRequestVersion.current
+      setErrorMessage(null)
+      setBillingBusy(true)
+      try {
+        if (action === 'manage') {
+          await ipcServices.account.openBillingPortal()
+        } else {
+          await ipcServices.account.resumeSubscription()
+          const pending = creditRefresh.current
+          if (pending?.version === version && pending.kind !== 'credits') {
+            await pending.promise
+          }
+          if (version === creditRequestVersion.current) {
+            await refreshAccount('overview')
+          }
+        }
+      } catch {
+        if (version === creditRequestVersion.current) {
+          setErrorMessage(
+            t(
+              action === 'manage'
+                ? 'settings.account.manageBillingError'
+                : 'settings.account.resumeSubscriptionError'
+            )
+          )
+        }
+      } finally {
+        setBillingBusy(false)
+      }
+    },
+    [refreshAccount, t]
+  )
 
   /** Open the system browser at the GitHub sign-in flow. */
   const signIn = useCallback(async () => {
@@ -666,6 +857,7 @@ export function AccountPanel() {
       setUser(null)
       creditRequestVersion.current++
       setReservations(null)
+      setSubscription(undefined)
       setCredits(null)
       setOverview(null)
       setInvitedUsers([])
@@ -748,7 +940,11 @@ export function AccountPanel() {
           </ItemContent>
           <ItemActions>
             {user ? (
-              <Button disabled={working} onClick={() => void signOut()} variant="outline">
+              <Button
+                disabled={working || billingBusy}
+                onClick={() => void signOut()}
+                variant="outline"
+              >
                 {working ? t('settings.account.signingOut') : t('settings.account.signOut')}
               </Button>
             ) : (
@@ -759,6 +955,16 @@ export function AccountPanel() {
           </ItemActions>
         </Item>
       </ItemGroup>
+
+      {user && subscription ? (
+        <SubscriptionPlan
+          busy={working || billingBusy}
+          onManage={() => void runBillingAction('manage')}
+          onPricing={openPricing}
+          onResume={() => void runBillingAction('resume')}
+          subscription={subscription}
+        />
+      ) : null}
 
       {user ? (
         <ItemGroup>
@@ -777,29 +983,16 @@ export function AccountPanel() {
                     />
                   ) : null}
                 </div>
-                <Button className="shrink-0" onClick={() => void topUpCredits()} size="sm">
-                  {t('settings.account.creditsTopUp')}
-                </Button>
+                {subscription ? null : (
+                  <Button className="shrink-0" onClick={openPricing} size="sm">
+                    {t('settings.account.creditsTopUp')}
+                  </Button>
+                )}
               </div>
               <p className="sr-only">{t('settings.account.creditsDescription')}</p>
               {credits ? (
                 <>
-                  {hasSplitCreditSources(credits) && credits.bySource ? (
-                    <div className="flex flex-col gap-5">
-                      <CreditBalanceBlock
-                        source="granted"
-                        title={t('settings.account.grantedCredits')}
-                        usage={credits.bySource.granted}
-                      />
-                      <CreditBalanceBlock
-                        source="purchased"
-                        title={t('settings.account.purchasedCredits')}
-                        usage={credits.bySource.purchased}
-                      />
-                    </div>
-                  ) : (
-                    <CreditBalanceBlock source="purchased" usage={credits} />
-                  )}
+                  <CreditBalances credits={credits} periodEnd={subscription?.currentPeriodEnd} />
                   {(credits.reconcilingCredits ?? 0) > 0 ? (
                     <p className="text-muted-foreground text-xs">
                       {t('settings.account.creditsReviewAmount', {
@@ -810,7 +1003,7 @@ export function AccountPanel() {
                   <CreditReservations
                     error={reservationsError}
                     items={reservations}
-                    onRefresh={refreshCreditData}
+                    onRefresh={refreshAccount}
                   />
                   <CreditHistory key={user.id} refreshVersion={creditHistoryVersion} />
                   {accountDataError ? (

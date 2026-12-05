@@ -14,8 +14,8 @@
  *     `taskQueue.add()`); nothing else legitimately needs to write to
  *     history. We log an info breadcrumb so any straggling caller is loud.
  *   - `removeHistoryItem` / `removeHistoryItems` / `removeHistoryByPlaylistId` /
- *     `clearHistory` delegate to `taskQueue.removeFromHistory`, then drop the
- *     stored transcripts and prompt runs for those downloads.
+ *     `clearHistory` delegate to `taskQueue.removeFromHistory`, which also
+ *     runs the Desktop resource cleanup.
  */
 import { isLibraryTaskKind, isMediaTaskKind, type Task } from '@vidbee/task-queue'
 
@@ -25,30 +25,27 @@ import { scopedLoggers } from '../utils/logger'
 import { getDatabaseConnection } from './database'
 import { projectTaskForRendererHistory } from './projection'
 import { getDesktopTaskQueue } from './task-queue-host'
-import { deleteTranscriptsForDownload } from './transcript-host'
 
 const logger = scopedLoggers.engine
 
 const TERMINAL: ReadonlySet<Task['status']> = new Set(['completed', 'failed', 'cancelled'])
 
 /**
- * Remove a terminal download from the queue and drop its stored transcripts.
+ * Remove a terminal download and its related resources from the queue.
  *
  * @param id Download task id.
  * @returns True when the history row was removed.
  */
-const removeTerminalDownload = async (id: string): Promise<boolean> => {
+const removeTerminalDownload = async (
+  id: string,
+  deleteFile?: () => Promise<void>
+): Promise<boolean> => {
   const queue = getDesktopTaskQueue()
   const task = queue.get(id)
   if (!(task && TERMINAL.has(task.status))) {
     return false
   }
-  await queue.removeFromHistory(id)
-  try {
-    deleteTranscriptsForDownload(id)
-  } catch (error) {
-    logger.warn('history-manager: failed to delete transcripts', { id, error })
-  }
+  await queue.removeFromHistory(id, deleteFile)
   return true
 }
 
@@ -152,9 +149,9 @@ class HistoryFacade {
    * Persistently remove one terminal download. Awaits disk delete so a
    * restart cannot resurrect the row.
    */
-  async removeHistoryItem(id: string): Promise<boolean> {
+  async removeHistoryItem(id: string, deleteFile?: () => Promise<void>): Promise<boolean> {
     deleteLegacyHistoryRows([id])
-    return removeTerminalDownload(id)
+    return removeTerminalDownload(id, deleteFile)
   }
 
   /**

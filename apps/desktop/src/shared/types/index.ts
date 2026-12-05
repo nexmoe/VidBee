@@ -3,7 +3,12 @@ import type { OneClickContainerOption } from '@vidbee/downloader-core/format-pre
 import { DEFAULT_SUBTITLE_LANGUAGES } from '@vidbee/downloader-core/subtitle-languages'
 import { defaultLanguageCode, type LanguageCode } from '@vidbee/i18n/languages'
 import type { SubscriptionDownloadPreferences } from '@vidbee/subscriptions-core/types'
-import type { DownloadCookieSource, TaskCreationMetadata, TaskKind } from '@vidbee/task-queue'
+import type {
+  DownloadCookieSource,
+  MediaTransformOutputSummary,
+  TaskCreationMetadata,
+  TaskKind
+} from '@vidbee/task-queue'
 import type { AsrTierId } from '@vidbee/transcription/asr'
 import {
   DEFAULT_CLOUD_TRANSCRIPTION_MODEL,
@@ -23,6 +28,9 @@ export type {
 export type { DownloadMirror, FilenameStyle, OneClickContainerOption }
 
 // Download related types
+export const DESKTOP_DOWNLOAD_TYPES = ['video', 'audio', 'subtitles'] as const
+export type DesktopDownloadType = (typeof DESKTOP_DOWNLOAD_TYPES)[number]
+
 export interface VideoFormat {
   format_id: string
   ext: string
@@ -61,7 +69,36 @@ export interface VideoInfoCommandResult {
   error?: string
 }
 
+/** Known executor stages. Progress payloads also accept future stage names. */
+export type TaskProgressStage =
+  | 'fetching-info'
+  | 'downloading'
+  | 'downloading-source'
+  | 'merging'
+  | 'fetching-subtitles'
+  | 'probing'
+  | 'extracting-audio'
+  | 'trimming'
+  | 'converting'
+  | 'compressing-pass-1'
+  | 'compressing-pass-2'
+  | 'compressing-retry'
+
+export type MediaTransformSummary = MediaTransformOutputSummary
+
+export type TaskIntent =
+  | 'download'
+  | 'subtitles'
+  | 'transcribe'
+  | 'overview'
+  | 'create-mindmap'
+  | MediaTransformSummary['operation']
+
 export interface DownloadProgress {
+  stage?: string
+  stepIndex?: number
+  stepTotal?: number
+  indeterminate?: boolean
   percent: number
   currentSpeed?: string
   eta?: string
@@ -78,6 +115,12 @@ export type DownloadStatus =
   | 'cancelled'
 
 export interface DownloadItem {
+  taskIntent?: TaskIntent
+  mediaTransform?: MediaTransformSummary
+  hasAudioTrack?: boolean
+  transcribeFromUrl?: boolean
+  transcriptSkills?: string[]
+  canPause?: boolean
   cookieSources?: DownloadCookieSource[]
   /** Historical admission settings, never evidence of the actual executed source. */
   configuredCookieSources?: DownloadCookieSource[]
@@ -152,6 +195,12 @@ export interface SubscriptionFeedItem {
 }
 
 export interface DownloadHistoryItem {
+  taskIntent?: TaskIntent
+  mediaTransform?: MediaTransformSummary
+  hasAudioTrack?: boolean
+  transcribeFromUrl?: boolean
+  transcriptSkills?: string[]
+  canPause?: boolean
   cookieSources?: DownloadCookieSource[]
   /** Historical admission settings, never evidence of the actual executed source. */
   configuredCookieSources?: DownloadCookieSource[]
@@ -198,7 +247,10 @@ export interface DownloadHistoryItem {
 
 export interface DownloadOptions {
   url: string
-  type: 'video' | 'audio'
+  type: DesktopDownloadType
+  /** Try website captions before downloading audio for local transcription. */
+  transcribeFromUrl?: boolean
+  transcriptSkills?: import('../transcript-workflow').TranscriptWorkflowSkill[]
   format?: string
   audioFormat?: string
   audioFormatIds?: string[]
@@ -245,7 +297,7 @@ export interface PlaylistInfo {
 
 export interface PlaylistDownloadOptions {
   url: string
-  type: 'video' | 'audio'
+  type: DesktopDownloadType
   format?: string
   entryIds?: string[]
   startIndex?: number
@@ -268,7 +320,7 @@ export interface PlaylistDownloadResult {
   groupId: string
   playlistId: string
   playlistTitle: string
-  type: 'video' | 'audio'
+  type: DesktopDownloadType
   totalCount: number
   startIndex: number
   endIndex: number
@@ -357,8 +409,7 @@ export interface AppSettings {
   configPath: string
   language: LanguageCode
   theme: string
-  oneClickDownload: boolean
-  oneClickDownloadType: 'video' | 'audio'
+  oneClickDownloadType: DesktopDownloadType
   oneClickQuality: OneClickQualityPreset
   oneClickContainer: OneClickContainerOption
   closeToTray: boolean
@@ -406,7 +457,6 @@ export const defaultSettings: AppSettings = {
   configPath: '',
   language: defaultLanguageCode,
   theme: 'system',
-  oneClickDownload: true,
   oneClickDownloadType: 'video',
   oneClickQuality: 'best',
   oneClickContainer: 'auto',

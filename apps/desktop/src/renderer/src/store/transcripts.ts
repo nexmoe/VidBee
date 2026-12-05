@@ -43,6 +43,7 @@ export interface TranscriptSnapshotView {
   transcriptionTaskId: string | null
   transcriptId: string | null
   listState: TranscriptListState
+  progressPercent?: number | null
   stage: string | null
   stageHistory?: Array<{ stage: string; startedAt: number }>
   error: string | null

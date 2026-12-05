@@ -195,6 +195,7 @@ async function synthesizeTrack(
     reference = { file, text: selected.text }
   }
   await synthesizeLocalSpeech({
+    nativeDir: runtime.nativeDir,
     modelId: runtime.modelId,
     model: runtime.model,
     vocoder: runtime.vocoder,

@@ -8,7 +8,9 @@ import {
 } from '@vidbee/downloader-core/yt-dlp-args'
 import type { AppSettings, DownloadOptions } from '../../shared/types'
 
-const toSharedOptions = (options: DownloadOptions): YtDlpDownloadOptions => ({
+type MediaDownloadOptions = DownloadOptions & Pick<YtDlpDownloadOptions, 'type'>
+
+const toSharedOptions = (options: MediaDownloadOptions): YtDlpDownloadOptions => ({
   url: options.url,
   type: options.type,
   format: options.format,
@@ -43,14 +45,14 @@ export const toSharedSettings = (settings: AppSettings): YtDlpDownloadSettings =
 export const sanitizeFilenameTemplate = (template: string): string =>
   sanitizeSharedFilenameTemplate(template)
 
-export const resolveVideoFormatSelector = (options: DownloadOptions): string =>
+export const resolveVideoFormatSelector = (options: MediaDownloadOptions): string =>
   resolveSharedVideoFormatSelector(toSharedOptions(options))
 
-export const resolveAudioFormatSelector = (options: DownloadOptions): string =>
+export const resolveAudioFormatSelector = (options: MediaDownloadOptions): string =>
   resolveSharedAudioFormatSelector(toSharedOptions(options))
 
 export const buildDownloadArgs = (
-  options: DownloadOptions,
+  options: MediaDownloadOptions,
   downloadPath: string,
   settings: AppSettings,
   jsRuntimeArgs: string[] = []

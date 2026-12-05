@@ -41,6 +41,7 @@ export interface YtDlpDownloadOptions {
   endTime?: string
   customDownloadPath?: string
   customFilenameTemplate?: string
+  firstPlaylistItemOnly?: boolean
   containerFormat?: OneClickContainerOption
 }
 
@@ -571,6 +572,9 @@ export const buildDownloadArgs = (
   assertDownloadSourceUrl(options.url)
   validateDownloadTimeRange(options.startTime, options.endTime)
   const args: string[] = ['--no-playlist', '--no-mtime', '--encoding', 'utf-8']
+  if (options.firstPlaylistItemOnly) {
+    args.push('--playlist-items', '1')
+  }
   const container: OneClickContainerOption | undefined =
     options.type === 'video' ? (options.containerFormat ?? 'auto') : undefined
 

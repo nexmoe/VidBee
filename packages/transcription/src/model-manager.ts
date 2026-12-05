@@ -12,14 +12,22 @@ import {
   writeFileSync
 } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { setTimeout as wait } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { ASR_TIER_IDS, type AsrTierId, asrTierInfo } from './asr-tiers'
 import { fetchFirstOk, modelDownloadUrls, preferChinaMirrors } from './download-mirrors'
 import { catalogFor, MODEL_CATALOG, modelVersion } from './model-catalog'
 import { assessDirectoryMembers, INCOMPLETE_MODEL_ERROR } from './qwen3-tokenizer'
+import {
+  isSherpaLibraryDir,
+  resolveSherpaLibraryDir,
+  sherpaNativeArtifact,
+  sherpaNativeCacheDir,
+  sherpaNativeUrls
+} from './sherpa-native'
 import type {
   AsrTierStatus,
   ModelDownloadProgress,
@@ -93,11 +101,6 @@ const ARCHIVE_LOCK_WAIT_MS = 60_000
 const ARCHIVE_LOCK_POLL_MS = 25
 /** A lock directory with no pid file is still being created for this long. */
 const ARCHIVE_LOCK_FRESH_MS = 2000
-
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 const errorCode = (error: unknown): string | undefined => {
   if (!error || typeof error !== 'object' || !('code' in error)) {
@@ -192,10 +195,11 @@ const lockOwnerPending = (lockDir: string): boolean =>
  * atomic. The pid file lets a later caller steal a lock left by a crash
  * without removing a lock a live manager still holds.
  */
-const acquireArchiveLock = async (lockDir: string): Promise<void> => {
+const acquireArchiveLock = async (lockDir: string, signal?: AbortSignal): Promise<void> => {
   const deadline = Date.now() + ARCHIVE_LOCK_WAIT_MS
   mkdirSync(dirname(lockDir), { recursive: true })
   for (;;) {
+    signal?.throwIfAborted()
     try {
       mkdirSync(lockDir)
     } catch (error) {
@@ -207,7 +211,7 @@ const acquireArchiveLock = async (lockDir: string): Promise<void> => {
         if (Date.now() > deadline) {
           throw new Error(`timed out waiting for model archive lock ${basename(lockDir)}`)
         }
-        await sleep(ARCHIVE_LOCK_POLL_MS)
+        await wait(ARCHIVE_LOCK_POLL_MS, undefined, { signal })
         continue
       }
       const doomed = `${lockDir}.stale.${process.pid}.${randomBytes(4).toString('hex')}`
@@ -286,6 +290,29 @@ const archiveFileName = (url: string): string => {
 
 export const MODEL_DOWNLOAD_CANCELLED = 'download cancelled'
 
+/** Extract using a relative archive filename so Windows tar handles drive letters. */
+async function extractArchive(archive: string, staging: string, signal?: AbortSignal) {
+  const cwd = dirname(archive)
+  const format = /\.(tar\.gz|tgz)$/i.test(archive) ? '-xzf' : '-xjf'
+  signal?.throwIfAborted()
+  const extraction = execFileAsync(
+    'tar',
+    [format, basename(archive), '-C', relative(cwd, staging) || '.'],
+    {
+      cwd,
+      signal,
+      windowsHide: true
+    }
+  )
+  // Abort rejects execFile before the child closes. Keep staging until tar has stopped writing.
+  const closed = new Promise<void>((resolve) => extraction.child.once('close', resolve))
+  try {
+    await extraction
+  } finally {
+    await closed
+  }
+}
+
 /**
  * True when a model fetch stopped because the user cancelled it.
  */
@@ -335,6 +362,83 @@ export class ModelManager {
     this.attemptTimeoutMs = opts.attemptTimeoutMs ?? 15_000
     this.afterArchiveStaged = opts.afterArchiveStaged
     mkdirSync(this.modelsDir, { recursive: true })
+  }
+
+  /** Prepare the shared native runtime only when local inference needs it. */
+  async ensureSherpaNative(
+    opts: {
+      nativeDir?: string
+      signal?: AbortSignal
+      onProgress?: (progress: ModelDownloadProgress) => void
+    } = {}
+  ): Promise<string> {
+    const { signal, onProgress } = opts
+    signal?.throwIfAborted()
+    const resolution = { modelsDir: this.modelsDir, nativeDir: opts.nativeDir }
+    const existing = resolveSherpaLibraryDir(resolution)
+    if (existing) {
+      return existing
+    }
+    const artifact = sherpaNativeArtifact()
+    if (!artifact.integrity) {
+      throw new Error(`No pinned Sherpa native runtime for ${artifact.id}`)
+    }
+    const destination = sherpaNativeCacheDir(this.modelsDir)
+    const digest = artifact.integrity.slice('sha512-'.length)
+    return this.withArchiveLock(
+      destination,
+      async () => {
+        signal?.throwIfAborted()
+        removeStaleAttemptStaging(destination)
+        const ready = resolveSherpaLibraryDir(resolution)
+        if (ready) {
+          return ready
+        }
+
+        const urls = sherpaNativeUrls(artifact, this.preferChinaNow())
+        const spec: ModelFileSpec = {
+          id: artifact.id,
+          fileName: `${artifact.name}-${artifact.version}.tgz`,
+          group: 'speech',
+          role: 'speech',
+          required: true,
+          url: urls[0] ?? ''
+        }
+        let lastError: unknown = new Error(`No download URLs for ${artifact.id}`)
+        for (const url of this.resolveUrls?.(spec) ?? urls) {
+          signal?.throwIfAborted()
+          const staging = archiveAttemptStagingPath(destination)
+          const archive = join(staging, spec.fileName)
+          try {
+            mkdirSync(staging)
+            await this.downloadUrlUnlocked(
+              url,
+              archive,
+              { algorithm: 'sha512', digest, encoding: 'base64' },
+              undefined,
+              signal,
+              onProgress
+            )
+            await extractArchive(archive, staging, signal)
+            signal?.throwIfAborted()
+            const extracted = join(staging, 'package')
+            if (!isSherpaLibraryDir(extracted)) {
+              throw new Error(`Incomplete Sherpa native runtime: ${artifact.id}`)
+            }
+            rmSync(destination, { recursive: true, force: true })
+            renameSync(extracted, destination)
+            return destination
+          } catch (error) {
+            signal?.throwIfAborted()
+            lastError = error
+          } finally {
+            rmSync(staging, { recursive: true, force: true })
+          }
+        }
+        throw lastError
+      },
+      signal
+    )
   }
 
   /**
@@ -903,9 +1007,13 @@ export class ModelManager {
    * Serialize publication and archive deletion across ModelManager instances.
    * The in-memory inflight map does not cover the desktop host and the worker.
    */
-  private async withArchiveLock<T>(archivePath: string, body: () => T | Promise<T>): Promise<T> {
+  private async withArchiveLock<T>(
+    archivePath: string,
+    body: () => T | Promise<T>,
+    signal?: AbortSignal
+  ): Promise<T> {
     const lockDir = `${archivePath}.lock`
-    await acquireArchiveLock(lockDir)
+    await acquireArchiveLock(lockDir, signal)
     try {
       return await body()
     } finally {
@@ -967,7 +1075,7 @@ export class ModelManager {
     const staging = archiveAttemptStagingPath(archivePath)
     mkdirSync(staging, { recursive: true })
     try {
-      await execFileAsync('tar', ['-xjf', archivePath, '-C', staging], signal ? { signal } : {})
+      await extractArchive(archivePath, staging, signal)
       throwIfAborted(signal, tier)
       if (this.afterArchiveStaged) {
         await this.afterArchiveStaged(staging)
@@ -1100,7 +1208,10 @@ export class ModelManager {
     if (presentBytes(dest).present) {
       return
     }
-    const work = this.downloadUrlUnlocked(url, dest, sha256, tier, signal).finally(() => {
+    const integrity = sha256
+      ? ({ algorithm: 'sha256', digest: sha256, encoding: 'hex' } as const)
+      : undefined
+    const work = this.downloadUrlUnlocked(url, dest, integrity, tier, signal).finally(() => {
       this.inflight.delete(lockKey)
     })
     this.inflight.set(lockKey, work)
@@ -1113,9 +1224,10 @@ export class ModelManager {
   private async downloadUrlUnlocked(
     url: string,
     dest: string,
-    sha256?: string,
+    integrity?: { algorithm: 'sha256' | 'sha512'; digest: string; encoding: 'base64' | 'hex' },
     tier?: AsrTierId,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    onProgress?: (progress: ModelDownloadProgress) => void
   ): Promise<void> {
     throwIfAborted(signal, tier)
     const { response, url: usedUrl } = await fetchFirstOk(
@@ -1132,26 +1244,43 @@ export class ModelManager {
     const totalRaw = response.headers.get('content-length')
     const total = totalRaw ? Number(totalRaw) : Number.NaN
     const knownTotal = Number.isFinite(total) && total > 0 ? total : null
-    this.downloadProgressByKey.set(dest, { url: usedUrl, received: 0, total: knownTotal, tier })
-    this.emitProgress(true)
     let received = 0
-    const hash = sha256 ? createHash('sha256') : undefined
+    let lastReportedAt = 0
+    /** Report task-scoped runtime progress and preserve the existing model status feed. */
+    const publishProgress = (force = false) => {
+      const progress = { url: usedUrl, received, total: knownTotal, tier }
+      if (!onProgress) {
+        this.downloadProgressByKey.set(dest, progress)
+        this.emitProgress(force)
+        return
+      }
+      const now = Date.now()
+      if (force || now - lastReportedAt >= 200) {
+        lastReportedAt = now
+        onProgress(progress)
+      }
+    }
+    const hash = integrity && createHash(integrity.algorithm)
     const counter = new Transform({
+      /** Count and hash bytes as the response streams into staging. */
       transform: (chunk: Buffer, _encoding, callback) => {
         received += chunk.length
         hash?.update(chunk)
-        this.downloadProgressByKey.set(dest, { url: usedUrl, received, total: knownTotal, tier })
-        this.emitProgress()
+        publishProgress()
         callback(null, chunk)
       }
     })
     try {
+      publishProgress(true)
       await pipeline(
         Readable.fromWeb(response.body as never),
         counter,
         createWriteStream(tmp),
         signal ? { signal } : {}
       )
+      if (onProgress) {
+        publishProgress(true)
+      }
     } catch (error) {
       if (existsSync(tmp)) {
         rmSync(tmp, { force: true })
@@ -1159,8 +1288,10 @@ export class ModelManager {
       throwIfAborted(signal, tier)
       throw error
     } finally {
-      this.downloadProgressByKey.delete(dest)
-      this.emitProgress(true)
+      if (!onProgress) {
+        this.downloadProgressByKey.delete(dest)
+        this.emitProgress(true)
+      }
     }
     if (signal?.aborted) {
       rmSync(tmp, { force: true })
@@ -1172,7 +1303,7 @@ export class ModelManager {
       }
       return
     }
-    if (hash && hash.digest('hex') !== sha256) {
+    if (hash && integrity && hash.digest(integrity.encoding) !== integrity.digest) {
       rmSync(tmp, { force: true })
       throw new Error(`model checksum mismatch for ${url}`)
     }

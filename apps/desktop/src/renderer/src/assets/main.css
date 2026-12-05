@@ -4,6 +4,11 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+}
+
+[data-slot="agent-conversation"] [data-slot="message-scroller-content"] {
+  user-select: text;
 }
 
 code {

@@ -4,9 +4,6 @@ import { useSetAtom } from 'jotai'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { ipcServices } from '../lib/ipc'
-import { logger } from '../lib/logger'
-import { pickAndImportLocalMedia } from '../lib/pick-local-media'
 import { addHistoryRecordAtom } from '../store/downloads'
 import { loadTranscriptMapAtom } from '../store/transcripts'
 
@@ -56,38 +53,5 @@ export const useImportLocalMedia = () => {
     [addHistoryRecord, loadTranscripts, navigate, t]
   )
 
-  const importMediaPaths = useCallback(
-    async (paths: string[]) => {
-      if (paths.length === 0) {
-        return
-      }
-      try {
-        const result = (await ipcServices.transcript.importLocal({
-          paths
-        })) as ImportLocalMediaResult
-        await applyImportResult(result)
-      } catch (error) {
-        logger.error('Failed to import local media:', error)
-        toast.error(t('notifications.transcriptionStartFailed'))
-      }
-    },
-    [applyImportResult, t]
-  )
-
-  /**
-   * Open the native media picker and start transcription for the chosen files.
-   */
-  const pickAndImportMedia = useCallback(async () => {
-    try {
-      await pickAndImportLocalMedia({
-        importMediaPaths,
-        selectMediaFiles: () => ipcServices.fs.selectMediaFiles()
-      })
-    } catch (error) {
-      logger.error('Failed to pick local media:', error)
-      toast.error(t('notifications.transcriptionStartFailed'))
-    }
-  }, [importMediaPaths, t])
-
-  return { applyImportResult, importMediaPaths, pickAndImportMedia }
+  return { applyImportResult }
 }

@@ -14,7 +14,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { log as evlog } from '@vidbee/logger/script'
 import { expandGithubMirrors } from './github-mirrors.js'
-import { downloadNodeRuntime, extractArchive } from './setup-node-runtime.js'
+import { extractArchive } from './setup-node-runtime.js'
+import { downloadQuickJsRuntime } from './setup-quickjs-runtime.js'
 import { YTDLP_PLATFORM_ASSETS } from './ytdlp-assets.js'
 
 // Configuration
@@ -964,8 +965,8 @@ async function setup() {
     // Download yt-dlp
     await downloadYtDlp(config)
 
-    // Bundled Node for transcription worker and yt-dlp EJS (§11.1)
-    await downloadNodeRuntime()
+    // Bundle the QuickJS fallback for yt-dlp EJS.
+    await downloadQuickJsRuntime()
 
     // Download ffmpeg
     if (platform === 'win32') {

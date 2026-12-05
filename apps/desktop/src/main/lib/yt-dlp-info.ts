@@ -60,7 +60,12 @@ const parseVideoInfoPayload = (stdout: string): VideoInfo => {
 /** Run a metadata probe with the active binary and complete structured output. */
 const execMetadata = async (url: string, args: string[], signal?: AbortSignal): Promise<string> => {
   try {
-    return await runYtDlpMetadataCommand(ytdlpManager.getPath(), args, signal)
+    return await runYtDlpMetadataCommand(
+      ytdlpManager.getPath(),
+      args,
+      signal,
+      ytdlpManager.getSpawnEnv()
+    )
   } catch (error) {
     logger.error('Failed to fetch metadata for:', url, error)
     throw error

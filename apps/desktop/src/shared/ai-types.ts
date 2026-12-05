@@ -136,6 +136,7 @@ export type AiPromptRunStatus = 'idle' | 'running' | 'completed' | 'aborted' | '
 export type AiPromptErrorCode =
   | 'sign-in-required'
   | 'credits-exhausted'
+  | 'concurrency-limit'
   | 'no-provider'
   | 'missing-api-key'
   | 'missing-model'

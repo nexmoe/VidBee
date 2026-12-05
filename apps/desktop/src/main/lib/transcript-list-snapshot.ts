@@ -45,6 +45,7 @@ export interface TranscriptListSnapshot {
   downloadTaskId: string
   error: string | null
   listState: TranscriptListState
+  progressPercent: number | null
   record: TranscriptListRecord | null
   rediarize: boolean
   sourceFilePath: string | null
@@ -182,6 +183,7 @@ interface TranscriptSnapshotCore {
   downloadTaskId: string
   error: string | null
   listState: TranscriptListState
+  progressPercent: number | null
   record: {
     asrTier: string | null
     createdAt: number
@@ -217,6 +219,7 @@ export const toTranscriptListSnapshot = (
   downloadTaskId: snapshot.downloadTaskId,
   error: snapshot.error,
   listState: snapshot.listState,
+  progressPercent: snapshot.progressPercent,
   record: snapshot.record
     ? {
         asrTier: snapshot.record.asrTier,
@@ -269,6 +272,7 @@ export const buildTranscriptListSnapshot = (
   const listed = view.selected ?? view.latest
   const selectedOption = view.sources.find((item) => item.selected)
   const asrSource = view.selected
+  const percent = view.active?.progress?.percent
   return {
     asrTier: view.active
       ? parseAsrTier(view.active.input.options?.asrTier, DEFAULT_ASR_TIER)
@@ -279,6 +283,7 @@ export const buildTranscriptListSnapshot = (
     downloadTaskId: view.downloadTaskId,
     error: view.task?.lastError?.rawMessage ?? null,
     listState: listStateOf(view.task, listed),
+    progressPercent: percent == null ? null : Math.round(Math.max(0, Math.min(1, percent)) * 100),
     record: listRecordFromHead(view.selected),
     rediarize: isRediarizeTask(view.active),
     sourceFilePath: view.sourceFilePath,

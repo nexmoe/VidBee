@@ -15,10 +15,6 @@ import log from 'electron-log/main'
 import { autoUpdater } from 'electron-updater'
 import appIcon from '../../build/icon.png?asset'
 import { classifyDownloadError } from '../shared/telemetry/yt-dlp-error-classifier'
-import {
-  buildAudioFormatPreference,
-  buildVideoFormatPreference
-} from '../shared/utils/format-preferences'
 import { configureLogger } from './config/logger-config'
 import { services } from './ipc'
 import { registerAgentArtifactProtocol } from './lib/agent-artifacts'
@@ -172,7 +168,6 @@ interface DeepLinkData {
   type: 'single' | 'playlist'
 }
 const pendingDeepLinkUrls: DeepLinkData[] = []
-const pendingOneClickDownloads: DeepLinkData[] = []
 const pendingMediaPaths: string[] = []
 let pendingAuthContinue = false
 let pendingCreditRefresh = false
@@ -451,10 +446,6 @@ const handleDeepLinkUrl = (rawUrl: string): void => {
     type: data.type,
     url: data.url
   })
-  if (settingsManager.get('oneClickDownload')) {
-    queueOneClickDownload(data)
-    return
-  }
   deliverDeepLink(data)
 }
 
@@ -943,27 +934,6 @@ function setupDownloadEvents(): void {
   })
 }
 
-const createDownloadId = (): string =>
-  `download_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
-
-const queueOneClickDownload = (data: DeepLinkData): void => {
-  if (!isYtdlpReady) {
-    pendingOneClickDownloads.push(data)
-    return
-  }
-  void startOneClickDownload(data)
-}
-
-const flushPendingOneClickDownloads = (): void => {
-  if (!isYtdlpReady || pendingOneClickDownloads.length === 0) {
-    return
-  }
-  const pending = pendingOneClickDownloads.splice(0, pendingOneClickDownloads.length)
-  for (const data of pending) {
-    void startOneClickDownload(data)
-  }
-}
-
 /**
  * Broadcast kernel state and unlock downloads exactly once after local readiness.
  */
@@ -972,78 +942,12 @@ const handleYtDlpKernelStatus = (status: YtDlpKernelStatus): void => {
   if (status.ready && !isYtdlpReady) {
     isYtdlpReady = true
     downloadEngine.restoreActiveDownloads()
-    flushPendingOneClickDownloads()
     flushPendingDeepLinks()
     flushPendingAuthContinue()
   }
   if (status.ready && app.isPackaged && !kernelBackgroundUpdatesStarted) {
     kernelBackgroundUpdatesStarted = true
     initializeYtDlpKernelService().startBackgroundUpdates()
-  }
-}
-
-const startOneClickDownload = async (data: DeepLinkData): Promise<void> => {
-  try {
-    const settings = settingsManager.getAll()
-    const downloadType = settings.oneClickDownloadType ?? 'video'
-    const format =
-      downloadType === 'video'
-        ? buildVideoFormatPreference(settings)
-        : buildAudioFormatPreference(settings)
-
-    const containerFormat =
-      downloadType === 'video' ? (settings.oneClickContainer ?? 'auto') : undefined
-
-    if (data.type === 'playlist') {
-      const result = await downloadEngine.startPlaylistDownload({
-        url: data.url,
-        type: downloadType,
-        format,
-        containerFormat
-      })
-      log.info('One-click playlist download queued:', {
-        url: data.url,
-        count: result.totalCount
-      })
-      addMainBreadcrumb('download', 'One-click playlist download queued', {
-        count: result.totalCount,
-        type: data.type,
-        url: data.url
-      })
-      return
-    }
-
-    const downloadId = createDownloadId()
-    const started = downloadEngine.startDownload(downloadId, {
-      url: data.url,
-      type: downloadType,
-      format,
-      containerFormat
-    })
-    if (started) {
-      log.info('One-click download queued:', { id: downloadId, url: data.url })
-      addMainBreadcrumb('download', 'One-click download queued', {
-        downloadId,
-        type: data.type,
-        url: data.url
-      })
-    } else {
-      log.info('One-click download already queued:', { id: downloadId, url: data.url })
-      addMainBreadcrumb('download', 'One-click download was already queued', {
-        downloadId,
-        url: data.url
-      })
-    }
-  } catch (error) {
-    log.error('Failed to start one-click download:', error)
-    captureMainException(error, {
-      extra: {
-        deepLink: data
-      },
-      tags: {
-        source: 'one-click-download'
-      }
-    })
   }
 }
 

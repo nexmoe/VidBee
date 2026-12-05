@@ -77,6 +77,10 @@ export class AutoTranscriptionCoordinator {
   }
 
   private async onEvent(event: TaskQueueEvent): Promise<void> {
+    if (event.type === 'task-removed') {
+      this.pending.delete(event.taskId)
+      return
+    }
     if (event.type !== 'transition' || event.to !== 'completed') {
       return
     }
@@ -91,6 +95,9 @@ export class AutoTranscriptionCoordinator {
    * Import captions if possible, otherwise queue or defer ASR for one completed download.
    */
   private async considerDownload(task: Task): Promise<void> {
+    if (this.opts.queue.isRemoving(task.id)) {
+      return
+    }
     const source = this.opts.resolveSourceFile(task)
     if (!(source && existsSync(source) && statSync(source).size > 0)) {
       return
@@ -115,7 +122,11 @@ export class AutoTranscriptionCoordinator {
         this.opts.logger?.warn('caption import failed', err)
       }
     }
-    if (this.opts.store.getLatestForDownload(task.id)) {
+    if (
+      !this.opts.queue.get(task.id) ||
+      this.opts.queue.isRemoving(task.id) ||
+      this.opts.store.getLatestForDownload(task.id)
+    ) {
       this.pending.delete(task.id)
       return
     }

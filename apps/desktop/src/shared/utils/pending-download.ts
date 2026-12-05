@@ -17,10 +17,13 @@ export const buildPendingDownloadItem = (id: string, options: DownloadOptions): 
     id,
     url: options.url,
     title: title || options.url,
-    type: options.type,
+    type: options.type === 'audio' ? 'audio' : 'video',
     status: 'pending',
     progress: { percent: 0 },
     createdAt: Date.now()
+  }
+  if (options.type === 'subtitles') {
+    item.taskKind = 'subtitles'
   }
   if (options.thumbnail) {
     item.thumbnail = options.thumbnail

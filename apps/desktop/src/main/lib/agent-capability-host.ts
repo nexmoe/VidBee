@@ -11,6 +11,7 @@ import {
 } from '../../shared/agent-settings'
 import { AI_PROVIDER_PRESETS, getAiProviderPreset } from '../../shared/ai-presets'
 import { mediaTransformSchema } from '../../shared/media-transform'
+import { isAudioTransformFormat } from '../../shared/media-transform-formats'
 import { settingsManager } from '../settings'
 import { isOutsideDownloadPath } from './agent-tool-approval'
 import { ffmpegManager } from './ffmpeg-manager'
@@ -184,7 +185,8 @@ export async function createAgentMediaTask(
   creation: TaskCreationMetadata = { origin: 'manual' }
 ): Promise<Record<string, unknown>> {
   const input = mediaTransformSchema.parse(raw)
-  if (input.height && ['mp3', 'm4a', 'wav', 'flac'].includes(input.format)) {
+  const audio = isAudioTransformFormat(input.format)
+  if (input.height && audio) {
     throw new Error('Audio output does not support height')
   }
   const { task, file } = await requireAgentMediaTask(input.parentId)
@@ -200,7 +202,7 @@ export async function createAgentMediaTask(
       options: {
         ...creation,
         transform: input,
-        type: ['mp3', 'm4a', 'wav', 'flac'].includes(input.format) ? 'audio' : 'video',
+        type: audio ? 'audio' : 'video',
         sourceFilePath: file,
         outputDirectory: path.join(settingsManager.get('downloadPath'), 'Conversions'),
         durationSeconds: task.output?.durationMs ? task.output.durationMs / 1000 : undefined

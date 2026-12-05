@@ -42,9 +42,7 @@ export const splitDownloadChanges = (
 export const livePatchHasFields = (patch: DownloadLivePatch): boolean =>
   patch.progress !== undefined || patch.speed !== undefined || patch.ytDlpLog !== undefined
 
-/**
- * Merge progress field by field. Undefined incoming fields keep the previous value.
- */
+/** Merge a stage's partial updates and discard metrics from the previous stage. */
 const mergeProgress = (
   current: DownloadProgress | undefined,
   incoming: DownloadProgress | undefined
@@ -52,37 +50,18 @@ const mergeProgress = (
   if (incoming === undefined) {
     return current
   }
-  const next: DownloadProgress = {
-    percent: current?.percent ?? 0
+  const previous = incoming.stage === current?.stage ? current : undefined
+  return {
+    percent: incoming.percent ?? previous?.percent ?? 0,
+    stage: incoming.stage,
+    stepIndex: incoming.stepIndex ?? previous?.stepIndex,
+    stepTotal: incoming.stepTotal ?? previous?.stepTotal,
+    indeterminate: incoming.indeterminate ?? previous?.indeterminate,
+    currentSpeed: incoming.currentSpeed ?? previous?.currentSpeed,
+    eta: incoming.eta ?? previous?.eta,
+    downloaded: incoming.downloaded ?? previous?.downloaded,
+    total: incoming.total ?? previous?.total
   }
-  if (current?.currentSpeed !== undefined) {
-    next.currentSpeed = current.currentSpeed
-  }
-  if (current?.eta !== undefined) {
-    next.eta = current.eta
-  }
-  if (current?.downloaded !== undefined) {
-    next.downloaded = current.downloaded
-  }
-  if (current?.total !== undefined) {
-    next.total = current.total
-  }
-  if (incoming.percent !== undefined) {
-    next.percent = incoming.percent
-  }
-  if (incoming.currentSpeed !== undefined) {
-    next.currentSpeed = incoming.currentSpeed
-  }
-  if (incoming.eta !== undefined) {
-    next.eta = incoming.eta
-  }
-  if (incoming.downloaded !== undefined) {
-    next.downloaded = incoming.downloaded
-  }
-  if (incoming.total !== undefined) {
-    next.total = incoming.total
-  }
-  return next
 }
 
 /**
@@ -100,6 +79,10 @@ export const sameDownloadProgress = (
   }
   return (
     left.percent === right.percent &&
+    left.stage === right.stage &&
+    left.stepIndex === right.stepIndex &&
+    left.stepTotal === right.stepTotal &&
+    left.indeterminate === right.indeterminate &&
     left.currentSpeed === right.currentSpeed &&
     left.eta === right.eta &&
     left.downloaded === right.downloaded &&
@@ -129,7 +112,8 @@ export const mergeLivePatch = (
   incoming: DownloadLivePatch
 ): DownloadLivePatch | null => {
   const next: DownloadLivePatch = {}
-  if (current?.speed !== undefined) {
+  const stageChanged = incoming.progress && incoming.progress.stage !== current?.progress?.stage
+  if (!stageChanged && current?.speed !== undefined) {
     next.speed = current.speed
   }
   if (current?.ytDlpLog !== undefined) {

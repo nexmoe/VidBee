@@ -13,6 +13,7 @@ ffprobe.exe
 deno.exe
 deno
 node/
+quickjs/
 node.exe
 mpv/
 

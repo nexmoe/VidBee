@@ -13,6 +13,7 @@ export interface LocalMediaProbe {
     sample_rate?: string
     channels?: number
     duration?: string
+    disposition?: { attached_pic?: number }
   }>
 }
 
@@ -34,7 +35,7 @@ export async function probeLocalMedia(
       '-protocol_whitelist',
       'file,pipe',
       '-show_entries',
-      'format=duration,size,format_name:stream=index,codec_type,codec_name,width,height,sample_rate,channels,duration',
+      'format=duration,size,format_name:stream=index,codec_type,codec_name,width,height,sample_rate,channels,duration:stream_disposition=attached_pic',
       '-of',
       'json',
       file

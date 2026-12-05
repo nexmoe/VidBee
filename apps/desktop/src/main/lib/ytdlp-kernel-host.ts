@@ -5,6 +5,7 @@ import { settingsManager } from '../settings'
 import { scopedLoggers } from '../utils/logger'
 import { resolveBundledResourcesPath } from './bundled-resources-path'
 import { readElectronLocaleHints } from './system-locale'
+import { resolveElectronNodePath } from './ytdlp-js-runtime'
 import { runKernelCommand } from './ytdlp-kernel-command'
 import { YtDlpKernelService } from './ytdlp-kernel-service'
 import { ytdlpManager } from './ytdlp-manager'
@@ -22,10 +23,10 @@ function getBundledYtDlpName(): string {
 }
 
 /**
- * Return the packaged Node filename for the current platform.
+ * Return the packaged QuickJS filename for the current platform.
  */
-function getBundledNodeName(): string {
-  return process.platform === 'win32' ? 'node.exe' : 'node'
+function getBundledQuickJsName(): string {
+  return process.platform === 'win32' ? 'qjs.exe' : 'qjs'
 }
 
 /**
@@ -36,11 +37,13 @@ export function initializeYtDlpKernelService(): YtDlpKernelService {
     return kernelService
   }
   const ytDlpName = getBundledYtDlpName()
-  const nodeName = getBundledNodeName()
-  const resourcesPath = resolveBundledResourcesPath([ytDlpName, join('node', nodeName)])
+  const quickJsRelativePath = join('quickjs', getBundledQuickJsName())
+  const resourcesPath = resolveBundledResourcesPath([ytDlpName])
+  const quickJsResourcesPath = resolveBundledResourcesPath([quickJsRelativePath])
   kernelService = new YtDlpKernelService({
     activate: (paths) => ytdlpManager.activate(paths),
-    bundledNodePath: join(resourcesPath, 'node', nodeName),
+    bundledQuickJsPath: join(quickJsResourcesPath, quickJsRelativePath),
+    electronNodePath: resolveElectronNodePath(),
     bundledYtDlpPath: join(resourcesPath, ytDlpName),
     fetch: createGithubMirrorFetch(fetch, () =>
       preferChinaMirrors({

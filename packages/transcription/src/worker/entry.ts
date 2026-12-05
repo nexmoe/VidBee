@@ -13,6 +13,7 @@ import { ModelManager } from '../model-manager'
 import type { TranscriptionPipeline } from '../pipeline'
 import { FakeTranscriptionPipeline } from '../pipeline-fake'
 import { SherpaTranscriptionPipeline } from '../pipeline-sherpa'
+import { loadSherpaAddon } from '../sherpa-native'
 import { loadPipelineSeed, seedDurationMs } from '../speaker-assign'
 import { parseSpeakerCount } from '../speaker-count'
 import type { TranscriptionStage } from '../types'
@@ -117,9 +118,7 @@ const handleProbe = async (message: Extract<WorkerInbound, { type: 'probe' }>): 
       send({ type: 'probe-ok' })
       return
     }
-    // Native addon — resolved only inside the isolated worker.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const addon = require('sherpa-onnx-node') as {
+    const addon = loadSherpaAddon({ modelsDir: message.modelsDir }) as {
       OfflineRecognizer: new (config: Record<string, unknown>) => ProbeRecognizer
     }
     const models = new ModelManager({ modelsDir: message.modelsDir })

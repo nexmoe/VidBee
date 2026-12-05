@@ -58,6 +58,7 @@ import { type AiRemoteModelsInput, listRemoteProviderModels } from '../../lib/ai
 import { aiStore } from '../../lib/ai-store'
 import { dislikeCloudResult } from '../../lib/cloud-device'
 import { loadCloudModels } from '../../lib/cloud-models'
+import { peekDesktopTaskQueueRef } from '../../lib/queue-ref'
 import { settingsManager } from '../../settings'
 
 /** Conversations with messages, newest first. */
@@ -439,6 +440,10 @@ class AiService extends IpcService {
 
   @IpcMethod()
   startPrompt(_context: IpcContext, input: AiPromptRunInput): AiPromptRunSnapshot {
+    const queue = peekDesktopTaskQueueRef()
+    if (!queue?.get(input.downloadId) || queue.isRemoving(input.downloadId)) {
+      throw new Error('Video no longer exists')
+    }
     return startPromptRun({
       ...input,
       uiLanguage: input.uiLanguage || String(settingsManager.get('language') ?? 'en')

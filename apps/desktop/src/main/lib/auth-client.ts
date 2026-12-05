@@ -3,6 +3,7 @@ import { electronClient } from '@better-auth/electron/client'
 import { storage } from '@better-auth/electron/storage'
 import type {
   DesktopAccountOverview,
+  DesktopAccountSubscription,
   DesktopAiCreditHistory,
   DesktopAiCreditHistoryCursor,
   DesktopAiCreditReceipt,
@@ -17,7 +18,8 @@ import type {
   DesktopPaginatedResult
 } from '@shared/types/auth'
 import { createAuthClient } from 'better-auth/client'
-import { app, type BrowserWindow } from 'electron'
+import { app, type BrowserWindow, shell } from 'electron'
+import { z } from 'zod'
 import { setupRendererContentSecurityPolicy } from './renderer-csp'
 
 const AUTH_PROTOCOL = 'com.vidbee'
@@ -79,19 +81,55 @@ export const authClient = createAuthClient({
   ]
 })
 
-/** Validate one granted or purchased credit bucket before it crosses IPC. */
+const paidPlanSchema = z.enum(['starter', 'plus', 'pro'])
+const subscriptionDateSchema = z.iso.datetime({ offset: true }).nullable()
+const accountSubscriptionSchema = z.object({
+  planId: z.union([z.literal('free'), paidPlanSchema]),
+  status: z.enum([
+    'free',
+    'pending',
+    'active',
+    'canceling',
+    'past_due',
+    'superseded',
+    'canceled',
+    'expired'
+  ]),
+  interval: z.enum(['month', 'year']).nullable(),
+  currentPeriodStart: subscriptionDateSchema,
+  currentPeriodEnd: subscriptionDateSchema,
+  cancelAt: subscriptionDateSchema,
+  pendingPlanId: paidPlanSchema.nullable(),
+  pendingEffectiveAt: subscriptionDateSchema,
+  canManagePortal: z.boolean(),
+  limits: z.object({ concurrentStreams: z.int().nonnegative() })
+})
+
+/** Validate and copy the public subscription summary, accepting older account responses. */
+function desktopAccountSubscription(value: unknown): DesktopAccountSubscription | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+  const result = accountSubscriptionSchema.safeParse(value)
+  if (!result.success) {
+    throw new Error('The account subscription response is invalid.')
+  }
+  return result.data
+}
+
+/** Validate one credit bucket before it crosses IPC. */
 function isDesktopAiCreditSourceUsage(value: unknown): value is DesktopAiCreditSourceUsage {
   if (!value || typeof value !== 'object') {
     return false
   }
   const usage = value as Partial<DesktopAiCreditSourceUsage>
-  return (
-    typeof usage.quotaCredits === 'number' &&
-    typeof usage.remainingCredits === 'number' &&
-    typeof usage.reservedCredits === 'number' &&
-    typeof usage.usedCredits === 'number' &&
-    typeof usage.expiringSoonCredits === 'number'
-  )
+  return [
+    usage.quotaCredits,
+    usage.remainingCredits,
+    usage.reservedCredits,
+    usage.usedCredits,
+    usage.expiringSoonCredits
+  ].every((credits) => typeof credits === 'number' && Number.isFinite(credits) && credits >= 0)
 }
 
 /** Copy a validated per-source balance without forwarding extra server fields. */
@@ -128,8 +166,10 @@ function isDesktopAiCreditUsage(value: unknown): value is DesktopAiCreditUsage {
     return true
   }
   return (
-    isDesktopAiCreditSourceUsage(usage.bySource.granted) &&
-    isDesktopAiCreditSourceUsage(usage.bySource.purchased)
+    isDesktopAiCreditSourceUsage(usage.bySource?.granted) &&
+    isDesktopAiCreditSourceUsage(usage.bySource.purchased) &&
+    (usage.bySource.subscription === undefined ||
+      isDesktopAiCreditSourceUsage(usage.bySource.subscription))
   )
 }
 
@@ -306,7 +346,10 @@ function desktopAiCreditUsage(result: unknown): DesktopAiCreditUsage {
     bySource: result.bySource
       ? {
           granted: desktopAiCreditSourceUsage(result.bySource.granted),
-          purchased: desktopAiCreditSourceUsage(result.bySource.purchased)
+          purchased: desktopAiCreditSourceUsage(result.bySource.purchased),
+          subscription: result.bySource.subscription
+            ? desktopAiCreditSourceUsage(result.bySource.subscription)
+            : undefined
         }
       : undefined,
     expiringSoonCredits: result.expiringSoonCredits,
@@ -363,7 +406,62 @@ export async function getDesktopAccountOverview(): Promise<DesktopAccountOvervie
     ...snapshot,
     invitationOverview: result.invitationOverview,
     invitedUsers: result.invitedUsers,
-    giftedCreditRecords: result.giftedCreditRecords
+    giftedCreditRecords: result.giftedCreditRecords,
+    subscription: desktopAccountSubscription(result.subscription)
+  }
+}
+
+/** Send a cookie-authenticated billing request without following redirects. */
+async function postDesktopBilling(route: 'portal' | 'subscription/resume'): Promise<unknown> {
+  const response = await fetch(`${authApiUrl}/api/billing/${route}`, {
+    headers: { Cookie: authClient.getCookie() },
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000)
+  })
+  if (!response.ok) {
+    throw new Error('The billing request failed.')
+  }
+  return response.json()
+}
+
+/** Open the customer portal in the system browser and keep its credential in main. */
+export async function openDesktopBillingPortal(): Promise<void> {
+  try {
+    const result = await postDesktopBilling('portal')
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      !('portalUrl' in result) ||
+      typeof result.portalUrl !== 'string'
+    ) {
+      throw new Error('Invalid billing portal response.')
+    }
+    const portalUrl = new URL(result.portalUrl)
+    if (portalUrl.protocol !== 'https:' || portalUrl.username || portalUrl.password) {
+      throw new Error('Invalid billing portal URL.')
+    }
+    await shell.openExternal(portalUrl.href)
+  } catch {
+    // URL parsing and shell failures can include the original credential in their errors.
+    throw new Error('Unable to open the billing portal.')
+  }
+}
+
+/** Resume the current subscription and return only the outcome through IPC. */
+export async function resumeDesktopSubscription(): Promise<void> {
+  try {
+    const result = await postDesktopBilling('subscription/resume')
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      !('orderId' in result && typeof result.orderId === 'string' && result.orderId) ||
+      !('status' in result && result.status === 'active')
+    ) {
+      throw new Error('Invalid subscription resume response.')
+    }
+  } catch {
+    throw new Error('Unable to resume the subscription.')
   }
 }
 

@@ -5,6 +5,9 @@ import type { VideoInfo } from '../../../shared/types'
 import { ipcServices } from '../lib/ipc'
 import { createVideoInfoRequestCoordinator } from './video-request-coordinator'
 
+/** Links delivered before the home composer is mounted. */
+export const pendingDownloadLinksAtom = atom<{ url: string; playlist: boolean }[]>([])
+
 // Current video info being prepared for download
 export const currentVideoInfoAtom = atom<VideoInfo | null>(null)
 

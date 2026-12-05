@@ -2,12 +2,16 @@ import { existsSync } from 'node:fs'
 import { resolveYtDlpWrapCtor } from '@vidbee/downloader-core/yt-dlp-wrap'
 import YTDlpWrap from 'yt-dlp-wrap-plus'
 import { scopedLoggers } from '../utils/logger'
+import {
+  buildYtDlpJsRuntimeArgs,
+  buildYtDlpSpawnEnv,
+  type YtDlpJsRuntimePaths
+} from './ytdlp-js-runtime'
 
 const YTDlpWrapCtor = resolveYtDlpWrapCtor<typeof YTDlpWrap>(YTDlpWrap)
 type YTDlpWrapInstance = InstanceType<typeof YTDlpWrapCtor>
 
-export interface YtDlpActivation {
-  jsRuntimePath: string
+export interface YtDlpActivation extends YtDlpJsRuntimePaths {
   ytDlpPath: string
 }
 
@@ -21,6 +25,7 @@ interface YtDlpManagerLogger {
  */
 export class YtDlpManager {
   private jsRuntimeArgs: string[] = []
+  private useElectronAsNode = false
   private readonly logger: YtDlpManagerLogger
   private ytdlpInstance: YTDlpWrapInstance | null = null
   private ytdlpPath: string | null = null
@@ -37,12 +42,22 @@ export class YtDlpManager {
    */
   activate(paths: YtDlpActivation): void {
     const ytdlpInstance = new YTDlpWrapCtor(paths.ytDlpPath)
-    const jsRuntimeArgs = this.buildJsRuntimeArgs(paths.jsRuntimePath)
+    const overridePath = process.env.YTDLP_JS_RUNTIME_PATH?.trim()
+    if (
+      overridePath &&
+      process.env.YTDLP_JS_RUNTIME?.trim() !== 'none' &&
+      !existsSync(overridePath)
+    ) {
+      this.logger.warn(`YTDLP_JS_RUNTIME_PATH does not exist; ignoring it: ${overridePath}`)
+    }
+    const { args, useElectronAsNode } = buildYtDlpJsRuntimeArgs(paths)
     this.ytdlpPath = paths.ytDlpPath
     this.ytdlpInstance = ytdlpInstance
-    this.jsRuntimeArgs = jsRuntimeArgs
+    // yt-dlp enables Deno by default and gives it precedence over both runtimes.
+    this.jsRuntimeArgs = args.length ? ['--no-js-runtimes', ...args] : []
+    this.useElectronAsNode = useElectronAsNode
     this.logger.info(
-      `yt-dlp kernel activated: yt-dlp=${paths.ytDlpPath} node=${paths.jsRuntimePath}`
+      `yt-dlp kernel activated: yt-dlp=${paths.ytDlpPath} node=${paths.primaryNodePath} quickjs=${paths.fallbackQuickJsPath}`
     )
   }
 
@@ -80,29 +95,9 @@ export class YtDlpManager {
     return [...this.jsRuntimeArgs]
   }
 
-  /**
-   * Build `--js-runtimes` for EJS. yt-dlp defaults to Deno; VidBee uses the
-   * bundled Node LTS so the installer does not also ship a Deno binary.
-   */
-  private buildJsRuntimeArgs(managedNodePath: string): string[] {
-    const runtime = (process.env.YTDLP_JS_RUNTIME || 'node').trim()
-    if (!runtime || runtime === 'none') {
-      return []
-    }
-
-    const overridePath = process.env.YTDLP_JS_RUNTIME_PATH?.trim()
-    if (overridePath && existsSync(overridePath)) {
-      return ['--js-runtimes', `${runtime}:${overridePath}`]
-    }
-    if (overridePath) {
-      this.logger.warn(
-        `YTDLP_JS_RUNTIME_PATH does not exist; using the managed runtime: ${overridePath}`
-      )
-    }
-    if (runtime === 'node' || runtime === 'deno') {
-      return ['--js-runtimes', `${runtime}:${managedNodePath}`]
-    }
-    return ['--js-runtimes', runtime]
+  /** Return the environment for a child using the active JavaScript runtimes. */
+  getSpawnEnv(): NodeJS.ProcessEnv {
+    return buildYtDlpSpawnEnv({ useElectronAsNode: this.useElectronAsNode })
   }
 }
 

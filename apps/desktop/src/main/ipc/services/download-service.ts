@@ -1,4 +1,6 @@
 import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
+import type { HomeMediaTransformRequest } from '../../../shared/media-transform'
+import type { TranscriptWorkflowSkill } from '../../../shared/transcript-workflow'
 import type {
   DownloadItem,
   DownloadOptions,
@@ -34,6 +36,23 @@ class DownloadService extends IpcService {
   @IpcMethod()
   startDownload(_context: IpcContext, id: string, options: DownloadOptions): boolean {
     return downloadEngine.startDownload(id, options)
+  }
+
+  /** Queue a conversion of a link or a local file staged in the homepage composer. */
+  @IpcMethod()
+  startMediaTransform(_context: IpcContext, request: HomeMediaTransformRequest): Promise<string> {
+    return downloadEngine.startMediaTransform(request)
+  }
+
+  /** Return the existing or newly admitted source for an explicit homepage skill. */
+  @IpcMethod()
+  startTranscriptSkill(
+    _context: IpcContext,
+    id: string,
+    url: string,
+    skill: TranscriptWorkflowSkill
+  ): Promise<string | null> {
+    return downloadEngine.startTranscriptSkill(id, url, skill)
   }
 
   /**

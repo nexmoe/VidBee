@@ -20,6 +20,7 @@ export interface ImportCaptionsInput {
   downloadTaskId: string
   extractEmbedded?: () => Promise<ExtractedCaptionTrack[]>
   preferredLanguages?: string[]
+  signal?: AbortSignal
   sourceFilePath: string
   store: TranscriptStore | MemoryTranscriptStore
 }
@@ -182,6 +183,9 @@ export const importCaptionsForDownload = async (
   try {
     extracted = await input.extractEmbedded()
   } catch {
+    return null
+  }
+  if (input.signal?.aborted) {
     return null
   }
   return commitCaptionTracks({

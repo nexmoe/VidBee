@@ -170,7 +170,7 @@ export {
 } from './model-manager'
 export type { ModelPrepStatus } from './model-progress'
 export { modelFillPercent, toModelPrepStatus } from './model-progress'
-export { resolveSherpaLibraryDir, resolveWorkerExecPath, sherpaWorkerEnv } from './native-env'
+export { resolveWorkerExecPath, sherpaWorkerEnv } from './native-env'
 export { buildTranscriptionInput, readTranscriptionOptions } from './options'
 export type { PartialTranscript } from './partial-buffer'
 export { transcriptionPartials } from './partial-buffer'
@@ -210,6 +210,12 @@ export {
   resolveBundledNodePath,
   resolveWorkerRuntime
 } from './runtime'
+export {
+  loadSherpaAddon,
+  resolveSherpaLibraryDir,
+  sherpaNativePackageName,
+  sherpaNodeVersion
+} from './sherpa-native'
 export type { PipelineSeed } from './speaker-assign'
 export {
   assignSpeakersToSegments,

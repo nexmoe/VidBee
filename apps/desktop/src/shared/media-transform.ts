@@ -1,24 +1,100 @@
 import { FFMPEG_ENCODE_THREADS } from '@vidbee/task-queue/process'
+import type { MediaTransformOutputSummary } from '@vidbee/task-queue/types'
 import { z } from 'zod'
+import {
+  isAudioTransformFormat,
+  MEDIA_TRANSFORM_FORMATS,
+  VIDEO_COMPRESSION_LEVELS
+} from './media-transform-formats'
 
-/** Structured media operations never accept arbitrary process flags or output paths. */
-export const mediaTransformSchema = z
-  .object({
+const transformOptionsSchema = z.object({
+  format: z.enum(MEDIA_TRANSFORM_FORMATS),
+  startSeconds: z.number().min(0).max(864_000).optional(),
+  durationSeconds: z.number().positive().max(864_000).optional(),
+  height: z.number().int().min(144).max(4320).multipleOf(2).optional()
+})
+
+/** Structured Agent operations only target an existing library item. */
+export const mediaTransformSchema = transformOptionsSchema
+  .extend({
     parentId: z.string().min(1).max(200),
-    format: z.enum(['mp4', 'mkv', 'webm', 'mp3', 'm4a', 'wav', 'flac']),
-    startSeconds: z.number().min(0).max(864_000).optional(),
-    durationSeconds: z.number().positive().max(864_000).optional(),
-    height: z.number().int().min(144).max(4320).multipleOf(2).optional(),
     title: z.string().min(1).max(200).optional()
   })
   .strict()
 export type MediaTransformInput = z.infer<typeof mediaTransformSchema>
 
+export const mediaTransformOptionsSchema = transformOptionsSchema.extend({
+  format: z.enum([...MEDIA_TRANSFORM_FORMATS, 'auto']),
+  targetSizeBytes: z.number().int().positive().optional()
+})
+export type MediaTransformOptions = z.infer<typeof mediaTransformOptionsSchema>
+
+/** Accept the old settings when resuming saved compression tasks. */
+export const queuedMediaTransformSchema = mediaTransformOptionsSchema.extend({
+  compression: z.enum(VIDEO_COMPRESSION_LEVELS).optional()
+})
+/** Identify the requested operation, including settings saved by older versions. */
+export function getMediaTransformOperation(
+  input: z.infer<typeof queuedMediaTransformSchema>
+): MediaTransformOutputSummary['operation'] {
+  if (input.targetSizeBytes !== undefined || input.compression) {
+    return 'compress-video'
+  }
+  if (input.startSeconds !== undefined || input.durationSeconds !== undefined) {
+    return 'trim'
+  }
+  if (input.format !== 'auto' && isAudioTransformFormat(input.format)) {
+    return 'extract-audio'
+  }
+  return 'convert'
+}
+
+type ResolvedMediaTransformOptions = z.infer<typeof queuedMediaTransformSchema> &
+  Pick<MediaTransformInput, 'format'>
+
+/** Validate a single homepage source and its processing options at the IPC boundary. */
+export const homeMediaTransformSchema = z
+  .object({
+    source: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('url'), url: z.url({ protocol: /^https?$/ }) }).strict(),
+      z.object({ kind: z.literal('file'), path: z.string().min(1) }).strict()
+    ]),
+    options: mediaTransformOptionsSchema.strict()
+  })
+  .strict()
+  .refine(({ options }) => options.format !== 'auto' || options.durationSeconds !== undefined, {
+    message: 'Automatic output format requires a clip duration'
+  })
+  .refine(
+    ({ options }) =>
+      options.targetSizeBytes === undefined ||
+      (options.format === 'mp4' &&
+        options.startSeconds === undefined &&
+        options.durationSeconds === undefined &&
+        options.height === undefined),
+    { message: 'Target-size compression requires a full-length MP4 output' }
+  )
+export type HomeMediaTransformRequest = z.infer<typeof homeMediaTransformSchema>
+
+const compressionSettings = {
+  light: { crf: '24', audioBitrate: '128k' },
+  balanced: { crf: '29', audioBitrate: '96k' },
+  strong: { crf: '35', audioBitrate: '64k' }
+}
+
+export interface VideoBitratePass {
+  videoBitrate: number
+  audioBitrate: number
+  pass: 1 | 2
+  logPath: string
+}
+
 /** Produce deterministic output codecs and optional trim/scale arguments. */
 export function buildMediaTransformArgs(
-  input: MediaTransformInput,
+  input: ResolvedMediaTransformOptions & Partial<MediaTransformInput>,
   source: string,
-  output: string
+  output: string,
+  bitratePass?: VideoBitratePass
 ): string[] {
   const args = ['-nostdin', '-hide_banner', '-n', '-protocol_whitelist', 'file,pipe', '-i', source]
   if (input.startSeconds !== undefined) {
@@ -27,7 +103,7 @@ export function buildMediaTransformArgs(
   if (input.durationSeconds !== undefined) {
     args.push('-t', String(input.durationSeconds))
   }
-  if (['mp3', 'm4a', 'wav', 'flac'].includes(input.format)) {
+  if (isAudioTransformFormat(input.format)) {
     args.push(
       '-map',
       '0:a:0',
@@ -38,7 +114,7 @@ export function buildMediaTransformArgs(
   } else {
     args.push(
       '-map',
-      '0:v:0',
+      '0:V:0',
       '-map',
       '0:a:0?',
       '-c:v',
@@ -49,9 +125,29 @@ export function buildMediaTransformArgs(
     if (input.height) {
       args.push('-vf', `scale=-2:${input.height}`)
     }
+    if (bitratePass) {
+      args.push(
+        '-b:v',
+        String(bitratePass.videoBitrate),
+        '-pass',
+        String(bitratePass.pass),
+        '-passlogfile',
+        bitratePass.logPath
+      )
+      if (bitratePass.pass === 1) {
+        args.push('-an')
+      } else if (bitratePass.audioBitrate) {
+        args.push('-b:a', String(bitratePass.audioBitrate))
+      }
+    } else if (input.compression) {
+      const compression = compressionSettings[input.compression]
+      args.push('-crf', compression.crf, '-b:a', compression.audioBitrate)
+    }
     args.push('-pix_fmt', 'yuv420p')
   }
-  if (input.format === 'mp4' || input.format === 'm4a') {
+  if (bitratePass?.pass === 1) {
+    args.push('-f', 'null')
+  } else if (input.format === 'mp4' || input.format === 'm4a') {
     args.push('-movflags', '+faststart')
   }
   args.push('-threads', FFMPEG_ENCODE_THREADS)

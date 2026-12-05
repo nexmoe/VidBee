@@ -329,6 +329,7 @@ async function resolveAgentMedia(
   try {
     await mkdir(temporary, { recursive: true })
     await runAgentMediaProcess(ytdlpManager.getPath(), args, {
+      env: ytdlpManager.getSpawnEnv(),
       signal: context.signal,
       directory: temporary,
       maxBytes: remaining,

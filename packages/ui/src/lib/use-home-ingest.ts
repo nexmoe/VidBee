@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { type RefObject, useRef, useState } from 'react'
 import { classifyDataTransfer, dataTransferHasIngest, mediaKindFromName } from './ingest'
 import { shouldIgnoreAddUrlShortcutTarget } from './use-add-url-shortcut'
 import { useMountEffect } from './use-mount-effect'
@@ -7,6 +7,8 @@ export type HomeIngestDropKind = 'url' | 'media' | 'mixed'
 
 export interface UseHomeIngestOptions {
   enabled: boolean
+  /** Optional element that scopes drag-and-drop to a specific drop zone instead of the whole window. */
+  dropTargetRef?: RefObject<HTMLElement | null>
   resolveFilePath?: (file: File) => string | null
   readClipboardPaths?: () => Promise<string[]> | string[]
   onUrls: (urls: string[]) => Promise<void> | void
@@ -18,6 +20,7 @@ export interface UseHomeIngestOptions {
 export interface UseHomeIngestResult {
   dropKind: HomeIngestDropKind | null
   isDragging: boolean
+  isWindowDragging: boolean
 }
 
 /**
@@ -65,10 +68,22 @@ const pathsFromFiles = (
 }
 
 /**
- * Register window-level paste and drag-and-drop ingest for the home page.
+ * Return whether a DataTransfer carries dragged local files.
+ */
+const dataTransferHasFiles = (data: DataTransfer | null): boolean => {
+  if (!data) {
+    return false
+  }
+  const types = Array.from(data.types ?? [])
+  return types.includes('Files') || (data.files?.length ?? 0) > 0
+}
+
+/**
+ * Register paste and drag-and-drop ingest for the home page, optionally scoped to one drop target.
  */
 export const useHomeIngest = ({
   enabled,
+  dropTargetRef,
   resolveFilePath,
   readClipboardPaths,
   onUrls,
@@ -77,9 +92,12 @@ export const useHomeIngest = ({
   onUnsupported
 }: UseHomeIngestOptions): UseHomeIngestResult => {
   const [isDragging, setIsDragging] = useState(false)
+  const [isWindowDragging, setIsWindowDragging] = useState(false)
   const [dropKind, setDropKind] = useState<HomeIngestDropKind | null>(null)
   const dragDepthRef = useRef(0)
+  const internalDragRef = useRef(false)
   const enabledRef = useRef(enabled)
+  const dropTargetRefRef = useRef(dropTargetRef)
   const resolveFilePathRef = useRef(resolveFilePath)
   const readClipboardPathsRef = useRef(readClipboardPaths)
   const onUrlsRef = useRef(onUrls)
@@ -87,6 +105,7 @@ export const useHomeIngest = ({
   const onMediaFilesRef = useRef(onMediaFiles)
   const onUnsupportedRef = useRef(onUnsupported)
   enabledRef.current = enabled
+  dropTargetRefRef.current = dropTargetRef
   resolveFilePathRef.current = resolveFilePath
   readClipboardPathsRef.current = readClipboardPaths
   onUrlsRef.current = onUrls
@@ -97,8 +116,19 @@ export const useHomeIngest = ({
   useMountEffect(() => {
     const resetDrag = () => {
       dragDepthRef.current = 0
+      internalDragRef.current = false
       setIsDragging(false)
+      setIsWindowDragging(false)
       setDropKind(null)
+    }
+
+    /** Check whether a drag target sits inside the scoped drop zone (or anywhere when unscoped). */
+    const isInsideDropTarget = (target: EventTarget | null): boolean => {
+      const targetRef = dropTargetRefRef.current
+      if (!targetRef) {
+        return true
+      }
+      return Boolean(target instanceof Node && targetRef.current?.contains(target))
     }
 
     const handlePayload = (payload: ReturnType<typeof classifyDataTransfer>) => {
@@ -126,41 +156,63 @@ export const useHomeIngest = ({
       return true
     }
 
+    const handleDragStart = () => {
+      internalDragRef.current = true
+    }
+
     const handleDragEnter = (event: DragEvent) => {
-      if (!enabledRef.current) {
+      if (!enabledRef.current || internalDragRef.current) {
         return
       }
       if (!dataTransferHasIngest(event.dataTransfer)) {
         return
       }
-      event.preventDefault()
+      const inside = isInsideDropTarget(event.target)
+      if (inside || dataTransferHasFiles(event.dataTransfer)) {
+        event.preventDefault()
+      }
       dragDepthRef.current += 1
-      setIsDragging(true)
+      setIsWindowDragging(true)
+      setIsDragging(inside)
       setDropKind(peekDropKind(event.dataTransfer))
     }
 
     const handleDragOver = (event: DragEvent) => {
-      if (!enabledRef.current) {
+      if (!enabledRef.current || internalDragRef.current) {
         return
       }
       if (!dataTransferHasIngest(event.dataTransfer)) {
         return
       }
-      event.preventDefault()
-      if (event.dataTransfer) {
-        event.dataTransfer.dropEffect = 'copy'
+      const inside = isInsideDropTarget(event.target)
+      if (inside) {
+        event.preventDefault()
+        if (event.dataTransfer) {
+          event.dataTransfer.dropEffect = 'copy'
+        }
+      } else if (dataTransferHasFiles(event.dataTransfer)) {
+        // Block default Electron file navigation when a file hovers outside the drop target.
+        event.preventDefault()
+        if (event.dataTransfer) {
+          event.dataTransfer.dropEffect = 'none'
+        }
       }
+      setIsWindowDragging(true)
+      setIsDragging(inside)
       setDropKind(peekDropKind(event.dataTransfer))
     }
 
     const handleDragLeave = (event: DragEvent) => {
-      if (!enabledRef.current) {
+      if (!enabledRef.current || internalDragRef.current) {
         return
       }
-      event.preventDefault()
       dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
-      if (dragDepthRef.current === 0) {
+      if (dragDepthRef.current === 0 || event.relatedTarget === null) {
         resetDrag()
+        return
+      }
+      if (dropTargetRefRef.current && !isInsideDropTarget(event.relatedTarget)) {
+        setIsDragging(false)
       }
     }
 
@@ -168,7 +220,19 @@ export const useHomeIngest = ({
       if (!enabledRef.current) {
         return
       }
+      if (internalDragRef.current) {
+        resetDrag()
+        return
+      }
       const data = event.dataTransfer
+      const inside = isInsideDropTarget(event.target)
+      if (!inside) {
+        if (dataTransferHasFiles(data)) {
+          event.preventDefault()
+        }
+        resetDrag()
+        return
+      }
       if (!data) {
         resetDrag()
         return
@@ -183,6 +247,19 @@ export const useHomeIngest = ({
         return
       }
       if (shouldIgnoreAddUrlShortcutTarget(event.target)) {
+        const data = event.clipboardData
+        if (!(data && isInsideDropTarget(event.target) && dataTransferHasFiles(data))) {
+          return
+        }
+        const payload = classifyDataTransfer(data)
+        const paths = unique([
+          ...payload.mediaPaths,
+          ...pathsFromFiles(payload.mediaFiles, resolveFilePathRef.current)
+        ])
+        if (paths.length > 0) {
+          event.preventDefault()
+          void onMediaPathsRef.current(paths)
+        }
         return
       }
       const data = event.clipboardData
@@ -209,12 +286,18 @@ export const useHomeIngest = ({
       })
     }
 
+    window.addEventListener('dragstart', handleDragStart)
+    window.addEventListener('dragend', resetDrag)
+    window.addEventListener('blur', resetDrag)
     window.addEventListener('dragenter', handleDragEnter)
     window.addEventListener('dragover', handleDragOver)
     window.addEventListener('dragleave', handleDragLeave)
     window.addEventListener('drop', handleDrop)
     window.addEventListener('paste', handlePaste)
     return () => {
+      window.removeEventListener('dragstart', handleDragStart)
+      window.removeEventListener('dragend', resetDrag)
+      window.removeEventListener('blur', resetDrag)
       window.removeEventListener('dragenter', handleDragEnter)
       window.removeEventListener('dragover', handleDragOver)
       window.removeEventListener('dragleave', handleDragLeave)
@@ -223,5 +306,5 @@ export const useHomeIngest = ({
     }
   })
 
-  return { dropKind, isDragging }
+  return { dropKind, isDragging, isWindowDragging }
 }
