@@ -17,11 +17,16 @@ const { assertPackagedSherpa } = require('./sherpa-natives.cjs')
 
 const runElectron = promisify(execFile)
 const GLOBAL_REGISTRY = 'https://registry.npmjs.org'
-const WRAPPER_MANIFEST = 'node_modules/sherpa-onnx-node/package.json'
-const WORKER = 'out/main/transcription-worker.js'
+const WRAPPER_MANIFEST = join('node_modules', 'sherpa-onnx-node', 'package.json')
+const WORKER = join('out', 'main', 'transcription-worker.js')
 const MAIN_CHUNK = /^out\/main\/[^/]+\.js$/
 const ASAR_PREFIX = /^\//
 const LINE_ENDING = /\r?\n/
+
+/** Convert an ASAR entry path to platform-native separators required by @electron/asar extractFile. */
+function toAsarEntryPath(entryPath) {
+  return join(...entryPath.replaceAll('\\', '/').replace(ASAR_PREFIX, '').split('/'))
+}
 const PLATFORM_ALIASES = new Map([
   ['macos', 'macos'],
   ['mac', 'macos'],
@@ -37,19 +42,20 @@ function findRuntimeChunks(archive) {
   let runtime
   let workerEnv
   for (const entry of listPackage(archive)) {
-    const path = entry.replaceAll('\\', '/').replace(ASAR_PREFIX, '')
-    if (!MAIN_CHUNK.test(path)) {
+    const normalized = entry.replaceAll('\\', '/').replace(ASAR_PREFIX, '')
+    if (!MAIN_CHUNK.test(normalized)) {
       continue
     }
-    const source = extractFile(archive, path).toString()
+    const archivePath = toAsarEntryPath(normalized)
+    const source = extractFile(archive, archivePath).toString()
     if (source.includes('sherpa-onnx-node/addon.js') && source.includes('ensureSherpaNative(')) {
-      runtime = join(archive, path)
+      runtime = join(archive, archivePath)
     }
     if (
       source.includes('function sherpaWorkerEnv(') &&
       source.includes('VIDBEE_SHERPA_NATIVE_DIR')
     ) {
-      workerEnv = join(archive, path)
+      workerEnv = join(archive, archivePath)
     }
     if (runtime && workerEnv) {
       return { runtime, workerEnv }
@@ -237,7 +243,7 @@ async function main() {
   }
 }
 
-module.exports = { assertPackagedSherpaRuntime }
+module.exports = { assertPackagedSherpaRuntime, findRuntimeChunks, toAsarEntryPath }
 
 if (require.main === module) {
   main().catch((error) => {

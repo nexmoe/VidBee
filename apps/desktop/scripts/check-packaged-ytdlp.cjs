@@ -124,6 +124,15 @@ function assertRuntimeDiscovery(stderr, runtimes) {
   }
 }
 
+/** True when the current CI host can execute the packaged target natively without emulation. */
+function canExecutePackagedTarget(
+  target,
+  hostPlatform = process.platform,
+  hostArch = process.arch
+) {
+  return target.electronPlatform === hostPlatform && target.arch === hostArch
+}
+
 /** Verify final packaged engines and the EJS runtime pair in each release target. */
 function checkPackagedYtDlp(distRoot, platform, arch) {
   const targets = getPackagedTargets(distRoot, platform, arch)
@@ -137,11 +146,26 @@ function checkPackagedYtDlp(distRoot, platform, arch) {
       if (existsSync(join(resources, 'node'))) {
         throw new Error(`Standalone Node unexpectedly shipped in ${target.directory}`)
       }
+      if (!existsSync(engine)) {
+        throw new Error(`Missing packaged yt-dlp executable: ${engine}`)
+      }
+      if (!existsSync(quickJs)) {
+        throw new Error(`Missing packaged QuickJS executable: ${quickJs}`)
+      }
+      if (!existsSync(target.electron)) {
+        throw new Error(`Missing packaged Electron executable: ${target.electron}`)
+      }
       if (mac) {
         const lipoArch = target.arch === 'x64' ? 'x86_64' : target.arch
-        for (const executable of [engine, quickJs]) {
+        for (const executable of [target.electron, engine, quickJs]) {
           run('lipo', [executable, '-verify_arch', lipoArch], options)
         }
+      }
+      if (!canExecutePackagedTarget(target)) {
+        process.stdout.write(
+          `${target.directory}: verified packaged binaries for ${target.arch} (skipped cross-arch execution on ${process.platform}/${process.arch})\n`
+        )
+        continue
       }
       const ytDlpVersion = run(engine, ['--ignore-config', '--version'], options).stdout.trim()
       if (!ytDlpVersion) {
@@ -173,6 +197,7 @@ function main() {
 
 module.exports = {
   assertRuntimeDiscovery,
+  canExecutePackagedTarget,
   probeRuntimeDiscovery,
   probeRuntimes,
   withProbeDirectory
