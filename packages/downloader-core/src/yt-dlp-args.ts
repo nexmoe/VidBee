@@ -264,10 +264,22 @@ export const assertDownloadSourceUrl = (value: string): void => {
   }
 }
 
+const CHROMIUM_COOKIE_BROWSERS = new Set([
+  'brave',
+  'chrome',
+  'chromium',
+  'edge',
+  'opera',
+  'vivaldi',
+  'whale'
+])
+
+const WINDOWS_DRIVE_PATH_REGEX = /^[A-Za-z]:[\\/]/
+
 /**
  * Normalize browser cookies settings before passing them to yt-dlp.
  *
- * Issue refs: #331, #337, #341.
+ * Issue refs: #331, #337, #341, #521.
  */
 export const normalizeBrowserCookiesSettingForYtDlp = (value?: string | null): string => {
   const rawValue = trim(value)
@@ -289,15 +301,18 @@ export const normalizeBrowserCookiesSettingForYtDlp = (value?: string | null): s
     return `${browser}:${profile}`
   }
 
-  // GitHub issue #331: yt-dlp accepts either a profile name or an absolute
-  // path. Firefox profiles in non-default locations (portable/custom installs)
-  // cannot be resolved by name, so when the absolute path holds a
-  // cookies.sqlite we pass it verbatim; otherwise fall back to the basename,
-  // which keeps resolving for standard installs.
-  const isWindowsPath = profile.includes('\\')
+  // GitHub issues #331, #521: yt-dlp accepts either a profile name or an
+  // absolute path. Chromium variants (e.g. Brave Origin) and custom/portable
+  // profiles cannot be resolved from their basename alone, so preserve
+  // explicit absolute Chromium paths verbatim. Firefox keeps its existing
+  // cookies.sqlite existence check before falling back to the basename.
+  const isWindowsPath = profile.includes('\\') || WINDOWS_DRIVE_PATH_REGEX.test(profile)
   const isAbsolutePath = isWindowsPath
     ? path.win32.isAbsolute(profile)
     : path.posix.isAbsolute(profile)
+  if (CHROMIUM_COOKIE_BROWSERS.has(browser) && isAbsolutePath) {
+    return `${browser}:${profile}`
+  }
   if (browser === 'firefox' && isAbsolutePath && existsSync(path.join(profile, 'cookies.sqlite'))) {
     return `${browser}:${profile}`
   }
