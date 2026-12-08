@@ -2,10 +2,12 @@
   "name": "@vidbee/i18n",
   "version": "0.1.0",
   "private": true,
+  "sideEffects": false,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
     "./languages": "./src/languages.ts",
+    "./loader": "./src/loader.ts",
     "./system-locale": "./src/system-locale.ts",
     "./locales/*": "./src/locales/*.json"
   },

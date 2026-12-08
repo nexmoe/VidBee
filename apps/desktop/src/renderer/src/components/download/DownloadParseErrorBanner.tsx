@@ -1,6 +1,8 @@
 import { Button } from '@renderer/components/ui/button'
-import { ipcServices } from '@renderer/lib/ipc'
-import { logger } from '@renderer/lib/logger'
+import {
+  getCookieFailureCopy,
+  openMacFilesAndFoldersSettings
+} from '@renderer/lib/cookie-setup-actions'
 import { cookieSetupRequestAtom } from '@renderer/store/cookie-setup'
 import { getCookieSetupFailureKind } from '@vidbee/downloader-core/cookie-setup'
 import {
@@ -10,7 +12,6 @@ import {
 import { useSetAtom } from 'jotai'
 import { AlertCircle, FolderOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { getDownloadErrorGuidance } from '../../lib/download-error-guidance'
 import { useAppInfo } from '../feedback/FeedbackLinks'
 
@@ -20,34 +21,6 @@ interface DownloadParseErrorBannerProps {
   sourceUrl?: string | null
   ytDlpCommand?: string
   showFeedback?: boolean
-}
-
-/**
- * Translate a classified cookie failure into setup-dialog copy.
- *
- * @param kind Cookie failure kind.
- * @param t i18n function.
- */
-const cookieFailureCopy = (
-  kind: NonNullable<ReturnType<typeof getCookieSetupFailureKind>>,
-  t: (key: string) => string
-): string => {
-  switch (kind) {
-    case 'macos-files-permission':
-      return t('download.cookiesSetupMacFiles')
-    case 'browser-locked':
-      return t('download.cookiesSetupLocked')
-    case 'browser-decrypt':
-      return t('download.cookiesSetupDecrypt')
-    case 'file-invalid':
-      return t('download.cookiesSetupFileInvalid')
-    case 'linux-keyring':
-      return t('download.cookiesSetupKeyring')
-    case 'stale':
-      return t('download.cookiesSetupStale')
-    default:
-      return t('download.cookiesSetupNeeded')
-  }
 }
 
 /**
@@ -67,24 +40,9 @@ export function DownloadParseErrorBanner({
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
   const cookieFailureKind = getCookieSetupFailureKind(error)
   const guidance =
-    (cookieFailureKind ? cookieFailureCopy(cookieFailureKind, t) : null) ??
+    (cookieFailureKind ? getCookieFailureCopy(cookieFailureKind, t) : null) ??
     getDownloadErrorGuidance(error)
   const needsFilesPermission = cookieFailureKind === 'macos-files-permission'
-
-  /**
-   * Open macOS Privacy → Files & Folders so the user can grant browser access.
-   */
-  const handleOpenFilesSettings = async (): Promise<void> => {
-    try {
-      const opened = await ipcServices.fs.openMacFilesAndFoldersSettings()
-      if (!opened) {
-        toast.error(t('settings.openLinkError'))
-      }
-    } catch (openError) {
-      logger.error('[DownloadParseErrorBanner] Failed to open Files & Folders settings:', openError)
-      toast.error(t('settings.openLinkError'))
-    }
-  }
 
   return (
     <div className="mb-3 shrink-0 rounded-md border border-destructive/30 bg-destructive/5 p-3">
@@ -103,7 +61,7 @@ export function DownloadParseErrorBanner({
           {needsFilesPermission ? (
             <Button
               className="h-7 gap-1 px-2 text-xs"
-              onClick={() => void handleOpenFilesSettings()}
+              onClick={() => void openMacFilesAndFoldersSettings(t, 'DownloadParseErrorBanner')}
               size="sm"
               variant="outline"
             >

@@ -10,8 +10,18 @@ import {
   emptyContentSearchResults
 } from '../../shared/content-search'
 
-const BATCH_SIZE = 128
+const BATCH_SIZE = 256
 const SNIPPET_LENGTH = 200
+
+/** True when every code unit in `text` is 7-bit ASCII (SQLite lower() matches JS toLowerCase()). */
+function isAsciiOnly(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) > 0x7f) {
+      return false
+    }
+  }
+  return true
+}
 
 interface SearchRow {
   cursor: number
@@ -35,32 +45,73 @@ interface ChatRow extends SearchRow {
   title: string | null
 }
 
-const TRANSCRIPT_SEARCH_SQL = `
-  SELECT s.rowid AS cursor, s.text, s.id AS segmentId, s.start_ms AS startMs,
-         t.id AS transcriptId, t.download_task_id AS downloadId,
-         t.language, t.source_kind AS sourceKind
-  FROM transcript_segments s JOIN transcripts t ON t.id = s.transcript_id
-  WHERE s.rowid < ? AND t.result_kind = 'transcript'
-    AND NOT EXISTS (
-      SELECT 1 FROM transcripts newer
-      WHERE newer.download_task_id = t.download_task_id AND newer.result_kind = 'transcript'
-        AND coalesce(newer.source_kind, 'asr') = coalesce(t.source_kind, 'asr')
-        AND (coalesce(t.source_kind, 'asr') != 'captions'
-             OR coalesce(newer.language, 'und') = coalesce(t.language, 'und'))
-        AND (newer.created_at > t.created_at
-             OR (newer.created_at = t.created_at AND newer.rowid > t.rowid))
-    )
-  ORDER BY s.rowid DESC LIMIT ?`
+/** Build safe SQL literal substring predicates that preserve exact JS Unicode case-folding. */
+function buildSqlWordPredicates(
+  textExpr: string,
+  words: readonly string[]
+): { clause: string; params: string[] } {
+  const conditions: string[] = []
+  const params: string[] = []
+  for (const word of words) {
+    if (isAsciiOnly(word)) {
+      conditions.push(`instr(lower(${textExpr}), ?) > 0`)
+      params.push(word)
+    } else if (word === word.toUpperCase()) {
+      conditions.push(`instr(${textExpr}, ?) > 0`)
+      params.push(word)
+    }
+  }
+  return {
+    clause: conditions.length > 0 ? ` AND ${conditions.join(' AND ')}` : '',
+    params
+  }
+}
 
-const CHAT_SEARCH_SQL = `
-  SELECT m.rowid AS cursor, json_extract(m.data, '$.text') AS text,
-         m.id AS messageId, t.id AS threadId, t.download_id AS downloadId,
-         t.prompt_id AS promptId,
-         coalesce(nullif(json_extract(t.data, '$.title'), ''),
-                  json_extract(t.data, '$.directory.userText'), '') AS title
-  FROM agent_messages m JOIN agent_threads t ON t.id = m.thread_id
-  WHERE m.rowid < ? AND json_extract(m.data, '$.role') IN ('user', 'assistant')
-  ORDER BY m.rowid DESC LIMIT ?`
+/** Build the CTE-backed transcript search SQL with optional literal SQL pre-filters. */
+function transcriptSearchSql(words: readonly string[]): { sql: string; params: string[] } {
+  const filter = buildSqlWordPredicates('s.text', words)
+  return {
+    sql: `
+      WITH latest_transcripts AS MATERIALIZED (
+        SELECT t.id, t.download_task_id, t.language, t.source_kind
+        FROM transcripts t
+        WHERE t.result_kind = 'transcript'
+          AND NOT EXISTS (
+            SELECT 1 FROM transcripts newer
+            WHERE newer.download_task_id = t.download_task_id AND newer.result_kind = 'transcript'
+              AND coalesce(newer.source_kind, 'asr') = coalesce(t.source_kind, 'asr')
+              AND (coalesce(t.source_kind, 'asr') != 'captions'
+                   OR coalesce(newer.language, 'und') = coalesce(t.language, 'und'))
+              AND (newer.created_at > t.created_at
+                   OR (newer.created_at = t.created_at AND newer.rowid > t.rowid))
+          )
+      )
+      SELECT s.rowid AS cursor, s.text, s.id AS segmentId, s.start_ms AS startMs,
+             t.id AS transcriptId, t.download_task_id AS downloadId,
+             t.language, t.source_kind AS sourceKind
+      FROM transcript_segments s JOIN latest_transcripts t ON t.id = s.transcript_id
+      WHERE s.rowid < ?${filter.clause}
+      ORDER BY s.rowid DESC LIMIT ?`,
+    params: filter.params
+  }
+}
+
+/** Build the chat message search SQL with optional literal SQL pre-filters. */
+function chatSearchSql(words: readonly string[]): { sql: string; params: string[] } {
+  const filter = buildSqlWordPredicates("json_extract(m.data, '$.text')", words)
+  return {
+    sql: `
+      SELECT m.rowid AS cursor, json_extract(m.data, '$.text') AS text,
+             m.id AS messageId, t.id AS threadId, t.download_id AS downloadId,
+             t.prompt_id AS promptId,
+             coalesce(nullif(json_extract(t.data, '$.title'), ''),
+                      json_extract(t.data, '$.directory.userText'), '') AS title
+      FROM agent_messages m JOIN agent_threads t ON t.id = m.thread_id
+      WHERE m.rowid < ? AND json_extract(m.data, '$.role') IN ('user', 'assistant')${filter.clause}
+      ORDER BY m.rowid DESC LIMIT ?`,
+    params: filter.params
+  }
+}
 
 /** Keep query text literal, Unicode-aware, and consistent with metadata matching. */
 export function contentSearchWords(query: string): string[] {
@@ -80,20 +131,20 @@ export function contentSearchSnippet(text: string, words: readonly string[]): st
   return `${start > 0 ? '…' : ''}${normalized.slice(start, end)}${end < normalized.length ? '…' : ''}`
 }
 
-/** Scan public text in small pages, yielding so downloads and newer searches can proceed. */
+/** Scan SQLite-filtered public text in bounded pages, yielding so downloads and newer searches can proceed. */
 async function matchingRows<T extends SearchRow>(
   db: Database,
-  sql: string,
+  querySpec: { sql: string; params: string[] },
   words: readonly string[],
   page: ContentSearchPage,
   signal?: AbortSignal
 ): Promise<T[]> {
-  const statement = db.prepare(sql)
+  const statement = db.prepare(querySpec.sql)
   const hits: T[] = []
   let cursor = Number.MAX_SAFE_INTEGER
   let skipped = 0
   while (!signal?.aborted && hits.length <= page.limit) {
-    const rows = statement.all(cursor, BATCH_SIZE) as T[]
+    const rows = statement.all(cursor, ...querySpec.params, BATCH_SIZE) as T[]
     if (!rows.length) {
       break
     }
@@ -113,6 +164,9 @@ async function matchingRows<T extends SearchRow>(
           break
         }
       }
+    }
+    if (rows.length < BATCH_SIZE) {
+      break
     }
     await setImmediate()
   }
@@ -141,12 +195,16 @@ export async function searchContent(
   }
   const transcripts = await matchingRows<TranscriptRow>(
     db,
-    TRANSCRIPT_SEARCH_SQL,
+    transcriptSearchSql(words),
     words,
     page,
     signal
   )
-  const messages = await matchingRows<ChatRow>(db, CHAT_SEARCH_SQL, words, page, signal)
+  await setImmediate()
+  if (signal?.aborted) {
+    return emptyContentSearchResults()
+  }
+  const messages = await matchingRows<ChatRow>(db, chatSearchSql(words), words, page, signal)
   if (signal?.aborted) {
     return emptyContentSearchResults()
   }

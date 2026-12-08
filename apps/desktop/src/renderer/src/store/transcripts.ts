@@ -1,7 +1,11 @@
 import type { TaskCreationMetadata } from '@vidbee/task-queue'
 import { atom } from 'jotai'
 import { ipcServices } from '../lib/ipc'
-import { applyTranscriptSnapshot, mergeTranscriptMaps } from '../lib/transcript-library'
+import {
+  applyTranscriptSnapshot,
+  isInProgressTranscript,
+  mergeTranscriptMaps
+} from '../lib/transcript-library'
 
 export type TranscriptListState =
   | 'none'
@@ -84,6 +88,55 @@ export interface TranscriptSnapshotView {
 }
 
 export const transcriptMapAtom = atom<Record<string, TranscriptSnapshotView>>({})
+
+type TranscriptListStateEntry = Pick<TranscriptSnapshotView, 'listState'>
+let cachedListStates: Record<string, TranscriptListStateEntry> = {}
+
+/**
+ * Shallow-stable map of downloadId -> { listState }.
+ * Keeps the same object reference across high-frequency progress ticks so library
+ * filtering does not re-render when only progressPercent or stage changes.
+ */
+export const transcriptListStatesAtom = atom((get) => {
+  const map = get(transcriptMapAtom)
+  const entries = Object.entries(map)
+  let changed = false
+  let nextCount = 0
+  for (const [key, snapshot] of entries) {
+    if (!snapshot) {
+      continue
+    }
+    nextCount += 1
+    if (cachedListStates[key]?.listState !== snapshot.listState) {
+      changed = true
+    }
+  }
+  if (!changed && Object.keys(cachedListStates).length === nextCount) {
+    return cachedListStates
+  }
+  const next: Record<string, TranscriptListStateEntry> = {}
+  for (const [key, snapshot] of entries) {
+    if (snapshot) {
+      next[key] =
+        cachedListStates[key]?.listState === snapshot.listState
+          ? cachedListStates[key]
+          : { listState: snapshot.listState }
+    }
+  }
+  cachedListStates = next
+  return next
+})
+
+/** True when at least one transcript is currently queued or running. */
+export const hasActiveTranscriptsAtom = atom((get) => {
+  const map = get(transcriptListStatesAtom)
+  for (const snapshot of Object.values(map)) {
+    if (snapshot && isInProgressTranscript(snapshot.listState)) {
+      return true
+    }
+  }
+  return false
+})
 
 export const upsertTranscriptAtom = atom(null, (get, set, snapshot: TranscriptSnapshotView) => {
   set(transcriptMapAtom, applyTranscriptSnapshot(get(transcriptMapAtom), snapshot))

@@ -2,8 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import log from 'electron-log/main'
-import { authorizeMcp, isMcpAvailable, publishMcpEndpoint, unpublishMcpEndpoint } from './config'
-import { createDesktopMcpServer, desktopMcpTools } from './server'
+import { authorizeMcp, isMcpAvailable } from './config'
+import { createDesktopMcpServer } from './server'
 
 const MAX_BODY_BYTES = 1024 * 1024
 const MAX_ACTIVE_REQUESTS = 16
@@ -121,23 +121,9 @@ export async function handleMcpRequest(
   }
 }
 
-/** Attach MCP discovery to the real local API address after it has successfully bound. */
-export function startDesktopMcp(host: string, port: number): void {
-  publishMcpEndpoint(host, port)
-  log.info(
-    `Desktop MCP available at http://${host}:${port}/mcp with ${desktopMcpTools.length} tools`
-  )
-}
-
 /** Abort only MCP requests, leaving Desktop tasks and the user's other connections intact. */
 export async function closeMcpRequests(): Promise<void> {
   const servers = [...activeServers]
   activeServers.clear()
   await Promise.allSettled(servers.map((server) => server.close()))
-}
-
-/** Revoke the live endpoint and close protocol connections during application shutdown. */
-export async function stopDesktopMcp(): Promise<void> {
-  unpublishMcpEndpoint()
-  await closeMcpRequests()
 }

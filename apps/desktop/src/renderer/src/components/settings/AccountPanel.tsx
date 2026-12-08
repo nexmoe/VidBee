@@ -561,7 +561,7 @@ function GiftHistoryTable(props: {
 
 type AccountRefresh = 'credits' | 'overview' | 'initial'
 
-/** Render the optional GitHub account controls in Desktop preferences. */
+/** Render the VidBee account controls in Desktop preferences. */
 export function AccountPanel() {
   const { t, i18n } = useTranslation()
   const [user, setUser] = useState<DesktopAuthUser | null>(null)
@@ -836,7 +836,7 @@ export function AccountPanel() {
     [refreshAccount, t]
   )
 
-  /** Open the system browser at the GitHub sign-in flow. */
+  /** Open the VidBee sign-in page in the system browser. */
   const signIn = useCallback(async () => {
     setErrorMessage(null)
     setWorking(true)

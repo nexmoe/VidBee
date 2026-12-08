@@ -256,12 +256,16 @@ export default defineConfig(({ mode }) => {
       resolve: {
         alias: [
           shikiAlias,
+          {
+            find: 'tailwind-merge',
+            replacement: resolve(import.meta.dirname, 'node_modules/tailwind-merge')
+          },
           ...Object.entries(alias).map(
             /** Preserve each renderer module alias in Vite's ordered alias list. */
             ([find, replacement]) => ({ find, replacement })
           )
         ],
-        dedupe
+        dedupe: [...dedupe, 'tailwind-merge']
       },
       plugins: [
         {

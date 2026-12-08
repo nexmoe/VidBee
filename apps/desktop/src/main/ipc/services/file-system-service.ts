@@ -8,14 +8,7 @@ import type { ShareCardPayload } from '@shared/types/share-card'
 import { BrowserWindow, clipboard, dialog, Notification, ShareMenu, shell } from 'electron'
 import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
 import { mediaFileDialogFilters } from '../../lib/import-local-media'
-import { markdownWithEmbeddedImages, writeMarkdownPdf } from '../../lib/markdown-export'
-import {
-  type ExportVideoSource,
-  withVidBeeExportAttribution,
-  withVideoSourceLink
-} from '../../lib/markdown-pdf'
-import { captureShareCardPages } from '../../lib/share-capture-window'
-import { saveSplitShareImageFiles } from '../../lib/share-image-split'
+import type { ExportVideoSource } from '../../lib/markdown-pdf'
 import { getPortableDownloadsPath, isPortableMode } from '../../portable'
 import { scopedLoggers } from '../../utils/logger'
 
@@ -135,6 +128,8 @@ class FileSystemService extends IpcService {
     }
 
     const normalizedPath = path.normalize(FileSystemService.sanitizePath(result.filePath))
+    const [{ markdownWithEmbeddedImages }, { withVidBeeExportAttribution, withVideoSourceLink }] =
+      await Promise.all([import('../../lib/markdown-export'), import('../../lib/markdown-pdf')])
     let content = await markdownWithEmbeddedImages(options.content, options.threadId)
     if (options.threadId) {
       content = withVidBeeExportAttribution(content, options.thinkingLabel)
@@ -183,6 +178,7 @@ class FileSystemService extends IpcService {
     }
 
     const normalizedPath = path.normalize(FileSystemService.sanitizePath(result.filePath))
+    const { writeMarkdownPdf } = await import('../../lib/markdown-export')
     await writeMarkdownPdf(normalizedPath, options)
     return { path: normalizedPath }
   }
@@ -231,6 +227,10 @@ class FileSystemService extends IpcService {
     if (!directory) {
       return null
     }
+    const [{ captureShareCardPages }, { saveSplitShareImageFiles }] = await Promise.all([
+      import('../../lib/share-capture-window'),
+      import('../../lib/share-image-split')
+    ])
     const images = await captureShareCardPages(options.payload, options.imageCount)
     return await saveSplitShareImageFiles(directory, {
       images,
@@ -668,6 +668,20 @@ class FileSystemService extends IpcService {
       scopedLoggers.system.error('Failed to check file existence:', error)
       return false
     }
+  }
+
+  /** Return the first candidate path that exists as a file in a single IPC round-trip. */
+  @IpcMethod()
+  async findExistingFile(_context: IpcContext, filePaths: string[]): Promise<string | null> {
+    if (!Array.isArray(filePaths) || filePaths.length === 0) {
+      return null
+    }
+    for (const filePath of filePaths) {
+      if (await this.fileExists(_context, filePath)) {
+        return filePath
+      }
+    }
+    return null
   }
 
   /** Delete a resolved path; optionally treat an already removed file as successful cleanup. */

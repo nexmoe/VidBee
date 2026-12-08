@@ -16,9 +16,17 @@ function KernelGate() {
   const platform = window.electron.process.platform
   const { retry, status } = useYtDlpKernelStatus()
 
+  const awaitingSnapshot = status.state === 'preparing' && status.preparationStep === null
+
   useEffect(() => {
-    window.api?.send('app:renderer-ready')
-  }, [])
+    if (!awaitingSnapshot) {
+      window.api?.send('app:renderer-ready')
+    }
+  }, [awaitingSnapshot])
+
+  if (awaitingSnapshot) {
+    return null
+  }
 
   if (!status.ready) {
     return (

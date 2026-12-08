@@ -1,9 +1,16 @@
 /**
- * TaskStore — in-memory authoritative index of Task records, indexed by id and
- * by groupKey/status. Only the orchestrator writes here; consumers receive
- * read-only snapshots.
+ * TaskStore — in-memory authoritative index of Task records, indexed by id,
+ * parentId, completed media URL, groupKey, and status. Only the orchestrator
+ * writes here; consumers receive read-only snapshots.
  */
-import type { Task, TaskKind, TaskQueueStats, TaskSnapshot, TaskStatus } from '../types'
+import {
+  isMediaTaskKind,
+  type Task,
+  type TaskKind,
+  type TaskQueueStats,
+  type TaskSnapshot,
+  type TaskStatus
+} from '../types'
 
 const STATUSES: readonly TaskStatus[] = [
   'queued',
@@ -16,10 +23,31 @@ const STATUSES: readonly TaskStatus[] = [
   'cancelled'
 ]
 
+/** Compare two tasks in canonical store order (createdAt ascending, then id ascending). */
+const compareTasks = (a: Task, b: Task): number => {
+  if (a.createdAt !== b.createdAt) {
+    return a.createdAt - b.createdAt
+  }
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+}
+
+/** Return the normalized media URL key for completed media tasks, or null when not indexable. */
+const completedMediaUrlKey = (task: Task): string | null => {
+  if (task.status !== 'completed' || !isMediaTaskKind(task.kind)) {
+    return null
+  }
+  const url = task.input.url?.trim()
+  return url ? url : null
+}
+
 export class TaskStore {
   private readonly byId = new Map<string, Task>()
   private readonly byGroup = new Map<string, Set<string>>()
+  private readonly byParent = new Map<string, Set<string>>()
+  private readonly byCompletedMediaUrl = new Map<string, Set<string>>()
   private readonly byStatus = new Map<TaskStatus, Set<string>>()
+  private sortedAll: Task[] | null = null
+  private sortedIndexById: Map<string, number> | null = null
 
   constructor() {
     for (const s of STATUSES) {
@@ -35,6 +63,16 @@ export class TaskStore {
     return this.byId.get(id)
   }
 
+  /** O(1) check for whether any completed media task matches the normalized URL. */
+  hasCompletedMediaUrl(url: string): boolean {
+    const key = url.trim()
+    if (!key) {
+      return false
+    }
+    const bucket = this.byCompletedMediaUrl.get(key)
+    return Boolean(bucket && bucket.size > 0)
+  }
+
   /** Insert a new task. Throws if id already exists. */
   insert(task: Task): void {
     if (this.byId.has(task.id)) {
@@ -42,12 +80,29 @@ export class TaskStore {
     }
     this.byId.set(task.id, task)
     this.bucket(this.byGroup, task.groupKey).add(task.id)
+    if (task.parentId) {
+      this.bucket(this.byParent, task.parentId).add(task.id)
+    }
+    const mediaUrl = completedMediaUrlKey(task)
+    if (mediaUrl) {
+      this.bucket(this.byCompletedMediaUrl, mediaUrl).add(task.id)
+    }
     this.byStatus.get(task.status)!.add(task.id)
+    if (this.sortedAll && this.sortedIndexById) {
+      const last = this.sortedAll[this.sortedAll.length - 1]
+      if (!last || compareTasks(last, task) < 0) {
+        this.sortedIndexById.set(task.id, this.sortedAll.length)
+        this.sortedAll.push(task)
+      } else {
+        this.sortedAll = null
+        this.sortedIndexById = null
+      }
+    }
   }
 
   /**
-   * Replace the existing record. Maintains index consistency for status and
-   * groupKey transitions. Throws if the id is missing.
+   * Replace the existing record. Maintains index consistency for status,
+   * groupKey, parentId, and completed media URL transitions. Throws if the id is missing.
    */
   update(next: Task): void {
     const prev = this.byId.get(next.id)
@@ -59,14 +114,39 @@ export class TaskStore {
       this.byStatus.get(next.status)?.add(next.id)
     }
     if (prev.groupKey !== next.groupKey) {
-      const oldBucket = this.byGroup.get(prev.groupKey)
-      oldBucket?.delete(prev.id)
-      if (oldBucket && oldBucket.size === 0) {
-        this.byGroup.delete(prev.groupKey)
-      }
+      this.unbucket(this.byGroup, prev.groupKey, prev.id)
       this.bucket(this.byGroup, next.groupKey).add(next.id)
     }
+    if (prev.parentId !== next.parentId) {
+      if (prev.parentId) {
+        this.unbucket(this.byParent, prev.parentId, prev.id)
+      }
+      if (next.parentId) {
+        this.bucket(this.byParent, next.parentId).add(next.id)
+      }
+    }
+    const prevUrl = completedMediaUrlKey(prev)
+    const nextUrl = completedMediaUrlKey(next)
+    if (prevUrl !== nextUrl) {
+      if (prevUrl) {
+        this.unbucket(this.byCompletedMediaUrl, prevUrl, prev.id)
+      }
+      if (nextUrl) {
+        this.bucket(this.byCompletedMediaUrl, nextUrl).add(next.id)
+      }
+    }
     this.byId.set(next.id, next)
+    if (this.sortedAll && this.sortedIndexById) {
+      if (prev.createdAt === next.createdAt) {
+        const idx = this.sortedIndexById.get(next.id)
+        if (idx !== undefined) {
+          this.sortedAll[idx] = next
+        }
+      } else {
+        this.sortedAll = null
+        this.sortedIndexById = null
+      }
+    }
   }
 
   /** Remove a record (used by removeFromHistory). */
@@ -77,17 +157,37 @@ export class TaskStore {
     }
     this.byId.delete(id)
     this.byStatus.get(prev.status)?.delete(id)
-    const groupSet = this.byGroup.get(prev.groupKey)
-    groupSet?.delete(id)
-    if (groupSet && groupSet.size === 0) {
-      this.byGroup.delete(prev.groupKey)
+    this.unbucket(this.byGroup, prev.groupKey, id)
+    if (prev.parentId) {
+      this.unbucket(this.byParent, prev.parentId, id)
     }
+    const prevUrl = completedMediaUrlKey(prev)
+    if (prevUrl) {
+      this.unbucket(this.byCompletedMediaUrl, prevUrl, id)
+    }
+    this.sortedAll = null
+    this.sortedIndexById = null
     return true
   }
 
   snapshot(id: string): TaskSnapshot | undefined {
     const t = this.byId.get(id)
     return t ? { task: t } : undefined
+  }
+
+  /** Build and cache the canonically sorted list of all tasks. */
+  private ensureSortedAll(): { items: Task[]; indexById: Map<string, number> } {
+    if (this.sortedAll && this.sortedIndexById) {
+      return { items: this.sortedAll, indexById: this.sortedIndexById }
+    }
+    const items = Array.from(this.byId.values()).sort(compareTasks)
+    const indexById = new Map<string, number>()
+    for (let i = 0; i < items.length; i++) {
+      indexById.set(items[i]!.id, i)
+    }
+    this.sortedAll = items
+    this.sortedIndexById = indexById
+    return { items, indexById }
   }
 
   list(opts?: {
@@ -99,20 +199,64 @@ export class TaskStore {
     limit?: number
     cursor?: string | null
   }): { tasks: Task[]; nextCursor: string | null } {
-    let candidates: Iterable<string>
+    const query = opts?.query?.trim().toLocaleLowerCase()
+    const limit = opts?.limit ?? 100
+
+    // Fast path: unfiltered list slices the cached sorted array in O(limit).
+    if (!(opts?.status || opts?.groupKey || opts?.parentId || opts?.kind || query)) {
+      const { items, indexById } = this.ensureSortedAll()
+      let startIdx = 0
+      if (opts?.cursor) {
+        const found = indexById.get(opts.cursor)
+        startIdx = found === undefined ? 0 : found + 1
+      }
+      const slice = items.slice(startIdx, startIdx + limit)
+      const nextCursor =
+        startIdx + slice.length < items.length && slice.length > 0
+          ? slice[slice.length - 1]!.id
+          : null
+      return { tasks: slice, nextCursor }
+    }
+
+    // Pick the smallest indexed bucket as the candidate set.
+    let candidates: Iterable<string> = this.byId.keys()
+    let bestSize = this.byId.size
+    if (opts?.parentId) {
+      const bucket = this.byParent.get(opts.parentId)
+      if (!bucket || bucket.size === 0) {
+        return { tasks: [], nextCursor: null }
+      }
+      candidates = bucket
+      bestSize = bucket.size
+    }
+    if (opts?.groupKey) {
+      const bucket = this.byGroup.get(opts.groupKey)
+      if (!bucket || bucket.size === 0) {
+        return { tasks: [], nextCursor: null }
+      }
+      if (bucket.size < bestSize) {
+        candidates = bucket
+        bestSize = bucket.size
+      }
+    }
     if (opts?.status) {
-      candidates = this.byStatus.get(opts.status) ?? []
-    } else if (opts?.groupKey) {
-      candidates = this.byGroup.get(opts.groupKey) ?? []
-    } else {
-      candidates = this.byId.keys()
+      const bucket = this.byStatus.get(opts.status)
+      if (!bucket || bucket.size === 0) {
+        return { tasks: [], nextCursor: null }
+      }
+      if (bucket.size < bestSize) {
+        candidates = bucket
+        bestSize = bucket.size
+      }
     }
 
     const all: Task[] = []
-    const query = opts?.query?.trim().toLocaleLowerCase()
     for (const id of candidates) {
       const t = this.byId.get(id)
       if (!t) {
+        continue
+      }
+      if (opts?.status && t.status !== opts.status) {
         continue
       }
       if (opts?.groupKey && t.groupKey !== opts.groupKey) {
@@ -132,19 +276,15 @@ export class TaskStore {
       }
       all.push(t)
     }
-    all.sort((a, b) => {
-      if (a.createdAt !== b.createdAt) {
-        return a.createdAt - b.createdAt
-      }
-      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
-    })
+    if (all.length > 1) {
+      all.sort(compareTasks)
+    }
 
     let startIdx = 0
     if (opts?.cursor) {
       startIdx = all.findIndex((t) => t.id === opts.cursor)
       startIdx = startIdx < 0 ? 0 : startIdx + 1
     }
-    const limit = opts?.limit ?? 100
     const slice = all.slice(startIdx, startIdx + limit)
     const nextCursor =
       startIdx + slice.length < all.length && slice.length > 0 ? slice[slice.length - 1]!.id : null
@@ -190,5 +330,16 @@ export class TaskStore {
       map.set(key, s)
     }
     return s
+  }
+
+  private unbucket<K, V>(map: Map<K, Set<V>>, key: K, value: V): void {
+    const s = map.get(key)
+    if (!s) {
+      return
+    }
+    s.delete(value)
+    if (s.size === 0) {
+      map.delete(key)
+    }
   }
 }

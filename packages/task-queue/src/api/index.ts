@@ -650,6 +650,11 @@ export class TaskQueueAPI {
     return this.store.list(opts)
   }
 
+  /** O(1) lookup for whether any completed media task matches the given URL. */
+  hasCompletedMediaUrl(url: string): boolean {
+    return this.store.hasCompletedMediaUrl(url)
+  }
+
   /**
    * Read the persisted stdout/stderr tail for a task's latest attempt. Returns
    * the combined log text (stdout then stderr), or null when no attempt has

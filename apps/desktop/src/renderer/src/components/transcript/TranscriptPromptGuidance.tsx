@@ -184,7 +184,7 @@ export function TranscriptPromptGuidance({
     }
   }, [isCloudSignIn, onRetry])
 
-  /** Start the browser-based GitHub handoff from contextual prompt guidance. */
+  /** Start browser sign-in from contextual prompt guidance. */
   const signInForCloud = async (): Promise<void> => {
     setAuthWorking(true)
     setAuthFailed(false)

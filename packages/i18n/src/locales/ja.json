@@ -624,12 +624,12 @@
       "planCredits": "プランのクレジット",
       "planCreditsPeriodEnd": "今期のクレジットの有効期限：{{date}}",
       "topUpCreditsNeverExpire": "有効期限なし",
-      "description": "GitHub でサインインして VidBee アカウントを接続します。",
+      "description": "VidBee アカウントにログインしてください。",
       "error": "認証を完了できませんでした。もう一度お試しください。",
       "loading": "アカウントを確認しています…",
       "signedOut": "サインインしていません",
-      "signIn": "GitHub で続ける",
-      "signingIn": "GitHub を開いています…",
+      "signIn": "ログイン",
+      "signingIn": "ログイン中…",
       "signOut": "サインアウト",
       "signingOut": "サインアウトしています…",
       "tab": "アカウント",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "設定→Providersを開きます。",
-        "s2": "VidBee CloudでGitHubログインします。",
+        "s2": "VidBee Cloud の項目でログインします。",
         "s3": "もう一度 Skill を実行します。"
       },
       "noProvider": {

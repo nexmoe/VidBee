@@ -624,12 +624,12 @@
       "planCredits": "Tarifguthaben",
       "planCreditsPeriodEnd": "Das Guthaben des aktuellen Abrechnungszeitraums verfällt am {{date}}",
       "topUpCreditsNeverExpire": "Verfällt nie",
-      "description": "Melde dich mit GitHub an, um dein VidBee-Konto zu verbinden.",
+      "description": "Melde dich bei deinem VidBee-Konto an.",
       "error": "Die Authentifizierung konnte nicht abgeschlossen werden. Bitte erneut versuchen.",
       "loading": "Konto wird geprüft…",
       "signedOut": "Nicht angemeldet",
-      "signIn": "Mit GitHub fortfahren",
-      "signingIn": "GitHub wird geöffnet…",
+      "signIn": "Anmelden",
+      "signingIn": "Anmeldung läuft…",
       "signOut": "Abmelden",
       "signingOut": "Abmeldung läuft…",
       "tab": "Konto",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "Öffne Einstellungen → Providers.",
-        "s2": "Melde dich unter VidBee Cloud mit GitHub an.",
+        "s2": "Melde dich im Bereich VidBee Cloud an.",
         "s3": "Führe den Skill erneut aus."
       },
       "noProvider": {

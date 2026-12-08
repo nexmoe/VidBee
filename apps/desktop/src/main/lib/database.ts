@@ -29,6 +29,10 @@ export const getDatabaseConnection = (): DatabaseConnection => {
   const databasePath = getDatabaseFilePath()
   const sqlite = new DatabaseConstructor(databasePath, { timeout: 5000 })
   sqlite.pragma('journal_mode = WAL')
+  sqlite.pragma('synchronous = NORMAL')
+  sqlite.pragma('temp_store = MEMORY')
+  sqlite.pragma('cache_size = -32000')
+  sqlite.pragma('mmap_size = 268435456')
   sqlite.pragma('foreign_keys = ON')
 
   const db = drizzle(sqlite)

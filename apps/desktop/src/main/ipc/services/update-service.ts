@@ -1,6 +1,5 @@
 import { app } from 'electron'
 import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
-import { autoUpdater } from 'electron-updater'
 import { prepareAppQuit } from '../../lib/app-quit'
 import { canUseAppAutoUpdater, isMicrosoftStore } from '../../lib/app-update-policy'
 
@@ -46,6 +45,7 @@ class UpdateService extends IpcService {
     }
 
     try {
+      const { autoUpdater } = await import('electron-updater')
       const currentVersion = app.getVersion()
       const result = await autoUpdater.checkForUpdates()
       const latestVersion = result?.updateInfo?.version
@@ -79,6 +79,7 @@ class UpdateService extends IpcService {
     }
 
     try {
+      const { autoUpdater } = await import('electron-updater')
       await autoUpdater.downloadUpdate()
       return { success: true }
     } catch (error) {
@@ -96,6 +97,7 @@ class UpdateService extends IpcService {
       return
     }
 
+    const { autoUpdater } = await import('electron-updater')
     await prepareAppQuit()
     autoUpdater.quitAndInstall()
   }

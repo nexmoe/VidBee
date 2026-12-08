@@ -7,5 +7,10 @@ export {
 } from './languages'
 export type { LanguageCode, LanguageDefinition } from './languages'
 export { createI18nOptions, initSharedI18n } from './init'
+export {
+  englishDictionary,
+  getLoadedLocaleDictionary,
+  loadLocaleDictionary
+} from './loader'
+export type { TranslationDictionary } from './loader'
 export { translationResources } from './resources'
-export type { TranslationDictionary } from './resources'

@@ -18,7 +18,8 @@ type TaskCategoryFilter = 'all' | 'active' | TaskCategory
 type ActivePhase = 'download' | 'transcription' | 'agent'
 type PipelineProgress = { mode: 'indeterminate' } | { mode: 'determinate'; percent: number }
 type Translate = (key: string, options?: Record<string, unknown>) => string
-type PipelineTranscript = Pick<TranscriptSnapshotView, 'listState' | 'stage' | 'progressPercent'>
+type PipelineTranscript = Pick<TranscriptSnapshotView, 'listState'> &
+  Partial<Pick<TranscriptSnapshotView, 'stage' | 'progressPercent'>>
 type AgentRun = Pick<AgentTaskActivity, 'downloadId' | 'threadId'>
 
 interface TaskPipelineView {

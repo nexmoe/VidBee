@@ -74,7 +74,10 @@ export async function exportExtensionChatReply(
     throw new Error('A non-empty assistant reply is required')
   }
   const task = peekDesktopTaskQueueRef()?.get(thread.downloadId)
-  const history = historyManager.getHistory().find((item) => item.id === thread.downloadId)
+  const history =
+    typeof historyManager.getProjectedHistoryById === 'function'
+      ? historyManager.getProjectedHistoryById(thread.downloadId)
+      : historyManager.getHistory().find((item) => item.id === thread.downloadId)
   const title = task?.input.title ?? history?.title ?? 'VidBee'
   const prompt = aiStore.getSnapshot().prompts.find((item) => item.name === thread.promptId)
   const promptTitle = prompt

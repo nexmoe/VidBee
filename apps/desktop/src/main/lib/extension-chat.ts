@@ -38,7 +38,11 @@ import {
 } from './extension-chat-events'
 import { admitExtensionChatRequest } from './extension-chat-requests'
 import { isExtensionChatSource, resolveExtensionChatSource } from './extension-chat-source'
-import { applyExtensionCors, extensionRequestOrigin, replyExtensionJson } from './extension-origin'
+import {
+  prepareExtensionRequest,
+  readExtensionJsonBody as readJson,
+  replyExtensionJson
+} from './extension-origin'
 
 const PREFIX = '/extension/v1/chat'
 const TTL_MS = 60 * 60 * 1000
@@ -57,21 +61,6 @@ const sessions = new Map<string, ChatSession>()
 /** Route only the authenticated extension conversation API. */
 export function isExtensionChatPath(pathname: string): boolean {
   return pathname === PREFIX || pathname.startsWith(`${PREFIX}/`)
-}
-
-/** Bound request bodies before parsing source evidence or chat mutations. */
-async function readJson(req: IncomingMessage, limit = 2_000_000): Promise<unknown> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-    size += buffer.byteLength
-    if (size > limit) {
-      throw new Error('Request is too large')
-    }
-    chunks.push(buffer)
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
 /** Reject malformed commands before they reach the shared Desktop business logic. */
@@ -279,15 +268,8 @@ export async function handleExtensionChat(
   pathname: string,
   consumeToken: (token: string, origin: string) => boolean
 ): Promise<void> {
-  const origin = extensionRequestOrigin(req)
+  const origin = prepareExtensionRequest(req, res)
   if (!origin) {
-    replyExtensionJson(res, 403, { error: 'Extension origin required' })
-    return
-  }
-  applyExtensionCors(res, origin)
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204)
-    res.end()
     return
   }
   for (const [id, session] of sessions) {

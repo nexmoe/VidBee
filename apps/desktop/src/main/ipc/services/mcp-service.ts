@@ -1,21 +1,21 @@
 import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
 import type { DesktopMcpCapabilityGroup, DesktopMcpStatus } from '../../../shared/mcp'
 import { getMcpStatus, rotateMcpToken, setMcpEnabled } from '../../mcp/config'
-import { closeMcpRequests } from '../../mcp/http'
-import { desktopMcpTools, getDesktopMcpCapabilities } from '../../mcp/server'
 
 class McpService extends IpcService {
   static readonly groupName = 'mcp'
 
   /** Read private connection configurations for the local Settings interface. */
   @IpcMethod()
-  getStatus(_context: IpcContext): DesktopMcpStatus {
+  async getStatus(_context: IpcContext): Promise<DesktopMcpStatus> {
+    const { desktopMcpTools } = await import('../../mcp/server')
     return getMcpStatus(desktopMcpTools.length)
   }
 
   /** List every registered capability even when external access is disabled. */
   @IpcMethod()
-  getCapabilities(_context: IpcContext): DesktopMcpCapabilityGroup[] {
+  async getCapabilities(_context: IpcContext): Promise<DesktopMcpCapabilityGroup[]> {
+    const { getDesktopMcpCapabilities } = await import('../../mcp/server')
     return getDesktopMcpCapabilities()
   }
 
@@ -27,8 +27,10 @@ class McpService extends IpcService {
     }
     setMcpEnabled(enabled)
     if (!enabled) {
+      const { closeMcpRequests } = await import('../../mcp/http')
       await closeMcpRequests()
     }
+    const { desktopMcpTools } = await import('../../mcp/server')
     return getMcpStatus(desktopMcpTools.length)
   }
 
@@ -36,6 +38,10 @@ class McpService extends IpcService {
   @IpcMethod()
   async rotateToken(_context: IpcContext): Promise<DesktopMcpStatus> {
     rotateMcpToken()
+    const [{ closeMcpRequests }, { desktopMcpTools }] = await Promise.all([
+      import('../../mcp/http'),
+      import('../../mcp/server')
+    ])
     await closeMcpRequests()
     return getMcpStatus(desktopMcpTools.length)
   }

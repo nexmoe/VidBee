@@ -11,55 +11,27 @@ import {
   DialogHeader,
   DialogTitle
 } from '@renderer/components/ui/dialog'
+import {
+  getCookieFailureCopy,
+  openMacFilesAndFoldersSettings
+} from '@renderer/lib/cookie-setup-actions'
 import { ipcServices } from '@renderer/lib/ipc'
 import { logger } from '@renderer/lib/logger'
 import { type CookieSetupRequest, cookieSetupRequestAtom } from '@renderer/store/cookie-setup'
 import { addDownloadAtom, downloadsArrayAtom } from '@renderer/store/downloads'
-import {
-  type CookieHealth,
-  type CookieSetupFailureKind,
-  unconfiguredCookieHealth
-} from '@vidbee/downloader-core/cookie-setup'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { type CookieHealth, unconfiguredCookieHealth } from '@vidbee/downloader-core/cookie-setup'
+import { useAtom, useSetAtom, useStore } from 'jotai'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-
-/**
- * Dialog copy for a classified cookie-setup failure.
- *
- * @param kind Failure kind from yt-dlp output.
- * @param t i18n function.
- */
-const failureDescription = (
-  kind: CookieSetupFailureKind,
-  t: (key: string, options?: Record<string, string>) => string
-): string => {
-  switch (kind) {
-    case 'macos-files-permission':
-      return t('download.cookiesSetupMacFiles')
-    case 'browser-locked':
-      return t('download.cookiesSetupLocked')
-    case 'browser-decrypt':
-      return t('download.cookiesSetupDecrypt')
-    case 'file-invalid':
-      return t('download.cookiesSetupFileInvalid')
-    case 'linux-keyring':
-      return t('download.cookiesSetupKeyring')
-    case 'stale':
-      return t('download.cookiesSetupStale')
-    default:
-      return t('download.cookiesSetupNeeded')
-  }
-}
 
 /**
  * Global cookies setup dialog opened from failed downloads.
  */
 export function CookiesSetupDialog() {
   const { t } = useTranslation()
+  const store = useStore()
   const [request, setRequest] = useAtom(cookieSetupRequestAtom)
-  const downloads = useAtomValue(downloadsArrayAtom)
   const addDownload = useSetAtom(addDownloadAtom)
   const [health, setHealth] = useState<CookieHealth | null>(null)
   const [retrying, setRetrying] = useState(false)
@@ -87,7 +59,7 @@ export function CookiesSetupDialog() {
       setRequest(null)
       return
     }
-    const download = downloads.find((item) => item.id === current.downloadId)
+    const download = store.get(downloadsArrayAtom).find((item) => item.id === current.downloadId)
     if (!download?.url) {
       toast.error(t('errors.emptyUrl'))
       return
@@ -114,34 +86,22 @@ export function CookiesSetupDialog() {
     }
   }
 
-  /**
-   * Open macOS Privacy → Files & Folders for browser cookie access.
-   */
-  const handleOpenFilesSettings = async (): Promise<void> => {
-    try {
-      const opened = await ipcServices.fs.openMacFilesAndFoldersSettings()
-      if (!opened) {
-        toast.error(t('settings.openLinkError'))
-      }
-    } catch (error) {
-      logger.error('[CookiesSetupDialog] Failed to open Files & Folders settings:', error)
-      toast.error(t('settings.openLinkError'))
-    }
-  }
-
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t('download.cookiesSetupDialogTitle')}</DialogTitle>
           <DialogDescription>
-            {request ? failureDescription(request.failureKind, t) : null}
+            {request ? getCookieFailureCopy(request.failureKind, t) : null}
           </DialogDescription>
         </DialogHeader>
         <CookiesSetupPanel onHealthChange={setHealth} />
         <DialogFooter>
           {request?.failureKind === 'macos-files-permission' ? (
-            <Button onClick={() => void handleOpenFilesSettings()} variant="outline">
+            <Button
+              onClick={() => void openMacFilesAndFoldersSettings(t, 'CookiesSetupDialog')}
+              variant="outline"
+            >
               {t('download.cookiesSetupOpenFilesSettings')}
             </Button>
           ) : null}

@@ -51,17 +51,3 @@ export const saveSettingAtom = atom(
     }
   }
 )
-
-// Save all settings
-export const saveAllSettingsAtom = atom(
-  null,
-  async (get, set, newSettings: Partial<AppSettings>) => {
-    try {
-      await ipcServices.settings.setAll(newSettings)
-      const settings = get(settingsAtom)
-      set(settingsAtom, { ...settings, ...newSettings })
-    } catch (error) {
-      logger.error('Failed to save settings:', error)
-    }
-  }
-)

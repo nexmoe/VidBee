@@ -1,5 +1,4 @@
 import type { AgentComposerOptions } from '../../shared/extension-chat'
-import { getAgentThinkingOptions } from './agent-chat-runner'
 import { aiStore } from './ai-store'
 import { loadCloudModels } from './cloud-models'
 
@@ -7,7 +6,7 @@ import { loadCloudModels } from './cloud-models'
 export async function getAgentComposerOptions(): Promise<AgentComposerOptions> {
   const [catalog, thinking] = await Promise.all([
     loadCloudModels().catch(() => ({ models: [], defaultModelId: 'default' })),
-    getAgentThinkingOptions()
+    import('./agent-chat-runner').then((mod) => mod.getAgentThinkingOptions())
   ])
   const snapshot = aiStore.getSnapshot()
   return {

@@ -21,7 +21,11 @@ import {
   stopPromptRun,
   stopPromptRunsForDownload
 } from './ai-prompt-runner'
-import { applyExtensionCors, extensionRequestOrigin, replyExtensionJson } from './extension-origin'
+import {
+  prepareExtensionRequest,
+  readExtensionJsonBody,
+  replyExtensionJson
+} from './extension-origin'
 import { peekDesktopTaskQueueRef } from './queue-ref'
 
 const PREFIX = '/extension/v1/overview'
@@ -43,31 +47,11 @@ export function isExtensionOverviewPath(pathname: string): boolean {
   return pathname === PREFIX || pathname.startsWith(`${PREFIX}/`)
 }
 
-/** Permit browser extension callers, never ordinary website origins. */
-function requestOrigin(req: IncomingMessage): string | null {
-  return extensionRequestOrigin(req)
-}
-
-/** Return a private, non-cacheable JSON response to the initiating extension. */
-function reply(res: ServerResponse, status: number, body: unknown): void {
-  replyExtensionJson(res, status, body)
-}
-
 /** Bound caption input before allocating a Desktop prompt run. */
 async function readInput(req: IncomingMessage): Promise<ExtensionOverviewInput | null> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-    size += buffer.byteLength
-    if (size > 2_000_000) {
-      return null
-    }
-    chunks.push(buffer)
-  }
   let input: ExtensionOverviewInput
   try {
-    input = JSON.parse(Buffer.concat(chunks).toString('utf8')) as ExtensionOverviewInput
+    input = (await readExtensionJsonBody(req, 2_000_000)) as ExtensionOverviewInput
   } catch {
     return null
   }
@@ -113,28 +97,23 @@ function publicSnapshot(snapshot: AiPromptRunSnapshot): ExtensionOverviewSnapsho
   }
 }
 
-/** Page local download history so an extension watch URL can attach to an existing task. */
+/** Read local download history so an extension watch URL can attach to an existing task. */
 function listDownloadMatches(): OverviewDownloadMatch[] {
   const queue = peekDesktopTaskQueueRef()
   if (!queue) {
     return []
   }
   const matches: OverviewDownloadMatch[] = []
-  let cursor: string | null = null
-  do {
-    const page = queue.list({ limit: 200, cursor })
-    for (const task of page.tasks) {
-      if (isDownloadTaskKind(task.kind)) {
-        matches.push({
-          id: task.id,
-          kind: task.kind,
-          input: { url: task.input.url },
-          updatedAt: task.updatedAt
-        })
-      }
+  for (const task of queue.list({ limit: Number.MAX_SAFE_INTEGER }).tasks) {
+    if (isDownloadTaskKind(task.kind)) {
+      matches.push({
+        id: task.id,
+        kind: task.kind,
+        input: { url: task.input.url },
+        updatedAt: task.updatedAt
+      })
     }
-    cursor = page.nextCursor
-  } while (cursor)
+  }
   return matches
 }
 
@@ -184,45 +163,38 @@ export async function handleExtensionOverview(
   pathname: string,
   consumeToken: (token: string, origin: string) => boolean
 ): Promise<void> {
-  const origin = requestOrigin(req)
+  const origin = prepareExtensionRequest(req, res)
   if (!origin) {
-    reply(res, 403, { error: 'Extension origin required' })
-    return
-  }
-  applyExtensionCors(res, origin)
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204)
-    res.end()
     return
   }
   pruneJobs()
   const token = req.headers.authorization?.replace(/^Bearer /i, '') ?? ''
   if (pathname === PREFIX && req.method === 'POST') {
     if (!consumeToken(token, origin)) {
-      reply(res, 401, { error: 'Invalid start token' })
+      replyExtensionJson(res, 401, { error: 'Invalid start token' })
       return
     }
     const input = await readInput(req)
     if (!input) {
-      reply(res, 400, { error: 'Invalid overview input' })
+      replyExtensionJson(res, 400, { error: 'Invalid overview input' })
       return
     }
     const id = createHash('sha256').update(`${origin}:${input.requestId}`).digest('hex')
     const digest = createHash('sha256').update(JSON.stringify(input)).digest('hex')
     const existing = jobs.get(id)
     if (existing && existing.digest !== digest) {
-      reply(res, 409, { error: 'Request identity changed' })
+      replyExtensionJson(res, 409, { error: 'Request identity changed' })
       return
     }
     const running = [...jobs.values()].filter((job) => jobSnapshot(job).status === 'running')
     if (!existing && (jobs.size >= MAX_JOBS || running.length >= 2)) {
-      reply(res, 429, {
+      replyExtensionJson(res, 429, {
         error: 'Too many overview requests. Wait for a running overview to finish.'
       })
       return
     }
     if (existing) {
-      reply(res, 200, {
+      replyExtensionJson(res, 200, {
         id,
         token: existing.token,
         snapshot: publicSnapshot(jobSnapshot(existing))
@@ -256,21 +228,21 @@ export async function handleExtensionOverview(
         transcriptOrigin: input.transcriptOrigin,
         uiLanguage: input.uiLanguage ?? 'en'
       })
-    reply(res, 200, { id, token: job.token, snapshot: publicSnapshot(snapshot) })
+    replyExtensionJson(res, 200, { id, token: job.token, snapshot: publicSnapshot(snapshot) })
     return
   }
   const parts = pathname.slice(PREFIX.length + 1).split('/')
   const job = jobs.get(parts[0] ?? '')
   if (!job || job.origin !== origin || job.token !== token) {
-    reply(res, 401, { error: 'Overview session expired' })
+    replyExtensionJson(res, 401, { error: 'Overview session expired' })
     return
   }
   if (parts.length === 1 && req.method === 'GET') {
-    reply(res, 200, publicSnapshot(jobSnapshot(job)))
+    replyExtensionJson(res, 200, publicSnapshot(jobSnapshot(job)))
     return
   }
   if (parts.length === 2 && parts[1] === 'cancel' && req.method === 'POST') {
-    reply(
+    replyExtensionJson(
       res,
       200,
       publicSnapshot(
@@ -279,7 +251,7 @@ export async function handleExtensionOverview(
     )
     return
   }
-  reply(res, 405, { error: 'Method not allowed' })
+  replyExtensionJson(res, 405, { error: 'Method not allowed' })
 }
 
 /** Stop extension-owned work when the local server shuts down. */

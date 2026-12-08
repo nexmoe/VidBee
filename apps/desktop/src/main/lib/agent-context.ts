@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core'
+import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { Api, AssistantMessage, Model } from '@earendil-works/pi-ai'
 import {
   FEEDBACK_EMAIL,
@@ -298,48 +298,6 @@ export function buildAgentSystemPrompt(input: {
   ]
     .filter(Boolean)
     .join('\n\n')
-}
-
-/** Estimate mixed text/image context conservatively without counting base64 as text tokens. */
-export function estimateAgentContext(
-  messages: AgentMessage[],
-  systemPrompt: string,
-  tools: AgentTool[] = []
-): number {
-  let imageTokens = 0
-  const visible = messages
-    .filter(
-      (message) =>
-        message.role === 'user' ||
-        message.role === 'assistant' ||
-        message.role === 'toolResult' ||
-        message.role === 'custom'
-    )
-    .map((message) => {
-      if (message.role === 'toolResult') {
-        return {
-          role: message.role,
-          content: message.content,
-          toolCallId: message.toolCallId,
-          toolName: message.toolName
-        }
-      }
-      return { role: message.role, content: message.content }
-    })
-  const serialized = JSON.stringify(
-    {
-      messages: visible,
-      tools: tools.map(({ name, description, parameters }) => ({ name, description, parameters }))
-    },
-    (key, value) => {
-      if (key === 'data' && typeof value === 'string') {
-        imageTokens += Math.max(1500, Math.ceil(value.length / 80))
-        return '[image]'
-      }
-      return value
-    }
-  )
-  return Math.ceil(Buffer.byteLength(systemPrompt + serialized, 'utf8') / 2) + imageTokens
 }
 
 /** Identify an exact prefix so a compacted summary is never reused across a different branch. */

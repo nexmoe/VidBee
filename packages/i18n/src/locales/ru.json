@@ -624,12 +624,12 @@
       "planCredits": "Кредиты по тарифу",
       "planCreditsPeriodEnd": "Срок действия кредитов текущего периода истекает {{date}}",
       "topUpCreditsNeverExpire": "Бессрочные",
-      "description": "Войдите через GitHub, чтобы подключить аккаунт VidBee.",
+      "description": "Войдите в свой аккаунт VidBee.",
       "error": "Не удалось завершить аутентификацию. Повторите попытку.",
       "loading": "Проверяем аккаунт…",
       "signedOut": "Вход не выполнен",
-      "signIn": "Продолжить с GitHub",
-      "signingIn": "Открываем GitHub…",
+      "signIn": "Войти",
+      "signingIn": "Выполняется вход…",
       "signOut": "Выйти",
       "signingOut": "Выходим…",
       "tab": "Аккаунт",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "Откройте Настройки → Providers.",
-        "s2": "Войдите через GitHub в разделе VidBee Cloud.",
+        "s2": "Войдите в разделе VidBee Cloud.",
         "s3": "Запустите Skill снова."
       },
       "noProvider": {

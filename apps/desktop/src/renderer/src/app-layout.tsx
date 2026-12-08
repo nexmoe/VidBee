@@ -1,22 +1,19 @@
-import { CookiesSetupDialog } from '@renderer/components/download/CookiesSetupDialog'
-import { GlobalSearch } from '@renderer/components/search/GlobalSearch'
 import { TranscriptModelsBanner } from '@renderer/components/transcript/TranscriptModelsBanner'
-import { TranscriptPlaybackBar } from '@renderer/components/transcript/TranscriptPlaybackBar'
-import { TranscriptPlaybackHost } from '@renderer/components/transcript/TranscriptPlaybackHost'
 import { Sidebar } from '@renderer/components/ui/sidebar'
 import { Toaster } from '@renderer/components/ui/sonner'
 import { TitleBar } from '@renderer/components/ui/title-bar'
-import { WhatsNewHost } from '@renderer/components/whats-new/WhatsNewDialog'
 import { AGENT_WORKSPACE_ID } from '@shared/agent-chat'
 import { AGENT_NOTIFICATION_OPEN_CHANNEL } from '@shared/agent-notifications'
 import { APP_ICON_SHOW_HOME_CHANNEL } from '@shared/app-icon-menu'
 import type { SubscriptionRule } from '@shared/types'
 import { Outlet, useNavigate, useRouteContext, useRouterState } from '@tanstack/react-router'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { useTheme } from 'next-themes'
 import {
   type CSSProperties,
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -37,7 +34,6 @@ import { addRendererBreadcrumb, setRendererTelemetryEnabled } from './lib/glitch
 import { ipcEvents, ipcServices } from './lib/ipc'
 import { logger } from './lib/logger'
 import { continueDesktopSignIn, openSettingsTab } from './lib/settings-navigation'
-import { isInProgressTranscript } from './lib/transcript-library'
 import {
   isTranscriptDetailPathname,
   PLAYBACK_BAR_HEIGHT_VAR,
@@ -46,18 +42,45 @@ import {
   shouldShowPlaybackBar
 } from './lib/transcript-playback'
 import { withDesktopUtm } from './lib/url'
+import { cookieSetupRequestAtom } from './store/cookie-setup'
 import { loadSettingsAtom, settingsAtom, settingsLoadedAtom } from './store/settings'
 import { loadSubscriptionsAtom, setSubscriptionsAtom } from './store/subscriptions'
 import { playbackSessionAtom } from './store/transcript-playback'
 import { playbackPlaylistAtom } from './store/transcript-playlist'
 import {
+  hasActiveTranscriptsAtom,
   loadTranscriptMapAtom,
   type TranscriptSnapshotView,
-  transcriptMapAtom,
   upsertTranscriptAtom
 } from './store/transcripts'
 import { updateAvailableAtom, updateReadyAtom } from './store/update'
 import { pendingDownloadLinksAtom } from './store/video'
+
+const CookiesSetupDialog = lazy(() =>
+  import('@renderer/components/download/CookiesSetupDialog').then((mod) => ({
+    default: mod.CookiesSetupDialog
+  }))
+)
+const GlobalSearch = lazy(() =>
+  import('@renderer/components/search/GlobalSearch').then((mod) => ({
+    default: mod.GlobalSearch
+  }))
+)
+const TranscriptPlaybackBar = lazy(() =>
+  import('@renderer/components/transcript/TranscriptPlaybackBar').then((mod) => ({
+    default: mod.TranscriptPlaybackBar
+  }))
+)
+const TranscriptPlaybackHost = lazy(() =>
+  import('@renderer/components/transcript/TranscriptPlaybackHost').then((mod) => ({
+    default: mod.TranscriptPlaybackHost
+  }))
+)
+const WhatsNewHost = lazy(() =>
+  import('@renderer/components/whats-new/WhatsNewDialog').then((mod) => ({
+    default: mod.WhatsNewHost
+  }))
+)
 
 type Page = 'about' | 'chat' | 'home' | 'settings' | 'subscriptions'
 
@@ -112,22 +135,21 @@ export function AppLayout() {
   const { platform } = useRouteContext({ from: '__root__' })
   const [appVersion, setAppVersion] = useState<string>('')
   const [searchOpen, setSearchOpen] = useState(false)
+  const [searchMounted, setSearchMounted] = useState(false)
+  const [cookiesDialogMounted, setCookiesDialogMounted] = useState(false)
+  const [playbackHostMounted, setPlaybackHostMounted] = useState(false)
   const [titleBarContent, setTitleBarContent] = useState<ReactNode>(null)
   const loadSubscriptions = useSetAtom(loadSubscriptionsAtom)
   const setSubscriptions = useSetAtom(setSubscriptionsAtom)
   const setPendingDownloadLinks = useSetAtom(pendingDownloadLinksAtom)
-  const [settings] = useAtom(settingsAtom)
+  const settings = useAtomValue(settingsAtom)
   const settingsLoaded = useAtomValue(settingsLoadedAtom)
   const loadSettings = useSetAtom(loadSettingsAtom)
   const { setTheme } = useTheme()
   const loadTranscripts = useSetAtom(loadTranscriptMapAtom)
   const upsertTranscript = useSetAtom(upsertTranscriptAtom)
-  const transcriptMap = useAtomValue(transcriptMapAtom)
-  const hasActiveTranscripts = useMemo(
-    () =>
-      Object.values(transcriptMap).some((snapshot) => isInProgressTranscript(snapshot.listState)),
-    [transcriptMap]
-  )
+  const hasActiveTranscripts = useAtomValue(hasActiveTranscriptsAtom)
+  const cookieSetupRequest = useAtomValue(cookieSetupRequestAtom)
   const setUpdateReady = useSetAtom(updateReadyAtom)
   const setUpdateAvailable = useSetAtom(updateAvailableAtom)
   const { i18n } = useTranslation()
@@ -138,6 +160,7 @@ export function AppLayout() {
   pathnameRef.current = pathname
   const playbackSession = useAtomValue(playbackSessionAtom)
   const playbackPlaylist = useAtomValue(playbackPlaylistAtom)
+  const hasPlaybackDemand = Boolean(playbackSession || playbackPlaylist.length > 0)
   const playbackBarVisible = shouldShowPlaybackBar({
     downloadId: playbackSession?.downloadId ?? null,
     pathname,
@@ -152,6 +175,55 @@ export function AppLayout() {
   const toolsUrl = withDesktopUtm('https://vidbee.org/tools/')
   const analyticsEnabled = settingsLoaded && settings.enableAnalytics !== false
 
+  useEffect(() => {
+    if (searchOpen && !searchMounted) {
+      setSearchMounted(true)
+    }
+  }, [searchMounted, searchOpen])
+
+  useEffect(() => {
+    if (cookieSetupRequest && !cookiesDialogMounted) {
+      setCookiesDialogMounted(true)
+    }
+  }, [cookieSetupRequest, cookiesDialogMounted])
+
+  useEffect(() => {
+    if (hasPlaybackDemand && !playbackHostMounted) {
+      setPlaybackHostMounted(true)
+    }
+  }, [hasPlaybackDemand, playbackHostMounted])
+
+  useEffect(() => {
+    if (searchMounted) {
+      return
+    }
+    /** Open the lazy global search palette on Cmd/Ctrl+K before its chunk is mounted. */
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        event.altKey ||
+        event.shiftKey ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== 'k'
+      ) {
+        return
+      }
+      if (
+        document.querySelector('[role="dialog"]:not([data-command-dialog]), [role="alertdialog"]')
+      ) {
+        return
+      }
+      event.preventDefault()
+      setSearchMounted(true)
+      setSearchOpen(true)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [searchMounted])
+
   useDownloadEvents()
   useDesktopValueEvents()
   useAgentTaskEvents()
@@ -162,7 +234,7 @@ export function AppLayout() {
   const handlePageChange = useCallback(
     (page: Page) => {
       const targetPath = pageToPath[page] ?? '/'
-      if (normalizePathname(pathname) !== targetPath) {
+      if (normalizePathname(pathnameRef.current) !== targetPath) {
         addRendererBreadcrumb('navigation', 'Navigated to page', {
           page,
           targetPath
@@ -170,7 +242,7 @@ export function AppLayout() {
         void navigate({ to: targetPath })
       }
     },
-    [navigate, pathname]
+    [navigate]
   )
 
   const handleOpenCookiesSettings = useCallback(() => {
@@ -475,21 +547,41 @@ export function AppLayout() {
                   : undefined
               }
             >
-              <Outlet />
+              <Suspense fallback={null}>
+                <Outlet />
+              </Suspense>
             </div>
             <TranscriptModelsBanner />
           </div>
-          <TranscriptPlaybackBar />
+          {playbackBarVisible ? (
+            <Suspense fallback={null}>
+              <TranscriptPlaybackBar />
+            </Suspense>
+          ) : null}
         </main>
 
-        <TranscriptPlaybackHost />
-        <GlobalSearch onOpenChange={setSearchOpen} open={searchOpen} />
+        {playbackHostMounted || hasPlaybackDemand ? (
+          <Suspense fallback={null}>
+            <TranscriptPlaybackHost />
+          </Suspense>
+        ) : null}
+        {searchMounted || searchOpen ? (
+          <Suspense fallback={null}>
+            <GlobalSearch onOpenChange={setSearchOpen} open={searchOpen} />
+          </Suspense>
+        ) : null}
         <Toaster
           offset={playbackBarHeight > 0 ? playbackBarHeight + 16 : undefined}
           richColors={true}
         />
-        <WhatsNewHost />
-        <CookiesSetupDialog />
+        <Suspense fallback={null}>
+          <WhatsNewHost />
+        </Suspense>
+        {cookiesDialogMounted || cookieSetupRequest ? (
+          <Suspense fallback={null}>
+            <CookiesSetupDialog />
+          </Suspense>
+        ) : null}
       </div>
     </DesktopChromeContext.Provider>
   )

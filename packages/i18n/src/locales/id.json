@@ -624,12 +624,12 @@
       "planCredits": "Kredit paket",
       "planCreditsPeriodEnd": "Kredit periode berjalan kedaluwarsa pada {{date}}",
       "topUpCreditsNeverExpire": "Tidak pernah kedaluwarsa",
-      "description": "Masuk dengan GitHub untuk menghubungkan akun VidBee.",
+      "description": "Masuk ke akun VidBee Anda.",
       "error": "Autentikasi tidak dapat diselesaikan. Coba lagi.",
       "loading": "Memeriksa akun…",
       "signedOut": "Belum masuk",
-      "signIn": "Lanjutkan dengan GitHub",
-      "signingIn": "Membuka GitHub…",
+      "signIn": "Masuk",
+      "signingIn": "Sedang masuk…",
       "signOut": "Keluar",
       "signingOut": "Sedang keluar…",
       "tab": "Akun",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "Buka Pengaturan → Providers.",
-        "s2": "Masuk dengan GitHub di VidBee Cloud.",
+        "s2": "Masuk di bagian VidBee Cloud.",
         "s3": "Jalankan Skill lagi."
       },
       "noProvider": {

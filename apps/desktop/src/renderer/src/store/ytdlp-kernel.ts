@@ -7,8 +7,8 @@ import { logger } from '../lib/logger'
 export const initialYtDlpKernelStatus: YtDlpKernelStatus = {
   error: null,
   nodeVersion: null,
-  preparationStep: 'copying',
-  progress: 0,
+  preparationStep: null,
+  progress: null,
   ready: false,
   source: null,
   state: 'preparing',
@@ -45,7 +45,12 @@ export function useYtDlpKernelStatus(): {
           setStatus(snapshot)
         }
       })
-      .catch((error) => logger.error('Failed to load yt-dlp kernel status:', error))
+      .catch((error) => {
+        logger.error('Failed to load yt-dlp kernel status:', error)
+        if (!(disposed || receivedLiveStatus)) {
+          setStatus({ ...initialYtDlpKernelStatus, error: String(error), state: 'unavailable' })
+        }
+      })
 
     return () => {
       disposed = true

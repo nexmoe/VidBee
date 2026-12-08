@@ -624,12 +624,12 @@
       "planCredits": "套餐积分",
       "planCreditsPeriodEnd": "本期积分将于 {{date}} 到期",
       "topUpCreditsNeverExpire": "永久有效",
-      "description": "使用 GitHub 登录以连接你的 VidBee 账户。",
+      "description": "登录你的 VidBee 账户。",
       "error": "无法完成身份验证，请重试。",
       "loading": "正在检查账户…",
       "signedOut": "尚未登录",
-      "signIn": "使用 GitHub 继续",
-      "signingIn": "正在打开 GitHub…",
+      "signIn": "登录",
+      "signingIn": "正在登录…",
       "signOut": "退出登录",
       "signingOut": "正在退出…",
       "tab": "账户",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "打开“设置”→“Providers”。",
-        "s2": "在 VidBee Cloud 下使用 GitHub 登录。",
+        "s2": "在 VidBee Cloud 区域登录。",
         "s3": "重新运行 Skill。"
       },
       "noProvider": {

@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { appendCappedLog, type DownloadLogIpcPayload } from '../../../shared/live-log'
 import { buildFilePathCandidates } from '../../../shared/utils/download-file'
 import { getDownloadErrorGuidance } from '../lib/download-error-guidance'
+import { invalidateExistingFileCache } from '../lib/file-exists-cache'
 import { ipcEvents, ipcServices } from '../lib/ipc'
 import { logger } from '../lib/logger'
 import { cookieSetupAutoPromptedAtom, cookieSetupRequestAtom } from '../store/cookie-setup'
@@ -44,6 +45,7 @@ export function useDownloadEvents() {
         if (!historyItem) {
           return
         }
+        invalidateExistingFileCache(historyItem.savedFileName ?? historyItem.downloadPath)
         addHistoryRecord(historyItem)
         if (isFinalStatus(historyItem.status)) {
           removeDownload(id)

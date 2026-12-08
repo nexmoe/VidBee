@@ -5,17 +5,22 @@ import {
   createRouter,
   redirect
 } from '@tanstack/react-router'
-import { useContext } from 'react'
+import { lazy, useContext } from 'react'
 import { AppLayout } from './app-layout'
 import { DesktopChromeContext } from './desktop-chrome'
 import { validateTranscriptTabSearch } from './lib/transcript-tab-search'
 import { transcriptRouteTransitionTypes } from './lib/transcript-view-transition'
-import { About } from './pages/About'
-import { Chat } from './pages/Chat'
 import { Home } from './pages/Home'
-import { Settings } from './pages/Settings'
-import { Subscriptions } from './pages/Subscriptions'
-import { TranscriptPage } from './pages/Transcript'
+
+const About = lazy(() => import('./pages/About').then((mod) => ({ default: mod.About })))
+const Chat = lazy(() => import('./pages/Chat').then((mod) => ({ default: mod.Chat })))
+const Settings = lazy(() => import('./pages/Settings').then((mod) => ({ default: mod.Settings })))
+const Subscriptions = lazy(() =>
+  import('./pages/Subscriptions').then((mod) => ({ default: mod.Subscriptions }))
+)
+const TranscriptPage = lazy(() =>
+  import('./pages/Transcript').then((mod) => ({ default: mod.TranscriptPage }))
+)
 
 export type SettingsTab =
   | 'account'

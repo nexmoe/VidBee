@@ -60,9 +60,7 @@ import {
 } from '../../shared/transcript-workflow'
 import { settingsManager } from '../settings'
 import { scopedLoggers } from '../utils/logger'
-import { stopPromptRunsForDownload } from './ai-prompt-runner'
 import { deletePersistedPromptRunsForDownload } from './ai-prompt-store'
-import { runAutoSkillsForTranscript } from './ai-skill-auto-run'
 import { enqueueAsrModelDownload, listAsrModelTasks, waitForAsrModelTask } from './asr-model-task'
 import { getDatabaseConnection } from './database'
 import { ffmpegManager } from './ffmpeg-manager'
@@ -827,7 +825,10 @@ export const emptyTranscriptSnapshot = (downloadTaskId: string): TranscriptSnaps
 export const stopTranscriptWorkForDownload = async (downloadTaskId: string): Promise<void> => {
   const captions = captionImports.get(downloadTaskId)
   captions?.controller.abort()
-  await Promise.all([captions?.done, stopPromptRunsForDownload(downloadTaskId)])
+  await Promise.all([
+    captions?.done,
+    import('./ai-prompt-runner').then((mod) => mod.stopPromptRunsForDownload(downloadTaskId))
+  ])
 }
 
 /** Drop stored transcripts, prompt runs, and live buffers after their writers stop. */
@@ -1231,7 +1232,16 @@ export const broadcastTranscriptPartials = (
 
 /** Publish transcript changes and admit any configured automatic skill runs. */
 export const broadcastTranscript = (snapshot: TranscriptSnapshot): void => {
-  runAutoSkillsForTranscript(snapshot)
+  if (
+    snapshot.record?.resultKind === 'transcript' &&
+    snapshot.record.segments.some((segment) => segment.text.trim())
+  ) {
+    void import('./ai-skill-auto-run')
+      .then((mod) => mod.runAutoSkillsForTranscript(snapshot))
+      .catch((error: unknown) => {
+        logger.warn('Automatic transcript skills could not be started', error)
+      })
+  }
   sendTranscriptUpdate(toTranscriptListSnapshot(snapshot), snapshot.sources)
 }
 
@@ -1251,7 +1261,18 @@ function sendTranscriptUpdate(
 /** Reconcile an explicit preset without replaying unrelated global auto-runs. */
 export const runRequestedTranscriptSkills = (downloadId: string): void => {
   try {
-    runAutoSkillsForTranscript(readTranscriptDetail(downloadId), true)
+    const snapshot = readTranscriptDetail(downloadId)
+    if (
+      snapshot.record?.resultKind !== 'transcript' ||
+      !snapshot.record.segments.some((segment) => segment.text.trim())
+    ) {
+      return
+    }
+    void import('./ai-skill-auto-run')
+      .then((mod) => mod.runAutoSkillsForTranscript(snapshot, true))
+      .catch((error: unknown) => {
+        logger.warn('Requested transcript skills could not be resumed', error)
+      })
   } catch (error) {
     logger.warn('Requested transcript skills could not be resumed', error)
   }

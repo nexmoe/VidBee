@@ -233,7 +233,7 @@ export function AiProvidersPanel() {
     }
   }
 
-  /** Open the GitHub flow required by the managed cloud provider. */
+  /** Open the VidBee sign-in page for the managed cloud provider. */
   const handleCloudSignIn = async (): Promise<void> => {
     setCloudSignInWorking(true)
     trackDesktopEvent('cloud_sign_in_started', { source: 'provider_settings' })

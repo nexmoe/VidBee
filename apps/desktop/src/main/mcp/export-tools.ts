@@ -62,7 +62,10 @@ function sourceMetadata(downloadId: string) {
   if (!task) {
     throw new Error(`Media task not found: ${downloadId}`)
   }
-  const history = historyManager.getHistory().find((item) => item.id === downloadId)
+  const history =
+    typeof historyManager.getProjectedHistoryById === 'function'
+      ? historyManager.getProjectedHistoryById(downloadId)
+      : historyManager.getHistory().find((item) => item.id === downloadId)
   return {
     title: task.input.title ?? history?.title ?? 'VidBee',
     coverSrc: task.input.thumbnail ?? history?.thumbnail,

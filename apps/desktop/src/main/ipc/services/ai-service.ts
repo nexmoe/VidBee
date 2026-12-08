@@ -21,45 +21,24 @@ import type {
 } from '../../../shared/ai-types'
 import type { GitHubSkillInstallInput, GitHubSkillSource } from '../../../shared/skill-install'
 import { saveAgentArtifact } from '../../lib/agent-artifacts'
-import {
-  renameAgentThread as commitAgentThreadTitle,
-  getAgentThinkingOptions,
-  openAgentThread,
-  readAgentEvents,
-  removeAgentImage,
-  deleteAgentThread as removeAgentThread,
-  decideAgentTool as resolveAgentToolDecision,
-  selectAgentBranch,
-  selectAgentImages,
-  sendAgentMessage,
-  setAgentThinkingLevel,
-  createAgentThread as startBlankAgentThread,
-  stopAgentRun
-} from '../../lib/agent-chat-runner'
 import { getAgentComposerOptions, selectAgentComposerModel } from '../../lib/agent-composer'
 import { listAgentConversations } from '../../lib/agent-conversations'
 import { takeAgentNotificationTarget } from '../../lib/agent-notifications'
 import { parseAgentSkill } from '../../lib/agent-skill-document'
-import {
-  inspectGitHubSkills,
-  readGitHubSkill,
-  readSkillUpload
-} from '../../lib/agent-skill-install'
 import { readAgentUiTasks } from '../../lib/agent-ui-tasks'
-import {
-  type CatalogModelCapabilities,
-  type CatalogModelOption,
-  listCatalogModelOptions,
-  lookupCatalogModelCapabilities
-} from '../../lib/ai-model'
-import { getPromptRunSnapshot, startPromptRun, stopPromptRun } from '../../lib/ai-prompt-runner'
-import { testProviderConnection } from '../../lib/ai-provider-test'
-import { type AiRemoteModelsInput, listRemoteProviderModels } from '../../lib/ai-remote-models'
+import type { CatalogModelCapabilities, CatalogModelOption } from '../../lib/ai-model'
+import type { AiRemoteModelsInput } from '../../lib/ai-remote-models'
 import { aiStore } from '../../lib/ai-store'
 import { dislikeCloudResult } from '../../lib/cloud-device'
 import { loadCloudModels } from '../../lib/cloud-models'
 import { peekDesktopTaskQueueRef } from '../../lib/queue-ref'
 import { settingsManager } from '../../settings'
+
+/** Lazily load the Agent chat runner only when an Agent IPC call is invoked. */
+const loadAgentChatRunner = () => import('../../lib/agent-chat-runner')
+
+/** Lazily load the legacy prompt runner only when a legacy prompt IPC call is invoked. */
+const loadAiPromptRunner = () => import('../../lib/ai-prompt-runner')
 
 /** Conversations with messages, newest first. */
 function listHistorySummaries(): AgentThreadSummary[] {
@@ -95,47 +74,54 @@ class AiService extends IpcService {
 
   /** Synchronize the next-message effort without altering a reply already running. */
   @IpcMethod()
-  setAgentThinkingLevel(
+  async setAgentThinkingLevel(
     _context: IpcContext,
     input: { threadId: string; level: AgentThinkingLevel }
-  ): AgentThread {
-    return setAgentThinkingLevel(input.threadId, input.level)
+  ): Promise<AgentThread> {
+    return (await loadAgentChatRunner()).setAgentThinkingLevel(input.threadId, input.level)
   }
 
   /** Load supported thinking levels without exposing provider credentials. */
   @IpcMethod()
   async getAgentThinkingOptions() {
-    return await getAgentThinkingOptions()
+    return await (await loadAgentChatRunner()).getAgentThinkingOptions()
   }
 
   /** Load the persistent conversation for one video and agent. */
   @IpcMethod()
-  getAgentThread(
+  async getAgentThread(
     _context: IpcContext,
     input: { downloadId: string; promptId: string; threadId?: string }
-  ): AgentThread {
-    return openAgentThread(input.downloadId, input.promptId, input.threadId)
+  ): Promise<AgentThread> {
+    return (await loadAgentChatRunner()).openAgentThread(
+      input.downloadId,
+      input.promptId,
+      input.threadId
+    )
   }
 
   /** Start a blank Agent conversation in the workspace or on a library video. */
   @IpcMethod()
-  createAgentThread(_context: IpcContext, input: { downloadId: string }): AgentThread {
-    return startBlankAgentThread(input.downloadId)
+  async createAgentThread(
+    _context: IpcContext,
+    input: { downloadId: string }
+  ): Promise<AgentThread> {
+    return (await loadAgentChatRunner()).createAgentThread(input.downloadId)
   }
 
   /** Submit a follow-up or regenerate one reply without overwriting its branch. */
   @IpcMethod()
-  sendAgentMessage(_context: IpcContext, input: AgentChatInput): AgentThread {
-    return sendAgentMessage(input)
+  async sendAgentMessage(_context: IpcContext, input: AgentChatInput): Promise<AgentThread> {
+    return (await loadAgentChatRunner()).sendAgentMessage(input)
   }
 
   /** Resolve a pending management-tool approval from the activity rail. */
   @IpcMethod()
-  decideAgentTool(
+  async decideAgentTool(
     _context: IpcContext,
     input: { threadId: string; toolCallId: string; approved: boolean; remember: boolean }
-  ): void {
-    resolveAgentToolDecision(input)
+  ): Promise<void> {
+    ;(await loadAgentChatRunner()).decideAgentTool(input)
   }
 
   /** Import picked or pasted images before admitting a message. */
@@ -145,7 +131,7 @@ class AiService extends IpcService {
     threadId: string,
     files?: AgentImageUpload[]
   ): Promise<AgentThread> {
-    return await selectAgentImages(threadId, files)
+    return await (await loadAgentChatRunner()).selectAgentImages(threadId, files)
   }
 
   /** Remove only an attachment that has not been sent in a user message. */
@@ -154,28 +140,28 @@ class AiService extends IpcService {
     _context: IpcContext,
     input: { threadId: string; imageId: string }
   ): Promise<AgentThread> {
-    return await removeAgentImage(input.threadId, input.imageId)
+    return await (await loadAgentChatRunner()).removeAgentImage(input.threadId, input.imageId)
   }
 
   /** Cancel only the selected conversation's model and media work. */
   @IpcMethod()
   async stopAgentRun(_context: IpcContext, threadId: string): Promise<AgentThread | null> {
-    return await stopAgentRun(threadId)
+    return await (await loadAgentChatRunner()).stopAgentRun(threadId)
   }
 
   /** Restore the conversation below the selected reply version. */
   @IpcMethod()
-  selectAgentBranch(
+  async selectAgentBranch(
     _context: IpcContext,
     input: { threadId: string; messageId: string }
-  ): AgentThread {
-    return selectAgentBranch(input.threadId, input.messageId)
+  ): Promise<AgentThread> {
+    return (await loadAgentChatRunner()).selectAgentBranch(input.threadId, input.messageId)
   }
 
   /** Recover missed events and the current committed snapshot. */
   @IpcMethod()
-  getAgentEvents(_context: IpcContext, input: { threadId: string; after: number }) {
-    return readAgentEvents(input.threadId, input.after)
+  async getAgentEvents(_context: IpcContext, input: { threadId: string; after: number }) {
+    return (await loadAgentChatRunner()).readAgentEvents(input.threadId, input.after)
   }
 
   /** List conversations with messages or selected image drafts. */
@@ -192,18 +178,18 @@ class AiService extends IpcService {
 
   /** Rename a conversation tab without changing its messages. */
   @IpcMethod()
-  renameAgentThread(
+  async renameAgentThread(
     _context: IpcContext,
     input: { threadId: string; title: string }
-  ): AgentThreadSummary[] {
-    commitAgentThreadTitle(input.threadId, input.title)
+  ): Promise<AgentThreadSummary[]> {
+    ;(await loadAgentChatRunner()).renameAgentThread(input.threadId, input.title)
     return listHistorySummaries()
   }
 
   /** Delete one conversation without removing its source video. */
   @IpcMethod()
   async deleteAgentThread(_context: IpcContext, threadId: string): Promise<AgentThreadSummary[]> {
-    await removeAgentThread(threadId)
+    await (await loadAgentChatRunner()).deleteAgentThread(threadId)
     return listHistorySummaries()
   }
 
@@ -238,10 +224,11 @@ class AiService extends IpcService {
    * @param input Provider preset and model id from the dialog.
    */
   @IpcMethod()
-  lookupCatalogModel(
+  async lookupCatalogModel(
     _context: IpcContext,
     input: { presetId: AiProviderPresetId; modelId: string }
-  ): CatalogModelCapabilities | null {
+  ): Promise<CatalogModelCapabilities | null> {
+    const { lookupCatalogModelCapabilities } = await import('../../lib/ai-model')
     return lookupCatalogModelCapabilities(input)
   }
 
@@ -251,7 +238,11 @@ class AiService extends IpcService {
    * @param presetId Built-in provider id from the dialog.
    */
   @IpcMethod()
-  listCatalogModels(_context: IpcContext, presetId: AiProviderPresetId): CatalogModelOption[] {
+  async listCatalogModels(
+    _context: IpcContext,
+    presetId: AiProviderPresetId
+  ): Promise<CatalogModelOption[]> {
+    const { listCatalogModelOptions } = await import('../../lib/ai-model')
     return listCatalogModelOptions(presetId)
   }
 
@@ -265,6 +256,7 @@ class AiService extends IpcService {
     _context: IpcContext,
     input: AiRemoteModelsInput
   ): Promise<CatalogModelOption[]> {
+    const { listRemoteProviderModels } = await import('../../lib/ai-remote-models')
     return await listRemoteProviderModels(input)
   }
 
@@ -357,19 +349,25 @@ class AiService extends IpcService {
 
   /** Import a document or ZIP with the same validated, atomic directory installation. */
   @IpcMethod()
-  importSkillUpload(_context: IpcContext, input: { name: string; bytes: Uint8Array }): AiPrompt {
+  async importSkillUpload(
+    _context: IpcContext,
+    input: { name: string; bytes: Uint8Array }
+  ): Promise<AiPrompt> {
+    const { readSkillUpload } = await import('../../lib/agent-skill-install')
     return aiStore.installSkill(readSkillUpload(input.name, input.bytes))
   }
 
   /** Find selectable skills in a public GitHub repository at a fixed commit. */
   @IpcMethod()
   async inspectGitHubSkills(_context: IpcContext, url: string): Promise<GitHubSkillSource> {
+    const { inspectGitHubSkills } = await import('../../lib/agent-skill-install')
     return await inspectGitHubSkills(url)
   }
 
   /** Install one selected GitHub skill with its scripts, references and assets. */
   @IpcMethod()
   async importGitHubSkill(_context: IpcContext, input: GitHubSkillInstallInput): Promise<AiPrompt> {
+    const { readGitHubSkill } = await import('../../lib/agent-skill-install')
     return aiStore.installSkill(await readGitHubSkill(input))
   }
 
@@ -439,12 +437,12 @@ class AiService extends IpcService {
   }
 
   @IpcMethod()
-  startPrompt(_context: IpcContext, input: AiPromptRunInput): AiPromptRunSnapshot {
+  async startPrompt(_context: IpcContext, input: AiPromptRunInput): Promise<AiPromptRunSnapshot> {
     const queue = peekDesktopTaskQueueRef()
     if (!queue?.get(input.downloadId) || queue.isRemoving(input.downloadId)) {
       throw new Error('Video no longer exists')
     }
-    return startPromptRun({
+    return (await loadAiPromptRunner()).startPromptRun({
       ...input,
       uiLanguage: input.uiLanguage || String(settingsManager.get('language') ?? 'en')
     })
@@ -456,11 +454,11 @@ class AiService extends IpcService {
    * @param input Download and prompt ids.
    */
   @IpcMethod()
-  stopPrompt(
+  async stopPrompt(
     _context: IpcContext,
     input: { downloadId: string; promptId: string }
-  ): AiPromptRunSnapshot {
-    return stopPromptRun(input.downloadId, input.promptId)
+  ): Promise<AiPromptRunSnapshot> {
+    return (await loadAiPromptRunner()).stopPromptRun(input.downloadId, input.promptId)
   }
 
   /**
@@ -469,11 +467,11 @@ class AiService extends IpcService {
    * @param input Download and prompt ids.
    */
   @IpcMethod()
-  getPromptRun(
+  async getPromptRun(
     _context: IpcContext,
     input: { downloadId: string; promptId: string }
-  ): AiPromptRunSnapshot {
-    return getPromptRunSnapshot(input.downloadId, input.promptId)
+  ): Promise<AiPromptRunSnapshot> {
+    return (await loadAiPromptRunner()).getPromptRunSnapshot(input.downloadId, input.promptId)
   }
 
   /**
@@ -486,6 +484,7 @@ class AiService extends IpcService {
     _context: IpcContext,
     input: AiProviderWriteInput
   ): Promise<AiProviderTestResult> {
+    const { testProviderConnection } = await import('../../lib/ai-provider-test')
     return testProviderConnection(input)
   }
 }

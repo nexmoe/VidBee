@@ -624,12 +624,12 @@
       "planCredits": "方案點數",
       "planCreditsPeriodEnd": "本期點數將於 {{date}} 到期",
       "topUpCreditsNeverExpire": "永久有效",
-      "description": "使用 GitHub 登入以連結你的 VidBee 帳戶。",
+      "description": "登入你的 VidBee 帳戶。",
       "error": "無法完成身分驗證，請再試一次。",
       "loading": "正在檢查帳戶…",
       "signedOut": "尚未登入",
-      "signIn": "使用 GitHub 繼續",
-      "signingIn": "正在開啟 GitHub…",
+      "signIn": "登入",
+      "signingIn": "正在登入…",
       "signOut": "登出",
       "signingOut": "正在登出…",
       "tab": "帳戶",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "開啟「設定」→「Providers」。",
-        "s2": "在 VidBee Cloud 下使用 GitHub 登入。",
+        "s2": "在 VidBee Cloud 區域登入。",
         "s3": "再次執行 Skill。"
       },
       "noProvider": {

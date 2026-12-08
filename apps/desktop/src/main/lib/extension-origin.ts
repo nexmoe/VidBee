@@ -75,3 +75,42 @@ export function replyExtensionJson(res: ServerResponse, status: number, body: un
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
   res.end(JSON.stringify(body))
 }
+
+/**
+ * Verify extension origin, apply CORS headers, and complete OPTIONS preflights.
+ * Returns null when the response has already been sent.
+ */
+export function prepareExtensionRequest(req: IncomingMessage, res: ServerResponse): string | null {
+  const origin = extensionRequestOrigin(req)
+  if (!origin) {
+    replyExtensionJson(res, 403, { error: 'Extension origin required' })
+    return null
+  }
+  applyExtensionCors(res, origin)
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204)
+    res.end()
+    return null
+  }
+  return origin
+}
+
+/**
+ * Read and parse a size-bounded JSON request body from an extension loopback request.
+ */
+export async function readExtensionJsonBody(
+  req: IncomingMessage,
+  maxBytes = 2_000_000
+): Promise<unknown> {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    size += buffer.byteLength
+    if (size > maxBytes) {
+      throw new Error('Request is too large')
+    }
+    chunks.push(buffer)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}

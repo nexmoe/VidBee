@@ -145,19 +145,6 @@ export const removeDownloadAtom = atom(null, (get, set, id: string) => {
   dropLivePatches(get, set, [id])
 })
 
-export const clearCompletedAtom = atom(null, (get, set) => {
-  const downloads = new Map(get(downloadRecordsAtom))
-  const removed: string[] = []
-  for (const [key, item] of downloads.entries()) {
-    if (item.entryType === 'active' && item.status === 'completed') {
-      downloads.delete(key)
-      removed.push(item.id)
-    }
-  }
-  set(downloadRecordsAtom, downloads)
-  dropLivePatches(get, set, removed)
-})
-
 export const addHistoryRecordAtom = atom(null, (get, set, item: DownloadHistoryItem) => {
   const current = get(downloadRecordsAtom)
   const activeKey = recordKey('active', item.id)
@@ -278,73 +265,4 @@ export const clearHistoryRecordsByStatusAtom = atom(
 export const downloadsArrayAtom = atom((get) => {
   const downloads = get(downloadRecordsAtom)
   return Array.from(downloads.values()).sort((a, b) => b.createdAt - a.createdAt)
-})
-
-export const activeDownloadsArrayAtom = atom((get) =>
-  get(downloadsArrayAtom).filter((item) => item.entryType === 'active')
-)
-
-export const historyDownloadsArrayAtom = atom((get) =>
-  get(downloadsArrayAtom).filter((item) => item.entryType === 'history')
-)
-
-export const historyStatsAtom = atom((get) => {
-  const history = get(historyDownloadsArrayAtom)
-  return history.reduce(
-    (acc, item) => {
-      acc.total += 1
-      if (item.status === 'completed') {
-        acc.completed += 1
-      }
-      if (item.status === 'error') {
-        acc.error += 1
-      }
-      if (item.status === 'cancelled') {
-        acc.cancelled += 1
-      }
-      return acc
-    },
-    { total: 0, completed: 0, error: 0, cancelled: 0 }
-  )
-})
-
-export const downloadStatsAtom = atom((get) => {
-  const downloads = get(downloadsArrayAtom)
-  return downloads.reduce(
-    (acc, item) => {
-      acc.total += 1
-      if (
-        (item.entryType === 'active' && item.status === 'downloading') ||
-        item.status === 'processing' ||
-        item.status === 'pending'
-      ) {
-        acc.active += 1
-      }
-      if (item.status === 'completed') {
-        acc.completed += 1
-      }
-      if (item.status === 'error') {
-        acc.error += 1
-      }
-      if (item.status === 'cancelled') {
-        acc.cancelled += 1
-      }
-      return acc
-    },
-    { total: 0, active: 0, completed: 0, error: 0, cancelled: 0 }
-  )
-})
-
-export const activeDownloadsCountAtom = atom((get) => {
-  const downloads = get(downloadRecordsAtom)
-  let count = 0
-  for (const item of downloads.values()) {
-    if (
-      (item.entryType === 'active' && item.status === 'downloading') ||
-      item.status === 'processing'
-    ) {
-      count++
-    }
-  }
-  return count
 })

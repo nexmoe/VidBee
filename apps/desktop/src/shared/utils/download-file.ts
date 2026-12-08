@@ -58,10 +58,3 @@ export const normalizeFilenameKey = (value: string): string => {
     .replace(/via\s*vidbee/gi, '')
     .replace(/[^a-z0-9\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]+/g, '')
 }
-
-export const buildFilenameKey = (value?: string): string => {
-  if (!value) {
-    return ''
-  }
-  return normalizeFilenameKey(value)
-}

@@ -49,10 +49,16 @@ const kernelBundleSchema = z.object({
   ytDlp: kernelComponentSchema
 })
 
+const packagedVersionSchema = z.object({
+  fingerprint: z.string(),
+  version: z.string().min(1)
+})
+
 const kernelPersistentStateSchema = z.object({
   active: kernelBundleSchema,
   failureCount: z.number().int().nonnegative(),
   nextCheckAt: z.number().nonnegative(),
+  packagedVersion: packagedVersionSchema.optional(),
   previous: kernelBundleSchema.nullable(),
   schemaVersion: z.literal(2)
 })
@@ -148,12 +154,12 @@ function buildUnavailableError(
 /**
  * Return the initial renderer-visible kernel status.
  */
-function createInitialStatus(): YtDlpKernelStatus {
+function createInitialStatus(step: 'copying' | 'validating' = 'validating'): YtDlpKernelStatus {
   return {
     error: null,
     nodeVersion: null,
-    preparationStep: 'copying',
-    progress: 0,
+    preparationStep: step,
+    progress: step === 'copying' ? 0 : null,
     ready: false,
     source: null,
     state: 'preparing',
@@ -211,6 +217,11 @@ function isUnixExecutable(mode: number): boolean {
     .slice(-3)
     .split('')
     .some((digit) => Number(digit) % 2 === 1)
+}
+
+/** Identify a packaged file across launches, replacements and in-place updates. */
+function packagedFingerprint(file: Stats): string {
+  return [file.dev, file.ino, file.size, file.mtimeMs, file.ctimeMs].join(':')
 }
 
 /**
@@ -327,7 +338,7 @@ export class YtDlpKernelService extends EventEmitter {
         return true
       }
       if (!wasReady) {
-        this.setStatus(createInitialStatus())
+        this.setStatus(createInitialStatus('copying'))
       }
       return await this.prepareManagedBundle()
     } catch (error) {
@@ -346,60 +357,50 @@ export class YtDlpKernelService extends EventEmitter {
       return false
     }
 
-    const active = await this.inspectPersistedBundle(state.active)
-    if (active) {
-      if (
-        await this.shouldReplaceWithBundled(state.active.ytDlp.version, state.active.ytDlp.layout)
-      ) {
-        this.persistentState = state
-        return false
-      }
-      const normalizedState: KernelPersistentState =
-        state.previous && !this.coldStartCleanupDone ? { ...state, previous: null } : state
-      if (normalizedState.previous !== state.previous) {
-        try {
-          await this.writeState(normalizedState)
-        } catch (error) {
-          this.options.logger?.warn(`Failed to drop superseded kernel pointer: ${String(error)}`)
-        }
-      }
-      this.persistentState = normalizedState
-      this.activateManagedPaths(active, normalizedState.active, await this.probeJsRuntimes())
-      await this.cleanupColdStartArtifacts()
-      return true
+    let bundle = state.active
+    let path = await this.inspectPersistedBundle(bundle)
+    if (!path && state.previous) {
+      bundle = state.previous
+      path = await this.inspectPersistedBundle(bundle)
     }
-
-    if (!state.previous) {
-      return false
-    }
-    const previous = await this.inspectPersistedBundle(state.previous)
-    if (!previous) {
+    if (!path) {
       return false
     }
 
+    const packagedVersion = await this.readPackagedVersion(state.packagedVersion)
     if (
-      await this.shouldReplaceWithBundled(state.previous.ytDlp.version, state.previous.ytDlp.layout)
+      packagedVersion &&
+      (await this.shouldReplaceWithBundled(
+        packagedVersion.version,
+        bundle.ytDlp.version,
+        bundle.ytDlp.layout
+      ))
     ) {
-      this.persistentState = {
-        ...state,
-        active: state.previous,
-        previous: null
-      }
+      this.persistentState =
+        bundle === state.active ? state : { ...state, active: bundle, previous: null }
       return false
     }
 
-    const recoveredState: KernelPersistentState = {
+    const nextPrevious = bundle === state.active && this.coldStartCleanupDone ? state.previous : null
+    const normalizedState: KernelPersistentState = {
       ...state,
-      active: state.previous,
-      previous: null
+      active: bundle,
+      packagedVersion,
+      previous: nextPrevious
     }
-    try {
-      await this.writeState(recoveredState)
-    } catch (error) {
-      this.options.logger?.warn(`Failed to persist previous kernel recovery: ${String(error)}`)
+    if (
+      normalizedState.active !== state.active ||
+      normalizedState.previous !== state.previous ||
+      normalizedState.packagedVersion !== state.packagedVersion
+    ) {
+      try {
+        await this.writeState(normalizedState)
+      } catch (error) {
+        this.options.logger?.warn(`Failed to persist verified kernel state: ${String(error)}`)
+      }
     }
-    this.persistentState = recoveredState
-    this.activateManagedPaths(previous, recoveredState.active, await this.probeJsRuntimes())
+    this.persistentState = normalizedState
+    this.activateManagedPaths(path, bundle, await this.probeJsRuntimes())
     await this.cleanupColdStartArtifacts()
     return true
   }
@@ -483,35 +484,46 @@ export class YtDlpKernelService extends EventEmitter {
   }
 
   /**
+   * Reuse the version of the exact packaged executable checked on a previous launch.
+   */
+  private async readPackagedVersion(
+    cached: KernelPersistentState['packagedVersion']
+  ): Promise<KernelPersistentState['packagedVersion']> {
+    const path = this.options.bundledYtDlpPath
+    try {
+      const file = await stat(path)
+      this.assertExecutableStat(path, file)
+      const fingerprint = packagedFingerprint(file)
+      if (cached?.fingerprint === fingerprint) {
+        return cached
+      }
+      return { fingerprint, version: await this.probeVersion(path) }
+    } catch (error) {
+      this.options.logger?.warn(`Cannot check packaged yt-dlp version: ${String(error)}`)
+      return undefined
+    }
+  }
+
+  /**
    * Replace older packages and migrate equal-version macOS single-file bundles offline.
    */
   private async shouldReplaceWithBundled(
+    bundledVersion: string,
     persistedVersion: string,
     persistedLayout?: 'directory'
   ): Promise<boolean> {
-    try {
-      await this.assertExecutable(this.options.bundledYtDlpPath)
-    } catch {
+    const comparison = compareYtDlpVersions(bundledVersion, persistedVersion)
+    const migrate =
+      comparison === 0 &&
+      persistedLayout !== 'directory' &&
+      (await isDirectoryKernel(this.options.bundledYtDlpPath))
+    if (comparison < 0 || (comparison === 0 && !migrate)) {
       return false
     }
-    try {
-      const bundledVersion = await this.probeVersion(this.options.bundledYtDlpPath)
-      const comparison = compareYtDlpVersions(bundledVersion, persistedVersion)
-      const migrate =
-        comparison === 0 &&
-        persistedLayout !== 'directory' &&
-        (await isDirectoryKernel(this.options.bundledYtDlpPath))
-      if (comparison < 0 || (comparison === 0 && !migrate)) {
-        return false
-      }
-      this.options.logger?.info(
-        `Replacing managed yt-dlp ${persistedVersion} with bundled ${bundledVersion}`
-      )
-      return true
-    } catch (error) {
-      this.options.logger?.warn(`Failed to probe bundled yt-dlp version: ${String(error)}`)
-      return false
-    }
+    this.options.logger?.info(
+      `Replacing managed yt-dlp ${persistedVersion} with bundled ${bundledVersion}`
+    )
+    return true
   }
 
   /**
@@ -697,6 +709,7 @@ export class YtDlpKernelService extends EventEmitter {
     await rename(stagingPath, finalBundlePath)
     const finalYtDlpPath = join(finalBundlePath, ytDlpName)
     const updatedState: KernelPersistentState = {
+      packagedVersion: persistentState.packagedVersion,
       active: {
         id: bundleId,
         ytDlp: createKernelComponent(
@@ -856,6 +869,7 @@ export class YtDlpKernelService extends EventEmitter {
         },
         failureCount: 0,
         nextCheckAt: 0,
+        packagedVersion: { fingerprint: packagedFingerprint(ytDlpStat), version: ytDlpVersion },
         previous: null,
         schemaVersion: 2
       }

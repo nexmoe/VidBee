@@ -24,7 +24,7 @@ import {
   type WhatsNewFeatureId
 } from '@shared/whats-new'
 import { useNavigate } from '@tanstack/react-router'
-import { useAtomValue } from 'jotai'
+import { useStore } from 'jotai'
 import { AudioLines, FileAudio, Sparkles, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -90,7 +90,7 @@ export function WhatsNewDialog({
 export function WhatsNewHost() {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
-  const transcriptMap = useAtomValue(transcriptMapAtom)
+  const store = useStore()
   useEffect(() => {
     let cancelled = false
     const check = async () => {
@@ -125,7 +125,7 @@ export function WhatsNewHost() {
    */
   const handleTry = () => {
     dismiss()
-    const downloadId = pickWhatsNewTranscriptId(Object.values(transcriptMap))
+    const downloadId = pickWhatsNewTranscriptId(Object.values(store.get(transcriptMapAtom)))
     if (downloadId) {
       void navigate({
         params: { downloadId },
@@ -145,6 +145,10 @@ export function WhatsNewHost() {
       return
     }
     dismiss()
+  }
+
+  if (!open) {
+    return null
   }
 
   return <WhatsNewDialog onOpenChange={handleOpenChange} onTry={handleTry} open={open} />

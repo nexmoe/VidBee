@@ -49,6 +49,8 @@ const removeTerminalDownload = async (
   return true
 }
 
+const legacyHistoryTablePresence = new WeakMap<object, boolean>()
+
 /**
  * Drop matching rows from the pre-NEX-131 `download_history` table so the
  * boot importer cannot resurrect a record the user just removed.
@@ -59,10 +61,15 @@ const deleteLegacyHistoryRows = (ids: string[]): void => {
   }
   try {
     const { sqlite } = getDatabaseConnection()
-    const table = sqlite
-      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='download_history'")
-      .get() as { name?: string } | undefined
-    if (!table?.name) {
+    let hasTable = legacyHistoryTablePresence.get(sqlite)
+    if (hasTable === undefined) {
+      const table = sqlite
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='download_history'")
+        .get() as { name?: string } | undefined
+      hasTable = Boolean(table?.name)
+      legacyHistoryTablePresence.set(sqlite, hasTable)
+    }
+    if (!hasTable) {
       return
     }
     const del = sqlite.prepare('DELETE FROM download_history WHERE id = ?')
@@ -80,16 +87,11 @@ const deleteLegacyHistoryRows = (ids: string[]): void => {
 const allTerminalTasks = (): Task[] => {
   const queue = getDesktopTaskQueue()
   const all: Task[] = []
-  let cursor: string | null = null
-  do {
-    const page = queue.list({ limit: 200, cursor })
-    for (const t of page.tasks) {
-      if (TERMINAL.has(t.status) && isLibraryTaskKind(t.kind)) {
-        all.push(t)
-      }
+  for (const t of queue.list({ limit: Number.MAX_SAFE_INTEGER }).tasks) {
+    if (TERMINAL.has(t.status) && isLibraryTaskKind(t.kind)) {
+      all.push(t)
     }
-    cursor = page.nextCursor
-  } while (cursor)
+  }
   return all
 }
 
@@ -111,6 +113,15 @@ const projectAll = (): DownloadHistoryItem[] => {
 class HistoryFacade {
   getHistory(): DownloadHistoryItem[] {
     return projectAll()
+  }
+
+  /** O(1) projection of a single terminal history record without loading persisted logs. */
+  getProjectedHistoryById(id: string): DownloadHistoryItem | undefined {
+    const task = getDesktopTaskQueue().get(id)
+    if (!(task && TERMINAL.has(task.status))) {
+      return undefined
+    }
+    return projectTaskForRendererHistory(task) ?? undefined
   }
 
   async getHistoryById(id: string): Promise<DownloadHistoryItem | undefined> {
@@ -224,9 +235,7 @@ class HistoryFacade {
 
   /**
    * Used by `subscriptions-host` to dedupe RSS items against existing
-   * history. Walks completed tasks (only completed counts as "already
-   * downloaded"; failed/cancelled are not considered duplicates so the
-   * scheduler can retry them).
+   * history. Checks completed media tasks in O(1) via TaskStore's URL index.
    */
   hasHistoryForUrl(url: string): boolean {
     const target = url.trim()
@@ -234,16 +243,14 @@ class HistoryFacade {
       return false
     }
     const queue = getDesktopTaskQueue()
-    let cursor: string | null = null
-    do {
-      const page = queue.list({ status: 'completed', limit: 200, cursor })
-      for (const t of page.tasks) {
-        if (isMediaTaskKind(t.kind) && t.input.url === target) {
-          return true
-        }
+    if (typeof queue.hasCompletedMediaUrl === 'function') {
+      return queue.hasCompletedMediaUrl(target)
+    }
+    for (const t of queue.list({ status: 'completed', limit: Number.MAX_SAFE_INTEGER }).tasks) {
+      if (isMediaTaskKind(t.kind) && t.input.url === target) {
+        return true
       }
-      cursor = page.nextCursor
-    } while (cursor)
+    }
     return false
   }
 }

@@ -1,21 +1,10 @@
 import { cn } from '@renderer/lib/utils'
 import { ListMarqueeBox } from '@vidbee/ui/components/ui/list-marquee-box'
-import { registerDownloadTransferLocator } from '@vidbee/ui/lib/download-transfer-target'
-import { isListIgnoreTarget } from '@vidbee/ui/lib/list-marquee'
-import { useListMarqueeSelection } from '@vidbee/ui/lib/use-list-marquee'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react'
-import type { DownloadSelectionModifiers } from '../../hooks/use-download-selection'
+  type DownloadHistoryListProps,
+  useDownloadListBehavior
+} from '../../hooks/use-download-list-behavior'
 import {
   computeMasonryLayout,
   downloadMasonryGeometryRows,
@@ -23,33 +12,13 @@ import {
   type MasonryMeasuredSize,
   visibleMasonryItems
 } from '../../lib/download-list-masonry'
-import type { DownloadListModel } from '../../lib/download-list-rows'
 import { readDownloadListScrollMargin } from '../../lib/download-list-scroll-margin'
-import { locateDownloadTransferTarget } from '../../lib/download-transfer-locate'
 import { DownloadTaskTree } from './DownloadTaskTree'
 import { PlaylistDownloadGroup } from './PlaylistDownloadGroup'
 
 const MASONRY_OVERSCAN_PX = 600
 const SCROLL_BUCKET_PX = 100
 const DEFAULT_VIEWPORT_HEIGHT = 600
-
-interface DownloadHistoryMasonryListProps {
-  expandPlaylist: (groupId: string) => void
-  isPlaylistExpanded: (groupId: string) => boolean
-  listRef: RefObject<HTMLDivElement | null>
-  model: DownloadListModel
-  onContextMenuSelect?: (id: string) => void
-  onDeletePlaylist?: (playlistId: string, title: string, ids: string[]) => void
-  onSelectIds: (ids: string[]) => void
-  onTogglePlaylist: (groupId: string) => void
-  onToggleSelect: (id: string, modifiers?: DownloadSelectionModifiers) => void
-  prefixRef: RefObject<HTMLDivElement | null>
-  selectedIds: Set<string>
-  selectionActive: boolean
-  selectionContextMenu?: ReactNode
-  stickyHeaderRef?: RefObject<HTMLDivElement | null>
-  viewport: HTMLDivElement | null
-}
 
 /**
  * Quantize scrollTop so virtualization renders smoothly without firing on every scroll pixel.
@@ -98,7 +67,7 @@ export function DownloadHistoryMasonryList({
   selectionContextMenu,
   stickyHeaderRef,
   viewport
-}: DownloadHistoryMasonryListProps) {
+}: DownloadHistoryListProps) {
   const [containerWidth, setContainerWidth] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(DEFAULT_VIEWPORT_HEIGHT)
   const [scrollMargin, setScrollMargin] = useState(0)
@@ -107,22 +76,10 @@ export function DownloadHistoryMasonryList({
   const [measuredSizes, setMeasuredSizes] = useState<Map<string, MasonryMeasuredSize>>(
     () => new Map()
   )
-  const [focusedId, setFocusedId] = useState<string | null>(null)
-  const pendingFocusRef = useRef<string | null>(null)
 
-  const { contextIds, locations, matchingIds, recordIds, rowIndexById, rows } = model
-  const locationsRef = useRef(locations)
-  const recordIdsRef = useRef(recordIds)
-  const rowIndexRef = useRef(rowIndexById)
-  const expandRef = useRef(expandPlaylist)
-  const expandedRef = useRef(isPlaylistExpanded)
+  const { contextIds, locations, matchingIds, rows } = model
   const scrollMarginRef = useRef(scrollMargin)
   const scrollPaddingStartRef = useRef(scrollPaddingStart)
-  locationsRef.current = locations
-  recordIdsRef.current = recordIds
-  rowIndexRef.current = rowIndexById
-  expandRef.current = expandPlaylist
-  expandedRef.current = isPlaylistExpanded
   scrollMarginRef.current = scrollMargin
   scrollPaddingStartRef.current = scrollPaddingStart
 
@@ -243,9 +200,7 @@ export function DownloadHistoryMasonryList({
     if (!(list && viewport)) {
       return
     }
-    /**
-     * Keep container width, viewport height, scrollMargin, and sticky header offset synced.
-     */
+    /** Keep container width, viewport height, scrollMargin, and sticky header offset synced. */
     const measure = (entries?: ResizeObserverEntry[]): void => {
       let observedListWidth = 0
       let observedViewportHeight = 0
@@ -363,23 +318,6 @@ export function DownloadHistoryMasonryList({
     [viewport, viewportHeight]
   )
 
-  useEffect(() => {
-    return registerDownloadTransferLocator((downloadId, session) =>
-      locateDownloadTransferTarget({
-        downloadId,
-        expandGroup: (groupId) => expandRef.current(groupId),
-        getLocation: (id) => locationsRef.current.get(id),
-        getRowIndex: (id) => rowIndexRef.current.get(id),
-        hasRecord: (id) => recordIdsRef.current.has(id),
-        isGroupExpanded: (groupId) => expandedRef.current(groupId),
-        isRowMounted: (id) =>
-          Boolean(listRef.current?.querySelector(`[data-download-id="${CSS.escape(id)}"]`)),
-        scrollToIndex,
-        session
-      })
-    )
-  }, [listRef, scrollToIndex])
-
   const geometryRows = useCallback(() => {
     const list = listRef.current
     if (!list) {
@@ -393,21 +331,6 @@ export function DownloadHistoryMasonryList({
     })
   }, [listRef, matchingIds])
 
-  const {
-    finishPointer,
-    marquee,
-    onClickCapture,
-    onContextMenuCapture: handleMarqueeContextMenu,
-    onPointerDown,
-    onPointerMove
-  } = useListMarqueeSelection({
-    containerRef: listRef,
-    geometryRows,
-    onSelectIds,
-    selectedIds,
-    scrollElement: viewport
-  })
-
   const visibleStart = Math.max(0, scrollBucket - scrollMargin - MASONRY_OVERSCAN_PX)
   const visibleEnd =
     scrollBucket + SCROLL_BUCKET_PX - scrollMargin + viewportHeight + MASONRY_OVERSCAN_PX
@@ -415,168 +338,65 @@ export function DownloadHistoryMasonryList({
     () => visibleMasonryItems(layout.items, visibleStart, visibleEnd),
     [layout.items, visibleEnd, visibleStart]
   )
-
-  const navigationIds = useMemo(
-    () =>
-      rows.flatMap((row) =>
-        row.kind === 'task' && row.record.entryType === 'history' && matchingIds.has(row.record.id)
-          ? [row.record.id]
-          : []
-      ),
-    [matchingIds, rows]
+  const mountedRowIds = mountedItems.flatMap((item) =>
+    item.row.kind === 'task' ? [item.row.record.id] : []
   )
-  const navigationSet = useMemo(() => new Set(navigationIds), [navigationIds])
-  const mountedIds = mountedItems.flatMap((item) =>
-    item.row.kind === 'task' && navigationSet.has(item.row.record.id) ? [item.row.record.id] : []
-  )
-  const tabStopId =
-    focusedId && mountedIds.includes(focusedId)
-      ? focusedId
-      : (mountedIds.find((id) => selectedIds.has(id)) ?? mountedIds[0])
 
-  useLayoutEffect(() => {
-    const id = pendingFocusRef.current
-    if (!id) {
-      return
-    }
-    const card = listRef.current?.querySelector<HTMLElement>(
-      `[data-download-id="${CSS.escape(id)}"]`
-    )
-    if (card) {
-      card.focus({ preventScroll: true })
-      pendingFocusRef.current = null
-    }
+  const { containerProps, marquee, tabStopId } = useDownloadListBehavior({
+    expandPlaylist,
+    geometryRows,
+    isPlaylistExpanded,
+    listRef,
+    model,
+    mountedRowIds,
+    onContextMenuSelect,
+    onSelectIds,
+    onToggleSelect,
+    resolveNextId: ({ currentIndex, id, key, navigationIds, navigationSet }) => {
+      switch (key) {
+        case 'ArrowRight':
+          return navigationIds[Math.min(currentIndex + 1, navigationIds.length - 1)] ?? null
+        case 'ArrowLeft':
+          return navigationIds[Math.max(currentIndex - 1, 0)] ?? null
+        case 'ArrowDown':
+          return (
+            findMasonryVerticalNeighbor({
+              direction: 'down',
+              id,
+              items: layout.items,
+              selectableIds: navigationSet
+            }) ?? id
+          )
+        case 'ArrowUp':
+          return (
+            findMasonryVerticalNeighbor({
+              direction: 'up',
+              id,
+              items: layout.items,
+              selectableIds: navigationSet
+            }) ?? id
+          )
+        case 'Home':
+          return navigationIds[0] ?? null
+        case 'End':
+          return navigationIds.at(-1) ?? null
+        default:
+          return null
+      }
+    },
+    scrollToIndex,
+    selectedIds,
+    viewport
   })
 
-  /** Navigate across masonry columns and extend selection without entering nested controls. */
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.defaultPrevented || event.altKey || !(event.target instanceof HTMLElement)) {
-      return
-    }
-    if (event.key === 'Escape') {
-      finishPointer()
-      return
-    }
-    const card = event.target.closest<HTMLElement>('[data-download-id]')
-    if (event.target !== card && event.target !== event.currentTarget) {
-      return
-    }
-    const id = card?.dataset.downloadId ?? tabStopId
-    if (!id || navigationIds.length === 0) {
-      return
-    }
-    if (event.key === ' ') {
-      event.preventDefault()
-      onToggleSelect(id, {
-        range: event.shiftKey,
-        toggle: !event.shiftKey || event.metaKey || event.ctrlKey
-      })
-      return
-    }
-
-    const currentIndex = navigationIds.indexOf(id)
-    let nextId: string | null = null
-    switch (event.key) {
-      case 'ArrowRight':
-        nextId = navigationIds[Math.min(currentIndex + 1, navigationIds.length - 1)] ?? null
-        break
-      case 'ArrowLeft':
-        nextId = navigationIds[Math.max(currentIndex - 1, 0)] ?? null
-        break
-      case 'ArrowDown':
-        nextId =
-          findMasonryVerticalNeighbor({
-            direction: 'down',
-            id,
-            items: layout.items,
-            selectableIds: navigationSet
-          }) ?? id
-        break
-      case 'ArrowUp':
-        nextId =
-          findMasonryVerticalNeighbor({
-            direction: 'up',
-            id,
-            items: layout.items,
-            selectableIds: navigationSet
-          }) ?? id
-        break
-      case 'Home':
-        nextId = navigationIds[0] ?? null
-        break
-      case 'End':
-        nextId = navigationIds.at(-1) ?? null
-        break
-      default:
-        return
-    }
-
-    if (!nextId) {
-      return
-    }
-    event.preventDefault()
-    setFocusedId(nextId)
-    pendingFocusRef.current = nextId
-    const rowIndex = rowIndexById.get(nextId)
-    if (rowIndex !== undefined) {
-      scrollToIndex(rowIndex)
-    }
-    if (event.shiftKey || !(event.metaKey || event.ctrlKey)) {
-      onToggleSelect(nextId, {
-        anchorId: id,
-        range: event.shiftKey,
-        toggle: event.metaKey || event.ctrlKey
-      })
-    }
-  }
-
-  /** Update the selection before a card opens its right-click or overflow menu. */
-  const handleContextMenuCapture = (event: MouseEvent<HTMLDivElement>): void => {
-    handleMarqueeContextMenu(event)
-    if (event.defaultPrevented) {
-      return
-    }
-    if (!(event.target instanceof Element)) {
-      return
-    }
-    const card = event.target.closest<HTMLElement>('[data-download-id]')
-    const id = card?.dataset.downloadId
-    if (id) {
-      onContextMenuSelect?.(id)
-    }
-  }
-
   return (
-    // biome-ignore lint/a11y/useSemanticElements: virtual masonry group contains cards and independent controls, not form fields
     <div
+      {...containerProps}
       className={cn('relative w-full select-none outline-none')}
       data-download-layout="masonry"
       data-download-masonry-columns={layout.columns}
       data-download-scroll-margin={scrollMargin}
-      onClickCapture={onClickCapture}
-      onContextMenuCapture={handleContextMenuCapture}
-      onDragStartCapture={(event) => {
-        if (!isListIgnoreTarget(event.target)) {
-          event.preventDefault()
-        }
-      }}
-      onFocusCapture={(event) => {
-        if (event.target instanceof Element) {
-          const id = event.target.closest<HTMLElement>('[data-download-id]')?.dataset.downloadId
-          if (id && navigationSet.has(id)) {
-            setFocusedId(id)
-          }
-        }
-      }}
-      onKeyDown={handleKeyDown}
-      onPointerCancel={finishPointer}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={finishPointer}
-      ref={listRef}
-      role="group"
       style={{ height: layout.totalHeight }}
-      tabIndex={-1}
     >
       {marquee ? <ListMarqueeBox marquee={marquee} /> : null}
       {mountedItems.map((item) => {

@@ -15,13 +15,6 @@ export { formatYtDlpCommand, toSharedSettings }
 export const resolveFfmpegLocation = (ffmpegPath: string): string =>
   resolveFfmpegLocationFromPath(ffmpegPath)
 
-export const appendJsRuntimeArgs = (args: string[]): void => {
-  const runtimeArgs = ytdlpManager.getJsRuntimeArgs()
-  if (runtimeArgs.length > 0) {
-    args.push(...runtimeArgs)
-  }
-}
-
 export const appendYouTubeSafeExtractorArgs = (args: string[], url: string): void =>
   appendSharedYouTubeSafeExtractorArgs(args, url)
 

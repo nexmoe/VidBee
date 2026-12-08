@@ -1,5 +1,9 @@
-import { type TranslationDictionary, translationResources } from '@vidbee/i18n'
 import { normalizeLanguageCode } from '@vidbee/i18n/languages'
+import {
+  englishDictionary,
+  getLoadedLocaleDictionary,
+  loadLocaleDictionary
+} from '@vidbee/i18n/loader'
 import { BrowserWindow, Notification } from 'electron'
 import type { AgentChatRun, AgentThread } from '../../shared/agent-chat'
 import {
@@ -90,9 +94,11 @@ export function syncAgentNotifications(thread: AgentThread, run: AgentChatRun): 
     }
     notifications.set(thread.id, current)
     const language = normalizeLanguageCode(settingsManager.get('language'))
-    const translation = (translationResources[language] ?? translationResources.en)
-      .translation as TranslationDictionary
-    const copy = translation.agentChat.notifications
+    const loaded = getLoadedLocaleDictionary(language)
+    if (!loaded && language !== 'en') {
+      void loadLocaleDictionary(language)
+    }
+    const copy = (loaded ?? englishDictionary).agentChat.notifications
     for (const [key, kind] of pending) {
       if (current.has(key)) {
         continue

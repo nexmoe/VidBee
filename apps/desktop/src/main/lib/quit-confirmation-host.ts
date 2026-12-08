@@ -1,5 +1,5 @@
-import { type TranslationDictionary, translationResources } from '@vidbee/i18n'
 import { normalizeLanguageCode } from '@vidbee/i18n/languages'
+import { loadLocaleDictionary } from '@vidbee/i18n/loader'
 import { app, BrowserWindow, dialog } from 'electron'
 import { settingsManager } from '../settings'
 import { peekDesktopTaskQueueRef } from './queue-ref'
@@ -19,12 +19,11 @@ const FALLBACK_COPY: QuitConfirmStrings = {
 }
 
 /**
- * Read localized quit-confirm strings, falling back to English.
+ * Read localized quit-confirm strings, loading the active locale on demand.
  */
-const loadQuitConfirmStrings = (): QuitConfirmStrings => {
+const loadQuitConfirmStrings = async (): Promise<QuitConfirmStrings> => {
   const language = normalizeLanguageCode(settingsManager.get('language'))
-  const bundle = translationResources[language] ?? translationResources.en
-  const translation = (bundle as { translation?: TranslationDictionary } | undefined)?.translation
+  const translation = await loadLocaleDictionary(language)
   const strings = translation?.app.quitConfirm
 
   return {
@@ -51,7 +50,7 @@ const readInProgressTaskCount = (): number => {
  * Ask the user whether to quit while tasks are still running.
  */
 const confirmQuitWithDialog = async (count: number): Promise<boolean> => {
-  const copy = buildQuitConfirmCopy(loadQuitConfirmStrings(), count)
+  const copy = buildQuitConfirmCopy(await loadQuitConfirmStrings(), count)
   const parent = BrowserWindow.getAllWindows().find(
     (window) => !window.isDestroyed() && window.isVisible()
   )

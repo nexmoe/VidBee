@@ -94,7 +94,6 @@
       "!packages/ui/src/components/ui/tabs-subtle.tsx",
       "!packages/ui/src/lib/popup.ts",
       "!packages/ui/src/hooks/use-fluid-hover.ts",
-      "!packages/ui/src/components/ui/slider.tsx",
       "!packages/ui/src/components/ui/switch.tsx",
       "!packages/ui/src/components/ui/tabs.tsx",
       "!packages/ui/src/components/ui/thinking-steps.tsx",

@@ -1,5 +1,3 @@
-export const PLAYER_SKIP_SECONDS = 15
-
 /**
  * Format a duration in seconds as `m:ss` or `h:mm:ss`.
  */

@@ -624,12 +624,12 @@
       "planCredits": "요금제 크레딧",
       "planCreditsPeriodEnd": "현재 결제 주기의 크레딧은 {{date}}에 만료됩니다",
       "topUpCreditsNeverExpire": "만료되지 않음",
-      "description": "GitHub로 로그인하여 VidBee 계정을 연결하세요.",
+      "description": "VidBee 계정에 로그인하세요.",
       "error": "인증을 완료할 수 없습니다. 다시 시도해 주세요.",
       "loading": "계정을 확인하는 중…",
       "signedOut": "로그인하지 않음",
-      "signIn": "GitHub로 계속",
-      "signingIn": "GitHub를 여는 중…",
+      "signIn": "로그인",
+      "signingIn": "로그인 중…",
       "signOut": "로그아웃",
       "signingOut": "로그아웃하는 중…",
       "tab": "계정",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "설정 → Providers를 여세요.",
-        "s2": "VidBee Cloud에서 GitHub로 로그인하세요.",
+        "s2": "VidBee Cloud 섹션에서 로그인하세요.",
         "s3": "Skill을 다시 실행하세요."
       },
       "noProvider": {

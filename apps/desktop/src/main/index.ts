@@ -12,7 +12,6 @@ import {
   shell
 } from 'electron'
 import log from 'electron-log/main'
-import { autoUpdater } from 'electron-updater'
 import appIcon from '../../build/icon.png?asset'
 import { classifyDownloadError } from '../shared/telemetry/yt-dlp-error-classifier'
 import { configureLogger } from './config/logger-config'
@@ -519,14 +518,8 @@ const handleMediaArgv = (argv: string[]): void => {
   }
 }
 
-// NEX-132 Phase B: bridge `SubscriptionsApi.on('changed')` → renderer's
-// legacy `subscriptions:updated` IPC event so the existing UI keeps working
-// while it migrates to task-queue-derived subscription item state.
-getDesktopSubscriptions().on('changed', () => {
-  void listDesktopSubscriptionsSnapshot()
-    .then((snapshot) => sendToRenderer('subscriptions:updated', snapshot))
-    .catch((err) => log.warn('Failed to broadcast subscriptions:updated:', err))
-})
+// Subscription change forwarding is registered inside app.whenReady() so SQLite
+// is not initialized synchronously at module evaluation time.
 
 /**
  * Create and load the main desktop window.
@@ -1013,7 +1006,7 @@ function registerVidbeeProtocol(): void {
 }
 
 /** Initialize stable automatic updates for installed desktop apps. */
-function initAutoUpdater(): void {
+async function initAutoUpdater(): Promise<void> {
   if (!canUseAppAutoUpdater) {
     log.info('App auto-updates are disabled for portable and Microsoft Store distributions')
     return
@@ -1021,6 +1014,7 @@ function initAutoUpdater(): void {
 
   try {
     log.info('Initializing auto-updater...')
+    const { autoUpdater } = await import('electron-updater')
 
     log.transports.file.level = 'info'
     autoUpdater.logger = log
@@ -1231,8 +1225,6 @@ app.whenReady().then(async () => {
 
   // Create the renderer immediately so first-time preparation has visible feedback.
   createWindow()
-  // Transcription models download in the background so yt-dlp can finish first.
-  startIdleMinimalModelFill()
 
   await Promise.all([ffmpegInitialization, kernelPreparation])
 
@@ -1266,10 +1258,21 @@ app.whenReady().then(async () => {
 
   applyAutoLaunchSetting(settingsManager.get('launchAtLogin'))
 
-  initAutoUpdater()
+  void initAutoUpdater()
 
   // Create system tray
   createTray()
+
+  // NEX-132 Phase B: bridge `SubscriptionsApi.on('changed')` → renderer's
+  // legacy `subscriptions:updated` IPC event.
+  getDesktopSubscriptions().on('changed', async () => {
+    try {
+      const snapshot = await listDesktopSubscriptionsSnapshot()
+      sendToRenderer('subscriptions:updated', snapshot)
+    } catch (err) {
+      log.warn('Failed to broadcast subscriptions:updated:', err)
+    }
+  })
 
   try {
     await startDesktopSubscriptions()

@@ -1,6 +1,4 @@
 import log from '../utils/logger'
-import { stopAllAgentRuns } from './agent-chat-runner'
-import { stopAllPromptRuns } from './ai-prompt-runner'
 import { allowAppQuit } from './quit-confirmation-host'
 
 let preparation: Promise<void> | null = null
@@ -16,7 +14,10 @@ export const isAppQuitPrepared = (): boolean => prepared
 export const prepareAppQuit = (): Promise<void> => {
   if (!preparation) {
     allowAppQuit()
-    preparation = Promise.allSettled([stopAllPromptRuns(), stopAllAgentRuns()]).then((results) => {
+    preparation = Promise.allSettled([
+      import('./ai-prompt-runner').then((mod) => mod.stopAllPromptRuns()),
+      import('./agent-chat-runner').then((mod) => mod.stopAllAgentRuns())
+    ]).then((results) => {
       for (const result of results) {
         if (result.status === 'rejected') {
           log.warn('Failed to stop AI work before quitting:', result.reason)

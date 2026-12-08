@@ -9,7 +9,6 @@ import {
   transcriptionPartials
 } from '@vidbee/transcription'
 import { app } from 'electron'
-import { deleteAgentVideo, stopAgentRunsForVideos } from './agent-chat-runner'
 import { cleanupDownloadPartials } from './cancelled-download-parts'
 import { deleteTranscriptsForDownload, stopTranscriptWorkForDownload } from './transcript-host'
 
@@ -83,6 +82,7 @@ export async function collectRemovedDownloads(
   const downloadIds = new Set(
     tasks.filter((task) => isLibraryTaskKind(task.kind)).map(({ id }) => id)
   )
+  const { deleteAgentVideo, stopAgentRunsForVideos } = await import('./agent-chat-runner')
   await Promise.all([
     stopAgentRunsForVideos(downloadIds),
     ...[...downloadIds].map(stopTranscriptWorkForDownload)

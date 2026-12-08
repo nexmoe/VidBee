@@ -32,7 +32,7 @@ import {
   resolveDownloadPlatform
 } from '@vidbee/ui/lib/download-platform'
 import { isListIgnoreTarget } from '@vidbee/ui/lib/list-marquee'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { atom, useAtomValue, useSetAtom } from 'jotai'
 import {
   AlertCircle,
   Captions,
@@ -45,13 +45,21 @@ import {
   RotateCw,
   X
 } from 'lucide-react'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  lazy,
+  type MouseEvent,
+  memo,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import {
-  buildFilePathCandidates,
-  normalizeSavedFileName
-} from '../../../../shared/utils/download-file'
+import { buildFilePathCandidates } from '../../../../shared/utils/download-file'
 import { useCachedThumbnail } from '../../hooks/use-cached-thumbnail'
 import type { DownloadSelectionModifiers } from '../../hooks/use-download-selection'
 import { getDownloadErrorGuidance } from '../../lib/download-error-guidance'
@@ -61,6 +69,13 @@ import {
   rememberMasonryCoverAspect,
   resolveMasonryCoverAspect
 } from '../../lib/download-list-masonry'
+import {
+  invalidateExistingFileCache,
+  peekExistingFile,
+  resolveDownloadExtension,
+  resolveExistingFile,
+  tryFileOperation
+} from '../../lib/file-exists-cache'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { openContextMenuFromClick } from '../../lib/open-context-menu'
@@ -88,47 +103,76 @@ import {
 } from '../../store/transcripts'
 import { useAppInfo } from '../feedback/FeedbackLinks'
 import { TranscriptAudioEqualizer } from '../transcript/TranscriptAudioEqualizer'
-import { AgentTaskIndicator } from './AgentTaskIndicator'
 import { DownloadRecordContextMenuItems } from './DownloadRecordContextMenuItems'
 import { DownloadTroubleshootButton } from './DownloadTroubleshootButton'
 import { resolveDownloadContents } from './download-contents'
 import { getQualityLabel } from './download-item-utils'
 
-const tryFileOperation = async (
-  paths: string[],
-  operation: (filePath: string) => Promise<boolean>
-): Promise<boolean> => {
-  for (const filePath of paths) {
-    const success = await operation(filePath)
-    if (success) {
-      return true
-    }
-  }
-  return false
+const AgentTaskIndicator = lazy(() =>
+  import('./AgentTaskIndicator').then((mod) => ({ default: mod.AgentTaskIndicator }))
+)
+
+const defaultDownloadPathAtom = atom((get) => get(settingsAtom).downloadPath)
+
+/** Compact icon button with an accessible tooltip, shared across list and masonry actions. */
+function ActionIconButton({
+  className,
+  icon,
+  label,
+  onClick
+}: {
+  className: string
+  icon: ReactNode
+  label: string
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          aria-label={label}
+          className={className}
+          onClick={onClick}
+          size="icon"
+          variant="ghost"
+        >
+          {icon}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
 }
 
-const getSavedFileExtension = (fileName?: string): string | undefined => {
-  const normalized = normalizeSavedFileName(fileName)
-  if (!normalized) {
-    return undefined
-  }
-  if (!normalized.includes('.')) {
-    return undefined
-  }
-  const ext = normalized.split('.').pop()
-  return ext?.toLowerCase()
-}
-
-const resolveDownloadExtension = (download: DownloadRecord): string => {
-  const savedExt = getSavedFileExtension(download.savedFileName)
-  if (savedExt) {
-    return savedExt
-  }
-  const selectedExt = download.selectedFormat?.ext?.toLowerCase()
-  if (selectedExt) {
-    return selectedExt
-  }
-  return download.type === 'audio' ? 'mp3' : 'mp4'
+/** Lazily subscribe to diagnostics only for failed rows that display feedback buttons. */
+function DownloadErrorFeedback({
+  download,
+  logContent
+}: {
+  download: DownloadRecord
+  logContent: string
+}) {
+  const appInfo = useAppInfo()
+  return (
+    <FeedbackLinkButtons
+      appInfo={appInfo}
+      buttonClassName="h-6 gap-1 px-1.5 text-[10px] [&_svg]:size-3"
+      buttonSize="sm"
+      buttonVariant="outline"
+      error={download.error}
+      iconClassName="h-3 w-3"
+      includeAppInfo
+      issueTitle={DOWNLOAD_FEEDBACK_ISSUE_TITLE}
+      onLinkClick={(event) => event.stopPropagation()}
+      showGroupSeparator
+      sourceUrl={download.url}
+      stage="download"
+      task={download}
+      wrapperClassName="flex flex-wrap items-center gap-1.5"
+      ytDlpCommand={download.ytDlpCommand}
+      ytDlpLog={logContent}
+    />
+  )
 }
 
 /**
@@ -176,7 +220,7 @@ const formatDateShort = (timestamp?: number) => {
 }
 
 /** Render the shared library row or masonry card, with a compact details link for Agent Chat cards. */
-export function DownloadItem({
+export const DownloadItem = memo(function DownloadItem({
   download,
   compact = false,
   isSelected = false,
@@ -187,19 +231,41 @@ export function DownloadItem({
   onToggleSelect
 }: DownloadItemProps) {
   const { t } = useTranslation()
-  const appInfo = useAppInfo()
-  const settings = useAtomValue(settingsAtom)
+  const rawDefaultDownloadPath = useAtomValue(defaultDownloadPathAtom)
+  const defaultDownloadPath =
+    typeof rawDefaultDownloadPath === 'string' ? rawDefaultDownloadPath : ''
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
   const navigate = useNavigate()
-  const transcriptMap = useAtomValue(transcriptMapAtom)
-  const transcript = transcriptMap[download.id]
+  const rowSelectors = useMemo(() => {
+    const id = download.id
+    return {
+      agentTasksAtom: atom((get) => get(agentTasksByDownloadAtom)[id]),
+      aiSnapshotAtom: atom((get) =>
+        get(agentTasksByDownloadAtom)[id]?.length ? get(agentTaskAiSnapshotAtom) : null
+      ),
+      isNowPlayingAtom: atom((get) => isNowPlayingLibraryItem(get(playbackSessionAtom), id)),
+      isRowPlayingAtom: atom((get) =>
+        isNowPlayingLibraryItem(get(playbackSessionAtom), id) ? get(playbackPlayingAtom) : false
+      ),
+      transcriptAtom: atom((get) => get(transcriptMapAtom)[id])
+    }
+  }, [download.id])
+  const rawTranscript = useAtomValue(rowSelectors.transcriptAtom)
+  const transcript =
+    rawTranscript && typeof rawTranscript === 'object' && 'listState' in rawTranscript
+      ? rawTranscript
+      : undefined
   const upsertTranscript = useSetAtom(upsertTranscriptAtom)
-  const agentTasks = useAtomValue(agentTasksByDownloadAtom)[download.id]
-  const agentTaskAiSnapshot = useAtomValue(agentTaskAiSnapshotAtom)
-  const playbackSession = useAtomValue(playbackSessionAtom)
+  const rawAgentTasks = useAtomValue(rowSelectors.agentTasksAtom)
+  const agentTasks = Array.isArray(rawAgentTasks) ? rawAgentTasks : undefined
+  const rawAiSnapshot = useAtomValue(rowSelectors.aiSnapshotAtom)
+  const agentTaskAiSnapshot =
+    rawAiSnapshot && typeof rawAiSnapshot === 'object' && 'prompts' in rawAiSnapshot
+      ? rawAiSnapshot
+      : null
+  const isNowPlaying = useAtomValue(rowSelectors.isNowPlayingAtom) === true
+  const playbackPlaying = useAtomValue(rowSelectors.isRowPlayingAtom) === true
   const takePlaybackSession = useSetAtom(takePlaybackSessionAtom)
-  const playbackPlaying = useAtomValue(playbackPlayingAtom)
-  const isNowPlaying = isNowPlayingLibraryItem(playbackSession, download.id)
   const removeDownload = useSetAtom(removeDownloadAtom)
   const removeHistory = useSetAtom(removeHistoryRecordAtom)
   const isHistory = download.entryType === 'history'
@@ -235,9 +301,22 @@ export function DownloadItem({
   )
   const [readyThumbnail, setReadyThumbnail] = useState<string | null>(null)
   const coverReady = Boolean(download.thumbnail && readyThumbnail === download.thumbnail)
+  const filePathCandidates = useMemo(
+    () =>
+      download.title && download.downloadPath
+        ? buildFilePathCandidates(
+            download.downloadPath,
+            download.title,
+            resolvedExtension,
+            download.savedFileName
+          )
+        : [],
+    [download.downloadPath, download.savedFileName, download.title, resolvedExtension]
+  )
+  const initialExistingPath = peekExistingFile(filePathCandidates) ?? null
   // Track if the file exists
-  const [fileExists, setFileExists] = useState(false)
-  const [existingFilePath, setExistingFilePath] = useState<string | null>(null)
+  const [fileExists, setFileExists] = useState(Boolean(initialExistingPath))
+  const [existingFilePath, setExistingFilePath] = useState<string | null>(initialExistingPath)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [logAutoScroll, setLogAutoScroll] = useState(true)
   // Saved yt-dlp log fetched on demand for terminal items (live stream is gone).
@@ -303,42 +382,40 @@ export function DownloadItem({
     snapshot: transcript ?? null
   })
 
-  // Check if file exists when download data changes
+  // Check if file exists when download data changes, using the shared batched cache.
   useEffect(() => {
-    const checkFileExists = async () => {
-      if (!(download.title && download.downloadPath)) {
-        setExistingFilePath(null)
-        setFileExists(false)
-        return
-      }
-
-      try {
-        const formatForPath = resolvedExtension
-        const filePaths = buildFilePathCandidates(
-          download.downloadPath,
-          download.title,
-          formatForPath,
-          download.savedFileName
-        )
-        for (const filePath of filePaths) {
-          const exists = await ipcServices.fs.fileExists(filePath)
-          if (exists) {
-            setExistingFilePath(filePath)
-            setFileExists(true)
-            return
-          }
+    let isActive = true
+    if (filePathCandidates.length === 0) {
+      setExistingFilePath(null)
+      setFileExists(false)
+      return
+    }
+    const cached = peekExistingFile(filePathCandidates)
+    if (cached !== undefined) {
+      setExistingFilePath(cached)
+      setFileExists(Boolean(cached))
+      return
+    }
+    void resolveExistingFile(filePathCandidates)
+      .then((found) => {
+        if (!isActive) {
+          return
+        }
+        setExistingFilePath(found)
+        setFileExists(Boolean(found))
+      })
+      .catch((error) => {
+        logger.error('Failed to check file existence:', error)
+        if (!isActive) {
+          return
         }
         setExistingFilePath(null)
         setFileExists(false)
-      } catch (error) {
-        logger.error('Failed to check file existence:', error)
-        setExistingFilePath(null)
-        setFileExists(false)
-      }
+      })
+    return () => {
+      isActive = false
     }
-
-    checkFileExists()
-  }, [download.title, download.downloadPath, download.savedFileName, resolvedExtension])
+  }, [filePathCandidates])
 
   /** Cancel the task and remove its row only after the main process confirms persistence. */
   const handleCancel = async (): Promise<void> => {
@@ -435,7 +512,7 @@ export function DownloadItem({
   /** Reveal the saved output in the system file manager. */
   const handleOpenFolder = async () => {
     try {
-      const downloadPath = download.downloadPath || settings.downloadPath
+      const downloadPath = download.downloadPath || defaultDownloadPath
       const format = resolvedExtension
       const filePaths = buildFilePathCandidates(
         downloadPath,
@@ -458,7 +535,7 @@ export function DownloadItem({
 
   const handleOpenFile = async () => {
     try {
-      const downloadPath = download.downloadPath || settings.downloadPath
+      const downloadPath = download.downloadPath || defaultDownloadPath
       if (!(downloadPath && download.title)) {
         toast.error(t('notifications.openFileFailed'))
         return
@@ -554,6 +631,7 @@ export function DownloadItem({
         return
       }
 
+      invalidateExistingFileCache(existingFilePath)
       setFileExists(false)
       setExistingFilePath(null)
       removeHistory(download.id)
@@ -704,7 +782,7 @@ export function DownloadItem({
         : 'download.cancel'
   )
   const showOpenFolderAction = Boolean(
-    contents.media && download.title && (download.downloadPath || settings.downloadPath)
+    contents.media && download.title && (download.downloadPath || defaultDownloadPath)
   )
   const showLegacyProgress =
     compact &&
@@ -857,7 +935,11 @@ export function DownloadItem({
   if (agentTasks?.length) {
     metaItems.push({
       key: 'agent-tasks',
-      node: <AgentTaskIndicator aiSnapshot={agentTaskAiSnapshot} tasks={agentTasks} />
+      node: (
+        <Suspense fallback={null}>
+          <AgentTaskIndicator aiSnapshot={agentTaskAiSnapshot} tasks={agentTasks} />
+        </Suspense>
+      )
     })
   }
   if (transformSummary) {
@@ -957,167 +1039,92 @@ export function DownloadItem({
     : 'h-8 w-8 shrink-0 rounded-full'
   const actionIconClass = isMasonry ? 'h-3.5 w-3.5' : 'h-4 w-4'
 
+  const stopAndRun =
+    (action: () => unknown) =>
+    (event: MouseEvent<HTMLButtonElement>): void => {
+      event.stopPropagation()
+      void action()
+    }
+
+  const pauseButton = canPauseDownload ? (
+    <ActionIconButton
+      className={actionButtonClass}
+      icon={<Pause className={actionIconClass} />}
+      label={t('download.pause')}
+      onClick={stopAndRun(handlePause)}
+    />
+  ) : null
+  const resumeButton = canResumeDownload ? (
+    <ActionIconButton
+      className={actionButtonClass}
+      icon={<Play className={actionIconClass} />}
+      label={t('download.resume')}
+      onClick={stopAndRun(handleResume)}
+    />
+  ) : null
+  const cancelButton =
+    pipeline?.cancelTarget && (pipeline.cancelTarget !== 'download' || !isHistory) ? (
+      <ActionIconButton
+        className={actionButtonClass}
+        icon={<X className={actionIconClass} />}
+        label={cancelLabel}
+        onClick={stopAndRun(handleStopPipeline)}
+      />
+    ) : null
+  const retryDownloadButton = canRetry ? (
+    <ActionIconButton
+      className={actionButtonClass}
+      icon={<RotateCw className={actionIconClass} />}
+      label={t('download.retry')}
+      onClick={stopAndRun(handleRetryDownload)}
+    />
+  ) : null
+  const retryTranscriptionButton = canRetryTranscription ? (
+    <ActionIconButton
+      className={actionButtonClass}
+      icon={<RotateCw className={actionIconClass} />}
+      label={t('transcript.retry')}
+      onClick={stopAndRun(handleRetryTranscription)}
+    />
+  ) : null
+  const playMediaButton = canPlayMedia ? (
+    <ActionIconButton
+      className={actionButtonClass}
+      icon={<Play className={actionIconClass} />}
+      label={t('transcript.player.play')}
+      onClick={stopAndRun(handlePlayNow)}
+    />
+  ) : null
+  const moreActionsButton = (
+    <ActionIconButton
+      className={actionButtonClass}
+      icon={<MoreHorizontal className={actionIconClass} />}
+      label={t('history.moreActions')}
+      onClick={openContextMenuFromClick}
+    />
+  )
+
   const actionButtons = (
     <>
-      {canRetryTranscription ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t('transcript.retry')}
-              className={actionButtonClass}
-              onClick={(event) => {
-                event.stopPropagation()
-                void handleRetryTranscription()
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <RotateCw className={actionIconClass} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>{t('transcript.retry')}</p>
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
-      {canRetry ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t('download.retry')}
-              className={actionButtonClass}
-              onClick={(e) => {
-                e.stopPropagation()
-                void handleRetryDownload()
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <RotateCw className={actionIconClass} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>{t('download.retry')}</p>
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
-      {canPlayMedia && !(isMasonry && actionsAlwaysVisible) ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t('transcript.player.play')}
-              className={actionButtonClass}
-              onClick={(event) => {
-                event.stopPropagation()
-                handlePlayNow()
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <Play className={actionIconClass} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>{t('transcript.player.play')}</p>
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
+      {retryTranscriptionButton}
+      {retryDownloadButton}
+      {isMasonry && actionsAlwaysVisible ? null : playMediaButton}
       {isCompletedStatus && pipeline?.category === 'media' && showOpenFolderAction ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t('history.openFolder')}
-              className={cn(
-                actionButtonClass,
-                !isMasonry &&
-                  'opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100'
-              )}
-              onClick={(event) => {
-                event.stopPropagation()
-                void handleOpenFolder()
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <FolderOpen className={actionIconClass} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t('history.openFolder')}</TooltipContent>
-        </Tooltip>
+        <ActionIconButton
+          className={cn(
+            actionButtonClass,
+            !isMasonry &&
+              'opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100'
+          )}
+          icon={<FolderOpen className={actionIconClass} />}
+          label={t('history.openFolder')}
+          onClick={stopAndRun(handleOpenFolder)}
+        />
       ) : null}
-      {canPauseDownload && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t('download.pause')}
-              className={actionButtonClass}
-              onClick={(event) => {
-                event.stopPropagation()
-                void handlePause()
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <Pause className={actionIconClass} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t('download.pause')}</TooltipContent>
-        </Tooltip>
-      )}
-      {canResumeDownload && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t('download.resume')}
-              className={actionButtonClass}
-              onClick={(event) => {
-                event.stopPropagation()
-                void handleResume()
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <Play className={actionIconClass} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t('download.resume')}</TooltipContent>
-        </Tooltip>
-      )}
-      {pipeline?.cancelTarget && (pipeline.cancelTarget !== 'download' || !isHistory) ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={cancelLabel}
-              className={actionButtonClass}
-              onClick={(event) => {
-                event.stopPropagation()
-                void handleStopPipeline()
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <X className={actionIconClass} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{cancelLabel}</TooltipContent>
-        </Tooltip>
-      ) : null}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            aria-label={t('history.moreActions')}
-            className={actionButtonClass}
-            onClick={openContextMenuFromClick}
-            size="icon"
-            variant="ghost"
-          >
-            <MoreHorizontal className={actionIconClass} />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{t('history.moreActions')}</p>
-        </TooltipContent>
-      </Tooltip>
+      {pauseButton}
+      {resumeButton}
+      {cancelButton}
+      {moreActionsButton}
     </>
   )
 
@@ -1125,141 +1132,14 @@ export function DownloadItem({
     <>
       {actionsAlwaysVisible ? (
         <>
-          {canPauseDownload && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  aria-label={t('download.pause')}
-                  className={actionButtonClass}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    void handlePause()
-                  }}
-                  size="icon"
-                  variant="ghost"
-                >
-                  <Pause className={actionIconClass} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{t('download.pause')}</TooltipContent>
-            </Tooltip>
-          )}
-          {canResumeDownload && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  aria-label={t('download.resume')}
-                  className={actionButtonClass}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    void handleResume()
-                  }}
-                  size="icon"
-                  variant="ghost"
-                >
-                  <Play className={actionIconClass} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{t('download.resume')}</TooltipContent>
-            </Tooltip>
-          )}
-          {pipeline?.cancelTarget && (pipeline.cancelTarget !== 'download' || !isHistory) ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  aria-label={cancelLabel}
-                  className={actionButtonClass}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    void handleStopPipeline()
-                  }}
-                  size="icon"
-                  variant="ghost"
-                >
-                  <X className={actionIconClass} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{cancelLabel}</TooltipContent>
-            </Tooltip>
-          ) : null}
+          {pauseButton}
+          {resumeButton}
+          {cancelButton}
         </>
-      ) : canRetry ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t('download.retry')}
-              className={actionButtonClass}
-              onClick={(event) => {
-                event.stopPropagation()
-                void handleRetryDownload()
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <RotateCw className={actionIconClass} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>{t('download.retry')}</p>
-          </TooltipContent>
-        </Tooltip>
-      ) : canRetryTranscription ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t('transcript.retry')}
-              className={actionButtonClass}
-              onClick={(event) => {
-                event.stopPropagation()
-                void handleRetryTranscription()
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <RotateCw className={actionIconClass} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>{t('transcript.retry')}</p>
-          </TooltipContent>
-        </Tooltip>
-      ) : canPlayMedia ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              aria-label={t('transcript.player.play')}
-              className={actionButtonClass}
-              onClick={(event) => {
-                event.stopPropagation()
-                handlePlayNow()
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <Play className={actionIconClass} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            <p>{t('transcript.player.play')}</p>
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            aria-label={t('history.moreActions')}
-            className={actionButtonClass}
-            onClick={openContextMenuFromClick}
-            size="icon"
-            variant="ghost"
-          >
-            <MoreHorizontal className={actionIconClass} />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>
-          <p>{t('history.moreActions')}</p>
-        </TooltipContent>
-      </Tooltip>
+      ) : (
+        (retryDownloadButton ?? retryTranscriptionButton ?? playMediaButton)
+      )}
+      {moreActionsButton}
     </>
   )
 
@@ -1346,24 +1226,7 @@ export function DownloadItem({
                 {t('download.viewLogs')}
               </Button>
             )}
-            <FeedbackLinkButtons
-              appInfo={appInfo}
-              buttonClassName="h-6 gap-1 px-1.5 text-[10px] [&_svg]:size-3"
-              buttonSize="sm"
-              buttonVariant="outline"
-              error={download.error}
-              iconClassName="h-3 w-3"
-              includeAppInfo
-              issueTitle={DOWNLOAD_FEEDBACK_ISSUE_TITLE}
-              onLinkClick={(event) => event.stopPropagation()}
-              showGroupSeparator
-              sourceUrl={download.url}
-              stage="download"
-              task={download}
-              wrapperClassName="flex flex-wrap items-center gap-1.5"
-              ytDlpCommand={download.ytDlpCommand}
-              ytDlpLog={logContent}
-            />
+            <DownloadErrorFeedback download={download} logContent={logContent} />
           </div>
         </div>
       )}
@@ -1554,7 +1417,12 @@ export function DownloadItem({
                     ) : (
                       <>
                         {agentTasks?.length ? (
-                          <AgentTaskIndicator aiSnapshot={agentTaskAiSnapshot} tasks={agentTasks} />
+                          <Suspense fallback={null}>
+                            <AgentTaskIndicator
+                              aiSnapshot={agentTaskAiSnapshot}
+                              tasks={agentTasks}
+                            />
+                          </Suspense>
                         ) : null}
                         {contents.parts.length > 0 ? (
                           <DownloadContentStack notes={contents.notes} parts={contents.parts} />
@@ -1631,7 +1499,7 @@ export function DownloadItem({
             </div>
           )}
 
-          {canShowSheet && (
+          {canShowSheet && sheetOpen && (
             <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
               <SheetContent
                 className="flex h-full min-h-0 w-full flex-col p-0 sm:max-w-lg"
@@ -1713,7 +1581,7 @@ export function DownloadItem({
       </ContextMenuContent>
     </ContextMenu>
   )
-}
+})
 
 /**
  * One metadata line, with dots between the parts that are present.

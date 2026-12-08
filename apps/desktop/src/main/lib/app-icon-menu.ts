@@ -6,8 +6,13 @@ import {
   EMPTY_APP_ICON_MENU_STATE,
   sameAppIconMenuState
 } from '@shared/app-icon-menu'
-import { type TranslationDictionary, translationResources } from '@vidbee/i18n'
 import { normalizeLanguageCode } from '@vidbee/i18n/languages'
+import {
+  englishDictionary,
+  getLoadedLocaleDictionary,
+  loadLocaleDictionary,
+  type TranslationDictionary
+} from '@vidbee/i18n/loader'
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import { settingsManager } from '../settings'
 import { applyDockMenu } from '../utils/dock'
@@ -37,13 +42,20 @@ let menuState: AppIconMenuState = EMPTY_APP_ICON_MENU_STATE
 let trayContextMenu: Menu | null = null
 
 /**
- * Read localized dock/tray labels, falling back to English.
+ * Read localized dock/tray labels from the loaded locale, triggering a lazy refresh if needed.
  */
 const loadAppIconMenuCopy = (): AppIconMenuCopy => {
   const language = normalizeLanguageCode(settingsManager.get('language'))
-  const bundle = translationResources[language] ?? translationResources.en
-  const translation = (bundle as { translation?: TranslationDictionary } | undefined)?.translation
-  const tray = translation?.settings.tray
+  const loaded = getLoadedLocaleDictionary(language)
+  if (!loaded && language !== 'en') {
+    void loadLocaleDictionary(language).then(() => {
+      if (normalizeLanguageCode(settingsManager.get('language')) === language) {
+        refreshAppIconMenus()
+      }
+    })
+  }
+  const translation: TranslationDictionary = loaded ?? englishDictionary
+  const tray = translation.settings.tray
   return {
     next: tray?.next ?? FALLBACK_COPY.next,
     openDevTools: tray?.openDevTools ?? FALLBACK_COPY.openDevTools,

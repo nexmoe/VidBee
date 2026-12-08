@@ -40,11 +40,6 @@ export function assistantDeliveredArticle(message: AgentTurnLike): boolean {
   )
 }
 
-/** True when the model spent the output budget before delivering an answer. */
-export function assistantTurnTruncated(message: AgentTurnLike): boolean {
-  return message.role === 'assistant' && message.stopReason === 'length'
-}
-
 /** True when the stream died or was cut off before a finished answer. */
 export function assistantTurnIncomplete(message: AgentTurnLike): boolean {
   if (assistantDeliveredArticle(message) || message.role !== 'assistant') {

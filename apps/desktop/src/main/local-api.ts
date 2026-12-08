@@ -13,7 +13,6 @@ import {
   updateAutomationDescriptorToken
 } from './lib/automation-descriptor'
 import { downloadEngine } from './lib/download-facade'
-import { clearExtensionChats, handleExtensionChat, isExtensionChatPath } from './lib/extension-chat'
 import {
   clearExtensionCookies,
   getExtensionCookieConnection,
@@ -21,11 +20,6 @@ import {
   isExtensionCookiesPath
 } from './lib/extension-cookies'
 import { applyExtensionCors, configureDevelopmentExtensionOrigins } from './lib/extension-origin'
-import {
-  clearExtensionOverviews,
-  handleExtensionOverview,
-  isExtensionOverviewPath
-} from './lib/extension-overview'
 import { createExtensionTokenStore, EXTENSION_TOKEN_TTL_MS } from './lib/extension-token'
 import {
   clearExtensionTranscripts,
@@ -44,7 +38,21 @@ import {
   startDesktopTaskQueue,
   stopDesktopTaskQueue
 } from './lib/task-queue-host'
-import { handleMcpRequest, startDesktopMcp, stopDesktopMcp } from './mcp/http'
+import { publishMcpEndpoint, unpublishMcpEndpoint } from './mcp/config'
+
+const EXTENSION_CHAT_PREFIX = '/extension/v1/chat'
+const EXTENSION_OVERVIEW_PREFIX = '/extension/v1/overview'
+let mcpHttpLoaded = false
+let extensionChatLoaded = false
+let extensionOverviewLoaded = false
+
+/** Check whether a request path targets the browser extension chat routes. */
+const isExtensionChatPath = (pathname: string): boolean =>
+  pathname === EXTENSION_CHAT_PREFIX || pathname.startsWith(`${EXTENSION_CHAT_PREFIX}/`)
+
+/** Check whether a request path targets the browser extension overview routes. */
+const isExtensionOverviewPath = (pathname: string): boolean =>
+  pathname === EXTENSION_OVERVIEW_PREFIX || pathname.startsWith(`${EXTENSION_OVERVIEW_PREFIX}/`)
 
 const PORT_RANGE_START = LOCAL_API_PORT_START
 const PORT_RANGE_END = LOCAL_API_PORT_END
@@ -448,6 +456,8 @@ const handleRequest = async (
         writeJson(res, 403, { error: 'Forbidden origin' })
         return
       }
+      mcpHttpLoaded = true
+      const { handleMcpRequest } = await import('./mcp/http')
       await handleMcpRequest(req, res)
       return
     }
@@ -456,6 +466,8 @@ const handleRequest = async (
     }
 
     if (req.url && isExtensionChatPath(new URL(req.url, 'http://127.0.0.1').pathname)) {
+      extensionChatLoaded = true
+      const { handleExtensionChat } = await import('./lib/extension-chat')
       await handleExtensionChat(
         req,
         res,
@@ -466,6 +478,8 @@ const handleRequest = async (
     }
 
     if (req.url && isExtensionOverviewPath(new URL(req.url, 'http://127.0.0.1').pathname)) {
+      extensionOverviewLoaded = true
+      const { handleExtensionOverview } = await import('./lib/extension-overview')
       await handleExtensionOverview(
         req,
         res,
@@ -650,7 +664,8 @@ export async function startExtensionApiServer(): Promise<number | null> {
         log.warn('startExtensionApiServer: failed to write descriptor:', err)
       }
       try {
-        startDesktopMcp(serverHost, serverPort)
+        publishMcpEndpoint(serverHost, serverPort)
+        log.info(`Desktop MCP available at http://${serverHost}:${serverPort}/mcp`)
       } catch (error) {
         log.warn('Desktop MCP failed to start:', error)
       }
@@ -671,7 +686,11 @@ export async function stopExtensionApiServer(): Promise<void> {
   if (!server) {
     return
   }
-  await stopDesktopMcp()
+  unpublishMcpEndpoint()
+  if (mcpHttpLoaded) {
+    const { closeMcpRequests } = await import('./mcp/http')
+    await closeMcpRequests()
+  }
 
   if (unsubscribeFromTaskQueue) {
     try {
@@ -697,8 +716,14 @@ export async function stopExtensionApiServer(): Promise<void> {
 
   server = null
   serverPort = null
-  clearExtensionOverviews()
-  clearExtensionChats()
+  if (extensionOverviewLoaded) {
+    const { clearExtensionOverviews } = await import('./lib/extension-overview')
+    clearExtensionOverviews()
+  }
+  if (extensionChatLoaded) {
+    const { clearExtensionChats } = await import('./lib/extension-chat')
+    clearExtensionChats()
+  }
   clearExtensionTranscripts()
   clearExtensionCookies()
   extensionTokens.clear()

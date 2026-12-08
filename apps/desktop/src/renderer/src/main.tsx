@@ -3,10 +3,8 @@ import './assets/main.css'
 import './assets/global.css'
 
 import { isShareCaptureHash } from '@shared/types/share-card'
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import App from './App'
-import { ShareCapturePage } from './pages/ShareCapture'
 import './i18n'
 import {
   addRendererBreadcrumb,
@@ -14,6 +12,11 @@ import {
   initGlitchTipRenderer
 } from './lib/glitchtip'
 import { logger } from './lib/logger'
+
+const App = lazy(() => import('./App'))
+const ShareCapturePage = lazy(() =>
+  import('./pages/ShareCapture').then((mod) => ({ default: mod.ShareCapturePage }))
+)
 
 initGlitchTipRenderer()
 
@@ -161,6 +164,8 @@ if (!rootElement) {
 }
 createRoot(rootElement).render(
   <StrictMode>
-    {isShareCaptureHash(window.location.hash) ? <ShareCapturePage /> : <App />}
+    <Suspense fallback={null}>
+      {isShareCaptureHash(window.location.hash) ? <ShareCapturePage /> : <App />}
+    </Suspense>
   </StrictMode>
 )

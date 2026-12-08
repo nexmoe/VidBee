@@ -5,7 +5,11 @@ import type {
   ExtensionTranscriptInput,
   ExtensionTranscriptSnapshot
 } from '../../shared/extension-transcript'
-import { applyExtensionCors, extensionRequestOrigin, replyExtensionJson } from './extension-origin'
+import {
+  prepareExtensionRequest,
+  readExtensionJsonBody,
+  replyExtensionJson
+} from './extension-origin'
 import { emptyCaptionSnapshot, extractRemoteCaptions } from './remote-captions'
 
 const PREFIX = '/extension/v1/transcript'
@@ -31,31 +35,11 @@ export function isExtensionTranscriptPath(pathname: string): boolean {
   return pathname === PREFIX || pathname.startsWith(`${PREFIX}/`)
 }
 
-/** Permit browser extension callers, never ordinary website origins. */
-function requestOrigin(req: IncomingMessage): string | null {
-  return extensionRequestOrigin(req)
-}
-
-/** Return a private, non-cacheable JSON response to the initiating extension. */
-function reply(res: ServerResponse, status: number, body: unknown): void {
-  replyExtensionJson(res, status, body)
-}
-
 /** Bound caption input before starting a Desktop extract. */
 async function readInput(req: IncomingMessage): Promise<ExtensionTranscriptInput | null> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-    size += buffer.byteLength
-    if (size > 16_384) {
-      return null
-    }
-    chunks.push(buffer)
-  }
   let input: ExtensionTranscriptInput
   try {
-    input = JSON.parse(Buffer.concat(chunks).toString('utf8')) as ExtensionTranscriptInput
+    input = (await readExtensionJsonBody(req, 16_384)) as ExtensionTranscriptInput
   } catch {
     return null
   }
@@ -130,27 +114,20 @@ export async function handleExtensionTranscript(
   pathname: string,
   consumeToken: (token: string, origin: string) => boolean
 ): Promise<void> {
-  const origin = requestOrigin(req)
+  const origin = prepareExtensionRequest(req, res)
   if (!origin) {
-    reply(res, 403, { error: 'Extension origin required' })
-    return
-  }
-  applyExtensionCors(res, origin)
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204)
-    res.end()
     return
   }
   pruneJobs()
   const token = req.headers.authorization?.replace(/^Bearer /i, '') ?? ''
   if (pathname === PREFIX && req.method === 'POST') {
     if (!consumeToken(token, origin)) {
-      reply(res, 401, { error: 'Invalid start token' })
+      replyExtensionJson(res, 401, { error: 'Invalid start token' })
       return
     }
     const input = await readInput(req)
     if (!input) {
-      reply(res, 400, { error: 'Invalid transcript input' })
+      replyExtensionJson(res, 400, { error: 'Invalid transcript input' })
       return
     }
     const language = input.language?.trim() || ''
@@ -158,11 +135,13 @@ export async function handleExtensionTranscript(
     const existing = jobs.get(id)
     const running = [...jobs.values()].filter((job) => job.snapshot.status === 'running')
     if (existing && input.refresh !== true) {
-      reply(res, 200, { id, snapshot: existing.snapshot, token: existing.token })
+      replyExtensionJson(res, 200, { id, snapshot: existing.snapshot, token: existing.token })
       return
     }
     if (!existing && (jobs.size >= MAX_JOBS || running.length >= MAX_RUNNING)) {
-      reply(res, 429, { error: 'Too many caption requests. Wait for a running extract to finish.' })
+      replyExtensionJson(res, 429, {
+        error: 'Too many caption requests. Wait for a running extract to finish.'
+      })
       return
     }
     if (existing) {
@@ -180,17 +159,17 @@ export async function handleExtensionTranscript(
     }
     jobs.set(id, job)
     startExtract(job)
-    reply(res, 200, { id, snapshot: job.snapshot, token: job.token })
+    replyExtensionJson(res, 200, { id, snapshot: job.snapshot, token: job.token })
     return
   }
   const parts = pathname.slice(PREFIX.length + 1).split('/')
   const job = jobs.get(parts[0] ?? '')
   if (!job || job.origin !== origin || job.token !== token) {
-    reply(res, 401, { error: 'Transcript session expired' })
+    replyExtensionJson(res, 401, { error: 'Transcript session expired' })
     return
   }
   if (parts.length === 1 && req.method === 'GET') {
-    reply(res, 200, job.snapshot)
+    replyExtensionJson(res, 200, job.snapshot)
     return
   }
   if (parts.length === 2 && parts[1] === 'cancel' && req.method === 'POST') {
@@ -202,10 +181,10 @@ export async function handleExtensionTranscript(
       errorCode: 'network',
       updatedAt: Date.now()
     }
-    reply(res, 200, job.snapshot)
+    replyExtensionJson(res, 200, job.snapshot)
     return
   }
-  reply(res, 405, { error: 'Method not allowed' })
+  replyExtensionJson(res, 405, { error: 'Method not allowed' })
 }
 
 /** Stop leftover extracts when the local server shuts down. */

@@ -30,7 +30,7 @@ import {
   listDownloadPlatformCounts,
   matchesDownloadPlatformFilter
 } from '@vidbee/ui/lib/download-platform'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { ChevronDown, Layers, LayoutDashboard, LayoutList, ListFilter } from 'lucide-react'
 import {
   type KeyboardEvent,
@@ -44,10 +44,7 @@ import {
 } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import {
-  buildFilePathCandidates,
-  normalizeSavedFileName
-} from '../../../../shared/utils/download-file'
+import { buildFilePathCandidates } from '../../../../shared/utils/download-file'
 import { useDownloadOriginContexts } from '../../hooks/use-download-origin-contexts'
 import { useDownloadSelection } from '../../hooks/use-download-selection'
 import { useExtensionCookieConnection } from '../../hooks/use-extension-cookie-connection'
@@ -57,6 +54,7 @@ import {
   saveDownloadListLayout
 } from '../../lib/download-list-masonry'
 import { buildDownloadListModel } from '../../lib/download-list-rows'
+import { resolveDownloadExtension, tryFileOperation } from '../../lib/file-exists-cache'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { isTaskRecordActive, matchesTaskCategoryFilter } from '../../lib/task-pipeline'
@@ -72,7 +70,7 @@ import {
 import { settingsAtom } from '../../store/settings'
 import { takePlaybackSessionAtom } from '../../store/transcript-playback'
 import { addPlaybackPlaylistItemsAtom } from '../../store/transcript-playlist'
-import { transcriptMapAtom } from '../../store/transcripts'
+import { transcriptListStatesAtom, transcriptMapAtom } from '../../store/transcripts'
 import { ScrollArea } from '../ui/scroll-area'
 import { DownloadHistoryMasonryList } from './DownloadHistoryMasonryList'
 import { DownloadHistoryVirtualList } from './DownloadHistoryVirtualList'
@@ -97,43 +95,6 @@ const TASK_FILTER_OPTIONS = [
 type ConfirmAction =
   | { type: 'delete-selected'; ids: string[] }
   | { type: 'delete-playlist'; playlistId: string; title: string; ids: string[] }
-
-const tryFileOperation = async (
-  paths: string[],
-  operation: (filePath: string) => Promise<boolean>
-): Promise<boolean> => {
-  for (const filePath of paths) {
-    const success = await operation(filePath)
-    if (success) {
-      return true
-    }
-  }
-  return false
-}
-
-const getSavedFileExtension = (fileName?: string): string | undefined => {
-  const normalized = normalizeSavedFileName(fileName)
-  if (!normalized) {
-    return undefined
-  }
-  if (!normalized.includes('.')) {
-    return undefined
-  }
-  const ext = normalized.split('.').pop()
-  return ext?.toLowerCase()
-}
-
-const resolveDownloadExtension = (download: DownloadRecord): string => {
-  const savedExt = getSavedFileExtension(download.savedFileName)
-  if (savedExt) {
-    return savedExt
-  }
-  const selectedExt = download.selectedFormat?.ext?.toLowerCase()
-  if (selectedExt) {
-    return selectedExt
-  }
-  return download.type === 'audio' ? 'mp3' : 'mp4'
-}
 
 /** Ignore native text selection and editable controls when handling list shortcuts. */
 const isEditableTarget = (target: EventTarget | null): boolean => {
@@ -224,8 +185,9 @@ export function UnifiedDownloadHistory({
   onOpenCookiesSettings
 }: UnifiedDownloadHistoryProps) {
   const { t } = useTranslation()
+  const store = useStore()
   const allRecords = useAtomValue(downloadsArrayAtom)
-  const transcriptMap = useAtomValue(transcriptMapAtom)
+  const transcriptMap = useAtomValue(transcriptListStatesAtom)
   const agentTasksByDownload = useAtomValue(agentTasksByDownloadAtom)
   const removeHistoryRecords = useSetAtom(removeHistoryRecordsAtom)
   const removeHistoryRecordsByPlaylist = useSetAtom(removeHistoryRecordsByPlaylistAtom)
@@ -419,6 +381,7 @@ export function UnifiedDownloadHistory({
     }
     addPlaylistItems(selectedInOrder)
     const recordsById = new Map(historyRecords.map((record) => [record.id, record]))
+    const fullTranscriptMap = store.get(transcriptMapAtom)
     const firstPlayable = selectedInOrder
       .map((id) => recordsById.get(id) ?? null)
       .find((record) => {
@@ -430,7 +393,7 @@ export function UnifiedDownloadHistory({
             download: record,
             downloadId: record.id,
             fallbackTitle: record.title,
-            snapshot: transcriptMap[record.id] ?? null
+            snapshot: fullTranscriptMap[record.id] ?? null
           }).filePath
         )
       })
@@ -439,7 +402,7 @@ export function UnifiedDownloadHistory({
         download: firstPlayable,
         downloadId: firstPlayable.id,
         fallbackTitle: firstPlayable.title,
-        snapshot: transcriptMap[firstPlayable.id] ?? null
+        snapshot: fullTranscriptMap[firstPlayable.id] ?? null
       })
       takePlaybackSession(playbackInput)
       const row = listRef.current?.querySelector(`[data-download-id="${firstPlayable.id}"]`)

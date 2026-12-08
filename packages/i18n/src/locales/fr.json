@@ -624,12 +624,12 @@
       "planCredits": "Crédits de la formule",
       "planCreditsPeriodEnd": "Les crédits de la période en cours expirent le {{date}}",
       "topUpCreditsNeverExpire": "Sans date d’expiration",
-      "description": "Connectez-vous avec GitHub pour associer votre compte VidBee.",
+      "description": "Connectez-vous à votre compte VidBee.",
       "error": "L’authentification n’a pas pu aboutir. Réessayez.",
       "loading": "Vérification de votre compte…",
       "signedOut": "Non connecté",
-      "signIn": "Continuer avec GitHub",
-      "signingIn": "Ouverture de GitHub…",
+      "signIn": "Se connecter",
+      "signingIn": "Connexion en cours…",
       "signOut": "Se déconnecter",
       "signingOut": "Déconnexion…",
       "tab": "Compte",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "Ouvrez Réglages → Providers.",
-        "s2": "Connectez-vous avec GitHub sous VidBee Cloud.",
+        "s2": "Connectez-vous dans la section VidBee Cloud.",
         "s3": "Relancez le Skill."
       },
       "noProvider": {

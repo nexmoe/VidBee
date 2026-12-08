@@ -624,12 +624,12 @@
       "planCredits": "Plan kredileri",
       "planCreditsPeriodEnd": "Mevcut dönemin kredileri {{date}} tarihinde sona erer",
       "topUpCreditsNeverExpire": "Süresiz",
-      "description": "VidBee hesabını bağlamak için GitHub ile giriş yap.",
+      "description": "VidBee hesabına giriş yap.",
       "error": "Kimlik doğrulama tamamlanamadı. Lütfen tekrar dene.",
       "loading": "Hesabın kontrol ediliyor…",
       "signedOut": "Giriş yapılmadı",
-      "signIn": "GitHub ile devam et",
-      "signingIn": "GitHub açılıyor…",
+      "signIn": "Giriş yap",
+      "signingIn": "Giriş yapılıyor…",
       "signOut": "Çıkış yap",
       "signingOut": "Çıkış yapılıyor…",
       "tab": "Hesap",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "Ayarlar → Providers bölümünü aç.",
-        "s2": "VidBee Cloud altında GitHub ile oturum aç.",
+        "s2": "VidBee Cloud bölümünden giriş yap.",
         "s3": "Skill’i yeniden çalıştır."
       },
       "noProvider": {

@@ -624,12 +624,12 @@
       "planCredits": "رصيد الخطة",
       "planCreditsPeriodEnd": "تنتهي صلاحية رصيد الفترة الحالية في {{date}}",
       "topUpCreditsNeverExpire": "بلا تاريخ انتهاء",
-      "description": "سجّل الدخول باستخدام GitHub لربط حساب VidBee.",
+      "description": "سجّل الدخول إلى حساب VidBee الخاص بك.",
       "error": "تعذر إكمال المصادقة. حاول مرة أخرى.",
       "loading": "جارٍ التحقق من حسابك…",
       "signedOut": "لم يتم تسجيل الدخول",
-      "signIn": "المتابعة باستخدام GitHub",
-      "signingIn": "جارٍ فتح GitHub…",
+      "signIn": "تسجيل الدخول",
+      "signingIn": "جارٍ تسجيل الدخول…",
       "signOut": "تسجيل الخروج",
       "signingOut": "جارٍ تسجيل الخروج…",
       "tab": "الحساب",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "افتح الإعدادات ← Providers.",
-        "s2": "سجّل الدخول باستخدام GitHub ضمن VidBee Cloud.",
+        "s2": "سجّل الدخول في قسم VidBee Cloud.",
         "s3": "أعد تشغيل Skill."
       },
       "noProvider": {

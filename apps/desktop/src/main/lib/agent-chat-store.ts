@@ -62,9 +62,12 @@ export function dehydrateEntry(entry: SessionEntry, _artifacts: AgentArtifact[])
  * Restore image bytes from artifact files; missing files become text placeholders.
  *
  * @param entry Persisted session log entry.
- * @param artifacts Conversation artifacts.
+ * @param artifacts Conversation artifacts (or pre-indexed map by artifact id).
  */
-export function rehydrateEntry(entry: SessionEntry, artifacts: AgentArtifact[]): SessionEntry {
+export function rehydrateEntry(
+  entry: SessionEntry,
+  artifacts: AgentArtifact[] | ReadonlyMap<string, AgentArtifact>
+): SessionEntry {
   if (entry.type !== 'message' || entry.message.role !== 'toolResult') {
     return entry
   }
@@ -81,7 +84,9 @@ export function rehydrateEntry(entry: SessionEntry, artifacts: AgentArtifact[]):
       return [part]
     }
     const id = part.data.slice('artifact:'.length)
-    const artifact = artifacts.find((item) => item.id === id)
+    const artifact = Array.isArray(artifacts)
+      ? artifacts.find((item) => item.id === id)
+      : artifacts.get(id)
     const file = artifact?.kind === 'image' ? artifact.path : artifact?.posterPath
     if (!(file && existsSync(file))) {
       return [{ type: 'text' as const, text: IMAGE_UNAVAILABLE }]
@@ -140,11 +145,19 @@ export class AgentChatStore {
       CREATE TABLE IF NOT EXISTS agent_events (thread_id TEXT NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(thread_id,seq));
       CREATE TABLE IF NOT EXISTS agent_run_entries (run_id TEXT NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (run_id, seq));
       CREATE TABLE IF NOT EXISTS agent_schema (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
-      CREATE INDEX IF NOT EXISTS agent_threads_download_prompt ON agent_threads (download_id, prompt_id);`)
+      CREATE INDEX IF NOT EXISTS agent_threads_download_prompt ON agent_threads (download_id, prompt_id);
+      CREATE INDEX IF NOT EXISTS agent_messages_thread ON agent_messages (thread_id);
+      CREATE INDEX IF NOT EXISTS agent_runs_thread ON agent_runs (thread_id);
+      CREATE INDEX IF NOT EXISTS agent_artifacts_thread ON agent_artifacts (thread_id);`)
     this.dropLegacyThreadUniqueness()
     this.migrateToEntryStorage()
-    for (const row of db.prepare('SELECT id FROM agent_threads').all() as { id: string }[]) {
-      const thread = this.get(row.id)
+    const runningThreads = db
+      .prepare(
+        "SELECT DISTINCT thread_id AS id FROM agent_runs WHERE json_extract(data, '$.status') = 'running'"
+      )
+      .all() as { id: string }[]
+    for (const row of runningThreads) {
+      const thread = this.get(row.id, { sessionEntries: false })
       if (!thread) {
         continue
       }
@@ -259,18 +272,15 @@ export class AgentChatStore {
 
   /** Reuse an unused blank chat on this video instead of creating another empty thread. */
   findEmptyChat(downloadId: string, promptId: string): AgentThread | null {
-    const rows = this.db
+    const row = this.db
       .prepare(
-        'SELECT id FROM agent_threads WHERE download_id = ? AND prompt_id = ? ORDER BY rowid'
+        `SELECT t.id FROM agent_threads t
+         WHERE t.download_id = ? AND t.prompt_id = ?
+           AND NOT EXISTS (SELECT 1 FROM agent_messages m WHERE m.thread_id = t.id)
+         ORDER BY t.rowid LIMIT 1`
       )
-      .all(downloadId, promptId) as { id: string }[]
-    for (const row of rows) {
-      const thread = this.get(row.id, { sessionEntries: false })
-      if (thread && thread.messages.length === 0) {
-        return thread
-      }
-    }
-    return null
+      .get(downloadId, promptId) as { id: string } | undefined
+    return row ? this.get(row.id, { sessionEntries: false }) : null
   }
 
   /** Rebuild agent_threads without UNIQUE(download_id, prompt_id) so one video can keep many chats. */
@@ -319,24 +329,41 @@ export class AgentChatStore {
       .prepare('SELECT data FROM agent_artifacts WHERE thread_id = ? ORDER BY rowid')
       .all(id)
       .map((item) => JSON.parse((item as { data: string }).data))
-    thread.runs = this.db
+    const runs = this.db
       .prepare('SELECT data FROM agent_runs WHERE thread_id = ? ORDER BY rowid')
       .all(id)
-      .map((item) => {
-        const run = JSON.parse((item as { data: string }).data) as AgentChatRun
-        if (options?.sessionEntries === false) {
-          return run
+      .map((item) => JSON.parse((item as { data: string }).data) as AgentChatRun)
+    if (options?.sessionEntries !== false && runs.length > 0) {
+      const entryRows = this.db
+        .prepare(
+          `SELECT e.run_id AS runId, e.data
+           FROM agent_run_entries e
+           JOIN agent_runs r ON r.id = e.run_id
+           WHERE r.thread_id = ?
+           ORDER BY e.run_id, e.seq`
+        )
+        .all(id) as { runId: string; data: string }[]
+      if (entryRows.length > 0) {
+        const artifactMap = new Map(thread.artifacts.map((artifact) => [artifact.id, artifact]))
+        const entriesByRun = new Map<string, SessionEntry[]>()
+        for (const entryRow of entryRows) {
+          const rehydrated = rehydrateEntry(JSON.parse(entryRow.data) as SessionEntry, artifactMap)
+          const bucket = entriesByRun.get(entryRow.runId)
+          if (bucket) {
+            bucket.push(rehydrated)
+          } else {
+            entriesByRun.set(entryRow.runId, [rehydrated])
+          }
         }
-        const entries = this.db
-          .prepare('SELECT data FROM agent_run_entries WHERE run_id = ? ORDER BY seq')
-          .all(run.id) as { data: string }[]
-        if (entries.length) {
-          run.sessionEntries = entries.map((entry) =>
-            rehydrateEntry(JSON.parse(entry.data) as SessionEntry, thread.artifacts)
-          )
+        for (const run of runs) {
+          const runEntries = entriesByRun.get(run.id)
+          if (runEntries?.length) {
+            run.sessionEntries = runEntries
+          }
         }
-        return run
-      })
+      }
+    }
+    thread.runs = runs
     return thread
   }
 

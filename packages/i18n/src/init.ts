@@ -1,12 +1,36 @@
-import type { InitOptions, i18n as I18nInstance, ThirdPartyModule } from 'i18next'
-import { defaultLanguageCode, supportedLanguageCodes } from './languages'
-import { translationResources } from './resources'
+import type { BackendModule, InitOptions, i18n as I18nInstance, ThirdPartyModule } from 'i18next'
+import { defaultLanguageCode, normalizeLanguageCode, supportedLanguageCodes } from './languages'
+import { englishDictionary, loadLocaleDictionary } from './loader'
 
 /**
- * Build the shared i18next options (resources, default/fallback language).
+ * Lazy i18next backend that dynamically loads only the requested non-English locale chunk.
+ */
+const lazyLocaleBackend: BackendModule = {
+  type: 'backend',
+  init() {
+    // No backend configuration needed.
+  },
+  read(language, _namespace, callback) {
+    void loadLocaleDictionary(normalizeLanguageCode(language))
+      .then((dictionary) => {
+        callback(null, dictionary)
+      })
+      .catch((error: unknown) => {
+        callback(error instanceof Error ? error : new Error(String(error)), false)
+      })
+  }
+}
+
+/**
+ * Build the shared i18next options (English bundled synchronously; other locales loaded on demand).
  */
 export const createI18nOptions = (): InitOptions => ({
-  resources: translationResources,
+  resources: {
+    [defaultLanguageCode]: {
+      translation: englishDictionary
+    }
+  },
+  partialBundledLanguages: true,
   lng: defaultLanguageCode,
   fallbackLng: defaultLanguageCode,
   supportedLngs: supportedLanguageCodes,
@@ -32,6 +56,6 @@ export const initSharedI18n = async (
     return instance
   }
 
-  await instance.use(reactBinding).init(createI18nOptions())
+  await instance.use(lazyLocaleBackend).use(reactBinding).init(createI18nOptions())
   return instance
 }

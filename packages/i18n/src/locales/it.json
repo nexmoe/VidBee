@@ -624,12 +624,12 @@
       "planCredits": "Crediti del piano",
       "planCreditsPeriodEnd": "I crediti del periodo corrente scadono il {{date}}",
       "topUpCreditsNeverExpire": "Non scadono mai",
-      "description": "Accedi con GitHub per collegare il tuo account VidBee.",
+      "description": "Accedi al tuo account VidBee.",
       "error": "Impossibile completare l’autenticazione. Riprova.",
       "loading": "Verifica dell’account…",
       "signedOut": "Accesso non effettuato",
-      "signIn": "Continua con GitHub",
-      "signingIn": "Apertura di GitHub…",
+      "signIn": "Accedi",
+      "signingIn": "Accesso in corso…",
       "signOut": "Esci",
       "signingOut": "Uscita in corso…",
       "tab": "Account",
@@ -1896,7 +1896,7 @@
       },
       "signInRequired": {
         "s1": "Apri Impostazioni → Providers.",
-        "s2": "Accedi con GitHub in VidBee Cloud.",
+        "s2": "Accedi nella sezione VidBee Cloud.",
         "s3": "Esegui di nuovo la Skill."
       },
       "noProvider": {

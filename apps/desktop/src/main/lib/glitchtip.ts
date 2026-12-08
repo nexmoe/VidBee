@@ -1,154 +1,36 @@
-import * as Sentry from '@sentry/electron/main'
-import { app } from 'electron'
 import {
-  shouldDropTelemetryEvent,
-  shouldSkipTelemetryError
-} from '../../shared/telemetry/issue-filter'
+  addBreadcrumb,
+  captureException,
+  captureMessage,
+  init,
+  withScope
+} from '@sentry/electron/main'
+import { app } from 'electron'
+import { createGlitchTipClient, NOOP_GLITCHTIP_CLIENT } from '../../shared/telemetry/glitchtip-core'
 import { settingsManager } from '../settings'
 
 declare const __GLITCHTIP_DSN__: string
 declare const __GLITCHTIP_ENVIRONMENT__: string
 declare const __GLITCHTIP_RELEASE__: string
 
-type BreadcrumbLevel = 'debug' | 'error' | 'fatal' | 'info' | 'log' | 'warning'
-type SeverityLevel = 'debug' | 'error' | 'fatal' | 'info' | 'log' | 'warning'
-
-interface TelemetryContext {
-  extra?: Record<string, unknown>
-  fingerprint?: string[]
-  tags?: Record<string, boolean | number | string | undefined>
-}
-
-interface TelemetryScope {
-  setContext: (name: string, context: Record<string, unknown>) => void
-  setFingerprint: (fingerprint: string[]) => void
-  setLevel: (level: SeverityLevel) => void
-  setTag: (key: string, value: string) => void
-}
-
-let isInitialized = false
-
-const getRelease = (): string => {
-  return __GLITCHTIP_RELEASE__ || `vidbee-desktop@${app.getVersion()}`
-}
-
-const isTelemetryEnabled = (): boolean => {
-  return settingsManager.get('enableAnalytics') !== false
-}
-
-const applyScopeContext = (scope: TelemetryScope, context?: TelemetryContext): void => {
-  if (!context) {
-    return
-  }
-
-  if (context.tags) {
-    for (const [key, value] of Object.entries(context.tags)) {
-      if (value === undefined) {
-        continue
+const client = __GLITCHTIP_DSN__
+  ? createGlitchTipClient({
+      sentry: { addBreadcrumb, captureException, captureMessage, init, withScope },
+      processTag: 'main',
+      unknownErrorMessage: 'Unknown main process error',
+      dsn: __GLITCHTIP_DSN__,
+      environment: __GLITCHTIP_ENVIRONMENT__,
+      getRelease: () => __GLITCHTIP_RELEASE__ || `vidbee-desktop@${app.getVersion()}`,
+      isEnabled: () => settingsManager.get('enableAnalytics') !== false,
+      applyInitialTags: (scope) => {
+        scope.setTag('platform', process.platform)
+        scope.setTag('packaged', String(app.isPackaged))
+        scope.setTag('app_version', app.getVersion())
       }
-      scope.setTag(key, String(value))
-    }
-  }
+    })
+  : NOOP_GLITCHTIP_CLIENT
 
-  if (context.extra) {
-    scope.setContext('details', context.extra)
-  }
-
-  if (context.fingerprint?.length) {
-    scope.setFingerprint(context.fingerprint)
-  }
-}
-
-const toError = (error: unknown): Error => {
-  if (error instanceof Error) {
-    return error
-  }
-  return new Error(typeof error === 'string' ? error : 'Unknown main process error')
-}
-
-export const initGlitchTipMain = (): void => {
-  if (isInitialized || !__GLITCHTIP_DSN__) {
-    return
-  }
-
-  Sentry.init({
-    dsn: __GLITCHTIP_DSN__,
-    enabled: true,
-    environment: __GLITCHTIP_ENVIRONMENT__,
-    beforeSend(event) {
-      if (!isTelemetryEnabled()) {
-        return null
-      }
-
-      return shouldDropTelemetryEvent(event) ? null : event
-    },
-    initialScope(scope) {
-      scope.setTag('process', 'main')
-      scope.setTag('platform', process.platform)
-      scope.setTag('packaged', String(app.isPackaged))
-      scope.setTag('app_version', app.getVersion())
-      return scope
-    },
-    release: getRelease()
-  })
-
-  isInitialized = true
-}
-
-export const addMainBreadcrumb = (
-  category: string,
-  message: string,
-  data?: Record<string, unknown>,
-  level: BreadcrumbLevel = 'info'
-): void => {
-  if (!(isInitialized && isTelemetryEnabled())) {
-    return
-  }
-
-  Sentry.addBreadcrumb({
-    category,
-    data,
-    level,
-    message
-  })
-}
-
-export const captureMainException = (
-  error: unknown,
-  context?: TelemetryContext
-): string | undefined => {
-  if (!(isInitialized && isTelemetryEnabled())) {
-    return
-  }
-
-  if (shouldSkipTelemetryError(error, context)) {
-    return
-  }
-
-  return Sentry.withScope((scope) => {
-    scope.setTag('process', 'main')
-    applyScopeContext(scope, context)
-    return Sentry.captureException(toError(error))
-  })
-}
-
-export const captureMainMessage = (
-  message: string,
-  context?: TelemetryContext,
-  level: SeverityLevel = 'info'
-): void => {
-  if (!(isInitialized && isTelemetryEnabled())) {
-    return
-  }
-
-  if (shouldSkipTelemetryError(message, context, message)) {
-    return
-  }
-
-  Sentry.withScope((scope) => {
-    scope.setLevel(level)
-    scope.setTag('process', 'main')
-    applyScopeContext(scope, context)
-    Sentry.captureMessage(message)
-  })
-}
+export const initGlitchTipMain = client.init
+export const addMainBreadcrumb = client.addBreadcrumb
+export const captureMainException = client.captureException
+export const captureMainMessage = client.captureMessage

@@ -105,20 +105,6 @@ export const isTranscriptDetailPathname = (pathname: string): boolean =>
   TRANSCRIPT_DETAIL_PATH.test(normalizePlaybackPathname(pathname))
 
 /**
- * Match a transcript detail pathname to a download id.
- *
- * @param pathname Current router pathname.
- * @param downloadId Download id that owns the open transcript.
- * @returns Whether this path is that download's transcript page.
- */
-export const isTranscriptDetailPath = (pathname: string, downloadId: string): boolean => {
-  if (!downloadId) {
-    return false
-  }
-  return normalizePlaybackPathname(pathname) === `/downloads/${downloadId}/transcript`
-}
-
-/**
  * Clamp currentTime/duration into a 0–100 fill percent for the mini seek bar.
  */
 export const playbackSeekPercent = (currentTime: number, duration: number): number => {
