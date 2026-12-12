@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { chmod, writeFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import type { ModelManagerOptions } from '@vidbee/transcription'
-import { ModelManager, sherpaWorkerEnv } from '@vidbee/transcription'
+import { ModelManager, sherpaNodeVersion, sherpaWorkerEnv } from '@vidbee/transcription'
 import { DEFAULT_TTS_MODEL_ID, type TtsModelId } from '../../shared/tts-models'
 import { runAgentMediaProcess } from './agent-media'
 import {
@@ -19,7 +18,7 @@ import { localSpeechConfig, speechModelEntries, speechModelReferences } from './
 import type { LocalSpeechRequest } from './local-speech-worker'
 import { resolveWorkerBundle } from './transcription-worker-path'
 
-const VERSION = createRequire(import.meta.url)('sherpa-onnx-node/package.json').version as string
+const VERSION = sherpaNodeVersion()
 const SEPARATION = 'sherpa-onnx-spleeter-2stems-fp16'
 type ModelFileSpec = NonNullable<ModelManagerOptions['catalog']>[number]
 const ARCHIVE_DIGESTS: Record<string, string> = {
@@ -183,6 +182,16 @@ export async function prepareLocalSpeech(
 ) {
   signal.throwIfAborted()
   const definition = await requireSpeechModel(modelId, signal)
+  const { getModelManager } = await import('./transcript-host')
+  const nativeDir = await getModelManager().ensureSherpaNative({
+    signal,
+    /** Report the shared runtime independently from the selected speech model. */
+    onProgress({ received, total }) {
+      const downloaded = (received / 1_048_576).toFixed(1)
+      const size = total ? ` / ${(total / 1_048_576).toFixed(1)}` : ''
+      onProgress(`Preparing local speech runtime: ${downloaded}${size} MB`)
+    }
+  })
   const executableSuffix = process.platform === 'win32' ? '.exe' : ''
   const catalog = [speechArchiveMember(modelId, '', 'tts-models')]
   const assets = new Map<string, SpeechAsset>([
@@ -282,7 +291,15 @@ export async function prepareLocalSpeech(
   }
   signal.throwIfAborted()
   if (!separate) {
-    return { modelId, model, vocoder, dataDir, family: definition.family, separator: null }
+    return {
+      modelId,
+      model,
+      vocoder,
+      dataDir,
+      nativeDir,
+      family: definition.family,
+      separator: null
+    }
   }
   const runtime = path.join(modelsDir, speechRuntimeName())
   const separator = path.join(
@@ -296,6 +313,7 @@ export async function prepareLocalSpeech(
   const library = path.join(runtime, 'lib')
   return {
     separator,
+    nativeDir,
     modelId,
     model,
     vocoder,
@@ -317,6 +335,7 @@ export async function prepareLocalSpeech(
 
 /** Generate all raw cues in one bounded worker so the selected model loads only once. */
 export async function synthesizeLocalSpeech(input: {
+  nativeDir: string
   modelId?: TtsModelId
   model: string
   vocoder?: string
@@ -356,7 +375,7 @@ export async function synthesizeLocalSpeech(input: {
     {
       directory: input.directory,
       signal: input.signal,
-      env: sherpaWorkerEnv(),
+      env: sherpaWorkerEnv(undefined, { nativeDir: input.nativeDir }),
       timeoutMs: 50 * 60 * 1000,
       idleTimeoutMs: 120_000,
       maxBytes: 8_000_000_000,

@@ -1,5 +1,6 @@
 import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
 import { thumbnailCache } from '../../lib/thumbnail-cache'
+import { resolveUrlPreviewThumbnail } from '../../lib/url-preview-thumbnail'
 import { settingsManager } from '../../settings'
 
 class ThumbnailService extends IpcService {
@@ -15,6 +16,14 @@ class ThumbnailService extends IpcService {
     }
 
     return thumbnailCache.getThumbnailUrl(url, settingsManager.get('proxy'))
+  }
+
+  @IpcMethod()
+  async getUrlPreviewThumbnail(
+    _context: IpcContext,
+    url: string | null | undefined
+  ): Promise<string | null> {
+    return resolveUrlPreviewThumbnail(url, settingsManager.get('proxy'))
   }
 }
 

@@ -12,11 +12,13 @@ const MAX_METADATA_BYTES = 64 * 1024 * 1024
 export const runYtDlpMetadataCommand = (
   executable: string,
   args: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  env?: NodeJS.ProcessEnv
 ): Promise<string> =>
   new Promise((resolve, reject) => {
     signal?.throwIfAborted()
     const child = spawn(executable, args, {
+      env,
       shell: false,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],

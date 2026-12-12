@@ -67,7 +67,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint and format check
-        run: pnpm --filter ./apps/desktop exec ultracite check && pnpm run typecheck
+        run: pnpm --filter ./apps/desktop exec ultracite check && pnpm run typecheck && pnpm --filter ./apps/api run typecheck
 
       - name: Setup macOS signing
         if: matrix.platform == 'macos'
@@ -104,12 +104,14 @@ jobs:
           security list-keychain -d user -s "$KEYCHAIN_PATH"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$MAC_CERT_P12_PASSWORD" "$KEYCHAIN_PATH"
 
-          echo "CSC_KEYCHAIN=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
-          echo "CSC_KEY_PASSWORD=$MAC_CERT_P12_PASSWORD" >> "$GITHUB_ENV"
-          echo "APPLE_API_KEY=$API_KEY_PATH" >> "$GITHUB_ENV"
-          echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID" >> "$GITHUB_ENV"
-          echo "APPLE_API_ISSUER=$APPLE_API_ISSUER" >> "$GITHUB_ENV"
-          echo "SIGNING_AVAILABLE=true" >> "$GITHUB_ENV"
+          {
+            echo "CSC_KEYCHAIN=$KEYCHAIN_PATH"
+            echo "CSC_KEY_PASSWORD=$MAC_CERT_P12_PASSWORD"
+            echo "APPLE_API_KEY=$API_KEY_PATH"
+            echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID"
+            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+            echo "SIGNING_AVAILABLE=true"
+          } >> "$GITHUB_ENV"
 
       - name: Stamp release version from tag
         if: github.ref_type == 'tag'
@@ -127,11 +129,13 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: ${{ matrix.build_script }}
 
-      - name: Verify packaged macOS download engines
-        if: matrix.platform == 'macos'
-        run: node apps/desktop/scripts/check-packaged-ytdlp.cjs
+      - name: Verify packaged yt-dlp and JavaScript runtimes
+        run: node apps/desktop/scripts/check-packaged-ytdlp.cjs --platform ${{ matrix.platform }}
 
-      - name: Verify packaged sherpa natives
+      - name: Verify packaged installer payload
+        run: node apps/desktop/scripts/check-packaged-payload.cjs --platform ${{ matrix.platform }}
+
+      - name: Verify packaged Sherpa runtime
         run: node apps/desktop/scripts/check-packaged-sherpa.cjs ${{ matrix.platform }}
 
       - name: Package Microsoft Store application
@@ -160,12 +164,18 @@ jobs:
                 $null -eq $archive.GetEntry('app/vidbee.exe')) {
               throw 'Microsoft Store package identity, version, platform or executable is invalid.'
             }
+            $leaks = @($archive.Entries | Where-Object {
+              $_.FullName -match '(^|[/\\])(?:sherpa-onnx-win-[^/\\]+|resources[/\\]node)([/\\]|$)'
+            })
+            if ($leaks.Count -gt 0) {
+              throw "Unexpected runtime in Microsoft Store package: $($leaks[0].FullName)"
+            }
           } finally { $archive.Dispose() }
           Write-Host "Validated Microsoft Store package: $($packages[0].Name)"
 
       - name: Verify Store packaged sherpa natives
         if: matrix.platform == 'windows'
-        run: node apps/desktop/scripts/check-packaged-sherpa.cjs windows
+        run: node apps/desktop/scripts/check-packaged-sherpa.cjs windows --static-only
 
       - name: Upload Microsoft Store package
         if: matrix.platform == 'windows' && inputs.upload_artifacts == true

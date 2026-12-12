@@ -24,7 +24,7 @@ interface DownloadDialogLayoutProps {
   dialogSubtitle: string
   singleTabLabel: string
   playlistTabLabel: string
-  addUrlPopover: ReactNode
+  addUrlPopover?: ReactNode
   singleTabContent: ReactNode
   playlistTabContent: ReactNode
   footer: ReactNode

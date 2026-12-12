@@ -54,6 +54,10 @@ import {
 } from '@vidbee/transcription'
 import { preferChinaMirrors } from '@vidbee/transcription/download-mirrors'
 import { app, BrowserWindow } from 'electron'
+import {
+  readTranscriptWorkflowSkills,
+  type TranscriptWorkflowSkill
+} from '../../shared/transcript-workflow'
 import { settingsManager } from '../settings'
 import { scopedLoggers } from '../utils/logger'
 import { stopPromptRunsForDownload } from './ai-prompt-runner'
@@ -63,6 +67,7 @@ import { enqueueAsrModelDownload, listAsrModelTasks, waitForAsrModelTask } from 
 import { getDatabaseConnection } from './database'
 import { ffmpegManager } from './ffmpeg-manager'
 import { type ImportLocalMediaResult, importLocalMediaFiles } from './import-local-media'
+import { createKeyedCoalescer, PROGRESS_IPC_INTERVAL_MS } from './ipc-coalescer'
 import { getDesktopTaskQueueRef, peekDesktopTaskQueueRef } from './queue-ref'
 import { resolveTaskSourceFile } from './source-file'
 import { readElectronLocaleHints } from './system-locale'
@@ -89,6 +94,7 @@ export interface TranscriptSnapshot {
   transcriptionTaskId: string | null
   transcriptId: string | null
   listState: TranscriptListState
+  progressPercent: number | null
   stage: TranscriptionStage | null
   stageHistory: TranscriptStageTiming[]
   error: string | null
@@ -134,6 +140,7 @@ export interface TranscriptPartialEvent {
 let store: TranscriptStore | null = null
 let models: ModelManager | null = null
 let coordinator: AutoTranscriptionCoordinator | null = null
+let unsubscribeLinkTranscriptions: (() => void) | null = null
 let modelFillStarted = false
 let unsubscribeModelProgress: (() => void) | null = null
 const viewingKeys = new Map<string, string>()
@@ -171,7 +178,7 @@ export const overlayCaptionSpeakersIfNeeded = async (downloadTaskId: string): Pr
     return false
   }
   const queue = getDesktopTaskQueueRef()
-  if (findActiveTranscription(queue, downloadTaskId)) {
+  if (queue.isRemoving(downloadTaskId) || findActiveTranscription(queue, downloadTaskId)) {
     return false
   }
   const record = getTranscriptStore().getLatestForDownload(downloadTaskId)
@@ -266,20 +273,24 @@ export const preferredCaptionLanguages = (language = readUiLanguage()): string[]
  * @returns Parsed caption tracks, or an empty list when extract is unavailable.
  */
 const extractEmbeddedCaptions = async (
-  sourceFilePath: string
+  sourceFilePath: string,
+  signal: AbortSignal
 ): Promise<ExtractedCaptionTrack[]> => {
   try {
     const ffmpegPath = await ffmpegManager.ensureInitialized()
     return extractEmbeddedCaptionTracks({
       ffmpegPath,
       filePath: sourceFilePath,
-      preferredLanguages: preferredCaptionLanguages()
+      preferredLanguages: preferredCaptionLanguages(),
+      signal
     })
   } catch (error) {
     logger.warn('caption extract skipped', error)
     return []
   }
 }
+
+const captionImports = new Map<string, { controller: AbortController; done: Promise<boolean> }>()
 
 /**
  * Import sidecar or embedded captions for a finished download.
@@ -291,14 +302,32 @@ export const importCaptionsForFinishedDownload = async (
   downloadTaskId: string,
   sourceFilePath: string
 ): Promise<boolean> => {
-  const record = await importCaptionsForDownload({
-    downloadTaskId,
-    extractEmbedded: () => extractEmbeddedCaptions(sourceFilePath),
-    preferredLanguages: preferredCaptionLanguages(),
-    sourceFilePath,
-    store: getTranscriptStore()
-  })
-  return record?.sourceKind === 'captions'
+  const queue = getDesktopTaskQueueRef()
+  if (!queue.get(downloadTaskId) || queue.isRemoving(downloadTaskId)) {
+    return false
+  }
+  const existing = captionImports.get(downloadTaskId)
+  if (existing) {
+    return await existing.done
+  }
+  const controller = new AbortController()
+  const done = (async () => {
+    const record = await importCaptionsForDownload({
+      downloadTaskId,
+      extractEmbedded: () => extractEmbeddedCaptions(sourceFilePath, controller.signal),
+      preferredLanguages: preferredCaptionLanguages(),
+      signal: controller.signal,
+      sourceFilePath,
+      store: getTranscriptStore()
+    })
+    return !controller.signal.aborted && record?.sourceKind === 'captions'
+  })()
+  captionImports.set(downloadTaskId, { controller, done })
+  try {
+    return await done
+  } finally {
+    captionImports.delete(downloadTaskId)
+  }
 }
 
 export const startAutoTranscription = (): void => {
@@ -306,12 +335,54 @@ export const startAutoTranscription = (): void => {
   if (coordinator) {
     return
   }
+  const queue = getDesktopTaskQueueRef()
+  const pending = new Set<string>()
+  /** Resume the explicit local handoff, including downloads completed just before a restart. */
+  const continueLinkTranscription = async (task: Readonly<Task>): Promise<void> => {
+    if (
+      task.kind !== 'audio' ||
+      task.input.options?.transcribeFromUrl !== true ||
+      task.output?.transcript ||
+      pending.has(task.id) ||
+      listTranscriptionChildren(queue, task.id).length > 0
+    ) {
+      return
+    }
+    pending.add(task.id)
+    try {
+      await startTranscriptionForDownload(task.id, false, readActiveAsrTier())
+    } catch (error) {
+      logger.warn('Link transcription could not be queued', error)
+    } finally {
+      pending.delete(task.id)
+    }
+  }
+  unsubscribeLinkTranscriptions = queue.subscribe((event) => {
+    if (event.type === 'transition' && event.to === 'completed') {
+      const task = queue.get(event.taskId)
+      if (task) {
+        void continueLinkTranscription(task)
+      }
+    }
+  })
+  for (const kind of ['audio', 'video'] as const) {
+    for (const task of queue.list({ kind, status: 'completed', limit: Number.MAX_SAFE_INTEGER })
+      .tasks) {
+      if (kind === 'audio') {
+        void continueLinkTranscription(task)
+      }
+      if (readTranscriptWorkflowSkills(task.input.options?.transcriptSkills).length > 0) {
+        runRequestedTranscriptSkills(task.id)
+      }
+    }
+  }
   coordinator = new AutoTranscriptionCoordinator({
-    queue: getDesktopTaskQueueRef(),
+    queue,
     store: getTranscriptStore(),
     isEnabled: () => settingsManager.get('autoTranscribeAfterDownload') === true,
     isModelsReady: () => readTranscriptionModelPrep().ready,
-    resolveSourceFile: resolveTaskSourceFile,
+    resolveSourceFile: (task) =>
+      task.input.options?.transcribeFromUrl === true ? null : resolveTaskSourceFile(task),
     resolveAsrTier: () => readActiveAsrTier(),
     resolveProvider: () => settingsManager.get('transcriptionProvider'),
     resolveCloudModelId: () => settingsManager.get('cloudTranscriptionModelId'),
@@ -332,6 +403,8 @@ export const startAutoTranscription = (): void => {
 }
 
 export const stopAutoTranscription = (): void => {
+  unsubscribeLinkTranscriptions?.()
+  unsubscribeLinkTranscriptions = null
   coordinator?.stop()
   coordinator = null
 }
@@ -379,7 +452,12 @@ const readTranscriptView = (
   const sourceFilePath = download
     ? resolveTaskSourceFile(download)
     : (latestBeforeImport?.sourceFilePath ?? null)
-  if (options.importSidecars && !latestBeforeImport && sourceFilePath) {
+  if (
+    options.importSidecars &&
+    !queue.isRemoving(downloadTaskId) &&
+    !latestBeforeImport &&
+    sourceFilePath
+  ) {
     importSidecarCaptionsIfPresent({
       downloadTaskId,
       preferredLanguages: preferredCaptionLanguages(),
@@ -419,15 +497,8 @@ const finishTranscriptSnapshot = (
   hydrate: boolean
 ): TranscriptSnapshot => {
   const record = hydrate && view.selected ? getTranscriptStore().getById(view.selected.id) : null
-  const partial = view.task ? transcriptionPartials.getByTask(view.task.id) : null
-  const stage = partial?.stage ?? stageFromTask(view.task)
-  const list = buildTranscriptListSnapshot(
-    view,
-    stage,
-    transcriptStageHistory(view.task, stage, partial?.stageHistory)
-  )
   return {
-    ...list,
+    ...projectTranscriptListView(view),
     record,
     sources: view.sources,
     transcriptId: record?.id ?? null
@@ -567,6 +638,11 @@ const readTranscriptListSnapshot = (
     scanSidecars: false,
     transcription
   })
+  return projectTranscriptListView(view)
+}
+
+/** Project a library snapshot without loading transcript bodies. */
+function projectTranscriptListView(view: TranscriptViewModel): TranscriptListSnapshot {
   const partial = view.task ? transcriptionPartials.getByTask(view.task.id) : null
   const stage = partial?.stage ?? stageFromTask(view.task)
   return buildTranscriptListSnapshot(
@@ -615,12 +691,14 @@ export const getTranscriptStatusMap = (): Record<string, TranscriptListSnapshot>
  * Import local audio/video files as completed downloads and start transcription.
  */
 export const importLocalMediaForTranscription = async (
-  paths: string[]
+  paths: string[],
+  skill?: TranscriptWorkflowSkill
 ): Promise<ImportLocalMediaResult> => {
   const result = await importLocalMediaFiles({
     queue: getDesktopTaskQueueRef(),
     store: getTranscriptStore(),
     paths,
+    skill,
     language: readUiLanguage(),
     asrTier: readActiveAsrTier(),
     provider: settingsManager.get('transcriptionProvider'),
@@ -669,7 +747,10 @@ export const startTranscriptionForDownload = async (
     title: download.input.title,
     trigger: force ? 'force' : 'manual',
     asrTier: asrTier ?? readActiveAsrTier(),
-    provider: asrTier ? 'local' : settingsManager.get('transcriptionProvider'),
+    provider:
+      asrTier || download.input.options?.transcribeFromUrl === true
+        ? 'local'
+        : settingsManager.get('transcriptionProvider'),
     cloudModelId: settingsManager.get('cloudTranscriptionModelId'),
     language: readUiLanguage(),
     speakerCount: parseSpeakerCount(speakerCount, DEFAULT_SPEAKER_COUNT)
@@ -683,13 +764,16 @@ export const startTranscriptionForDownload = async (
 /** Retry with the selected model, creating a fresh task when the model changed. */
 export const retryTranscription = async (downloadTaskId: string): Promise<TranscriptSnapshot> => {
   const queue = getDesktopTaskQueueRef()
+  const provider =
+    queue.get(downloadTaskId)?.input.options?.transcribeFromUrl === true
+      ? 'local'
+      : settingsManager.get('transcriptionProvider')
   const latest = listTranscriptionChildren(queue, downloadTaskId)[0]
   if (latest && (latest.status === 'failed' || latest.status === 'cancelled')) {
     if (
       parseAsrTier(latest.input.options?.asrTier) !== readActiveAsrTier() ||
-      (latest.input.options?.provider ?? 'local') !==
-        settingsManager.get('transcriptionProvider') ||
-      (settingsManager.get('transcriptionProvider') === 'cloud' &&
+      (latest.input.options?.provider ?? 'local') !== provider ||
+      (provider === 'cloud' &&
         latest.input.options?.cloudModelId !== settingsManager.get('cloudTranscriptionModelId'))
     ) {
       return startTranscriptionForDownload(downloadTaskId, true)
@@ -724,6 +808,7 @@ export const emptyTranscriptSnapshot = (downloadTaskId: string): TranscriptSnaps
   transcriptionTaskId: null,
   transcriptId: null,
   listState: 'none',
+  progressPercent: null,
   stage: null,
   stageHistory: [],
   error: null,
@@ -738,20 +823,18 @@ export const emptyTranscriptSnapshot = (downloadTaskId: string): TranscriptSnaps
   rediarize: false
 })
 
-/**
- * Drop stored transcripts, prompt runs, and live buffers for a download.
- * Queue child tasks are removed by `removeFromHistory`.
- *
- * @param downloadTaskId Parent download id.
- */
+/** Stop caption imports and legacy prompts before releasing a download's source. */
+export const stopTranscriptWorkForDownload = async (downloadTaskId: string): Promise<void> => {
+  const captions = captionImports.get(downloadTaskId)
+  captions?.controller.abort()
+  await Promise.all([captions?.done, stopPromptRunsForDownload(downloadTaskId)])
+}
+
+/** Drop stored transcripts, prompt runs, and live buffers after their writers stop. */
 export const deleteTranscriptsForDownload = (downloadTaskId: string): void => {
-  void import('./agent-chat-runner')
-    .then(({ deleteAgentVideo }) => deleteAgentVideo(downloadTaskId))
-    .catch((error) => logger.error('Failed to clean up video agent state', error))
   transcriptionPartials.clearByDownload(downloadTaskId)
   viewingKeys.delete(downloadTaskId)
   getTranscriptStore().deleteByDownload(downloadTaskId)
-  stopPromptRunsForDownload(downloadTaskId)
   deletePersistedPromptRunsForDownload(downloadTaskId)
   broadcastTranscript(emptyTranscriptSnapshot(downloadTaskId))
 }
@@ -1149,7 +1232,15 @@ export const broadcastTranscriptPartials = (
 /** Publish transcript changes and admit any configured automatic skill runs. */
 export const broadcastTranscript = (snapshot: TranscriptSnapshot): void => {
   runAutoSkillsForTranscript(snapshot)
-  const list = { ...toTranscriptListSnapshot(snapshot), sources: snapshot.sources }
+  sendTranscriptUpdate(toTranscriptListSnapshot(snapshot), snapshot.sources)
+}
+
+/** Send the compact snapshot to both the library and open transcript pages. */
+function sendTranscriptUpdate(
+  snapshot: TranscriptListSnapshot,
+  sources: TranscriptSourceOption[]
+): void {
+  const list = { ...snapshot, sources }
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send('transcript:updated', list)
@@ -1157,13 +1248,52 @@ export const broadcastTranscript = (snapshot: TranscriptSnapshot): void => {
   }
 }
 
+/** Reconcile an explicit preset without replaying unrelated global auto-runs. */
+export const runRequestedTranscriptSkills = (downloadId: string): void => {
+  try {
+    runAutoSkillsForTranscript(readTranscriptDetail(downloadId), true)
+  } catch (error) {
+    logger.warn('Requested transcript skills could not be resumed', error)
+  }
+}
+
+const transcriptProgressBroadcasts = createKeyedCoalescer<string>({
+  intervalMs: PROGRESS_IPC_INTERVAL_MS,
+  merge: (_pending, downloadId) => downloadId,
+  /** Read current queue progress after the executor and queue have both applied the event. */
+  emit: (taskId, downloadId) => {
+    const view = readTranscriptView(downloadId, { importSidecars: false, scanSidecars: false })
+    if (view.active?.id === taskId) {
+      sendTranscriptUpdate(projectTranscriptListView(view), view.sources)
+    }
+  }
+})
+
+/** Coalesce both queue progress and executor stage notifications for the same task. */
+export const broadcastTranscriptProgress = (taskId: string, downloadId: string): void => {
+  transcriptProgressBroadcasts.push(taskId, downloadId)
+}
+
+/** Publish transcription progress and retain immediate lifecycle notifications. */
 export const subscribeTranscriptBroadcasts = (): void => {
-  getDesktopTaskQueueRef().subscribe((event) => {
+  const queue = getDesktopTaskQueueRef()
+  queue.subscribe((event) => {
+    if (event.type === 'progress') {
+      const task = queue.get(event.taskId)
+      if (
+        task?.kind === 'transcription' &&
+        task.parentId &&
+        (task.status === 'running' || task.status === 'processing')
+      ) {
+        broadcastTranscriptProgress(task.id, task.parentId)
+      }
+      return
+    }
     if (event.type !== 'transition' && event.type !== 'snapshot-changed') {
       return
     }
     const taskId = event.type === 'transition' ? event.taskId : event.task.id
-    const task = getDesktopTaskQueueRef().get(taskId)
+    const task = queue.get(taskId)
     if (!task) {
       return
     }
@@ -1171,7 +1301,9 @@ export const subscribeTranscriptBroadcasts = (): void => {
     if (!downloadId) {
       return
     }
-    if (task.kind !== 'transcription' && event.type === 'snapshot-changed') {
+    if (task.kind === 'transcription') {
+      transcriptProgressBroadcasts.clear(taskId)
+    } else if (event.type === 'snapshot-changed') {
       return
     }
     broadcastTranscript(

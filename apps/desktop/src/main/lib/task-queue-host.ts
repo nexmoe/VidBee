@@ -38,6 +38,7 @@ import { AsrModelExecutor } from './asr-model-executor'
 import { resolveBundledResourcesPath } from './bundled-resources-path'
 import { runDesktopCloudTranscription } from './cloud-transcription'
 import { getDatabaseConnection } from './database'
+import { collectRemovedDownloads } from './download-gc'
 import { startDownloadPowerSaveGuard } from './download-power-save'
 import { applyExtensionCookieSettings } from './extension-cookies'
 import { ffmpegManager } from './ffmpeg-manager'
@@ -45,10 +46,9 @@ import { MediaTransformExecutor } from './media-transform-executor'
 import { setDesktopTaskQueueRef } from './queue-ref'
 import { SubtitleDownloadExecutor } from './subtitle-download-executor'
 import {
-  broadcastTranscript,
   broadcastTranscriptPartials,
+  broadcastTranscriptProgress,
   getModelManager,
-  getTranscriptSnapshot,
   getTranscriptStore,
   resolveTranscriptionBackend,
   resolveTranscriptionGpuKinds,
@@ -100,6 +100,7 @@ const buildExecutor = (): YtDlpExecutor =>
     resolveFfmpegLocation,
     defaultDownloadDir: resolveDownloadDir(),
     extraArgs: () => ytdlpManager.getJsRuntimeArgs?.() ?? [],
+    spawnEnv: () => ytdlpManager.getSpawnEnv(),
     prepareSettings: (input) =>
       applyExtensionCookieSettings(
         input.url,
@@ -150,12 +151,14 @@ const buildPersistAdapter = (
 }
 
 const buildTranscriptionExecutor = (): TranscriptionExecutor => {
+  const modelManager = getModelManager()
   const nodeName = nodeBinaryName()
   const resourcesDir = resolveBundledResourcesPath([`node/${nodeName}`])
   return new TranscriptionExecutor({
     store: getTranscriptStore(),
     workerScript: resolveTranscriptionWorkerScript(),
-    modelsDir: getModelManager().modelsDir,
+    modelsDir: modelManager.modelsDir,
+    modelManager,
     resolveFfmpegPath: () => ffmpegManager.getPath(),
     backend: resolveTranscriptionBackend(),
     execPath: process.execPath,
@@ -166,8 +169,9 @@ const buildTranscriptionExecutor = (): TranscriptionExecutor => {
     onPartial: ({ downloadTaskId, segments }) => {
       broadcastTranscriptPartials(downloadTaskId, segments)
     },
-    onStage: ({ downloadTaskId }) => {
-      broadcastTranscript(getTranscriptSnapshot(downloadTaskId))
+    /** Keep stage-only updates from bypassing the transcript progress throttle. */
+    onStage: ({ taskId, downloadTaskId }) => {
+      broadcastTranscriptProgress(taskId, downloadTaskId)
     }
   })
 }
@@ -179,12 +183,15 @@ export const getDesktopTaskQueue = (): TaskQueueAPI => {
   const { adapter, persistent: isPersistent, dbPath: unifiedPath } = buildPersistAdapter(true)
   dbPath = unifiedPath
   persistent = isPersistent
+  const downloader = buildExecutor()
+  const captions = new SubtitleDownloadExecutor(downloader)
   const executor = new ExecutorRouter({
-    defaultExecutor: buildExecutor(),
+    defaultExecutor: downloader,
     byKind: {
+      audio: captions,
       transcription: buildTranscriptionExecutor(),
-      conversion: new MediaTransformExecutor(),
-      subtitles: new SubtitleDownloadExecutor(),
+      conversion: new MediaTransformExecutor(downloader),
+      subtitles: captions,
       'model-download': new AsrModelExecutor()
     }
   })
@@ -192,6 +199,8 @@ export const getDesktopTaskQueue = (): TaskQueueAPI => {
   taskQueueInstance = new TaskQueueAPI({
     persist: adapter,
     executor,
+    beforeRemove: (tasks, removeFile) =>
+      collectRemovedDownloads(tasks, (id) => getDesktopTaskQueue().getTaskLog(id), removeFile),
     maxConcurrency: typeof maxConcurrent === 'number' && maxConcurrent > 0 ? maxConcurrent : 4
   })
   applyDesktopQueueConcurrency()

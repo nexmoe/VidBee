@@ -1,9 +1,12 @@
 import { AsrUpgradeDialog } from '@renderer/components/transcript/AsrUpgradeDialog'
+import { MediaTransformSummaryCard } from '@renderer/components/transcript/MediaTransformSummaryCard'
 import { SpeakerCountDialog } from '@renderer/components/transcript/SpeakerCountDialog'
+import { TaskStatusDetailView } from '@renderer/components/transcript/TaskStatusDetailView'
 import { TranscriptExportDialog } from '@renderer/components/transcript/TranscriptExportDialog'
 import {
   fileNameFromPath,
-  type TranscriptInfoFields
+  type TranscriptInfoFields,
+  TranscriptInfoPane
 } from '@renderer/components/transcript/TranscriptInfoPane'
 import { TranscriptPlaybackSlot } from '@renderer/components/transcript/TranscriptPlaybackSlot'
 import { TranscriptPlaybackStandby } from '@renderer/components/transcript/TranscriptPlaybackStandby'
@@ -19,6 +22,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { DesktopChromeContext, useTitleBar } from '@renderer/desktop-chrome'
 import { useCachedThumbnail } from '@renderer/hooks/use-cached-thumbnail'
+import { resolveDetailCapabilities } from '@renderer/lib/detail-capabilities'
 import { ipcEvents, ipcServices } from '@renderer/lib/ipc'
 import {
   bumpDetailRequest,
@@ -34,11 +38,13 @@ import {
   isListedTranscript,
   needsTranscriptRetry,
   resolveTranscriptWorkspaceView,
-  shouldAutoStartAsr,
   shouldOfferAsrStart,
   transcriptProgressLabelKey
 } from '@renderer/lib/transcript-library'
-import { buildTranscriptPlaybackInput } from '@renderer/lib/transcript-playback-source'
+import {
+  buildTranscriptPlaybackInput,
+  findDownloadRecord
+} from '@renderer/lib/transcript-playback-source'
 import { resolveMediaDurationMs } from '@renderer/lib/transcript-speakers'
 import {
   type PartialTranscriptRow,
@@ -56,6 +62,7 @@ import {
   takePlaybackSessionAtom
 } from '@renderer/store/transcript-playback'
 import { seedPlaybackCuesAtom } from '@renderer/store/transcript-playback-cues'
+import { pendingPromptTabAtom } from '@renderer/store/transcript-prompt-tab'
 import {
   type TranscriptSegmentView,
   type TranscriptSnapshotView,
@@ -305,6 +312,36 @@ function TranscriptSourceIcon({
   )
 }
 
+interface DetailHeaderProps {
+  backLabel: string
+  onBack: () => void
+  title: string
+  children?: ReactNode
+}
+
+/** Render the title and navigation shared by all three detail modes. */
+function DetailHeader({ backLabel, onBack, title, children }: DetailHeaderProps) {
+  return (
+    <>
+      <NoDrag className="inline-flex items-center">
+        <Button
+          aria-label={backLabel}
+          className="h-8 w-8"
+          onClick={onBack}
+          size="icon"
+          variant="ghost"
+        >
+          <ChevronLeft className="block size-4" />
+        </Button>
+      </NoDrag>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        {children}
+        <h1 className="truncate font-semibold text-sm leading-none">{title}</h1>
+      </div>
+    </>
+  )
+}
+
 /**
  * Compact document header hosted in the window drag region.
  */
@@ -334,25 +371,13 @@ function TranscriptHeader({
 }: TranscriptHeaderProps) {
   return (
     <>
-      <NoDrag className="inline-flex items-center">
-        <Button
-          aria-label={backLabel}
-          className="h-8 w-8"
-          onClick={onBack}
-          size="icon"
-          variant="ghost"
-        >
-          <ChevronLeft className="block size-4" />
-        </Button>
-      </NoDrag>
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      <DetailHeader backLabel={backLabel} onBack={onBack} title={title}>
         {!sourceSwitch && (sourceKind === 'captions' || sourceKind === 'asr') ? (
           <NoDrag className="inline-flex items-center">
             <TranscriptSourceIcon sourceKind={sourceKind} sourceLabel={sourceLabel} />
           </NoDrag>
         ) : null}
-        <h1 className="truncate font-semibold text-sm leading-none">{title}</h1>
-      </div>
+      </DetailHeader>
       <NoDrag className="flex shrink-0 items-center gap-1.5">
         {sourceSwitch}
         {canUpgrade ? (
@@ -392,8 +417,43 @@ function TranscriptHeader({
   )
 }
 
+/** Open an isolated detail view for each library item. */
 export function TranscriptPage() {
   const { downloadId } = useParams({ from: '/downloads/$downloadId/transcript' })
+  return <TranscriptDetailPage downloadId={downloadId} key={downloadId} />
+}
+
+/** Resolve the local file before enabling playback or audio tools. */
+function useAvailableMediaPath(candidate: string | null, completedAt?: number) {
+  const [checked, setChecked] = useState<{ path: string; completedAt?: number; exists: boolean }>()
+  useEffect(() => {
+    if (!candidate) {
+      return
+    }
+    let active = true
+    /** Recheck the current output when returning from an external file manager. */
+    const check = async () => {
+      const exists = await ipcServices.fs.fileExists(candidate).catch(() => false)
+      if (active) {
+        setChecked({ path: candidate, completedAt, exists })
+      }
+    }
+    void check()
+    window.addEventListener('focus', check)
+    return () => {
+      active = false
+      window.removeEventListener('focus', check)
+    }
+  }, [candidate, completedAt])
+  const verified = checked?.path === candidate && checked?.completedAt === completedAt
+  return {
+    mediaPath: verified && checked.exists ? candidate : null,
+    checkingMedia: Boolean(candidate && !verified)
+  }
+}
+
+/** Display the task, playable result or full workspace for the current item. */
+function TranscriptDetailPage({ downloadId }: { downloadId: string }) {
   const { tab: routeTab, thread: routeThreadId } = useSearch({
     from: '/downloads/$downloadId/transcript'
   })
@@ -419,9 +479,13 @@ export function TranscriptPage() {
   const chrome = useContext(DesktopChromeContext)
   const isWide = useWideTranscriptLayout()
   const records = useAtomValue(downloadRecordsAtom)
+  const pendingPromptTab = useAtomValue(pendingPromptTabAtom)
   const upsert = useSetAtom(upsertTranscriptAtom)
   const detailRequestRef = useRef(0)
   const detailExpectRef = useRef({ identity: null as string | null, updatedAt: 0 })
+  const [transcriptRequested, setTranscriptRequested] = useState(false)
+  const [startingAsr, setStartingAsr] = useState(false)
+  const [transcriptLoading, setTranscriptLoading] = useState(true)
   const [snapshot, setSnapshot] = useState<TranscriptSnapshotView | null>(null)
   const [holdingAsrIdle, setHoldingAsrIdle] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
@@ -455,14 +519,33 @@ export function TranscriptPage() {
     setCaptionsCollapsed(panel.isCollapsed())
   }, [captionsRef])
 
-  const download = useMemo(() => {
-    for (const record of records.values()) {
-      if (record.id === downloadId) {
-        return record
-      }
+  const currentDownload = findDownloadRecord(records, downloadId)
+  const [savedDownload, setSavedDownload] = useState<DownloadRecord | null>(null)
+  const download = currentDownload ?? savedDownload
+
+  useEffect(() => {
+    if (currentDownload) {
+      setSavedDownload(null)
+      return
     }
-    return null
-  }, [downloadId, records])
+    let active = true
+    // Cancellation removes the active row; the terminal task is still available by ID.
+    void ipcServices.history
+      .getHistoryById(downloadId)
+      .then((item) => {
+        if (active && item) {
+          setSavedDownload({
+            ...item,
+            createdAt: item.createdAt ?? item.downloadedAt,
+            entryType: 'history'
+          })
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [currentDownload, downloadId])
 
   const sourceByline = useMemo(() => {
     if (!download) {
@@ -492,35 +575,38 @@ export function TranscriptPage() {
     [upsert]
   )
 
-  const refresh = useCallback(async () => {
-    // Opening the page still imports sidecars. getDetail only refreshes a missing or stale body.
-    let next = (await ipcServices.transcript.getForDownload(downloadId)) as TranscriptSnapshotView
-    if (shouldAutoStartAsr(next)) {
-      try {
-        next = (await ipcServices.transcript.start({ downloadId })) as TranscriptSnapshotView
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : t('transcript.retryFailed'))
-      }
-    }
-    return next
-  }, [downloadId, t])
-
   useEffect(() => {
     let active = true
-    hadListedTranscript.current = false
-    setHoldingAsrIdle(false)
-    setSnapshot(null)
-    void refresh()
-      .then((next) => {
-        if (!active) {
+    let loadVersion = 0
+    /** Load existing transcript text and import available sidecar captions. */
+    const load = async () => {
+      const version = ++loadVersion
+      setTranscriptLoading(true)
+      try {
+        const next = (await ipcServices.transcript.getForDownload(
+          downloadId
+        )) as TranscriptSnapshotView
+        if (!active || version !== loadVersion) {
           return
         }
         if (isListedTranscript(next.listState)) {
           hadListedTranscript.current = true
         }
         applyLoaded(next)
-      })
-      .catch(() => undefined)
+      } catch {
+        // The download record can still provide a local playback path.
+      } finally {
+        if (active && version === loadVersion) {
+          setTranscriptLoading(false)
+        }
+      }
+    }
+    void load()
+    const offCompleted = ipcEvents.on('download:completed', (id: unknown) => {
+      if (id === downloadId) {
+        void load()
+      }
+    })
     const offUpdated = ipcEvents.on('transcript:updated', (...args: unknown[]) => {
       const next = args[0] as TranscriptSnapshotView
       if (next?.downloadTaskId !== downloadId) {
@@ -553,10 +639,11 @@ export function TranscriptPage() {
     return () => {
       active = false
       detailRequestRef.current = bumpDetailRequest(detailRequestRef.current)
+      ipcEvents.removeListener('download:completed', offCompleted)
       ipcEvents.removeListener('transcript:updated', offUpdated as (...args: unknown[]) => void)
       ipcEvents.removeListener('transcript:partial', offPartial as (...args: unknown[]) => void)
     }
-  }, [applyLoaded, downloadId, navigate, refresh, upsert])
+  }, [applyLoaded, downloadId, navigate, upsert])
 
   const detailFetchKey = snapshot?.record
     ? [
@@ -656,7 +743,7 @@ export function TranscriptPage() {
     rediarize: snapshot?.rediarize,
     viewingCaptions
   })
-  const running = workspace.running
+  const running = startingAsr || workspace.running
   const streamLive = workspace.streamLive
   const segments = workspace.segments
   const liveSpeakers = useMemo(() => speakersFromSegments(segments), [segments])
@@ -703,8 +790,22 @@ export function TranscriptPage() {
       }),
     [cachedThumbnail, download, downloadId, snapshot, t]
   )
-  const { filePath: mediaPath, isAudio, subtitle, thumbnail, title } = playbackInput
-  const isSubtitleOnly = download?.taskKind === 'subtitles'
+  const { filePath, isAudio, subtitle, thumbnail, title } = playbackInput
+  const { mediaPath, checkingMedia } = useAvailableMediaPath(
+    !download || download.status === 'completed' ? filePath : null,
+    download?.completedAt
+  )
+  const capabilities = resolveDetailCapabilities({
+    download,
+    transcript: snapshot,
+    mediaPath,
+    routeTab:
+      routeTab ??
+      (pendingPromptTab?.downloadId === downloadId ? pendingPromptTab.promptId : undefined),
+    transcriptRequested
+  })
+  const isTranscriptWorkspace = capabilities.mode === 'transcript-workspace'
+  const canUseAudioTools = capabilities.canUseAudioTranscriptTools
   const currentTime = session?.downloadId === downloadId ? clock.currentTime : 0
   const duration = session?.downloadId === downloadId ? clock.duration : 0
   const durationMs = useMemo(
@@ -717,7 +818,7 @@ export function TranscriptPage() {
     [currentTimeMs, segments]
   )
   useEffect(() => {
-    if (isSubtitleOnly) {
+    if (!capabilities.hasPlayableMedia) {
       return
     }
     ensureSession({
@@ -732,10 +833,10 @@ export function TranscriptPage() {
       releaseIdle(downloadId)
     }
   }, [
+    capabilities.hasPlayableMedia,
     downloadId,
     ensureSession,
     isAudio,
-    isSubtitleOnly,
     mediaPath,
     releaseIdle,
     subtitle,
@@ -743,7 +844,10 @@ export function TranscriptPage() {
     title
   ])
 
-  const sessionInput = playbackInput
+  const sessionInput = useMemo(
+    () => ({ ...playbackInput, filePath: mediaPath }),
+    [mediaPath, playbackInput]
+  )
   const ownsPlayer = session?.downloadId === downloadId
   const seek = useCallback(
     (seconds: number) => {
@@ -763,7 +867,11 @@ export function TranscriptPage() {
     takeSession(sessionInput)
   }, [sessionInput, takeSession])
 
+  /** Retry audio transcription for an existing workspace. */
   const handleRetry = useCallback(async () => {
+    if (!canUseAudioTools) {
+      return
+    }
     detailRequestRef.current = bumpDetailRequest(detailRequestRef.current)
     try {
       const next = (await ipcServices.transcript.retry(downloadId)) as TranscriptSnapshotView
@@ -771,12 +879,15 @@ export function TranscriptPage() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('transcript.retryFailed'))
     }
-  }, [applyLoaded, downloadId, t])
+  }, [applyLoaded, canUseAudioTools, downloadId, t])
 
   /**
    * Start local ASR from the idle empty state or the no-speech "transcribe anyway" action.
    */
   const handleForce = useCallback(async () => {
+    if (!canUseAudioTools) {
+      return
+    }
     setHoldingAsrIdle(false)
     detailRequestRef.current = bumpDetailRequest(detailRequestRef.current)
     try {
@@ -789,7 +900,34 @@ export function TranscriptPage() {
       setHoldingAsrIdle(true)
       toast.error(error instanceof Error ? error.message : t('transcript.retryFailed'))
     }
-  }, [applyLoaded, downloadId, t])
+  }, [applyLoaded, canUseAudioTools, downloadId, t])
+
+  /** Open the workspace and request a transcript for this playable output. */
+  const handleStartAsr = useCallback(async () => {
+    if (startingAsr || transcriptLoading || !capabilities.canTranscribeOnDemand) {
+      return
+    }
+    setTranscriptRequested(true)
+    setStartingAsr(true)
+    try {
+      const next = (await ipcServices.transcript.start({ downloadId })) as TranscriptSnapshotView
+      applyLoaded(next)
+    } catch (error) {
+      setTranscriptRequested(false)
+      toast.error(
+        error instanceof Error ? error.message : t('notifications.transcriptionStartFailed')
+      )
+    } finally {
+      setStartingAsr(false)
+    }
+  }, [
+    applyLoaded,
+    capabilities.canTranscribeOnDemand,
+    downloadId,
+    startingAsr,
+    t,
+    transcriptLoading
+  ])
 
   /**
    * Switch captions language, or hold the AI transcript idle empty state until the user starts ASR.
@@ -856,14 +994,15 @@ export function TranscriptPage() {
     setExportOpen(true)
   }, [])
 
-  const noSpeech = holdingAsrIdle ? false : snapshot?.listState === 'no-speech'
-  const failed = holdingAsrIdle
-    ? false
-    : needsTranscriptRetry(
-        snapshot?.listState ?? 'none',
-        Boolean(snapshot?.record),
-        segments.length
-      )
+  const noSpeech = holdingAsrIdle || startingAsr ? false : snapshot?.listState === 'no-speech'
+  const failed =
+    holdingAsrIdle || startingAsr
+      ? false
+      : needsTranscriptRetry(
+          snapshot?.listState ?? 'none',
+          Boolean(snapshot?.record),
+          segments.length
+        )
   const ready = workspace.ready
   const selectedTranscriptSource = sources.find((source) => source.selected)
   const transcriptLanguage =
@@ -875,53 +1014,59 @@ export function TranscriptPage() {
     snapshot?.sourceKind === 'asr' || selectedTranscriptSource?.auto ? 'ai' : 'human'
   const fromCaptions = viewingCaptions
   const canStartAsr =
-    holdingAsrIdle ||
-    shouldOfferAsrStart({
-      failed,
-      noSpeech,
-      ready,
-      running,
-      selectedSourceKind
-    })
+    canUseAudioTools &&
+    !startingAsr &&
+    (holdingAsrIdle ||
+      shouldOfferAsrStart({
+        failed,
+        noSpeech,
+        ready,
+        running,
+        selectedSourceKind
+      }))
   const sourceSwitch =
     sources.length > 1 ? (
       <TranscriptSourceSwitch onSelect={(key) => void handleSelectSource(key)} sources={sources} />
     ) : null
 
   const header = useMemo(
-    () => (
-      <TranscriptHeader
-        backLabel={t('transcript.back')}
-        canExport={Boolean(ready && segments.length > 0)}
-        canForce={noSpeech}
-        canUpgrade={Boolean(mediaPath && !fromCaptions)}
-        captionsCollapsed={captionsCollapsed}
-        collapseLabel={t('transcript.collapsePanel')}
-        expandLabel={t('transcript.expandPanel')}
-        exportLabel={t('transcript.export.action')}
-        failed={failed}
-        onBack={handleBack}
-        onExport={handleExport}
-        onForce={() => void handleForce()}
-        onRetry={() => void handleRetry()}
-        onToggleCaptions={toggleCaptions}
-        onUpgrade={() => setUpgradeOpen(true)}
-        retryLabel={t('transcript.retry')}
-        sourceKind={snapshot?.sourceKind}
-        sourceLabel={
-          fromCaptions
-            ? t('transcript.sourceCaptions')
-            : ready
-              ? t('transcript.sourceAi')
-              : undefined
-        }
-        sourceSwitch={sourceSwitch}
-        stillTranscribeLabel={t('transcript.stillTranscribe')}
-        title={title}
-        upgradeLabel={t('transcript.changeModel')}
-      />
-    ),
+    () =>
+      isTranscriptWorkspace ? (
+        <TranscriptHeader
+          backLabel={t('transcript.back')}
+          canExport={Boolean(ready && segments.length > 0)}
+          canForce={noSpeech && canUseAudioTools}
+          canUpgrade={canUseAudioTools && !fromCaptions && !startingAsr}
+          captionsCollapsed={captionsCollapsed}
+          collapseLabel={t('transcript.collapsePanel')}
+          expandLabel={t('transcript.expandPanel')}
+          exportLabel={t('transcript.export.action')}
+          failed={failed && canUseAudioTools}
+          onBack={handleBack}
+          onExport={handleExport}
+          onForce={() => void handleForce()}
+          onRetry={() => void handleRetry()}
+          onToggleCaptions={toggleCaptions}
+          onUpgrade={() => setUpgradeOpen(true)}
+          retryLabel={t('transcript.retry')}
+          sourceKind={snapshot?.sourceKind}
+          sourceLabel={
+            fromCaptions
+              ? t('transcript.sourceCaptions')
+              : ready
+                ? t('transcript.sourceAi')
+                : undefined
+          }
+          sourceSwitch={sourceSwitch}
+          stillTranscribeLabel={t('transcript.stillTranscribe')}
+          title={title}
+          upgradeLabel={t('transcript.changeModel')}
+        />
+      ) : (
+        <DetailHeader backLabel={t('transcript.back')} onBack={handleBack} title={title} />
+      ),
     [
+      canUseAudioTools,
       captionsCollapsed,
       failed,
       fromCaptions,
@@ -929,12 +1074,13 @@ export function TranscriptPage() {
       handleExport,
       handleForce,
       handleRetry,
-      mediaPath,
+      isTranscriptWorkspace,
       noSpeech,
       ready,
       segments.length,
       snapshot?.sourceKind,
       sourceSwitch,
+      startingAsr,
       t,
       title,
       toggleCaptions
@@ -960,9 +1106,36 @@ export function TranscriptPage() {
     speakerName
   ])
 
+  const fileInfo: TranscriptInfoFields = {
+    ...downloadFieldsForInfo(download, t),
+    channel: download?.channel || download?.uploader || null,
+    durationMs: durationMs > 0 ? durationMs : (download?.duration ?? 0) * 1000,
+    fileName: fileNameFromPath(mediaPath) ?? download?.savedFileName,
+    fileSize:
+      download?.mediaTransform?.outputSizeBytes ??
+      download?.fileSize ??
+      download?.selectedFormat?.filesize ??
+      download?.selectedFormat?.filesize_approx ??
+      null,
+    segmentCount: 0,
+    speakerCount: 0,
+    url: download?.url
+  }
+  const player =
+    ownsPlayer || !session?.started ? (
+      <TranscriptPlaybackSlot className="contents" slot="page" />
+    ) : (
+      <TranscriptPlaybackStandby
+        isAudio={isAudio}
+        onPlay={handlePlayThis}
+        subtitle={subtitle}
+        thumbnail={thumbnail}
+        title={title}
+      />
+    )
   const mediaPane = (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      {isSubtitleOnly ? null : (
+      {capabilities.hasPlayableMedia ? (
         <div
           className={
             isAudio
@@ -972,62 +1145,91 @@ export function TranscriptPage() {
               : 'min-h-0 w-full min-w-0 shrink overflow-hidden'
           }
         >
-          {ownsPlayer || !session?.started ? (
-            <TranscriptPlaybackSlot className="contents" slot="page" />
-          ) : (
-            <TranscriptPlaybackStandby
-              isAudio={isAudio}
-              onPlay={handlePlayThis}
-              subtitle={subtitle}
-              thumbnail={thumbnail}
-              title={title}
-            />
-          )}
+          {player}
         </div>
-      )}
+      ) : null}
       <TranscriptSpeakersPane
-        canAdjustSpeakers={Boolean(
-          mediaPath && ready && !isInProgressTranscript(snapshot?.listState ?? 'none')
-        )}
-        compact={!(isWide || isSubtitleOnly)}
+        canAdjustSpeakers={
+          canUseAudioTools && ready && !isInProgressTranscript(snapshot?.listState ?? 'none')
+        }
+        compact={isWide === false && capabilities.hasPlayableMedia}
         currentSpeakerId={currentSegment?.speakerId ?? null}
         currentTimeMs={currentTimeMs}
         durationMs={durationMs}
         info={{
-          ...downloadFieldsForInfo(download, t),
+          ...fileInfo,
           asrTier: snapshot?.record?.asrTier ?? snapshot?.asrTier,
-          channel: download?.channel || download?.uploader || null,
           createdAt: snapshot?.record?.createdAt ?? snapshot?.updatedAt ?? null,
-          durationMs: durationMs > 0 ? durationMs : (download?.duration ?? 0) * 1000,
-          fileName: download?.savedFileName ?? fileNameFromPath(snapshot?.sourceFilePath),
-          fileSize:
-            download?.fileSize ??
-            download?.selectedFormat?.filesize ??
-            download?.selectedFormat?.filesize_approx ??
-            null,
           language: snapshot?.record?.language ?? null,
           segmentCount: segments.length,
           sourceKind: snapshot?.sourceKind ?? null,
-          speakerCount: speakers.length,
-          url: download?.url ?? null
+          speakerCount: speakers.length
         }}
         onAdjustSpeakers={() => setSpeakerCountOpen(true)}
         onSeek={seek}
         resolveSpeaker={speakerName}
         segments={segments}
-        showTopBorder={!isSubtitleOnly}
+        showTopBorder={capabilities.hasPlayableMedia}
         speakers={speakers}
       />
     </div>
   )
 
+  const fallbackHeader = chrome ? null : (
+    <DragRegion className="flex h-12 shrink-0 items-center gap-2 border-border/60 border-b px-3">
+      {header}
+    </DragRegion>
+  )
+
+  const loadingMedia =
+    checkingMedia || (transcriptLoading && !filePath && download?.status === 'completed')
+
+  if (!isTranscriptWorkspace) {
+    return (
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        {fallbackHeader}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 sm:p-6">
+            {loadingMedia ? (
+              <p className="text-muted-foreground text-sm" role="status">
+                {t('download.loading')}
+              </p>
+            ) : capabilities.mode === 'media-result' && mediaPath ? (
+              <>
+                <div
+                  className={
+                    isAudio
+                      ? 'min-h-48 overflow-hidden rounded-lg'
+                      : 'aspect-video min-h-0 overflow-hidden rounded-lg bg-black'
+                  }
+                >
+                  {player}
+                </div>
+                <MediaTransformSummaryCard
+                  capabilities={capabilities}
+                  download={download}
+                  loadingTranscript={transcriptLoading}
+                  mediaPath={mediaPath}
+                  onGenerateTranscript={() => void handleStartAsr()}
+                />
+                <div className="overflow-hidden rounded-lg border bg-card">
+                  <TranscriptInfoPane {...fileInfo} />
+                </div>
+              </>
+            ) : download ? (
+              <TaskStatusDetailView download={download} info={fileInfo} thumbnail={thumbnail} />
+            ) : (
+              <p className="text-muted-foreground text-sm">{t('download.noItems')}</p>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      {chrome ? null : (
-        <DragRegion className="flex h-12 items-center gap-2 border-border/60 border-b px-3">
-          {header}
-        </DragRegion>
-      )}
+      {fallbackHeader}
       <TranscriptSplit
         captions={
           <TranscriptSidePanel
@@ -1040,7 +1242,7 @@ export function TranscriptPage() {
             hasStoredTranscript={!holdingAsrIdle && Boolean(snapshot?.record)}
             noSpeech={noSpeech}
             noSpeechDetail={t('transcript.noSpeechDetail')}
-            onCancel={running ? () => void handleCancel() : undefined}
+            onCancel={workspace.running ? () => void handleCancel() : undefined}
             onOpenDownload={(id, conversation) => {
               void navigate({
                 params: { downloadId: id },
@@ -1050,7 +1252,7 @@ export function TranscriptPage() {
                 to: '/downloads/$downloadId/transcript'
               })
             }}
-            onRetry={failed ? () => void handleRetry() : undefined}
+            onRetry={failed && canUseAudioTools ? () => void handleRetry() : undefined}
             onRouteTabChange={onRouteTabChange}
             onSeek={seek}
             onStart={canStartAsr ? () => void handleForce() : undefined}
@@ -1062,7 +1264,11 @@ export function TranscriptPage() {
             routeThreadId={routeThreadId}
             running={running}
             runningLabel={t(
-              transcriptProgressLabelKey(snapshot?.listState, snapshot?.stage, segments.length > 0)
+              transcriptProgressLabelKey(
+                startingAsr ? 'queued' : snapshot?.listState,
+                snapshot?.stage,
+                segments.length > 0
+              )
             )}
             segments={segments}
             sourceByline={sourceByline}
@@ -1073,7 +1279,7 @@ export function TranscriptPage() {
             sourceUrl={download?.url ?? null}
             speakers={speakers}
             stage={
-              snapshot?.listState === 'queued'
+              startingAsr || snapshot?.listState === 'queued'
                 ? 'queued'
                 : snapshot?.listState === 'retry-scheduled'
                   ? 'retry-scheduled'
@@ -1108,7 +1314,7 @@ export function TranscriptPage() {
         downloadId={downloadId}
         onOpenChange={setUpgradeOpen}
         onUpgraded={(next) => applyLoaded(next)}
-        open={upgradeOpen}
+        open={upgradeOpen && canUseAudioTools}
       />
       <SpeakerCountDialog
         currentCount={snapshot?.speakerCount}
@@ -1117,7 +1323,7 @@ export function TranscriptPage() {
         onUpdated={(next) => {
           applyLoaded(next)
         }}
-        open={speakerCountOpen}
+        open={speakerCountOpen && canUseAudioTools}
       />
     </div>
   )

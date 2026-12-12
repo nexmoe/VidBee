@@ -15,7 +15,9 @@ import {
   SelectValue
 } from '@renderer/components/ui/select'
 import { useCloudAccount } from '@renderer/hooks/use-cloud-account'
+import { trackDesktopEvent } from '@renderer/lib/desktop-analytics'
 import { ipcServices } from '@renderer/lib/ipc'
+import { openDesktopPricing } from '@renderer/lib/pricing'
 import type { AppSettings } from '@shared/types'
 import type { CloudTranscriptionCatalog } from '@vidbee/transcription/cloud'
 import { useEffect, useState } from 'react'
@@ -62,12 +64,24 @@ export function CloudTranscriptionSettings({
   }, [user, refresh])
   const model = catalog?.models.find((item) => item.id === settings.cloudTranscriptionModelId)
   const number = new Intl.NumberFormat(i18n.language)
+  const creditsExhausted = Boolean(credits && credits.remainingCredits <= 0)
   /** Report sign-in failures through the existing account feedback UI. */
   const signIn = async (): Promise<void> => {
     try {
       await window.requestAuth()
     } catch {
       toast.error(t('settings.account.error'))
+    }
+  }
+  /** Open localized pricing directly for the signed-in Cloud transcription account. */
+  const openPricing = async (): Promise<void> => {
+    if (!user) {
+      return
+    }
+    trackDesktopEvent('cloud_upgrade_clicked', { source: 'cloud_transcription' })
+    const opened = await openDesktopPricing(i18n.language, user.id)
+    if (!opened) {
+      toast.error(t('settings.account.creditsTopUpError'))
     }
   }
   return (
@@ -122,16 +136,25 @@ export function CloudTranscriptionSettings({
               <ItemDescription>{t('settings.cloudTranscription.modelUnavailable')}</ItemDescription>
             ) : null}
           </ItemContent>
-          <ItemActions>
+          <ItemActions className="flex-wrap">
             {user ? null : (
               <Button disabled={loading} onClick={() => void signIn()} size="sm" variant="outline">
                 {t('settings.account.signIn')}
               </Button>
             )}
             {user ? (
-              <Button onClick={onOpenAccount} size="sm" variant="outline">
-                {t('settings.account.creditsTopUp')}
-              </Button>
+              <>
+                <Button
+                  onClick={() => void openPricing()}
+                  size="sm"
+                  variant={creditsExhausted ? 'default' : 'outline'}
+                >
+                  {t('settings.account.upgradePlan')}
+                </Button>
+                <Button onClick={onOpenAccount} size="sm" variant="outline">
+                  {t('settings.account.inviteTitle')}
+                </Button>
+              </>
             ) : null}
             {catalog ? (
               <Select

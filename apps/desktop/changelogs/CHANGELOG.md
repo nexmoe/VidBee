@@ -5,6 +5,17 @@ For full release notes, see [GitHub Releases](https://github.com/nexmoe/VidBee/r
 
 ## [Unreleased]
 
+## [v2.6.0](https://github.com/nexmoe/VidBee/releases/tag/v2.6.0) - 2026-12-05
+
+### What's New
+- Manage VidBee Cloud subscriptions directly in Account settings: view your current plan, concurrent Cloud stream limit, renewal dates, and scheduled changes, open the billing portal, resume canceled plans, or jump straight to plans and invitations when credits or concurrent limits run low.
+- Start downloads, transcripts, summaries, mindmaps, format conversions, and video compression straight from the redesigned Home input bar with link previews and drag-and-drop support.
+- Switch the library between list and masonry views, track active downloads, conversions, transcripts, and AI runs together, and inspect dedicated Media Result and Task Status pages.
+
+### Improvements
+- Significantly reduced desktop installer size by downloading local speech runtimes on demand and slimming packaged assets.
+- Select and copy text smoothly across standalone and video AI chats, and automatically clean up leftover temporary download files.
+
 ## [v2.5.0](https://github.com/nexmoe/VidBee/releases/tag/v2.5.0) - 2026-11-21
 
 ### What's New

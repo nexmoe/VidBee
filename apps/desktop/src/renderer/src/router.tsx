@@ -68,7 +68,6 @@ const HomeRoute = () => {
       onOpenAbout={chrome.onOpenAbout}
       onOpenCookiesSettings={chrome.onOpenCookiesSettings}
       onOpenSettings={chrome.onOpenSettings}
-      onOpenSupportedSites={chrome.onOpenSupportedSites}
     />
   )
 }

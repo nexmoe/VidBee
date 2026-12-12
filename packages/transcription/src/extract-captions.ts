@@ -37,9 +37,16 @@ export const ffprobePathFromFfmpeg = (ffmpegPath: string): string =>
  * @param bin Executable path.
  * @param args Command arguments.
  * @param timeoutMs Kill the process after this many milliseconds.
+ * @param signal Abort and reap the caption process when its source is removed.
  */
-const runCaptured = (bin: string, args: string[], timeoutMs: number): Promise<string> =>
+const runCaptured = (
+  bin: string,
+  args: string[],
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<string> =>
   new Promise((resolve, reject) => {
+    signal?.throwIfAborted()
     const child = spawn(bin, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       ...backgroundChildSpawnOptions()
@@ -47,9 +54,15 @@ const runCaptured = (bin: string, args: string[], timeoutMs: number): Promise<st
     lowerChildPriority(child.pid)
     let stdout = ''
     let stderr = ''
+    let timedOut = false
+    /** Stop the owned child and let close settle the caller. */
+    const abort = (): void => {
+      child.kill('SIGKILL')
+    }
+    signal?.addEventListener('abort', abort, { once: true })
     const timer = setTimeout(() => {
-      child.kill('SIGTERM')
-      reject(new Error(`${bin} timed out after ${timeoutMs}ms`))
+      timedOut = true
+      abort()
     }, timeoutMs)
     child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString()
@@ -57,17 +70,24 @@ const runCaptured = (bin: string, args: string[], timeoutMs: number): Promise<st
     child.stderr.on('data', (chunk: Buffer) => {
       stderr += chunk.toString()
     })
+    let spawnError: Error | undefined
     child.on('error', (error) => {
-      clearTimeout(timer)
-      reject(error)
+      spawnError = error
     })
     child.on('close', (code) => {
       clearTimeout(timer)
-      if (code === 0) {
+      signal?.removeEventListener('abort', abort)
+      if (signal?.aborted) {
+        reject(signal.reason)
+      } else if (timedOut) {
+        reject(new Error(`${bin} timed out after ${timeoutMs}ms`))
+      } else if (spawnError) {
+        reject(spawnError)
+      } else if (code === 0) {
         resolve(stdout)
-        return
+      } else {
+        reject(new Error(`${bin} failed (exit ${code}): ${stderr.slice(-500)}`))
       }
-      reject(new Error(`${bin} failed (exit ${code}): ${stderr.slice(-500)}`))
     })
   })
 
@@ -83,6 +103,7 @@ export const extractEmbeddedCaptionTracks = async (input: {
   ffmpegPath: string
   filePath: string
   preferredLanguages?: string[]
+  signal?: AbortSignal
 }): Promise<ExtractedCaptionTrack[]> => {
   if (!(existsSync(input.ffmpegPath) && existsSync(input.filePath))) {
     return []
@@ -106,7 +127,8 @@ export const extractEmbeddedCaptionTracks = async (input: {
         'json',
         input.filePath
       ],
-      BITMAP_PROBE_TIMEOUT_MS
+      BITMAP_PROBE_TIMEOUT_MS,
+      input.signal
     )
     parsed = JSON.parse(raw) as { streams?: FfprobeStream[] }
   } catch {
@@ -133,6 +155,9 @@ export const extractEmbeddedCaptionTracks = async (input: {
     .map((item) => item.stream)
   const tracks: ExtractedCaptionTrack[] = []
   for (const stream of streams) {
+    if (input.signal?.aborted) {
+      return []
+    }
     if (typeof stream.index !== 'number') {
       continue
     }
@@ -150,7 +175,8 @@ export const extractEmbeddedCaptionTracks = async (input: {
           'webvtt',
           'pipe:1'
         ],
-        EXTRACT_TIMEOUT_MS
+        EXTRACT_TIMEOUT_MS,
+        input.signal
       )
       if (!text.trim()) {
         continue

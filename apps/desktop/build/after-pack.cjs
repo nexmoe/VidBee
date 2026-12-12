@@ -3,9 +3,8 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { getRawHeader } = require('@electron/asar')
 const {
-  pruneSherpaNatives,
-  resolveUnpackedNodeModules,
-  sherpaNativePackageName,
+  assertPackagedSherpa,
+  resolvePackagedResources,
   toArchName
 } = require('../scripts/sherpa-natives.cjs')
 
@@ -17,14 +16,12 @@ const LIPO_ARCH_BY_ELECTRON_ARCH = {
 const SIGN_ALWAYS = [
   'yt-dlp_macos',
   path.join('ffmpeg', 'ffmpeg'),
-  path.join('ffmpeg', 'ffprobe')
+  path.join('ffmpeg', 'ffprobe'),
+  path.join('quickjs', 'qjs')
 ]
 
-const BINARIES = [...SIGN_ALWAYS, path.join('node', 'node')]
-
-// Official Node ships DWARF; strip -x is safe after re-sign. Never strip yt-dlp
-// (PyInstaller payload) or ffmpeg/ffprobe (already stripped, zero savings).
-const STRIP_BINARIES = [path.join('node', 'node')]
+const BINARIES = SIGN_ALWAYS
+const STRIP_BINARIES = []
 
 /** Fail packaging when source files or duplicated runtime tools enter app.asar. */
 const assertPackagedAppFiles = (archivePath) => {
@@ -191,20 +188,13 @@ const resolveBinaryResourcesPath = (appBundle) => {
   )
 }
 
+/** Verify the package layout and sign native macOS tools after thinning. */
 exports.default = async function afterPack(context) {
   const { log } = await import('@vidbee/logger/script')
 
-  const keepSherpa = sherpaNativePackageName(context.electronPlatformName, context.arch)
-  const unpackedNodeModules = resolveUnpackedNodeModules(context)
-  if (!unpackedNodeModules) {
-    throw new Error(
-      `afterPack: could not locate unpacked node_modules in ${context.appOutDir}`
-    )
-  }
-  assertPackagedAppFiles(
-    path.join(path.dirname(path.dirname(unpackedNodeModules)), 'app.asar')
-  )
-  pruneSherpaNatives(unpackedNodeModules, keepSherpa, log)
+  const packagedResources = resolvePackagedResources(context)
+  assertPackagedAppFiles(path.join(packagedResources, 'app.asar'))
+  assertPackagedSherpa(packagedResources)
 
   if (context.electronPlatformName !== 'darwin') {
     return
