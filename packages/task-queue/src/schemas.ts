@@ -71,6 +71,21 @@ export const DownloadCookieSourceSchema = z.object({
 })
 
 export const TaskOutputSchema = z.object({
+  mediaTransform: z
+    .object({
+      operation: z.enum(['extract-audio', 'trim', 'convert', 'compress-video']),
+      sourceSizeBytes: z.number().int().nonnegative().optional(),
+      outputSizeBytes: z.number().int().nonnegative().optional(),
+      sourceFormat: z.string().optional(),
+      outputFormat: z.string().optional(),
+      startSeconds: z.number().nonnegative().optional(),
+      durationSeconds: z.number().nonnegative().optional(),
+      targetSizeBytes: z.number().int().positive().optional(),
+      hasAudio: z.boolean().optional(),
+      hasVideo: z.boolean().optional()
+    })
+    .optional(),
+  hasAudioTrack: z.boolean().optional(),
   cookieSources: z.array(DownloadCookieSourceSchema).optional(),
   filePath: z.string(),
   size: z.number().int().nonnegative(),
@@ -91,6 +106,10 @@ export const TaskOutputSchema = z.object({
 })
 
 export const TaskProgressSchema = z.object({
+  stage: z.string().nullish(),
+  stepIndex: z.number().int().positive().nullish(),
+  stepTotal: z.number().int().positive().nullish(),
+  indeterminate: z.boolean().nullish(),
   percent: z.number().min(0).max(1).nullable(),
   bytesDownloaded: z.number().int().nullable(),
   bytesTotal: z.number().int().nullable(),

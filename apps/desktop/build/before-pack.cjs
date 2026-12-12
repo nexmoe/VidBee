@@ -1,15 +1,6 @@
 const fs = require('node:fs')
 const path = require('node:path')
-const {
-  sherpaNativePackageName,
-  toArchName
-} = require('../scripts/sherpa-natives.cjs')
-
-const desktopPackage = require('../package.json')
-
-const SHERPA_PACKAGES = Object.keys(desktopPackage.optionalDependencies || {}).filter(
-  (name) => name.startsWith('sherpa-onnx-') && name !== 'sherpa-onnx-node'
-)
+const { toArchName } = require('../scripts/sherpa-natives.cjs')
 
 const SQLITE_PREBUILDS = [
   'darwin-arm64',
@@ -92,21 +83,16 @@ const sqlitePrebuildName = (electronPlatformName, arch) =>
   `${electronPlatformName}-${toArchName(arch)}`
 
 /**
- * File globs that drop natives for other OS/arch from this pack's asar.
+ * Drop all downloaded Sherpa packages and prebuilds for other targets.
  * @param {string} electronPlatformName
  * @param {string | number} arch
  * @returns {string[]}
  */
 const extraFileIgnores = (electronPlatformName, arch) => {
-  const keepSherpa = sherpaNativePackageName(electronPlatformName, arch)
   const keepSqlite = sqlitePrebuildName(electronPlatformName, arch)
-  const ignores = []
-
-  for (const name of SHERPA_PACKAGES) {
-    if (name !== keepSherpa) {
-      ignores.push(`!node_modules/${name}{,/**}`)
-    }
-  }
+  const ignores = ['darwin', 'linux', 'win'].map(
+    (platform) => `!node_modules/sherpa-onnx-${platform}-*{,/**}`
+  )
 
   for (const name of SQLITE_PREBUILDS) {
     if (name !== keepSqlite) {
@@ -164,7 +150,6 @@ exports.default = async function beforePack(context) {
 
 exports.PACKAGING_FILE_IGNORES = PACKAGING_FILE_IGNORES
 exports.appendFileIgnores = appendFileIgnores
-exports.SHERPA_PACKAGES = SHERPA_PACKAGES
 exports.SQLITE_PREBUILDS = SQLITE_PREBUILDS
 exports.extraFileIgnores = extraFileIgnores
 exports.removeOutSourcemaps = removeOutSourcemaps

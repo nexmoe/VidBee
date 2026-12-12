@@ -39,6 +39,21 @@ export function buildLocalizedVidBeeUrl(pathname: string, language: string): str
 }
 
 /**
+ * Build the localized VidBee pricing URL tagged for Desktop checkout return.
+ * @param language - Current desktop language code
+ * @param accountId - Signed-in desktop account ID to bind checkout, when known
+ * @returns Localized pricing URL with desktop return and UTM parameters
+ */
+export function buildDesktopPricingUrl(language: string, accountId?: string | null): string {
+  const url = new URL(buildLocalizedVidBeeUrl('/pricing/', language))
+  url.searchParams.set('from', 'desktop')
+  if (accountId?.trim()) {
+    url.searchParams.set('account', accountId.trim())
+  }
+  return withDesktopUtm(url.toString())
+}
+
+/**
  * Append desktop UTM parameters to any absolute URL.
  * @param url - Target URL to tag
  * @returns URL with utm_source/utm_medium, or the original string if parsing fails

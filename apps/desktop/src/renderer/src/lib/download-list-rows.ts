@@ -19,16 +19,26 @@ export interface DownloadListPlaylistRow {
 
 export type DownloadListRow = DownloadListTaskRow | DownloadListPlaylistRow
 
+interface DownloadListSectionRow {
+  kind: 'section'
+  key: 'section:active'
+  label: 'active'
+  count: number
+}
+
+export type DownloadListDisplayRow = DownloadListRow | DownloadListSectionRow
+
 /** Filtered task position before playlist expansion hides any rows. */
 export interface DownloadListLocation {
   groupId: string | null
   expandedRowIndex: number
 }
 
-export interface DownloadListModel {
-  rows: DownloadListRow[]
+export interface DownloadListModel<Row extends DownloadListDisplayRow = DownloadListRow> {
+  rows: Row[]
   locations: Map<string, DownloadListLocation>
   rowIndexById: Map<string, number>
+  recordIds: Set<string>
   matchingIds: Set<string>
   contextIds: Set<string>
 }
@@ -48,7 +58,7 @@ const appendTasks = (
   record: DownloadRecord,
   depth: number,
   children: Map<string, DownloadRecord[]>,
-  rows: DownloadListRow[],
+  rows: DownloadListDisplayRow[],
   locations: Map<string, DownloadListLocation> | null,
   groupId: string | null
 ): void => {
@@ -119,29 +129,59 @@ const groupRoots = (
   return { groups, order }
 }
 
-/**
- * Build visible rows plus a pre-expand id index.
- * Collapsed playlist members stay in `locations` so transfer can expand that one group.
- */
-export const buildDownloadListModel = (input: {
+interface DownloadListInput {
   records: DownloadRecord[]
   filtered: DownloadRecord[]
   contexts: DownloadRecord[]
   isExpanded: (groupId: string) => boolean
-}): DownloadListModel => {
+}
+
+/** Build rows for layouts that only support tasks and playlists. */
+export function buildDownloadListModel(
+  input: DownloadListInput & { activeIds?: undefined }
+): DownloadListModel
+/** Build rows with an optional section for active single tasks. */
+export function buildDownloadListModel(
+  input: DownloadListInput & { activeIds?: ReadonlySet<string> }
+): DownloadListModel<DownloadListDisplayRow>
+/**
+ * Build visible rows plus a pre-expand id index.
+ * Collapsed playlist members stay in `locations` so transfer can expand that one group.
+ */
+export function buildDownloadListModel(
+  input: DownloadListInput & { activeIds?: ReadonlySet<string> }
+): DownloadListModel<DownloadListDisplayRow> {
   const tree = buildDownloadTaskTree(input.records, input.filtered, input.contexts)
-  const { groups, order } = groupRoots(tree.roots)
+  const activeRoots: DownloadRecord[] = []
+  const remainingRoots: DownloadRecord[] = []
+  for (const root of tree.roots) {
+    const target = !root.playlistId && input.activeIds?.has(root.id) ? activeRoots : remainingRoots
+    target.push(root)
+  }
+  const { groups, order } = groupRoots(remainingRoots)
   const locations = new Map<string, DownloadListLocation>()
-  const expandedRows: DownloadListRow[] = []
-  const rows: DownloadListRow[] = []
+  const expandedRows: DownloadListDisplayRow[] = []
+  const rows: DownloadListDisplayRow[] = []
 
   /**
    * Walk groups once for the full index and once for the rows currently expanded.
    */
-  const walk = (collectLocations: boolean, into: DownloadListRow[]): void => {
+  const walk = (collectLocations: boolean, into: DownloadListDisplayRow[]): void => {
+    const taskLocations = collectLocations ? locations : null
+    if (activeRoots.length > 0) {
+      into.push({
+        kind: 'section',
+        key: 'section:active',
+        label: 'active',
+        count: activeRoots.length
+      })
+      for (const record of activeRoots) {
+        appendTasks(record, 0, tree.children, into, taskLocations, null)
+      }
+    }
     for (const item of order) {
       if (item.type === 'single') {
-        appendTasks(item.record, 0, tree.children, into, collectLocations ? locations : null, null)
+        appendTasks(item.record, 0, tree.children, into, taskLocations, null)
         continue
       }
       const group = groups.get(item.id)
@@ -160,7 +200,7 @@ export const buildDownloadListModel = (input: {
         continue
       }
       for (const record of group.records) {
-        appendTasks(record, 0, tree.children, into, collectLocations ? locations : null, group.id)
+        appendTasks(record, 0, tree.children, into, taskLocations, group.id)
       }
     }
   }
@@ -174,10 +214,12 @@ export const buildDownloadListModel = (input: {
       rowIndexById.set(row.record.id, index)
     }
   }
+  const recordIds = new Set(input.records.map((record) => record.id))
   return {
     contextIds: tree.contextIds,
     locations,
     matchingIds: tree.matchingIds,
+    recordIds,
     rowIndexById,
     rows
   }

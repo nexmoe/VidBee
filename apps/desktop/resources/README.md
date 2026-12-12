@@ -70,10 +70,12 @@ ffmpeg is required for merging audio/video streams and audio extraction. ffprobe
 - You can override the lookup path via `FFMPEG_PATH`. It must point to a directory containing both `ffmpeg` and `ffprobe`.
 - File sizes: ~40-80 MB per ffmpeg build (ffmpeg + ffprobe)
 
-## JS Runtime (Node)
+## JavaScript Runtimes for yt-dlp
 
-yt-dlp EJS uses an external JavaScript runtime. VidBee reuses the bundled official Node LTS at `resources/node/` (also used by the transcription worker). Do not bundle a separate Deno binary.
+Desktop uses its Electron executable in Node mode for yt-dlp EJS. On macOS it prefers the Electron Helper. The packaged QuickJS-ng executable at `resources/quickjs/qjs` (`qjs.exe` on Windows) remains available when the Electron permission probe fails.
 
-At runtime, Desktop copies yt-dlp into a writable `userData` kernel so the signed app bundle is not mutated, then silently checks the official Stable channel. Only the active managed copy is kept; older kernels are deleted after a newer one is activated. Node stays on the packaged LTS lock.
+`pnpm run setup` installs the checksum-locked QuickJS-ng release. On macOS, `VIDBEE_MAC_QUICKJS_MODE=universal` or `VIDBEE_MAC_FFMPEG_MODE=universal` installs both architectures. The macOS pack hook thins and signs QuickJS for each app architecture.
 
-You can override the EJS runtime path via `YTDLP_JS_RUNTIME_PATH` if needed.
+Desktop copies yt-dlp into a writable `userData` kernel and checks the official Stable channel in the background. Only the active managed copy is kept. The JavaScript runtimes are resolved from the app at startup. Local transcription resolves its worker through its existing runtime discovery.
+
+Set `YTDLP_JS_RUNTIME` to select another runtime, or to `none` to omit Desktop's runtime arguments. Set `YTDLP_JS_RUNTIME_PATH` to use a custom executable.

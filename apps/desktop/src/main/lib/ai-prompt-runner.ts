@@ -521,7 +521,8 @@ export const stopPromptRun = (downloadId: string, promptId: string): AiPromptRun
  *
  * @param downloadId Parent download id.
  */
-export const stopPromptRunsForDownload = (downloadId: string): void => {
+export const stopPromptRunsForDownload = async (downloadId: string): Promise<void> => {
+  const pendingAborts: Promise<void>[] = []
   for (const [key, run] of runs) {
     if (run.snapshot.downloadId !== downloadId) {
       continue
@@ -530,9 +531,13 @@ export const stopPromptRunsForDownload = (downloadId: string): void => {
     runs.delete(key)
     if (run.snapshot.status === 'running') {
       run.agent.abort()
-      run.unsubscribe()
+      if (run.abortCompletion) {
+        pendingAborts.push(run.abortCompletion())
+      }
     }
+    run.unsubscribe()
   }
+  await Promise.allSettled(pendingAborts)
 }
 
 /** Abort every active prompt before the Desktop process exits. */

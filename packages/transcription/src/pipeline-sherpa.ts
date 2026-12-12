@@ -20,6 +20,7 @@ import { modelVersion } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import { type PipelineRunInput, report, type TranscriptionPipeline } from './pipeline'
 import { needsPunctuation, type Punctuator, punctuateCues, punctuateWords } from './punctuate'
+import { loadSherpaAddon } from './sherpa-native'
 import {
   assignSpeakersToSegments,
   type PipelineSeed,
@@ -140,11 +141,10 @@ export const splitTurnForAsr = <T extends { startMs: number; endMs: number }>(
   return pieces
 }
 
-const loadAddon = (): SherpaAddon => {
+/** Load the native wrapper with an inference-specific error if the runtime is unavailable. */
+const loadAddon = (modelsDir: string): SherpaAddon => {
   try {
-    // Native addon — resolved only inside the isolated worker.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return require('sherpa-onnx-node') as SherpaAddon
+    return loadSherpaAddon({ modelsDir }) as SherpaAddon
   } catch (err) {
     throw new Error(
       `sherpa-onnx-node native addon is not available: ${err instanceof Error ? err.message : String(err)}`
@@ -194,7 +194,9 @@ export class SherpaTranscriptionPipeline implements TranscriptionPipeline {
     }
 
     report(input, runVad ? 'detecting-speech' : 'recognizing', 0.05)
-    const addon = this.opts.createAddon ? this.opts.createAddon() : loadAddon()
+    const addon = this.opts.createAddon
+      ? this.opts.createAddon()
+      : loadAddon(this.opts.models.modelsDir)
     const wave = readPcmWav(input.wavPath)
     const waveMs = Math.round((wave.samples.length / Math.max(1, wave.sampleRate)) * 1000)
     const durationMs = waveMs > 0 ? waveMs : input.durationMs
@@ -758,7 +760,9 @@ export class SherpaTranscriptionPipeline implements TranscriptionPipeline {
     addon?: SherpaAddon
   ): Promise<Punctuator | null> {
     try {
-      const resolved = addon ?? (this.opts.createAddon ? this.opts.createAddon() : loadAddon())
+      const resolved =
+        addon ??
+        (this.opts.createAddon ? this.opts.createAddon() : loadAddon(this.opts.models.modelsDir))
       if (!resolved.OfflinePunctuation) {
         return null
       }

@@ -71,12 +71,22 @@ export class MemoryPersistAdapter implements PersistAdapter {
   }
 
   async deleteTask(taskId: string): Promise<void> {
-    for (const id of collectDescendantIds(this.tasks, taskId)) {
+    const ids = new Set([...collectDescendantIds(this.tasks, taskId), taskId])
+    for (const id of ids) {
       this.tasks.delete(id)
       this.progress.delete(id)
     }
-    this.tasks.delete(taskId)
-    this.progress.delete(taskId)
+    for (const [id, attempt] of this.attempts) {
+      if (ids.has(attempt.taskId)) {
+        this.attempts.delete(id)
+      }
+    }
+    for (let index = this.journal.length - 1; index >= 0; index -= 1) {
+      const row = this.journal[index]
+      if (row && ids.has(row.taskId)) {
+        this.journal.splice(index, 1)
+      }
+    }
   }
 
   async insertAttempt(input: RecordSpawnInput): Promise<void> {

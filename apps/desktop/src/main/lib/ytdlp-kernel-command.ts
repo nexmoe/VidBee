@@ -21,13 +21,14 @@ export const runKernelCommand: KernelCommandRunner = (
     let aborted = false
     let timedOut = false
     const child = spawn(executable, args, {
-      env: { ...process.env, NO_COLOR: '1' },
+      env: { ...process.env, NO_COLOR: '1', ...options.env },
       shell: false,
       windowsHide: true,
       ...backgroundChildSpawnOptions()
     })
     lowerChildPriority(child.pid)
 
+    /** Interrupt this specific kernel probe. */
     const abort = (): void => {
       aborted = true
       child.kill('SIGKILL')
@@ -37,6 +38,10 @@ export const runKernelCommand: KernelCommandRunner = (
       child.kill('SIGKILL')
     }, options.timeoutMs)
 
+    child.stdin?.on('error', () => {
+      // The child exit and stderr report failures when stdin closes early.
+    })
+    child.stdin?.end(options.stdin)
     child.stdout?.on('data', (chunk: Buffer) => stdout.append(chunk))
     child.stderr?.on('data', (chunk: Buffer) => stderr.append(chunk))
     options.signal?.addEventListener('abort', abort, { once: true })
@@ -60,7 +65,7 @@ export const runKernelCommand: KernelCommandRunner = (
         reject(new Error(`Kernel command timed out after ${options.timeoutMs}ms: ${executable}`))
         return
       }
-      if (code !== 0) {
+      if (code !== 0 && code !== options.allowedExitCode) {
         reject(
           new Error(
             `Kernel command exited with code ${String(code)}: ${executable} ${stderr.get()}`.trim()

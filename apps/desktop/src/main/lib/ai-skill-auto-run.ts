@@ -1,5 +1,6 @@
 import { TRANSCRIBABLE_TASK_KINDS } from '@vidbee/task-queue'
 import { AI_CHAT_PROMPT_ID } from '../../shared/ai-prompts'
+import { readTranscriptWorkflowSkills } from '../../shared/transcript-workflow'
 import { settingsManager } from '../settings'
 import { scopedLoggers } from '../utils/logger'
 import { openAgentThread, sendAgentMessage } from './agent-chat-runner'
@@ -7,8 +8,11 @@ import { aiStore } from './ai-store'
 import { peekDesktopTaskQueueRef } from './queue-ref'
 import type { TranscriptSnapshot } from './transcript-host'
 
-/** Start each opted-in skill once when a completed download has usable subtitles. */
-export function runAutoSkillsForTranscript(snapshot: TranscriptSnapshot): void {
+/** Start requested or opted-in skills once on a usable transcript. */
+export function runAutoSkillsForTranscript(
+  snapshot: TranscriptSnapshot,
+  requestedOnly = false
+): void {
   if (
     snapshot.record?.resultKind !== 'transcript' ||
     !snapshot.record.segments.some((segment) => segment.text.trim())
@@ -19,8 +23,12 @@ export function runAutoSkillsForTranscript(snapshot: TranscriptSnapshot): void {
   if (download?.status !== 'completed' || !TRANSCRIBABLE_TASK_KINDS.has(download.kind)) {
     return
   }
+  const requested = new Set<string>(
+    readTranscriptWorkflowSkills(download.input.options?.transcriptSkills)
+  )
   for (const prompt of aiStore.getSnapshot().prompts) {
-    if (!prompt.autoRun || prompt.skillError || prompt.name === AI_CHAT_PROMPT_ID) {
+    const shouldRun = requested.has(prompt.name) || (!requestedOnly && prompt.autoRun)
+    if (!shouldRun || prompt.skillError || prompt.name === AI_CHAT_PROMPT_ID) {
       continue
     }
     try {

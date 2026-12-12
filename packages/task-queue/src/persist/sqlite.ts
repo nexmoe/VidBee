@@ -145,12 +145,11 @@ export class SqlitePersistAdapter implements PersistAdapter {
   async deleteTask(taskId: string): Promise<void> {
     this.ensureStmts()
     const tx = this.db.transaction((id: string) => {
-      for (const childId of collectDescendantIds(this.stmts.selectChildIds, id)) {
-        this.stmts.deleteAttempts.run(childId)
-        this.stmts.deleteTask.run(childId)
+      for (const removedId of [...collectDescendantIds(this.stmts.selectChildIds, id), id]) {
+        this.stmts.deleteJournal.run(removedId)
+        this.stmts.deleteAttempts.run(removedId)
+        this.stmts.deleteTask.run(removedId)
       }
-      this.stmts.deleteAttempts.run(id)
-      this.stmts.deleteTask.run(id)
     })
     tx.immediate(taskId)
   }
@@ -292,6 +291,7 @@ export class SqlitePersistAdapter implements PersistAdapter {
       upsertProgress: this.db.prepare(SQL_UPSERT_PROGRESS),
       deleteTask: this.db.prepare('DELETE FROM tasks WHERE id = ?'),
       deleteAttempts: this.db.prepare('DELETE FROM attempts WHERE task_id = ?'),
+      deleteJournal: this.db.prepare('DELETE FROM process_journal WHERE task_id = ?'),
       selectChildIds: this.db.prepare('SELECT id FROM tasks WHERE parent_id = ?'),
       insertAttempt: this.db.prepare(SQL_INSERT_ATTEMPT),
       closeAttempt: this.db.prepare(SQL_CLOSE_ATTEMPT),
@@ -339,6 +339,7 @@ interface Stmts {
   upsertProgress: SqliteLikeStatement
   deleteTask: SqliteLikeStatement
   deleteAttempts: SqliteLikeStatement
+  deleteJournal: SqliteLikeStatement
   selectChildIds: SqliteLikeStatement
   insertAttempt: SqliteLikeStatement
   closeAttempt: SqliteLikeStatement

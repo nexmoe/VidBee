@@ -18,6 +18,7 @@ export const subtitleDownloadSchema = z.object({
 })
 
 type SubtitleDownloadOptions = z.output<typeof subtitleDownloadSchema> & {
+  fallbackToAvailableLanguage?: boolean
   languages?: string[]
   title?: string
   customDownloadPath?: string
@@ -40,6 +41,7 @@ export async function downloadSubtitles(
         settingsManager.get('language')
       ))
   const snapshot = await extractRemoteCaptions(url, {
+    fallbackToAvailableLanguage: options.fallbackToAvailableLanguage,
     language,
     languages,
     signal,

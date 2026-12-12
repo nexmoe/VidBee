@@ -33,10 +33,31 @@ export interface RemoteCaptionSnapshot extends ExtensionTranscriptSnapshot {
 }
 
 interface CaptionExtractOptions {
+  fallbackToAvailableLanguage?: boolean
   language?: string
   languages?: readonly string[]
   onProcess?: (child: { kill: () => void; pid?: number }) => void
   signal?: AbortSignal
+}
+
+interface CaptionInfo {
+  author: string
+  duration: number
+  title: string
+  fallbackLanguage?: string
+}
+
+const CAPTION_LANGUAGE_TAG = /^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})*$/i
+
+/** Choose one real track from the extractor's metadata, preferring authored captions. */
+function firstCaptionLanguage(tracks: unknown): string | undefined {
+  if (!tracks || typeof tracks !== 'object') {
+    return undefined
+  }
+  return Object.entries(tracks).find(
+    ([tag, formats]) =>
+      CAPTION_LANGUAGE_TAG.test(tag) && Array.isArray(formats) && formats.length > 0
+  )?.[0]
 }
 
 /** Empty running snapshot used until yt-dlp finishes. */
@@ -74,7 +95,7 @@ function execCaptionExtract(
 ): Promise<{ code: number | null; stderr: string }> {
   signal?.throwIfAborted()
   return new Promise((resolve, reject) => {
-    const proc = ytdlpManager.getInstance().exec(args)
+    const proc = ytdlpManager.getInstance().exec(args, { env: ytdlpManager.getSpawnEnv?.() })
     lowerChildPriority(proc.ytDlpProcess?.pid)
     const stderr = createBoundedTextBuffer()
     proc.ytDlpProcess?.stderr?.on('data', (chunk: Buffer) => stderr.append(chunk))
@@ -123,9 +144,7 @@ function execCaptionExtract(
 }
 
 /** Read title, uploader, and duration from the yt-dlp info JSON sidecar. */
-async function readInfoJson(
-  directory: string
-): Promise<{ author: string; duration: number; title: string }> {
+async function readInfoJson(directory: string): Promise<CaptionInfo> {
   const names = await readdir(directory)
   const name = names.find((item) => item.endsWith('.info.json'))
   if (!name) {
@@ -136,10 +155,14 @@ async function readInfoJson(
       duration?: number
       title?: string
       uploader?: string
+      subtitles?: unknown
+      automatic_captions?: unknown
     }
     return {
       author: typeof payload.uploader === 'string' ? payload.uploader : '',
       duration: Number(payload.duration) || 0,
+      fallbackLanguage:
+        firstCaptionLanguage(payload.subtitles) ?? firstCaptionLanguage(payload.automatic_captions),
       title: typeof payload.title === 'string' ? payload.title : ''
     }
   } catch {
@@ -190,7 +213,12 @@ export async function extractRemoteCaptions(
   const { language = '', signal } = options
   signal?.throwIfAborted()
   if (running >= MAX_RUNNING) {
-    throw new Error('Too many caption downloads are running. Wait for one to finish.')
+    throw Object.assign(
+      new Error('Too many caption downloads are running. Wait for one to finish.'),
+      {
+        code: 'captionBusy'
+      }
+    )
   }
   running += 1
   let directory: string | undefined
@@ -219,16 +247,31 @@ export async function extractRemoteCaptions(
         errorCode
       }
     }
-    const info = await readInfoJson(directory)
-    const tracks = await readSidecarTracks(directory)
+    const { fallbackLanguage, ...info } = await readInfoJson(directory)
+    let tracks = await readSidecarTracks(directory)
     const normalizedAliases = new Set(
       aliases.map((alias) => alias.replaceAll('_', '-').toLowerCase())
     )
-    const selected =
+    let selected =
       pickExtensionCaptionTrack(tracks, language) ??
       tracks.find((track) =>
         normalizedAliases.has(track.language.replaceAll('_', '-').toLowerCase())
       )
+    if (!selected && options.fallbackToAvailableLanguage && fallbackLanguage) {
+      const fallbackArgs = buildCaptionExtractArgs(
+        sourceUrl,
+        path.join(directory, '%(id)s'),
+        { ...settings, writeAutoSubs: true },
+        [fallbackLanguage]
+      )
+      const fallback = await execCaptionExtract(fallbackArgs, options)
+      signal?.throwIfAborted()
+      if (fallback.code === 0) {
+        tracks = await readSidecarTracks(directory)
+        selected =
+          pickExtensionCaptionTrack(tracks, fallbackLanguage) ?? pickExtensionCaptionTrack(tracks)
+      }
+    }
     if (!selected) {
       return {
         ...emptyCaptionSnapshot('error'),

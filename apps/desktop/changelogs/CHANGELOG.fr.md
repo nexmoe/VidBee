@@ -5,6 +5,17 @@ Pour les notes de version complètes, consultez [GitHub Releases](https://github
 
 ## [Unreleased]
 
+## [v2.6.0](https://github.com/nexmoe/VidBee/releases/tag/v2.6.0) - 2026-12-05
+
+### Nouveautés
+- Gérez vos abonnements VidBee Cloud directement dans les paramètres de compte : consultez votre formule, votre limite de flux Cloud simultanés, la date de renouvellement et les changements prévus, ouvrez le portail de facturation, réactivez un abonnement annulé ou accédez directement aux tarifs et invitations lorsque vos crédits ou limites sont atteints.
+- Lancez des téléchargements, transcriptions, résumés, cartes mentales, conversions de format et compressions vidéo directement depuis la nouvelle barre d’accueil avec aperçu des liens et glisser-déposer.
+- Basculez la bibliothèque entre affichage en liste et en mosaïque, suivez ensemble téléchargements, conversions, transcriptions et tâches IA, et consultez des pages dédiées aux résultats média et à l’état des tâches.
+
+### Améliorations
+- Taille de l’installeur fortement réduite grâce au téléchargement à la demande du moteur vocal local et à l’allègement des ressources embarquées.
+- Sélectionnez et copiez plus facilement le texte dans les discussions IA autonomes et vidéo, avec nettoyage automatique des fichiers temporaires de téléchargement.
+
 ## [v2.5.0](https://github.com/nexmoe/VidBee/releases/tag/v2.5.0) - 2026-11-21
 
 ### Nouveautés
