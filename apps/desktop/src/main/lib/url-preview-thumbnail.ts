@@ -321,7 +321,8 @@ const resolveRemotePreviewImageUrl = async (
  * Resolve a best-effort cached local thumbnail URL for a video link shown in the home composer.
  */
 export const resolveUrlPreviewThumbnail = async (
-  rawUrl: string | null | undefined
+  rawUrl: string | null | undefined,
+  getProxy: () => string = () => ''
 ): Promise<string | null> => {
   const trimmed = rawUrl?.trim() ?? ''
   if (!trimmed) {
@@ -338,7 +339,9 @@ export const resolveUrlPreviewThumbnail = async (
     return null
   }
 
-  const cacheKey = parsed.toString()
+  const normalizedUrl = parsed.toString()
+  const readProxy = (): string => getProxy().trim()
+  const cacheKey = `${readProxy()}\0${normalizedUrl}`
   if (previewCache.has(cacheKey)) {
     return previewCache.get(cacheKey) ?? null
   }
@@ -353,16 +356,18 @@ export const resolveUrlPreviewThumbnail = async (
         parsed,
         AbortSignal.timeout(PREVIEW_TIMEOUT_MS)
       )
+      const currentProxy = readProxy()
+      const currentCacheKey = `${currentProxy}\0${normalizedUrl}`
       if (!imageUrl) {
-        rememberPreview(cacheKey, null)
+        rememberPreview(currentCacheKey, null)
         return null
       }
-      const cached = await thumbnailCache.getThumbnailUrl(imageUrl)
-      rememberPreview(cacheKey, cached)
+      const cached = await thumbnailCache.getThumbnailUrl(imageUrl, currentProxy)
+      rememberPreview(currentCacheKey, cached)
       return cached
     } catch (error) {
-      scopedLoggers.thumbnail.debug('URL preview thumbnail lookup skipped:', cacheKey, error)
-      rememberPreview(cacheKey, null)
+      scopedLoggers.thumbnail.debug('URL preview thumbnail lookup skipped:', normalizedUrl, error)
+      rememberPreview(`${readProxy()}\0${normalizedUrl}`, null)
       return null
     } finally {
       pendingPreviews.delete(cacheKey)
