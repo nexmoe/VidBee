@@ -23,7 +23,7 @@ class ThumbnailService extends IpcService {
     _context: IpcContext,
     url: string | null | undefined
   ): Promise<string | null> {
-    return resolveUrlPreviewThumbnail(url, settingsManager.get('proxy'))
+    return resolveUrlPreviewThumbnail(url, () => settingsManager.get('proxy'))
   }
 }
 
