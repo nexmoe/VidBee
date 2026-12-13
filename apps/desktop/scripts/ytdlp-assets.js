@@ -7,8 +7,8 @@ export const YTDLP_PLATFORM_ASSETS = {
     output: 'yt-dlp.exe'
   },
   darwin: {
-    asset: 'yt-dlp_macos',
-    output: 'yt-dlp_macos'
+    asset: 'yt-dlp_macos.zip',
+    output: 'yt-dlp_macos/yt-dlp_macos'
   },
   linux: {
     // Sentry issue VIDBEE-397 showed the generic `yt-dlp` zipapp can fall back

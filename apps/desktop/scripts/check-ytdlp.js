@@ -29,7 +29,7 @@ const binaries = [
     label: 'yt-dlp',
     paths: {
       win: ['yt-dlp.exe'],
-      mac: ['yt-dlp_macos'],
+      mac: ['yt-dlp_macos/yt-dlp_macos'],
       linux: ['yt-dlp_linux']
     },
     help: {

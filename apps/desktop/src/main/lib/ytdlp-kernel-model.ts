@@ -11,7 +11,7 @@ export function getYtDlpReleaseAssetName(platform: string): string {
     return 'yt-dlp.exe'
   }
   if (platform === 'darwin') {
-    return 'yt-dlp_macos'
+    return 'yt-dlp_macos.zip'
   }
   if (platform === 'linux') {
     return 'yt-dlp_linux'

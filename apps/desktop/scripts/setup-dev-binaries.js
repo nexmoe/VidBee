@@ -16,7 +16,9 @@ import { log as evlog } from '@vidbee/logger/script'
 import { expandGithubMirrors } from './github-mirrors.js'
 import { extractArchive } from './setup-node-runtime.js'
 import { downloadQuickJsRuntime } from './setup-quickjs-runtime.js'
+import { extractYtDlpArchive } from './ytdlp-archive.cjs'
 import { YTDLP_PLATFORM_ASSETS } from './ytdlp-assets.js'
+import { normalizePythonFramework } from './ytdlp-framework.cjs'
 
 // Configuration
 const currentFilePath = fileURLToPath(import.meta.url)
@@ -535,8 +537,10 @@ async function downloadYtDlp(config) {
     } else {
       log(`Existing ${output} failed version check: ${validation.message}`, 'warn')
     }
-    log(`${output} already exists, skipping download`, 'info')
-    return
+    if (validation.ok || !asset.endsWith('.zip')) {
+      log(`${output} already exists, skipping download`, 'info')
+      return
+    }
   }
 
   log(`Downloading ${asset}...`, 'download')
@@ -545,7 +549,26 @@ async function downloadYtDlp(config) {
 
   try {
     await downloadFileWithRetry(url, tempPath)
-    fs.renameSync(tempPath, outputPath)
+    if (asset.endsWith('.zip')) {
+      const stagingPath = path.join(RESOURCES_DIR, '.yt-dlp-stage')
+      fs.rmSync(stagingPath, { recursive: true, force: true })
+      fs.mkdirSync(stagingPath)
+      try {
+        extractYtDlpArchive(tempPath, stagingPath)
+        normalizePythonFramework(stagingPath)
+        const validation = checkYtDlpBinary(path.join(stagingPath, 'yt-dlp_macos'))
+        if (!validation.ok) {
+          throw new Error(`Downloaded directory engine failed version check: ${validation.message}`)
+        }
+        fs.rmSync(path.dirname(outputPath), { recursive: true, force: true })
+        fs.renameSync(stagingPath, path.dirname(outputPath))
+      } finally {
+        fs.rmSync(stagingPath, { recursive: true, force: true })
+        safeUnlink(tempPath)
+      }
+    } else {
+      fs.renameSync(tempPath, outputPath)
+    }
     setExecutable(outputPath)
     const validation = checkYtDlpBinary(outputPath)
     if (!validation.ok) {

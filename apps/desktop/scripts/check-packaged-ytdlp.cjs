@@ -141,7 +141,10 @@ function checkPackagedYtDlp(distRoot, platform, arch) {
       const resources = join(target.resources, 'resources')
       const windows = target.electronPlatform === 'win32'
       const mac = target.electronPlatform === 'darwin'
-      const engine = join(resources, windows ? 'yt-dlp.exe' : mac ? 'yt-dlp_macos' : 'yt-dlp_linux')
+      const engine = join(
+        resources,
+        windows ? 'yt-dlp.exe' : mac ? 'yt-dlp_macos/yt-dlp_macos' : 'yt-dlp_linux'
+      )
       const quickJs = join(resources, 'quickjs', windows ? 'qjs.exe' : 'qjs')
       if (existsSync(join(resources, 'node'))) {
         throw new Error(`Standalone Node unexpectedly shipped in ${target.directory}`)
@@ -156,6 +159,22 @@ function checkPackagedYtDlp(distRoot, platform, arch) {
         throw new Error(`Missing packaged Electron executable: ${target.electron}`)
       }
       if (mac) {
+        if (!existsSync(join(resources, 'yt-dlp_macos', '_internal', 'Python'))) {
+          throw new Error('Missing packaged yt-dlp Python runtime')
+        }
+        for (const engineArch of ['arm64', 'x86_64']) {
+          run('lipo', [engine, '-verify_arch', engineArch], options)
+        }
+        run(
+          'codesign',
+          [
+            '--verify',
+            '--strict',
+            '--deep',
+            join(resources, 'yt-dlp_macos', '_internal', 'Python.framework')
+          ],
+          options
+        )
         const lipoArch = target.arch === 'x64' ? 'x86_64' : target.arch
         for (const executable of [target.electron, engine, quickJs]) {
           run('lipo', [executable, '-verify_arch', lipoArch], options)
