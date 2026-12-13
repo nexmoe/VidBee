@@ -50,9 +50,13 @@ function extractYtDlpArchive(archive, destination, signal) {
     throw new Error('Directory archive has no executable or runtime tree')
   }
   // Validate every path before writing. Links and special files are never extracted.
+  const resolvedDestination = path.resolve(destination)
   for (const entry of entries) {
     signal?.throwIfAborted()
-    const target = path.join(destination, entry.entryName)
+    const target = path.resolve(resolvedDestination, entry.entryName)
+    if (!target.startsWith(`${resolvedDestination}${path.sep}`)) {
+      throw new Error('Unsafe or oversized kernel archive entry')
+    }
     if (entry.isDirectory) {
       fs.mkdirSync(target, { recursive: true })
     } else {

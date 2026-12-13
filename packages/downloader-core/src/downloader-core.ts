@@ -155,21 +155,28 @@ const ensureExecutable = (targetPath: string): void => {
   }
 }
 
+/** Resolve a bundled yt-dlp executable file from known desktop resources directories. */
 const resolveBundledYtDlpPath = (): string | undefined => {
-  const binaryName =
+  const candidates =
     process.platform === 'win32'
-      ? 'yt-dlp.exe'
+      ? ['yt-dlp.exe']
       : process.platform === 'darwin'
-        ? 'yt-dlp_macos'
-        : 'yt-dlp_linux'
+        ? [path.join('yt-dlp_macos', 'yt-dlp_macos'), 'yt-dlp_macos']
+        : ['yt-dlp_linux']
 
   for (const resourcesDir of getDesktopResourcesDirs()) {
-    const candidate = path.join(resourcesDir, binaryName)
-    if (!fs.existsSync(candidate)) {
-      continue
+    for (const binaryName of candidates) {
+      const candidate = path.join(resourcesDir, binaryName)
+      try {
+        if (!fs.statSync(candidate).isFile()) {
+          continue
+        }
+      } catch {
+        continue
+      }
+      ensureExecutable(candidate)
+      return candidate
     }
-    ensureExecutable(candidate)
-    return candidate
   }
 
   return undefined
