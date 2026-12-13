@@ -5,6 +5,17 @@ Pour les notes de version complètes, consultez [GitHub Releases](https://github
 
 ## [Unreleased]
 
+## [v2.6.1](https://github.com/nexmoe/VidBee/releases/tag/v2.6.1) - 2026-12-13
+
+### Nouveautés
+- Choisissez Fourier 2B comme modèle anglais hors ligne facultatif pour les sous-titres locaux dans l’application de bureau (usage non commercial uniquement). (by @Nathan-Roll1, [#534](https://github.com/nexmoe/VidBee/pull/534))
+
+### Améliorations
+- Poursuivez le téléchargement des vidéos et de l’audio lorsque les sous-titres facultatifs échouent ou sont limités, au lieu d’interrompre toute la tâche. (by @miko-agent[bot], [#538](https://github.com/nexmoe/VidBee/pull/538))
+- Chargez les vignettes de la liste de téléchargements via votre proxy enregistré et relancez automatiquement les couvertures manquantes après la mise à jour du proxy. (by @miko-agent[bot], [#537](https://github.com/nexmoe/VidBee/pull/537))
+- Détectez automatiquement les profils Brave Origin et conservez les chemins de profil personnalisés lors de la lecture des cookies du navigateur. (by @0FEY, [#547](https://github.com/nexmoe/VidBee/pull/547))
+- Affichez la bonne version sur la page À propos de la version web auto-hébergée et améliorez la compatibilité du moteur de téléchargement sur les serveurs auto-hébergés. (by @miko-agent[bot], [#524](https://github.com/nexmoe/VidBee/pull/524), [#532](https://github.com/nexmoe/VidBee/pull/532))
+
 ## [v2.6.0](https://github.com/nexmoe/VidBee/releases/tag/v2.6.0) - 2026-12-05
 
 ### Nouveautés

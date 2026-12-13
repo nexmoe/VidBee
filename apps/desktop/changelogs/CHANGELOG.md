@@ -5,6 +5,17 @@ For full release notes, see [GitHub Releases](https://github.com/nexmoe/VidBee/r
 
 ## [Unreleased]
 
+## [v2.6.1](https://github.com/nexmoe/VidBee/releases/tag/v2.6.1) - 2026-12-13
+
+### What's New
+- Choose Fourier 2B as an optional offline English speech-to-text model for local subtitles in Desktop (noncommercial use). (by @Nathan-Roll1, [#534](https://github.com/nexmoe/VidBee/pull/534))
+
+### Improvements
+- Continue downloading videos and audio when optional subtitle downloads fail or are rate-limited, instead of stopping the whole download. (by @miko-agent[bot], [#538](https://github.com/nexmoe/VidBee/pull/538))
+- Load download-list thumbnails through your saved proxy and automatically retry missing covers after updating proxy settings. (by @miko-agent[bot], [#537](https://github.com/nexmoe/VidBee/pull/537))
+- Auto-detect Brave Origin browser profiles and preserve custom browser profile paths when reading cookies. (by @0FEY, [#547](https://github.com/nexmoe/VidBee/pull/547))
+- Show the current release version accurately in the self-hosted web About page and improve download engine compatibility on self-hosted servers. (by @miko-agent[bot], [#524](https://github.com/nexmoe/VidBee/pull/524), [#532](https://github.com/nexmoe/VidBee/pull/532))
+
 ## [v2.6.0](https://github.com/nexmoe/VidBee/releases/tag/v2.6.0) - 2026-12-05
 
 ### What's New

@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+## [v2.6.1](https://github.com/nexmoe/VidBee/releases/tag/v2.6.1) - 2026-12-13
+
+### 新增功能
+- 桌面端本地字幕新增可选的离线英语语音识别模型 Fourier 2B（仅限非商业用途）。 (by @Nathan-Roll1, [#534](https://github.com/nexmoe/VidBee/pull/534))
+
+### 改进与修复
+- 可选字幕下载失败或触发限流时，自动跳过字幕继续完成视频和音频下载，不再中断整个任务。 (by @miko-agent[bot], [#538](https://github.com/nexmoe/VidBee/pull/538))
+- 下载列表封面支持通过已保存的代理加载，修改代理设置后会自动重试加载失败的封面。 (by @miko-agent[bot], [#537](https://github.com/nexmoe/VidBee/pull/537))
+- 支持自动检测 Brave Origin 浏览器配置目录，并在读取浏览器 Cookies 时保留自定义的绝对配置路径。 (by @0FEY, [#547](https://github.com/nexmoe/VidBee/pull/547))
+- 自托管网页版「关于」页面正确显示当前发布版本，并提升自托管服务的下载引擎兼容性。 (by @miko-agent[bot], [#524](https://github.com/nexmoe/VidBee/pull/524), [#532](https://github.com/nexmoe/VidBee/pull/532))
+
 ## [v2.6.0](https://github.com/nexmoe/VidBee/releases/tag/v2.6.0) - 2026-12-05
 
 ### 新增功能
