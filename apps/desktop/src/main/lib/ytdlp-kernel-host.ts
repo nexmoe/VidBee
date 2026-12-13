@@ -19,7 +19,7 @@ function getBundledYtDlpName(): string {
   if (process.platform === 'win32') {
     return 'yt-dlp.exe'
   }
-  return process.platform === 'darwin' ? 'yt-dlp_macos' : 'yt-dlp_linux'
+  return process.platform === 'darwin' ? join('yt-dlp_macos', 'yt-dlp_macos') : 'yt-dlp_linux'
 }
 
 /**

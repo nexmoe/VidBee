@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { createReadStream, createWriteStream, type Stats } from 'node:fs'
 import {
@@ -17,6 +17,12 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { YtDlpKernelStatus } from '@shared/types'
 import { z } from 'zod'
+import {
+  copyDirectoryKernel,
+  downloadDirectoryKernel,
+  hashKernel,
+  isDirectoryKernel
+} from './ytdlp-directory'
 import { probeElectronAsNode, probeQuickJs, type YtDlpJsRuntimePaths } from './ytdlp-js-runtime'
 import {
   compareYtDlpVersions,
@@ -31,6 +37,7 @@ const SUCCESS_INTERVAL_MS = 24 * 60 * 60 * 1000
 const SUCCESS_JITTER_MS = 30 * 60 * 1000
 
 const kernelComponentSchema = z.object({
+  layout: z.literal('directory').optional(),
   relativePath: z.string().min(1),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   size: z.number().int().nonnegative().optional(),
@@ -182,17 +189,6 @@ async function copyFileWithProgress(
 }
 
 /**
- * Hash a file without loading the complete executable into memory.
- */
-async function hashFile(filePath: string): Promise<string> {
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(filePath)) {
-    hash.update(chunk as Buffer)
-  }
-  return hash.digest('hex')
-}
-
-/**
  * Parse the compact version output produced by yt-dlp.
  */
 function parseVersion(stdout: string): string {
@@ -224,15 +220,17 @@ function createKernelComponent(
   relativePath: string,
   sha256: string,
   version: string,
-  size: number
+  size: number,
+  directory = false
 ): KernelPersistentState['active']['ytDlp'] {
-  return { relativePath, sha256, size, version }
+  return { relativePath, sha256, size, version, layout: directory ? 'directory' : undefined }
 }
 
 /**
  * Own the writable yt-dlp bundle and activate compatible EJS runtimes.
  */
 export class YtDlpKernelService extends EventEmitter {
+  private coldStartCleanupDone = false
   private activePaths: KernelActivation | null = null
   private abortController: AbortController | null = null
   private checkTimer: ReturnType<typeof setTimeout> | null = null
@@ -350,13 +348,14 @@ export class YtDlpKernelService extends EventEmitter {
 
     const active = await this.inspectPersistedBundle(state.active)
     if (active) {
-      if (await this.shouldReplaceWithBundled(state.active.ytDlp.version)) {
+      if (
+        await this.shouldReplaceWithBundled(state.active.ytDlp.version, state.active.ytDlp.layout)
+      ) {
         this.persistentState = state
         return false
       }
-      const normalizedState: KernelPersistentState = state.previous
-        ? { ...state, previous: null }
-        : state
+      const normalizedState: KernelPersistentState =
+        state.previous && !this.coldStartCleanupDone ? { ...state, previous: null } : state
       if (normalizedState.previous !== state.previous) {
         try {
           await this.writeState(normalizedState)
@@ -378,7 +377,9 @@ export class YtDlpKernelService extends EventEmitter {
       return false
     }
 
-    if (await this.shouldReplaceWithBundled(state.previous.ytDlp.version)) {
+    if (
+      await this.shouldReplaceWithBundled(state.previous.ytDlp.version, state.previous.ytDlp.layout)
+    ) {
       this.persistentState = {
         ...state,
         active: state.previous,
@@ -407,9 +408,10 @@ export class YtDlpKernelService extends EventEmitter {
    * Remove crash remnants and every managed bundle that is not the active kernel.
    */
   private async cleanupColdStartArtifacts(): Promise<void> {
-    if (!this.persistentState) {
+    if (!this.persistentState || this.coldStartCleanupDone) {
       return
     }
+    this.coldStartCleanupDone = true
     const bundlesRoot = join(this.options.kernelRoot, 'bundles')
     const retainedBundleIds = new Set([this.persistentState.active.id])
     try {
@@ -451,7 +453,7 @@ export class YtDlpKernelService extends EventEmitter {
   }
 
   /**
-   * Cheap-check a persisted bundle by path, type, execute bit, and recorded size.
+   * Validate persisted files and the complete runtime tree before cold activation.
    */
   private async inspectPersistedBundle(
     bundle: KernelPersistentState['active']
@@ -466,6 +468,13 @@ export class YtDlpKernelService extends EventEmitter {
       if (bundle.ytDlp.size != null && bundle.ytDlp.size !== ytDlpStat.size) {
         throw new Error('Kernel bundle size mismatch')
       }
+      if (
+        bundle.ytDlp.layout === 'directory' &&
+        (!(await isDirectoryKernel(ytDlpPath)) ||
+          (await hashKernel(ytDlpPath)) !== bundle.ytDlp.sha256)
+      ) {
+        throw new Error('Directory kernel tree mismatch')
+      }
       return ytDlpPath
     } catch (error) {
       this.options.logger?.warn(`Kernel bundle ${bundle.id} failed validation: ${String(error)}`)
@@ -474,9 +483,12 @@ export class YtDlpKernelService extends EventEmitter {
   }
 
   /**
-   * Return true when the packaged yt-dlp is newer than a still-valid managed copy.
+   * Replace older packages and migrate equal-version macOS single-file bundles offline.
    */
-  private async shouldReplaceWithBundled(persistedVersion: string): Promise<boolean> {
+  private async shouldReplaceWithBundled(
+    persistedVersion: string,
+    persistedLayout?: 'directory'
+  ): Promise<boolean> {
     try {
       await this.assertExecutable(this.options.bundledYtDlpPath)
     } catch {
@@ -484,11 +496,16 @@ export class YtDlpKernelService extends EventEmitter {
     }
     try {
       const bundledVersion = await this.probeVersion(this.options.bundledYtDlpPath)
-      if (compareYtDlpVersions(bundledVersion, persistedVersion) <= 0) {
+      const comparison = compareYtDlpVersions(bundledVersion, persistedVersion)
+      const migrate =
+        comparison === 0 &&
+        persistedLayout !== 'directory' &&
+        (await isDirectoryKernel(this.options.bundledYtDlpPath))
+      if (comparison < 0 || (comparison === 0 && !migrate)) {
         return false
       }
       this.options.logger?.info(
-        `Packaged yt-dlp ${bundledVersion} is newer than managed ${persistedVersion}; copying the bundled kernel`
+        `Replacing managed yt-dlp ${persistedVersion} with bundled ${bundledVersion}`
       )
       return true
     } catch (error) {
@@ -603,6 +620,25 @@ export class YtDlpKernelService extends EventEmitter {
     const stagingYtDlpPath = join(stagingPath, ytDlpName)
     await mkdir(stagingPath, { recursive: false })
     try {
+      if (this.options.platform === 'darwin') {
+        this.setStatus({ ...this.status, state: 'installing' })
+        const expectedVersion = await downloadDirectoryKernel(
+          this.options.fetch,
+          persistentState.active.ytDlp,
+          stagingPath,
+          stagingYtDlpPath,
+          signal
+        )
+        if (!expectedVersion) {
+          await rm(stagingPath, { force: true, recursive: true })
+          return null
+        }
+        const version = await this.probeVersion(stagingYtDlpPath, signal)
+        if (version !== expectedVersion) {
+          throw new Error('Directory release version mismatch')
+        }
+        return stagingPath
+      }
       await copyFile(activePaths.ytDlpPath, stagingYtDlpPath)
       await this.makeExecutable(stagingYtDlpPath)
       this.setStatus({ ...this.status, state: 'installing' })
@@ -653,7 +689,7 @@ export class YtDlpKernelService extends EventEmitter {
     const stagingYtDlpPath = join(stagingPath, ytDlpName)
     const [ytDlpVersion, ytDlpSha256, ytDlpStat, runtimes] = await Promise.all([
       this.probeVersion(stagingYtDlpPath, signal),
-      hashFile(stagingYtDlpPath),
+      hashKernel(stagingYtDlpPath),
       stat(stagingYtDlpPath),
       this.probeJsRuntimes(signal)
     ])
@@ -667,20 +703,32 @@ export class YtDlpKernelService extends EventEmitter {
           relative(this.options.kernelRoot, finalYtDlpPath),
           ytDlpSha256,
           ytDlpVersion,
-          ytDlpStat.size
+          ytDlpStat.size,
+          await isDirectoryKernel(finalYtDlpPath)
         )
       },
       failureCount: 0,
       nextCheckAt: 0,
-      previous: null,
+      previous: persistentState.active,
       schemaVersion: 2
     }
+    const priorPaths = this.activePaths
     signal.throwIfAborted()
-    await this.writeState(updatedState)
-    signal.throwIfAborted()
-    this.persistentState = updatedState
-    this.activateManagedPaths(finalYtDlpPath, updatedState.active, runtimes)
-    await this.cleanupColdStartArtifacts()
+    try {
+      await this.writeState(updatedState)
+      signal.throwIfAborted()
+      this.activateManagedPaths(finalYtDlpPath, updatedState.active, runtimes)
+      this.persistentState = updatedState
+    } catch (error) {
+      await this.writeState(persistentState)
+      this.persistentState = persistentState
+      if (priorPaths) {
+        this.options.activate(priorPaths)
+        this.activePaths = priorPaths
+      }
+      throw error
+    }
+    // Directory runtimes may still be in use by existing children. Clean on cold start only.
   }
 
   /**
@@ -775,7 +823,15 @@ export class YtDlpKernelService extends EventEmitter {
           progress
         })
       }
-      await copyFileWithProgress(this.options.bundledYtDlpPath, stagingYtDlpPath, reportBytes)
+      if (
+        this.options.platform === 'darwin' &&
+        (await isDirectoryKernel(this.options.bundledYtDlpPath))
+      ) {
+        await copyDirectoryKernel(this.options.bundledYtDlpPath, stagingYtDlpPath)
+        reportBytes(totalBytes)
+      } else {
+        await copyFileWithProgress(this.options.bundledYtDlpPath, stagingYtDlpPath, reportBytes)
+      }
       await this.makeExecutable(stagingYtDlpPath)
 
       this.setStatus({ ...this.status, preparationStep: 'validating', progress: 80 })
@@ -783,7 +839,7 @@ export class YtDlpKernelService extends EventEmitter {
       this.setStatus({ ...this.status, progress: 88 })
       const runtimes = await this.probeJsRuntimes()
       this.setStatus({ ...this.status, preparationStep: 'finalizing', progress: 95 })
-      const ytDlpSha256 = await hashFile(stagingYtDlpPath)
+      const ytDlpSha256 = await hashKernel(stagingYtDlpPath)
 
       await rename(stagingPath, finalBundlePath)
       const finalYtDlpPath = join(finalBundlePath, ytDlpName)
@@ -794,7 +850,8 @@ export class YtDlpKernelService extends EventEmitter {
             relative(this.options.kernelRoot, finalYtDlpPath),
             ytDlpSha256,
             ytDlpVersion,
-            ytDlpStat.size
+            ytDlpStat.size,
+            await isDirectoryKernel(finalYtDlpPath)
           )
         },
         failureCount: 0,

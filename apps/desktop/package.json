@@ -28,7 +28,10 @@
     "release": "git checkout main && git pull && pnpm run check && bumpp",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "fix": "ultracite fix"
+    "fix": "ultracite fix",
+    "test:kernel": "node tests/ytdlp-kernel/run.mjs",
+    "test:kernel:fixtures": "node tests/ytdlp-kernel/prepare-fixtures.mjs",
+    "test:kernel:desktop": "node tests/ytdlp-kernel/desktop/build.mjs && node tests/ytdlp-kernel/desktop/launch.mjs"
   },
   "dependencies": {
     "@better-auth/electron": "1.7.2",

@@ -2,6 +2,7 @@ const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const { getRawHeader } = require('@electron/asar')
+const { normalizePythonFramework } = require('../scripts/ytdlp-framework.cjs')
 const {
   assertPackagedSherpa,
   resolvePackagedResources,
@@ -14,7 +15,7 @@ const LIPO_ARCH_BY_ELECTRON_ARCH = {
 }
 
 const SIGN_ALWAYS = [
-  'yt-dlp_macos',
+  path.join('yt-dlp_macos', 'yt-dlp_macos'),
   path.join('ffmpeg', 'ffmpeg'),
   path.join('ffmpeg', 'ffprobe'),
   path.join('quickjs', 'qjs')
@@ -188,6 +189,45 @@ const resolveBinaryResourcesPath = (appBundle) => {
   )
 }
 
+/** Sign nested code first, then the standard framework and inner engine. */
+const signYtDlpDirectory = (directory, entitlementsPath) => {
+  const framework = normalizePythonFramework(directory)
+  const executable = path.join(directory, 'yt-dlp_macos')
+  for (const arch of ['arm64', 'x86_64']) {
+    execFileSync('lipo', [executable, '-verify_arch', arch])
+  }
+  const visit = (parent) => {
+    for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
+      const file = path.join(parent, entry.name)
+      if (entry.isDirectory()) {
+        visit(file)
+      } else if (entry.isFile() && file !== executable) {
+        const header = Buffer.alloc(4)
+        const descriptor = fs.openSync(file, 'r')
+        try {
+          fs.readSync(descriptor, header, 0, 4, 0)
+        } finally {
+          fs.closeSync(descriptor)
+        }
+        const magic = header.readUInt32BE()
+        if (
+          [0xcafebabe, 0xbebafeca, 0xfeedfacf, 0xcffaedfe, 0xfeedface, 0xcefaedfe].includes(magic)
+        ) {
+          signBinary(file, entitlementsPath)
+          execFileSync('codesign', ['--verify', '--strict', file])
+        }
+      } else if (!entry.isSymbolicLink() && file !== executable) {
+        throw new Error('Unexpected special file in yt-dlp package')
+      }
+    }
+  }
+  visit(directory)
+  signBinary(framework, entitlementsPath)
+  signBinary(executable, entitlementsPath)
+  execFileSync('codesign', ['--verify', '--strict', '--deep', framework])
+  execFileSync('codesign', ['--verify', '--strict', executable])
+}
+
 /** Verify the package layout and sign native macOS tools after thinning. */
 exports.default = async function afterPack(context) {
   const { log } = await import('@vidbee/logger/script')
@@ -213,6 +253,11 @@ exports.default = async function afterPack(context) {
     const targetPath = path.join(resourcesPath, binary)
     if (!fs.existsSync(targetPath)) {
       log.warn(`afterPack: Missing ${binary}, skipping.`)
+      continue
+    }
+
+    if (binary === path.join('yt-dlp_macos', 'yt-dlp_macos')) {
+      signYtDlpDirectory(path.dirname(targetPath), entitlementsPath)
       continue
     }
 
@@ -247,3 +292,5 @@ exports.needsThinning = needsThinning
 exports.resolveBinaryResourcesPath = resolveBinaryResourcesPath
 exports.stripLocalSymbols = stripLocalSymbols
 exports.thinMachOToArch = thinMachOToArch
+
+exports.signYtDlpDirectory = signYtDlpDirectory
