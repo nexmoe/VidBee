@@ -1,4 +1,5 @@
 import { CookiesSetupDialog } from '@renderer/components/download/CookiesSetupDialog'
+import { GlobalSearch } from '@renderer/components/search/GlobalSearch'
 import { TranscriptModelsBanner } from '@renderer/components/transcript/TranscriptModelsBanner'
 import { TranscriptPlaybackBar } from '@renderer/components/transcript/TranscriptPlaybackBar'
 import { TranscriptPlaybackHost } from '@renderer/components/transcript/TranscriptPlaybackHost'
@@ -56,6 +57,7 @@ import {
   upsertTranscriptAtom
 } from './store/transcripts'
 import { updateAvailableAtom, updateReadyAtom } from './store/update'
+import { pendingDownloadLinksAtom } from './store/video'
 
 type Page = 'about' | 'chat' | 'home' | 'settings' | 'subscriptions'
 
@@ -109,9 +111,11 @@ const pathToPage = (pathname: string): Page => {
 export function AppLayout() {
   const { platform } = useRouteContext({ from: '__root__' })
   const [appVersion, setAppVersion] = useState<string>('')
+  const [searchOpen, setSearchOpen] = useState(false)
   const [titleBarContent, setTitleBarContent] = useState<ReactNode>(null)
   const loadSubscriptions = useSetAtom(loadSubscriptionsAtom)
   const setSubscriptions = useSetAtom(setSubscriptionsAtom)
+  const setPendingDownloadLinks = useSetAtom(pendingDownloadLinksAtom)
   const [settings] = useAtom(settingsAtom)
   const settingsLoaded = useAtomValue(settingsLoadedAtom)
   const loadSettings = useSetAtom(loadSettingsAtom)
@@ -145,7 +149,6 @@ export function AppLayout() {
     visible: playbackBarVisible
   })
   const currentPage = pathToPage(pathname)
-  const supportedSitesUrl = withDesktopUtm('https://vidbee.org/supported-sites/')
   const toolsUrl = withDesktopUtm('https://vidbee.org/tools/')
   const analyticsEnabled = settingsLoaded && settings.enableAnalytics !== false
 
@@ -185,10 +188,6 @@ export function AppLayout() {
       ipcEvents.removeListener(APP_ICON_SHOW_HOME_CHANNEL, unsubscribe)
     }
   }, [navigate])
-
-  const handleOpenSupportedSites = useCallback(() => {
-    window.open(supportedSitesUrl, '_blank')
-  }, [supportedSitesUrl])
 
   useEffect(() => {
     /** Consume pending clicks after mounting so window recreation cannot lose navigation. */
@@ -260,11 +259,15 @@ export function AppLayout() {
   }, [loadTranscripts, upsertTranscript])
 
   useEffect(() => {
-    const handleDeepLink = (rawUrl: unknown) => {
-      const url = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+    /** Preserve incoming links across the navigation to Home. */
+    const handleDeepLink = (link: unknown) => {
+      const data = typeof link === 'object' && link !== null && 'url' in link ? link : { url: link }
+      const url = typeof data.url === 'string' ? data.url.trim() : ''
       if (!url) {
         return
       }
+      const playlist = 'type' in data && data.type === 'playlist'
+      setPendingDownloadLinks((links) => [...links, { url, playlist }])
       handlePageChange('home')
     }
 
@@ -272,7 +275,7 @@ export function AppLayout() {
     return () => {
       ipcEvents.removeListener('download:deeplink', handleDeepLink)
     }
-  }, [handlePageChange])
+  }, [handlePageChange, setPendingDownloadLinks])
 
   useEffect(() => {
     /** Show the account balance when the browser returns from a credit purchase. */
@@ -420,10 +423,9 @@ export function AppLayout() {
       onOpenAbout: () => handlePageChange('about'),
       onOpenCookiesSettings: handleOpenCookiesSettings,
       onOpenSettings: () => handlePageChange('settings'),
-      onOpenSupportedSites: handleOpenSupportedSites,
       setTitleBar: setTitleBarContent
     }),
-    [appVersion, handleOpenCookiesSettings, handleOpenSupportedSites, handlePageChange]
+    [appVersion, handleOpenCookiesSettings, handlePageChange]
   )
 
   return (
@@ -438,6 +440,7 @@ export function AppLayout() {
       >
         <Sidebar
           currentPage={currentPage}
+          onOpenSearch={() => setSearchOpen(true)}
           onOpenTools={handleOpenTools}
           onPageChange={handlePageChange}
           transcriptsActive={hasActiveTranscripts}
@@ -480,6 +483,7 @@ export function AppLayout() {
         </main>
 
         <TranscriptPlaybackHost />
+        <GlobalSearch onOpenChange={setSearchOpen} open={searchOpen} />
         <Toaster
           offset={playbackBarHeight > 0 ? playbackBarHeight + 16 : undefined}
           richColors={true}

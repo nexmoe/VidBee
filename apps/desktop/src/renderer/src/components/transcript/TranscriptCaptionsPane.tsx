@@ -40,6 +40,8 @@ import { useStreamingTranscript } from '@renderer/hooks/use-streaming-transcript
 import { shareImageFileName } from '@renderer/lib/capture-prompt-share'
 import { formatClock } from '@renderer/lib/format-clock'
 import { ipcServices } from '@renderer/lib/ipc'
+import { openDesktopPricing } from '@renderer/lib/pricing'
+import { openSettingsTab } from '@renderer/lib/settings-navigation'
 import {
   bilingualCaptionSources,
   type CaptionSource,
@@ -95,11 +97,13 @@ import {
   observeCaptionListRect
 } from '@renderer/lib/transcript-virtual'
 import { cn } from '@renderer/lib/utils'
+import { searchTargetAtom } from '@renderer/store/search-target'
 import {
   type TranscriptBilingualPreference,
   transcriptBilingualPreferencesAtom
 } from '@renderer/store/transcript-reading'
 import type { TranscriptSegmentView, TranscriptSpeakerView } from '@renderer/store/transcripts'
+import { isCloudConcurrencyLimitError, isCloudCreditsExhaustedError } from '@shared/ai-run'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useAtom } from 'jotai'
 import {
@@ -285,6 +289,7 @@ export function TranscriptCaptionsPane({
   sources = EMPTY_SOURCES
 }: TranscriptCaptionsPaneProps) {
   const { t, i18n } = useTranslation()
+  const [searchTarget, setSearchTarget] = useAtom(searchTargetAtom)
   const [bilingualPreferences, setBilingualPreferences] = useAtom(
     transcriptBilingualPreferencesAtom
   )
@@ -849,6 +854,19 @@ export function TranscriptCaptionsPane({
     setActiveMatch(0)
     setQuery('')
   }, [])
+
+  useEffect(() => {
+    if (
+      searchTarget?.kind !== 'transcript' ||
+      searchTarget.downloadId !== downloadId ||
+      !segments.some((segment) => segment.id === searchTarget.segmentId)
+    ) {
+      return
+    }
+    jumpToSearchMatch(searchTarget.segmentId)
+    scrollToSegment(searchTarget.segmentId, 'auto')
+    setSearchTarget(null)
+  }, [downloadId, jumpToSearchMatch, scrollToSegment, searchTarget, segments, setSearchTarget])
 
   const canSelectCaptions = showLines && !hasQuery && !streamLive && !editingId
   const canEditCaptions = Boolean(downloadId) && ready && !running && !streamLive && !hasQuery
@@ -1548,44 +1566,99 @@ export function TranscriptCaptionsPane({
           {noSpeech ? (
             <p className="px-4 pt-4 text-muted-foreground text-sm">{noSpeechDetail}</p>
           ) : null}
-          {failed && !running ? (
-            <div
-              className="flex flex-col items-start gap-3 px-4 pt-4 pb-4"
-              data-testid="transcript-error"
-            >
-              <p className="font-medium text-destructive text-sm">{t('transcript.error')}</p>
-              {isNoAudioTranscriptError(error ?? '') ? (
-                <p className="text-muted-foreground text-sm" data-testid="transcript-error-detail">
-                  {t('transcript.errorNoAudio')}
-                </p>
-              ) : error?.trim() ? (
-                <div className="w-full min-w-0">
-                  <p className="mb-1 font-medium text-muted-foreground text-xs">
-                    {t('transcript.promptErrorDetails')}
-                  </p>
-                  <pre
-                    className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 text-muted-foreground text-xs"
-                    data-testid="transcript-error-detail"
+          {failed && !running
+            ? (() => {
+                const isCreditsError = isCloudCreditsExhaustedError(error)
+                const isConcurrencyError = !isCreditsError && isCloudConcurrencyLimitError(error)
+                const isBillingGuidance = isCreditsError || isConcurrencyError
+                const handleOpenPricing = async (): Promise<void> => {
+                  const opened = await openDesktopPricing(i18n.language)
+                  if (!opened) {
+                    toast.error(t('settings.account.creditsTopUpError'))
+                  }
+                }
+                return (
+                  <div
+                    className="flex flex-col items-start gap-3 px-4 pt-4 pb-4"
+                    data-testid="transcript-error"
                   >
-                    {error.trim()}
-                  </pre>
-                </div>
-              ) : (
-                <p className="text-muted-foreground text-sm">{t('transcript.errorHint')}</p>
-              )}
-              {onRetry ? (
-                <Button
-                  data-testid="transcript-error-retry"
-                  onClick={onRetry}
-                  size="sm"
-                  type="button"
-                >
-                  <RotateCw />
-                  {t('transcript.retry')}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+                    <p className="font-medium text-destructive text-sm">
+                      {isCreditsError
+                        ? t('transcript.promptGuide.creditsExhausted')
+                        : isConcurrencyError
+                          ? t('transcript.promptGuide.concurrencyLimit')
+                          : t('transcript.error')}
+                    </p>
+                    {isCreditsError ? (
+                      <div
+                        className="space-y-2 text-muted-foreground text-sm"
+                        data-testid="transcript-error-detail"
+                      >
+                        <p>{t('transcript.promptCreditsUpgradeHint')}</p>
+                        <p>{t('settings.account.inviteDescription')}</p>
+                      </div>
+                    ) : isConcurrencyError ? (
+                      <p
+                        className="text-muted-foreground text-sm"
+                        data-testid="transcript-error-detail"
+                      >
+                        {t('transcript.promptConcurrencyUpgradeHint')}
+                      </p>
+                    ) : isNoAudioTranscriptError(error ?? '') ? (
+                      <p
+                        className="text-muted-foreground text-sm"
+                        data-testid="transcript-error-detail"
+                      >
+                        {t('transcript.errorNoAudio')}
+                      </p>
+                    ) : error?.trim() ? (
+                      <div className="w-full min-w-0">
+                        <p className="mb-1 font-medium text-muted-foreground text-xs">
+                          {t('transcript.promptErrorDetails')}
+                        </p>
+                        <pre
+                          className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 text-muted-foreground text-xs"
+                          data-testid="transcript-error-detail"
+                        >
+                          {error.trim()}
+                        </pre>
+                      </div>
+                    ) : (
+                      <p className="text-muted-foreground text-sm">{t('transcript.errorHint')}</p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      {isBillingGuidance ? (
+                        <Button onClick={() => void handleOpenPricing()} size="sm" type="button">
+                          {t('settings.account.upgradePlan')}
+                        </Button>
+                      ) : null}
+                      {isCreditsError ? (
+                        <Button
+                          onClick={() => openSettingsTab('account')}
+                          size="sm"
+                          type="button"
+                          variant="outline"
+                        >
+                          {t('settings.account.inviteTitle')}
+                        </Button>
+                      ) : null}
+                      {onRetry ? (
+                        <Button
+                          data-testid="transcript-error-retry"
+                          onClick={onRetry}
+                          size="sm"
+                          type="button"
+                          variant={isBillingGuidance ? 'outline' : 'default'}
+                        >
+                          <RotateCw />
+                          {t('transcript.retry')}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                )
+              })()
+            : null}
           {showLines && displaySegments.length === 0 && canEditCaptions && !failed && !noSpeech ? (
             <div
               className="flex flex-col items-start gap-3 px-4 pt-4"

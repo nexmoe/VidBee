@@ -54,6 +54,9 @@ export function downloadIdentity(input: TaskInput): string | null {
       return null
     }
     const options = input.options ?? {}
+    if (input.kind === 'audio' && options.transcribeFromUrl === true) {
+      return JSON.stringify([mediaUrlIdentity(input.url), 'transcribe', options.languages ?? []])
+    }
     if (input.kind === 'subtitles') {
       return JSON.stringify([
         mediaUrlIdentity(input.url),

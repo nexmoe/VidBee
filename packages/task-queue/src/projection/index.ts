@@ -47,6 +47,10 @@ export type LegacyDownloadStatus =
 export type LegacySubStatus = 'queued' | 'paused' | 'retry-scheduled'
 
 export interface LegacyDownloadProgress {
+  stage?: string
+  stepIndex?: number
+  stepTotal?: number
+  indeterminate?: boolean
   percent: number
   currentSpeed?: string
   eta?: string
@@ -90,6 +94,8 @@ export interface LegacyTaskProjection {
   subtitleStatus?: TaskOutput['subtitleStatus']
   subtitleLanguages?: string[]
   cookieSources?: TaskOutput['cookieSources']
+  mediaTransform?: TaskOutput['mediaTransform']
+  hasAudioTrack?: boolean
   description?: string
   channel?: string
   uploader?: string
@@ -220,7 +226,14 @@ export function projectTaskToLegacy(task: Readonly<Task>): LegacyTaskProjection 
 
   // Progress is meaningful for running/processing AND for paused/retry, where
   // we want the UI to remember "you were 47% in" rather than reset to 0.
-  if (task.progress.percent != null || task.progress.bytesDownloaded != null) {
+  if (
+    task.progress.percent != null ||
+    task.progress.bytesDownloaded != null ||
+    task.progress.stage != null ||
+    task.progress.stepIndex != null ||
+    task.progress.stepTotal != null ||
+    task.progress.indeterminate != null
+  ) {
     proj.progress = projectProgress(task.progress)
     if (task.progress.speedBps != null) {
       proj.speed = formatSpeed(task.progress.speedBps)
@@ -232,9 +245,22 @@ export function projectTaskToLegacy(task: Readonly<Task>): LegacyTaskProjection 
     if (out.cookieSources) {
       proj.cookieSources = out.cookieSources.map((source) => ({ ...source }))
     }
+    if (out.mediaTransform) {
+      proj.mediaTransform = { ...out.mediaTransform }
+    }
+    if (out.hasAudioTrack !== undefined) {
+      proj.hasAudioTrack = out.hasAudioTrack
+    }
     proj.fileSize = out.size
     proj.savedFileName = basenameOf(out.filePath)
     proj.downloadPath = dirnameOf(out.filePath)
+    if (
+      task.kind === 'conversion' &&
+      task.input.options?.type === 'auto' &&
+      proj.savedFileName.endsWith('.m4a')
+    ) {
+      proj.type = 'audio'
+    }
     if (out.durationMs != null) {
       proj.duration = Math.round(out.durationMs / 1000)
     }
@@ -265,10 +291,15 @@ export function projectTaskToLegacy(task: Readonly<Task>): LegacyTaskProjection 
   return proj
 }
 
+/** Convert the current step to the legacy 0–100 scale. */
 function projectProgress(p: Readonly<TaskProgress>): LegacyDownloadProgress {
   const percent = p.percent == null ? 0 : Math.max(0, Math.min(100, p.percent * 100))
   return {
     percent,
+    stage: p.stage ?? undefined,
+    stepIndex: p.stepIndex ?? undefined,
+    stepTotal: p.stepTotal ?? undefined,
+    indeterminate: p.indeterminate ?? undefined,
     currentSpeed: p.speedBps == null ? undefined : formatSpeed(p.speedBps),
     eta: p.etaMs == null ? undefined : formatEta(p.etaMs),
     downloaded: p.bytesDownloaded == null ? undefined : formatBytes(p.bytesDownloaded),

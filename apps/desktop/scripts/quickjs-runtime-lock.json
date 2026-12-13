@@ -1,0 +1,27 @@
+{
+  "version": "0.18.0",
+  "minRecommended": "0.12.0",
+  "baseUrl": "https://github.com/quickjs-ng/quickjs/releases/download/v0.18.0",
+  "assets": {
+    "darwin-arm64": {
+      "file": "qjs-darwin-arm64",
+      "sha256": "91fe89916d3b0a6c01c4dc8382a99c3c1fd91ecfc214aa81ca051902bcce590d"
+    },
+    "darwin-x64": {
+      "file": "qjs-darwin-x86_64",
+      "sha256": "fa2c5dc78095daff566b32fab995ced12927875253b84216b91b834af2ef2b74"
+    },
+    "linux-arm64": {
+      "file": "qjs-linux-aarch64",
+      "sha256": "2c005c7171424a598d31c53c8dc4a0ae2e4958eb6fbb37908c885a307c78187c"
+    },
+    "linux-x64": {
+      "file": "qjs-linux-x86_64",
+      "sha256": "85ded23b9fabe8c1644fc40a8d2bbdd71157affcbd807359c618cc717ee24d7d"
+    },
+    "win32-x64": {
+      "file": "qjs-windows-x86_64.exe",
+      "sha256": "ff03398d74ea6e6bd3a8e58058f7003225abcac229d7d57775b7aaae812a49c7"
+    }
+  }
+}

@@ -15,6 +15,8 @@ import { formatAiCredits } from '@renderer/lib/ai-credits'
 import { trackDesktopEvent } from '@renderer/lib/desktop-analytics'
 import { ipcServices } from '@renderer/lib/ipc'
 import { logger } from '@renderer/lib/logger'
+import { openDesktopPricing } from '@renderer/lib/pricing'
+import { openSettingsTab } from '@renderer/lib/settings-navigation'
 import { AI_PROVIDER_PRESETS } from '@shared/ai-presets'
 import { type AiProviderGroup, groupAiProviders } from '@shared/ai-provider-groups'
 import type {
@@ -43,7 +45,7 @@ const catalogHint = (preset: AiProviderPreset): string => preset.website ?? ''
  * Settings page for built-in LLM providers and the shared add/edit dialog.
  */
 export function AiProvidersPanel() {
-  const { t } = useTranslation()
+  const { i18n, t } = useTranslation()
   const [snapshot, setSnapshot] = useState<AiSettingsSnapshot | null>(null)
   const [cloudModels, setCloudModels] = useState<CloudModelOption[]>([])
   const [defaultCloudModelId, setDefaultCloudModelId] = useState('default')
@@ -283,6 +285,19 @@ export function AiProvidersPanel() {
 
   const providers = groupAiProviders(snapshot?.providers ?? [])
   const activeProviderId = snapshot?.activeProviderId ?? null
+  const creditsExhausted = Boolean(credits && credits.remainingCredits <= 0)
+
+  /** Open localized pricing for the signed-in VidBee Cloud account. */
+  const handleUpgradeCloud = async (): Promise<void> => {
+    if (!user) {
+      return
+    }
+    trackDesktopEvent('cloud_upgrade_clicked', { source: 'ai_providers' })
+    const opened = await openDesktopPricing(i18n.language, user.id)
+    if (!opened) {
+      toast.error(t('settings.account.creditsTopUpError'))
+    }
+  }
   return (
     <div className="space-y-4">
       <div className="space-y-2">
@@ -334,13 +349,25 @@ export function AiProvidersPanel() {
                 </p>
               ) : null}
             </ItemContent>
-            <ItemActions>
+            <ItemActions className="flex-wrap">
               {user ? (
-                activeProviderId === null ? null : (
-                  <Button onClick={() => void handleUseCloud()} size="sm" variant="outline">
-                    {t('settings.ai.useVidbeeCloud')}
+                <>
+                  {activeProviderId === null ? null : (
+                    <Button onClick={() => void handleUseCloud()} size="sm" variant="outline">
+                      {t('settings.ai.useVidbeeCloud')}
+                    </Button>
+                  )}
+                  <Button
+                    onClick={() => void handleUpgradeCloud()}
+                    size="sm"
+                    variant={creditsExhausted ? 'default' : 'outline'}
+                  >
+                    {t('settings.account.upgradePlan')}
                   </Button>
-                )
+                  <Button onClick={() => openSettingsTab('account')} size="sm" variant="outline">
+                    {t('settings.account.inviteTitle')}
+                  </Button>
+                </>
               ) : (
                 <Button
                   disabled={cloudSignInWorking}

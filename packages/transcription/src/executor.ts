@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
@@ -28,6 +28,7 @@ import {
 import { classifyTranscriptionFailure } from './errors'
 import type { MemoryTranscriptStore } from './memory-store'
 import { modelVersion } from './model-catalog'
+import { ModelManager } from './model-manager'
 import { sherpaWorkerEnv } from './native-env'
 import { readTranscriptionOptions } from './options'
 import { transcriptionPartials } from './partial-buffer'
@@ -82,6 +83,9 @@ export interface TranscriptionExecutorOptions {
   store: TranscriptStore | MemoryTranscriptStore
   workerScript: string
   modelsDir: string
+  modelManager?: ModelManager
+  /** Set only by the desktop host, where the model license is visible before selection. */
+  allowNoncommercialDesktopModels?: boolean
   resolveFfmpegPath: () => string
   backend?: TranscriptionBackend
   execPath?: string
@@ -284,6 +288,12 @@ export class TranscriptionExecutor implements Executor {
     const tails = { stdout: '', stderr: '' }
 
     const asrTier = parseAsrTier(parsed.asrTier, DEFAULT_ASR_TIER)
+    const runViaCloud = parsed.provider === 'cloud' && !parsed.rediarize
+    if (asrTier === 'fourier-en' && !runViaCloud && !this.opts.allowNoncommercialDesktopModels) {
+      throw new Error(
+        'Permission denied: Oruk Fourier is for local, noncommercial use in VidBee Desktop.'
+      )
+    }
     const speakerCount = parseSpeakerCount(parsed.speakerCount, DEFAULT_SPEAKER_COUNT)
     const existingTranscript = parsed.rediarize
       ? latestTranscriptSeed(this.opts.store, parsed.downloadTaskId)
@@ -297,7 +307,7 @@ export class TranscriptionExecutor implements Executor {
       })
     }
 
-    if (parsed.provider === 'cloud' && !parsed.rediarize) {
+    if (runViaCloud) {
       transcriptionPartials.clear(ctx.taskId)
       if (!this.opts.runCloud) {
         throw new Error('Cloud transcription is unavailable in this application')
@@ -331,6 +341,7 @@ export class TranscriptionExecutor implements Executor {
         manifestWorkKey(ctx.taskId, fingerprint, `${modelVersion}:${asrTier}:spk-${speakerCount}`)
       )
       mkdirSync(workDir, { recursive: true })
+      writeFileSync(join(workDir, 'task-id'), ctx.taskId)
       persistDir = workDir
       try {
         ensureChunkManifest({
@@ -358,7 +369,27 @@ export class TranscriptionExecutor implements Executor {
             })
           }
         }
-        const runtime = await this.resolveRuntime(events, ctx)
+        let nativeDir: string | undefined
+        if (this.opts.backend !== 'fake') {
+          emitProgress('preparing-models', null, Date.now())
+          const models =
+            this.opts.modelManager ?? new ModelManager({ modelsDir: this.opts.modelsDir })
+          nativeDir = await models.ensureSherpaNative({
+            nativeDir: this.opts.env?.VIDBEE_SHERPA_NATIVE_DIR,
+            signal: abort.signal,
+            /** Report the runtime transfer while the worker has yet to start. */
+            onProgress({ received, total }) {
+              emitProgress(
+                'preparing-models',
+                total ? Math.min(received / total, 1) : null,
+                Date.now()
+              )
+            }
+          })
+        }
+        abort.signal.throwIfAborted()
+        const runtime = await this.resolveRuntime(events, ctx, nativeDir)
+        abort.signal.throwIfAborted()
         for (const line of formatRuntimeLog(runtime, 0)) {
           tails.stdout += `${line}\n`
           events.onStd({
@@ -368,7 +399,8 @@ export class TranscriptionExecutor implements Executor {
             line
           })
         }
-        const compute = await this.resolveComputeProvider(runtime, asrTier, events, ctx)
+        const compute = await this.resolveComputeProvider(runtime, asrTier, events, ctx, nativeDir)
+        abort.signal.throwIfAborted()
         if (existingTranscript) {
           writePipelineSeed(join(workDir, SEED_TRANSCRIPT_FILE), existingTranscript)
         }
@@ -382,6 +414,7 @@ export class TranscriptionExecutor implements Executor {
           emitProgress,
           tails,
           runtime,
+          nativeDir,
           compute,
           fingerprint,
           existingTranscriptPath: existingTranscript
@@ -444,7 +477,8 @@ export class TranscriptionExecutor implements Executor {
 
   private async resolveRuntime(
     events: ExecutorEvents,
-    ctx: ExecutorContext
+    ctx: ExecutorContext,
+    nativeDir?: string
   ): Promise<WorkerRuntime> {
     const cache = createFileProbeCache(
       join(this.opts.workDir ?? tmpdir(), 'vidbee-runtime-probe.json')
@@ -469,7 +503,11 @@ export class TranscriptionExecutor implements Executor {
               execArgv: this.opts.execArgv,
               workerScript: this.opts.workerScript,
               modelsDir: this.opts.modelsDir,
-              env: sherpaWorkerEnv(this.opts.env, { electronAsNode: runtime.layer === 'electron' })
+              env: sherpaWorkerEnv(this.opts.env, {
+                electronAsNode: runtime.layer === 'electron',
+                modelsDir: this.opts.modelsDir,
+                nativeDir
+              })
             })
           }
     })
@@ -482,7 +520,8 @@ export class TranscriptionExecutor implements Executor {
     runtime: WorkerRuntime,
     asrTier: AsrTierId,
     events: ExecutorEvents,
-    ctx: ExecutorContext
+    ctx: ExecutorContext,
+    nativeDir?: string
   ): Promise<ResolvedComputeProvider> {
     let gpuKinds: readonly GpuKind[] = []
     try {
@@ -549,7 +588,9 @@ export class TranscriptionExecutor implements Executor {
           benchmark: true,
           timeoutMs: 20_000,
           env: sherpaWorkerEnv(this.opts.env, {
-            electronAsNode: runtime.layer === 'electron'
+            electronAsNode: runtime.layer === 'electron',
+            modelsDir: this.opts.modelsDir,
+            nativeDir
           })
         })
         const error = result.error?.replace(/\s+/g, ' ').trim() ?? 'none'
@@ -593,6 +634,7 @@ export class TranscriptionExecutor implements Executor {
     emitProgress: (stage: TranscriptionStage, percent: number | null, ticks: number) => void
     tails: { stdout: string; stderr: string }
     runtime: WorkerRuntime
+    nativeDir?: string
     compute: ResolvedComputeProvider
     fingerprint: string
     existingTranscriptPath?: string
@@ -660,6 +702,7 @@ export class TranscriptionExecutor implements Executor {
     emitProgress: (stage: TranscriptionStage, percent: number | null, ticks: number) => void
     tails: { stdout: string; stderr: string }
     runtime: WorkerRuntime
+    nativeDir?: string
     provider: SherpaExecutionProvider
     fingerprint: string
     existingTranscriptPath?: string
@@ -670,7 +713,9 @@ export class TranscriptionExecutor implements Executor {
         [...(this.opts.execArgv ?? []), this.opts.workerScript],
         {
           env: sherpaWorkerEnv(this.opts.env, {
-            electronAsNode: input.runtime.layer === 'electron'
+            electronAsNode: input.runtime.layer === 'electron',
+            modelsDir: this.opts.modelsDir,
+            nativeDir: input.nativeDir
           }),
           stdio: ['pipe', 'pipe', 'pipe'],
           ...backgroundChildSpawnOptions()

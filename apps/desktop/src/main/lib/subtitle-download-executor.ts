@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises'
 import {
   classify,
+  EMPTY_PROGRESS,
   type Executor,
   type ExecutorContext,
   type ExecutorEvents,
@@ -9,28 +10,59 @@ import {
 } from '@vidbee/task-queue'
 import { readPidStartTime } from '@vidbee/task-queue/process'
 import { z } from 'zod'
+import type { TaskProgressStage } from '../../shared/types'
 import { getDesktopTaskQueueRef } from './queue-ref'
 import { downloadSubtitles, subtitleDownloadSchema } from './subtitle-download'
 
 const taskOptionsSchema = subtitleDownloadSchema.extend({
   languages: z.array(z.string()).optional(),
-  customDownloadPath: z.string().optional()
+  customDownloadPath: z.string().optional(),
+  subtitleDownloadPath: z.string().optional()
 })
 
 /** Run website caption downloads under the persistent queue's cancellation and retry lifecycle. */
 export class SubtitleDownloadExecutor implements Executor {
+  private readonly audio?: Executor
+
+  /** Reuse the standard audio executor when the link preset needs a fallback. */
+  constructor(audio?: Executor) {
+    this.audio = audio
+  }
+
   /** Complete only after the caption extractor exits and its owned files are saved or cleaned up. */
   run(context: ExecutorContext, events: ExecutorEvents): ExecutorRun {
+    const audio = this.audio
+    const linkPreset = context.input.options?.transcribeFromUrl === true
+    if (audio && context.input.kind === 'audio' && !linkPreset) {
+      return audio.run(context, events)
+    }
     const identity = { taskId: context.taskId, attemptId: context.attemptId }
     const controller = new AbortController()
+    let audioRun: ExecutorRun | undefined
+    /** Show work while the extractor has no byte or time estimate. */
+    const emitUnmeasuredStage = (stage: TaskProgressStage): void => {
+      events.onProgress({
+        ...identity,
+        enteredProcessing: false,
+        progress: { ...EMPTY_PROGRESS, stage, indeterminate: true, ticks: Date.now() }
+      })
+    }
     const done = (async () => {
       let file: string | undefined
       try {
-        const options = taskOptionsSchema.parse(context.input.options ?? {})
+        const options = taskOptionsSchema.parse({
+          ...context.input.options,
+          ...(linkPreset && { format: 'srt' })
+        })
+        emitUnmeasuredStage('fetching-subtitles')
         const result = await downloadSubtitles(
           context.input.url,
           {
             ...options,
+            customDownloadPath: linkPreset
+              ? options.subtitleDownloadPath
+              : options.customDownloadPath,
+            fallbackToAvailableLanguage: linkPreset,
             title: context.input.title,
             /** Journal the owned extractor so crash recovery can reap it before a retry. */
             onProcess: ({ pid }) => {
@@ -85,6 +117,7 @@ export class SubtitleDownloadExecutor implements Executor {
               sha256: null,
               cookieSources: result.snapshot.cookieSources,
               subtitleStatus: 'downloaded',
+              hasAudioTrack: false,
               subtitleLanguages: result.language ? [result.language] : [],
               transcript: { resultKind: 'transcript', transcriptId: record.id }
             }
@@ -95,18 +128,58 @@ export class SubtitleDownloadExecutor implements Executor {
         })
       } catch (error) {
         if (file) {
-          await rm(file, { force: true })
+          await rm(file, { force: true }).catch(() => undefined)
         }
         const message = sanitizeOutput(error instanceof Error ? error.message : String(error))
         const classified = classify({ stderr: message, exitCode: 1 })
-        const noCaptions = error instanceof Error && 'code' in error && error.code === 'noCaptions'
+        const code = error instanceof Error && 'code' in error ? error.code : undefined
+        const busy = code === 'captionBusy'
+        if (linkPreset && audio && !file && !busy && !controller.signal.aborted) {
+          events.onStd({
+            ...identity,
+            stream: 'stdout',
+            line: 'Captions unavailable; downloading audio for local transcription'
+          })
+          try {
+            emitUnmeasuredStage('downloading-source')
+            audioRun = audio.run(context, {
+              ...events,
+              /** Preserve the audio executor's transfer metrics for the fallback. */
+              onProgress: ({ progress, ...event }) =>
+                events.onProgress({
+                  ...event,
+                  progress: {
+                    ...progress,
+                    stage: 'downloading-source',
+                    indeterminate: progress.percent === null
+                  }
+                })
+            })
+            return
+          } catch (audioError) {
+            const stderr = sanitizeOutput(
+              audioError instanceof Error ? audioError.message : String(audioError)
+            )
+            events.onFinish({
+              ...identity,
+              result: { type: 'error', error: classify({ stderr, exitCode: 1 }), exitCode: 1 },
+              closedAt: Date.now(),
+              stdoutTail: '',
+              stderrTail: stderr
+            })
+            return
+          }
+        }
         events.onFinish({
           ...identity,
           result: controller.signal.aborted
             ? { type: 'cancelled' }
             : {
                 type: 'error',
-                error: { ...classified, retryable: !noCaptions && classified.retryable },
+                error: {
+                  ...classified,
+                  retryable: busy || (code !== 'noCaptions' && classified.retryable)
+                },
                 exitCode: 1
               },
           closedAt: Date.now(),
@@ -115,11 +188,16 @@ export class SubtitleDownloadExecutor implements Executor {
         })
       }
     })()
-    /** Abort the owned extractor and wait until its temporary directory has been removed. */
-    const cancel = async (): Promise<void> => {
+    /** Stop the caption fetch or the active fallback and wait for its cleanup. */
+    const stop = async (method: 'cancel' | 'pause', timeout?: number): Promise<void> => {
       controller.abort()
       await done
+      if (method === 'cancel') {
+        await audioRun?.cancel(timeout)
+      } else {
+        await audioRun?.pause()
+      }
     }
-    return { cancel, pause: cancel }
+    return { cancel: (timeout) => stop('cancel', timeout), pause: () => stop('pause') }
   }
 }

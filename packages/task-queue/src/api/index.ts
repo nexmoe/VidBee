@@ -43,6 +43,8 @@ import {
 export interface TaskQueueAPIOptions {
   persist: PersistAdapter
   executor: Executor
+  /** Finish deleting host-owned resources after the selected task tree has stopped. */
+  beforeRemove?: (tasks: readonly Task[], removeFile?: () => Promise<void>) => Promise<void>
   /** Defaults to 4 — the production default for desktop and web. */
   maxConcurrency?: number
   /** Default per-group cap. Null = unlimited. */
@@ -122,6 +124,16 @@ interface ActiveRun {
 }
 
 const PROGRESS_DOWNSAMPLE_MS = 1000
+const REMOVAL_STOP_TIMEOUT_MS = 30_000
+
+/** Track an operation until its owner finishes cleanup. */
+function createCompletion(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
 
 export class TaskQueueAPI {
   private readonly bus = new EventBus()
@@ -132,10 +144,13 @@ export class TaskQueueAPI {
   private readonly processes: ProcessRegistry
   private readonly persist: PersistAdapter
   private readonly executor: Executor
+  private readonly beforeRemove: TaskQueueAPIOptions['beforeRemove']
   private readonly clock: () => number
   private readonly filePresent: (p: string) => boolean
   private readonly rng: () => number
   private readonly active = new Map<string, ActiveRun>()
+  private readonly attemptCompletion = new Map<string, Promise<void>>()
+  private readonly removals = new Map<string, Promise<void>>()
   private readonly pendingAdmissions = new Map<string, Promise<void>>()
   private readonly progressLastWrite = new Map<string, number>()
   private readonly progressDirty = new Map<string, TaskProgress>()
@@ -154,6 +169,7 @@ export class TaskQueueAPI {
   constructor(opts: TaskQueueAPIOptions) {
     this.persist = opts.persist
     this.executor = opts.executor
+    this.beforeRemove = opts.beforeRemove
     this.clock = opts.clock ?? Date.now
     this.filePresent =
       opts.filePresent ??
@@ -389,6 +405,9 @@ export class TaskQueueAPI {
 
   /** Admit matching media only once, including concurrent requests from different hosts. */
   async add(req: AddTaskRequest): Promise<{ id: string }> {
+    if (req.parentId && this.isRemoving(req.parentId)) {
+      throw new Error(`Parent task is being removed: ${req.parentId}`)
+    }
     const now = this.clock()
     // Honor caller-supplied id (optimistic UI correlation). Idempotent: if a
     // task with that id already exists, return it instead of double-adding.
@@ -437,6 +456,9 @@ export class TaskQueueAPI {
       throw error
     } finally {
       this.pendingAdmissions.delete(id)
+    }
+    if (this.isRemoving(id)) {
+      return { id }
     }
     this.bus.emit({
       type: 'transition',
@@ -526,15 +548,32 @@ export class TaskQueueAPI {
 
   /** Persist a display title for any task kind without changing execution options. */
   async rename(id: string, title: string): Promise<void> {
-    const task = this.store.get(id)
-    if (!task) {
-      throw new Error(`Task not found: ${id}`)
-    }
     const normalized = title.trim()
     if (!normalized || normalized.length > 200) {
       throw new Error('Title must contain 1–200 characters')
     }
-    const next = { ...task, input: { ...task.input, title: normalized }, updatedAt: this.clock() }
+    await this.updateTaskInput(id, (input) => ({ ...input, title: normalized }))
+  }
+
+  /** Persist host metadata that does not affect the current executor attempt. */
+  async updateTaskOptions(
+    id: string,
+    update: (options: Record<string, unknown>) => Record<string, unknown>
+  ): Promise<void> {
+    await this.updateTaskInput(id, (input) => ({ ...input, options: update(input.options ?? {}) }))
+  }
+
+  /** Merge input metadata onto the latest task without replacing its lifecycle state. */
+  private async updateTaskInput(
+    id: string,
+    update: (input: TaskInput) => TaskInput
+  ): Promise<void> {
+    await this.pendingAdmissions.get(id)
+    const task = this.store.get(id)
+    if (!task) {
+      throw new Error(`Task not found: ${id}`)
+    }
+    const next = { ...task, input: update(task.input), updatedAt: this.clock() }
     this.store.update(next)
     try {
       await this.persist.upsertTask({ task: next, progress: next.progress })
@@ -731,7 +770,7 @@ export class TaskQueueAPI {
 
   async resume(id: string): Promise<void> {
     const t = this.store.get(id)
-    if (t?.status !== 'paused') {
+    if (t?.status !== 'paused' || this.isRemoving(id)) {
       return
     }
     await this.applyTransition(id, 'queued', { trigger: 'resume', reason: 'resume' })
@@ -740,7 +779,7 @@ export class TaskQueueAPI {
 
   async retryManual(id: string): Promise<void> {
     const t = this.store.get(id)
-    if (!t || (t.status !== 'failed' && t.status !== 'cancelled')) {
+    if (!t || this.isRemoving(id) || (t.status !== 'failed' && t.status !== 'cancelled')) {
       return
     }
     await this.applyTransition(id, 'queued', {
@@ -767,29 +806,85 @@ export class TaskQueueAPI {
     await this.scheduler.setMaxPerGroup(groupKey, n)
   }
 
-  async removeFromHistory(id: string): Promise<void> {
+  /** Whether this task is reserved for deletion, including as a descendant. */
+  isRemoving(id: string): boolean {
+    return this.removals.has(id)
+  }
+
+  /** Stop the whole tree, reclaim its resources and remove its persisted records. */
+  async removeFromHistory(id: string, removeFile?: () => Promise<void>): Promise<void> {
     const t = this.store.get(id)
     if (!t) {
+      await removeFile?.()
       return
     }
     if (!TERMINAL_STATUSES.has(t.status)) {
       throw new Error(`removeFromHistory: ${id} is not in a terminal state`)
     }
-    const descendants = this.collectDescendantIds(id)
-    for (const childId of descendants) {
-      const child = this.store.get(childId)
-      if (child && !TERMINAL_STATUSES.has(child.status)) {
-        try {
-          await this.cancel(childId, 'user')
-        } catch {
-          // Persist cascade still removes the child even if cancel is illegal.
-        }
-      }
+    const ids = [...this.collectDescendantIds(id), id]
+    const overlapping = ids.map((taskId) => this.removals.get(taskId)).filter(Boolean)
+    if (overlapping.length) {
+      await Promise.all(overlapping)
+      await this.removeFromHistory(id, removeFile)
+      return
     }
-    await this.persist.deleteTask(id)
-    for (const removedId of [...descendants, id]) {
-      this.store.remove(removedId)
-      this.bus.emit({ type: 'task-removed', taskId: removedId, at: this.clock() })
+    const removal = createCompletion()
+    for (const taskId of ids) {
+      this.removals.set(taskId, removal.promise)
+    }
+    try {
+      const stopped = await Promise.allSettled(ids.map((taskId) => this.stopForRemoval(taskId)))
+      const failure = stopped.find((result) => result.status === 'rejected')
+      if (failure) {
+        throw failure.reason
+      }
+      if (this.beforeRemove) {
+        await this.beforeRemove(
+          ids.flatMap((taskId) => this.store.get(taskId) ?? []),
+          removeFile
+        )
+      } else {
+        await removeFile?.()
+      }
+      await this.persist.deleteTask(id)
+      for (const taskId of ids) {
+        this.progressLastWrite.delete(taskId)
+        this.progressDirty.delete(taskId)
+        this.store.remove(taskId)
+        this.bus.emit({ type: 'task-removed', taskId, at: this.clock() })
+      }
+    } finally {
+      for (const taskId of ids) {
+        this.removals.delete(taskId)
+      }
+      removal.resolve()
+    }
+  }
+
+  /** Wait for the executor and its final persistence writes before collecting files. */
+  private async stopForRemoval(id: string): Promise<void> {
+    await this.pendingAdmissions.get(id)
+    const task = this.store.get(id)
+    if (!task) {
+      return
+    }
+    const completion = this.attemptCompletion.get(id)
+    const stop = TERMINAL_STATUSES.has(task.status)
+      ? this.active.get(id)?.run.cancel()
+      : this.cancel(id)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        Promise.all([stop, completion]),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Timed out stopping task for removal: ${id}`)),
+            REMOVAL_STOP_TIMEOUT_MS
+          )
+        })
+      ])
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -799,7 +894,7 @@ export class TaskQueueAPI {
   private collectDescendantIds(id: string): string[] {
     const out: string[] = []
     const walk = (parentId: string): void => {
-      const { tasks } = this.store.list({ parentId, limit: 1000, cursor: null })
+      const { tasks } = this.store.list({ parentId, limit: Number.MAX_SAFE_INTEGER })
       for (const child of tasks) {
         walk(child.id)
         out.push(child.id)
@@ -832,109 +927,142 @@ export class TaskQueueAPI {
 
   // ───────────── Internal: dispatch + executor wiring ─────────────
 
+  /** Track an attempt from dispatch through its final persistence writes. */
   private async dispatchOne(id: string): Promise<boolean> {
     const t = this.store.get(id)
-    if (t?.status !== 'queued') {
+    if (t?.status !== 'queued' || this.isRemoving(id)) {
       return false
     }
-
-    const attemptId = randomUUID()
-    let next: Task
+    const completion = createCompletion()
+    const finish = (): void => {
+      if (this.attemptCompletion.get(id) === completion.promise) {
+        this.attemptCompletion.delete(id)
+      }
+      completion.resolve()
+    }
+    this.attemptCompletion.set(id, completion.promise)
+    let started = false
     try {
-      next = await this.applyTransition(id, 'running', {
-        trigger: 'dispatch',
-        reason: null
+      const attemptId = randomUUID()
+      let next: Task
+      try {
+        next = await this.applyTransition(id, 'running', {
+          trigger: 'dispatch',
+          reason: null
+        })
+      } catch (err) {
+        if (err instanceof IllegalTransitionError) {
+          return false
+        }
+        throw err
+      }
+
+      // Insert the attempt row before the executor spawns; pid is filled in by
+      // the spawn callback. raw_args_hash captures the snapshot we ran with.
+      await this.persist.insertAttempt({
+        taskId: id,
+        attemptId,
+        pid: -1,
+        pidStartedAt: null,
+        startedAt: this.clock(),
+        rawArgsHash: hashRawArgs(t.input.rawArgs)
       })
-    } catch (err) {
-      if (err instanceof IllegalTransitionError) {
+
+      if (this.store.get(id)?.status !== 'running' || this.isRemoving(id)) {
         return false
       }
-      throw err
+      try {
+        this.launchAttempt(t, next.attempt, attemptId, finish)
+        started = true
+        return true
+      } catch (err) {
+        // executor.run synchronously threw → fail the task and free the slot.
+        const error = virtualError('unknown', String(err))
+        await this.applyTransition(id, 'failed', {
+          trigger: 'finalize-error',
+          reason: error.category,
+          error
+        })
+        await this.scheduler.releaseSlot(id)
+        return false
+      }
+    } finally {
+      if (!started) {
+        finish()
+      }
     }
+  }
 
-    // Insert the attempt row before the executor spawns; pid is filled in by
-    // the spawn callback. raw_args_hash captures the snapshot we ran with.
-    await this.persist.insertAttempt({
-      taskId: id,
-      attemptId,
-      pid: -1,
-      pidStartedAt: null,
-      startedAt: this.clock(),
-      rawArgsHash: hashRawArgs(t.input.rawArgs)
-    })
-
-    let run: ExecutorRun
-    try {
-      run = this.executor.run(
-        {
-          taskId: id,
-          attemptId,
-          attemptNumber: next.attempt,
-          input: t.input
+  /** Wire one executor launch to queue state and its completion barrier. */
+  private launchAttempt(
+    task: Task,
+    attemptNumber: number,
+    attemptId: string,
+    finish: () => void
+  ): void {
+    const { id } = task
+    let finished = false
+    const run = this.executor.run(
+      {
+        taskId: id,
+        attemptId,
+        attemptNumber,
+        input: task.input
+      },
+      {
+        onSpawn: (e) => {
+          void this.processes.recordSpawn({
+            taskId: id,
+            attemptId,
+            pid: e.pid,
+            pidStartedAt: e.pidStartedAt ?? readPidStartTime(e.pid),
+            kind: e.kind,
+            spawnedAt: e.spawnedAt
+          })
+          // Stamp pid synchronously into the task row.
+          const current = this.store.get(id) ?? task
+          void this.persist.upsertTask({
+            task: { ...current, pid: e.pid, pidStartedAt: e.pidStartedAt },
+            progress: current.progress
+          })
+          this.watchdog.arm(id, 'running')
         },
-        {
-          onSpawn: (e) => {
-            this.active.set(id, { taskId: id, attemptId, run })
-            void this.processes.recordSpawn({
-              taskId: id,
-              attemptId,
-              pid: e.pid,
-              pidStartedAt: e.pidStartedAt ?? readPidStartTime(e.pid),
-              kind: e.kind,
-              spawnedAt: e.spawnedAt
-            })
-            // Stamp pid synchronously into the task row.
-            void this.persist.upsertTask({
-              task: { ...next, pid: e.pid, pidStartedAt: e.pidStartedAt },
-              progress: next.progress
-            })
-            this.watchdog.arm(id, 'running')
-          },
-          onProgress: (e) => {
-            const current = this.store.get(id)
-            if (!current || TERMINAL_STATUSES.has(current.status)) {
-              return
-            }
-            this.applyProgress(id, e.progress)
-            this.watchdog.bump(id)
-            if (e.enteredProcessing) {
-              this.enterProcessing(id, attemptId)
-            }
-          },
-          onProcessing: () => this.enterProcessing(id, attemptId),
-          onStd: (e) => {
-            this.watchdog.bump(id)
-            // Transcription keepalives must not enter the log bus or renderer IPC.
-            if (e.line === 'worker-alive') {
-              return
-            }
-            this.bus.emit({
-              type: 'log',
-              taskId: id,
-              attemptId,
-              stream: e.stream,
-              line: e.line,
-              at: this.clock()
-            })
-          },
-          onFinish: (e) => {
-            void this.handleFinish(id, attemptId, e)
+        onProgress: (e) => {
+          const current = this.store.get(id)
+          if (!current || TERMINAL_STATUSES.has(current.status)) {
+            return
           }
+          this.applyProgress(id, e.progress)
+          this.watchdog.bump(id)
+          if (e.enteredProcessing) {
+            this.enterProcessing(id, attemptId)
+          }
+        },
+        onProcessing: () => this.enterProcessing(id, attemptId),
+        onStd: (e) => {
+          this.watchdog.bump(id)
+          // Transcription keepalives must not enter the log bus or renderer IPC.
+          if (e.line === 'worker-alive') {
+            return
+          }
+          this.bus.emit({
+            type: 'log',
+            taskId: id,
+            attemptId,
+            stream: e.stream,
+            line: e.line,
+            at: this.clock()
+          })
+        },
+        onFinish: (e) => {
+          finished = true
+          void this.handleFinish(id, attemptId, e).finally(finish)
         }
-      )
+      }
+    )
+    if (!finished) {
       this.active.set(id, { taskId: id, attemptId, run })
-    } catch (err) {
-      // executor.run synchronously threw → fail the task and free the slot.
-      const error = virtualError('unknown', String(err))
-      await this.applyTransition(id, 'failed', {
-        trigger: 'finalize-error',
-        reason: error.category,
-        error
-      })
-      await this.scheduler.releaseSlot(id)
-      return false
     }
-    return true
   }
 
   private async demoteOne(id: string): Promise<void> {
@@ -1124,7 +1252,7 @@ export class TaskQueueAPI {
 
   private async handleRetryDue(id: string): Promise<void> {
     const t = this.store.get(id)
-    if (t?.status !== 'retry-scheduled') {
+    if (t?.status !== 'retry-scheduled' || this.isRemoving(id)) {
       return
     }
     const next = await this.applyTransition(id, 'queued', {
@@ -1159,7 +1287,7 @@ export class TaskQueueAPI {
       // The executor will eventually call onFinish with cancelled; convert
       // to error path so retry/maxAttempts is honored.
       const t = this.store.get(id)
-      if (!t) {
+      if (!t || this.isRemoving(id) || TERMINAL_STATUSES.has(t.status)) {
         return
       }
       const max = Math.max(t.maxAttempts, defaultMaxAttempts('stalled'))

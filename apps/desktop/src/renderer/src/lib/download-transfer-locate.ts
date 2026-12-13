@@ -23,13 +23,15 @@ export const waitForLocateFrame = (session: DownloadTransferLocateSession): Prom
 
 /**
  * Reveal one filtered download. A missing visible row is not treated as filtered out.
- * The pre-expand location decides that, then a collapsed group is expanded before scrolling.
+ * Uncommitted tasks wait until present in the store; filtered tasks exit immediately;
+ * collapsed playlist groups expand before scrolling.
  */
 export const locateDownloadTransferTarget = async (input: {
   downloadId: string | undefined
   expandGroup: (groupId: string) => void
   getLocation: (downloadId: string) => DownloadListLocation | undefined
   getRowIndex: (downloadId: string) => number | undefined
+  hasRecord?: (downloadId: string) => boolean
   isGroupExpanded: (groupId: string) => boolean
   isRowMounted: (downloadId: string) => boolean
   scrollToIndex: (index: number) => void
@@ -45,7 +47,11 @@ export const locateDownloadTransferTarget = async (input: {
   while (!input.session.signal.aborted && Date.now() < input.session.deadline) {
     const location = input.getLocation(downloadId)
     if (!location) {
-      return
+      if (!input.hasRecord || input.hasRecord(downloadId)) {
+        return
+      }
+      await wait(input.session)
+      continue
     }
     if (location.groupId && !input.isGroupExpanded(location.groupId)) {
       if (!expandRequested) {

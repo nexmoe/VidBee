@@ -17,6 +17,7 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { YtDlpKernelStatus } from '@shared/types'
 import { z } from 'zod'
+import { probeElectronAsNode, probeQuickJs, type YtDlpJsRuntimePaths } from './ytdlp-js-runtime'
 import {
   compareYtDlpVersions,
   getRetryDelayMs,
@@ -57,6 +58,9 @@ export interface KernelCommandResult {
 }
 
 export interface KernelCommandOptions {
+  allowedExitCode?: number
+  env?: NodeJS.ProcessEnv
+  stdin?: string
   signal?: AbortSignal
   timeoutMs: number
 }
@@ -67,9 +71,12 @@ export type KernelCommandRunner = (
   options: KernelCommandOptions
 ) => Promise<KernelCommandResult>
 
-interface KernelActivation {
-  jsRuntimePath: string
+interface KernelActivation extends YtDlpJsRuntimePaths {
   ytDlpPath: string
+}
+
+interface ProbedJsRuntimes extends YtDlpJsRuntimePaths {
+  nodeVersion: string | null
 }
 
 interface KernelLogger {
@@ -80,7 +87,8 @@ interface KernelLogger {
 
 export interface YtDlpKernelServiceOptions {
   activate: (paths: KernelActivation) => void
-  bundledNodePath: string
+  bundledQuickJsPath: string
+  electronNodePath: string
   bundledYtDlpPath: string
   fetch: typeof fetch
   kernelRoot: string
@@ -119,7 +127,8 @@ function buildUnavailableError(
     `Platform: ${options.platform}`,
     `Kernel root: ${options.kernelRoot}`,
     `Bundled yt-dlp: ${options.bundledYtDlpPath}`,
-    `Bundled Node: ${options.bundledNodePath}`,
+    `Electron-as-Node: ${options.electronNodePath}`,
+    `Bundled QuickJS: ${options.bundledQuickJsPath}`,
     ''
   ]
   if (managedError) {
@@ -184,22 +193,15 @@ async function hashFile(filePath: string): Promise<string> {
 }
 
 /**
- * Parse the compact version output produced by yt-dlp or Node.
+ * Parse the compact version output produced by yt-dlp.
  */
-function parseVersion(stdout: string, runtime: 'yt-dlp' | 'node'): string {
+function parseVersion(stdout: string): string {
   const firstLine = stdout
     .split(/\r?\n/)
     .map((line) => line.trim())
     .find(Boolean)
   if (!firstLine) {
-    throw new Error(`${runtime} returned an empty version`)
-  }
-  if (runtime === 'node') {
-    const match = /^v?(\d+\.\d+\.\d+\S*)/i.exec(firstLine)
-    if (!match?.[1]) {
-      throw new Error(`Unexpected Node version output: ${firstLine}`)
-    }
-    return match[1]
+    throw new Error('yt-dlp returned an empty version')
   }
   return firstLine
 }
@@ -228,7 +230,7 @@ function createKernelComponent(
 }
 
 /**
- * Own the writable yt-dlp bundle used by Desktop. EJS uses bundled Node.
+ * Own the writable yt-dlp bundle and activate compatible EJS runtimes.
  */
 export class YtDlpKernelService extends EventEmitter {
   private activePaths: KernelActivation | null = null
@@ -363,7 +365,7 @@ export class YtDlpKernelService extends EventEmitter {
         }
       }
       this.persistentState = normalizedState
-      this.activateManagedPaths(active, normalizedState.active, await this.probeNodeVersion())
+      this.activateManagedPaths(active, normalizedState.active, await this.probeJsRuntimes())
       await this.cleanupColdStartArtifacts()
       return true
     }
@@ -396,7 +398,7 @@ export class YtDlpKernelService extends EventEmitter {
       this.options.logger?.warn(`Failed to persist previous kernel recovery: ${String(error)}`)
     }
     this.persistentState = recoveredState
-    this.activateManagedPaths(previous, recoveredState.active, await this.probeNodeVersion())
+    this.activateManagedPaths(previous, recoveredState.active, await this.probeJsRuntimes())
     await this.cleanupColdStartArtifacts()
     return true
   }
@@ -453,7 +455,7 @@ export class YtDlpKernelService extends EventEmitter {
    */
   private async inspectPersistedBundle(
     bundle: KernelPersistentState['active']
-  ): Promise<KernelActivation | null> {
+  ): Promise<string | null> {
     try {
       const ytDlpPath = resolveKernelRelativePath(
         this.options.kernelRoot,
@@ -464,8 +466,7 @@ export class YtDlpKernelService extends EventEmitter {
       if (bundle.ytDlp.size != null && bundle.ytDlp.size !== ytDlpStat.size) {
         throw new Error('Kernel bundle size mismatch')
       }
-      await this.assertExecutable(this.options.bundledNodePath)
-      return { jsRuntimePath: this.options.bundledNodePath, ytDlpPath }
+      return ytDlpPath
     } catch (error) {
       this.options.logger?.warn(`Kernel bundle ${bundle.id} failed validation: ${String(error)}`)
       return null
@@ -482,7 +483,7 @@ export class YtDlpKernelService extends EventEmitter {
       return false
     }
     try {
-      const bundledVersion = await this.probeVersion(this.options.bundledYtDlpPath, 'yt-dlp')
+      const bundledVersion = await this.probeVersion(this.options.bundledYtDlpPath)
       if (compareYtDlpVersions(bundledVersion, persistedVersion) <= 0) {
         return false
       }
@@ -500,10 +501,11 @@ export class YtDlpKernelService extends EventEmitter {
    * Activate verified managed paths and publish their stored versions.
    */
   private activateManagedPaths(
-    paths: KernelActivation,
+    ytDlpPath: string,
     bundle: KernelPersistentState['active'],
-    nodeVersion: string
+    { nodeVersion, ...runtimes }: ProbedJsRuntimes
   ): void {
+    const paths = { ...runtimes, ytDlpPath }
     this.options.activate(paths)
     this.activePaths = paths
     this.setStatus({
@@ -624,7 +626,7 @@ export class YtDlpKernelService extends EventEmitter {
         rm(`${stagingYtDlpPath}.old`, { force: true })
       ])
 
-      const ytDlpVersion = await this.probeVersion(stagingYtDlpPath, 'yt-dlp', signal)
+      const ytDlpVersion = await this.probeVersion(stagingYtDlpPath, signal)
       if (ytDlpVersion === persistentState.active.ytDlp.version) {
         await rm(stagingPath, { force: true, recursive: true })
         return null
@@ -649,11 +651,11 @@ export class YtDlpKernelService extends EventEmitter {
     const finalBundlePath = join(this.options.kernelRoot, 'bundles', bundleId)
     const ytDlpName = this.options.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp'
     const stagingYtDlpPath = join(stagingPath, ytDlpName)
-    const [ytDlpVersion, ytDlpSha256, ytDlpStat, nodeVersion] = await Promise.all([
-      this.probeVersion(stagingYtDlpPath, 'yt-dlp', signal),
+    const [ytDlpVersion, ytDlpSha256, ytDlpStat, runtimes] = await Promise.all([
+      this.probeVersion(stagingYtDlpPath, signal),
       hashFile(stagingYtDlpPath),
       stat(stagingYtDlpPath),
-      this.probeNodeVersion(signal)
+      this.probeJsRuntimes(signal)
     ])
     signal.throwIfAborted()
     await rename(stagingPath, finalBundlePath)
@@ -677,11 +679,7 @@ export class YtDlpKernelService extends EventEmitter {
     await this.writeState(updatedState)
     signal.throwIfAborted()
     this.persistentState = updatedState
-    this.activateManagedPaths(
-      { jsRuntimePath: this.options.bundledNodePath, ytDlpPath: finalYtDlpPath },
-      updatedState.active,
-      nodeVersion
-    )
+    this.activateManagedPaths(finalYtDlpPath, updatedState.active, runtimes)
     await this.cleanupColdStartArtifacts()
   }
 
@@ -781,9 +779,9 @@ export class YtDlpKernelService extends EventEmitter {
       await this.makeExecutable(stagingYtDlpPath)
 
       this.setStatus({ ...this.status, preparationStep: 'validating', progress: 80 })
-      const ytDlpVersion = await this.probeVersion(stagingYtDlpPath, 'yt-dlp')
+      const ytDlpVersion = await this.probeVersion(stagingYtDlpPath)
       this.setStatus({ ...this.status, progress: 88 })
-      const nodeVersion = await this.probeNodeVersion()
+      const runtimes = await this.probeJsRuntimes()
       this.setStatus({ ...this.status, preparationStep: 'finalizing', progress: 95 })
       const ytDlpSha256 = await hashFile(stagingYtDlpPath)
 
@@ -808,11 +806,7 @@ export class YtDlpKernelService extends EventEmitter {
       this.setStatus({ ...this.status, preparationStep: 'finalizing', progress: 100 })
       this.persistentState = persistentState
       await this.cleanupColdStartArtifacts()
-      this.activateManagedPaths(
-        { jsRuntimePath: this.options.bundledNodePath, ytDlpPath: finalYtDlpPath },
-        persistentState.active,
-        nodeVersion
-      )
+      this.activateManagedPaths(finalYtDlpPath, persistentState.active, runtimes)
       return true
     } catch (error) {
       await rm(stagingPath, { force: true, recursive: true })
@@ -826,19 +820,13 @@ export class YtDlpKernelService extends EventEmitter {
   private async activateBundledFallback(managedError: string | null = null): Promise<boolean> {
     try {
       await this.assertExecutable(this.options.bundledYtDlpPath)
-      await this.assertExecutable(this.options.bundledNodePath)
-      const [ytDlpVersion, nodeVersion] = await Promise.all([
-        this.probeVersion(this.options.bundledYtDlpPath, 'yt-dlp'),
-        this.probeNodeVersion()
+      const [ytDlpVersion, { nodeVersion, ...runtimes }] = await Promise.all([
+        this.probeVersion(this.options.bundledYtDlpPath),
+        this.probeJsRuntimes()
       ])
-      this.options.activate({
-        jsRuntimePath: this.options.bundledNodePath,
-        ytDlpPath: this.options.bundledYtDlpPath
-      })
-      this.activePaths = {
-        jsRuntimePath: this.options.bundledNodePath,
-        ytDlpPath: this.options.bundledYtDlpPath
-      }
+      const paths = { ...runtimes, ytDlpPath: this.options.bundledYtDlpPath }
+      this.options.activate(paths)
+      this.activePaths = paths
       this.setStatus({
         error: null,
         nodeVersion,
@@ -917,23 +905,44 @@ export class YtDlpKernelService extends EventEmitter {
   /**
    * Run and parse a bounded executable version probe.
    */
-  private async probeVersion(
-    filePath: string,
-    runtime: 'yt-dlp' | 'node',
-    signal?: AbortSignal
-  ): Promise<string> {
+  private async probeVersion(filePath: string, signal?: AbortSignal): Promise<string> {
     const result = await this.options.runCommand(filePath, ['--version'], {
       signal,
       timeoutMs: VERSION_PROBE_TIMEOUT_MS
     })
-    return parseVersion(result.stdout, runtime)
+    return parseVersion(result.stdout)
   }
 
   /**
-   * Probe the bundled Node used as yt-dlp's EJS runtime.
+   * Keep each runtime that can run EJS and report why unavailable runtimes were dropped.
    */
-  private probeNodeVersion(signal?: AbortSignal): Promise<string> {
-    return this.probeVersion(this.options.bundledNodePath, 'node', signal)
+  private async probeJsRuntimes(signal?: AbortSignal): Promise<ProbedJsRuntimes> {
+    const { bundledQuickJsPath, electronNodePath, logger, runCommand } = this.options
+    const [node, quickJs] = await Promise.allSettled([
+      probeElectronAsNode(electronNodePath, runCommand, signal),
+      probeQuickJs(bundledQuickJsPath, runCommand, signal)
+    ])
+    signal?.throwIfAborted()
+    if (node.status === 'rejected' && quickJs.status === 'rejected') {
+      throw new Error(
+        `No usable EJS runtime. Electron-as-Node: ${String(node.reason)}. QuickJS: ${String(quickJs.reason)}`
+      )
+    }
+    if (node.status === 'rejected') {
+      logger?.warn(
+        `Electron-as-Node failed; using QuickJS: ${String(node.reason).replaceAll(/\s+/g, ' ')}`
+      )
+    }
+    if (quickJs.status === 'rejected') {
+      logger?.warn(
+        `QuickJS failed; using Electron-as-Node: ${String(quickJs.reason).replaceAll(/\s+/g, ' ')}`
+      )
+    }
+    return {
+      primaryNodePath: node.status === 'fulfilled' ? electronNodePath : null,
+      fallbackQuickJsPath: quickJs.status === 'fulfilled' ? bundledQuickJsPath : null,
+      nodeVersion: node.status === 'fulfilled' ? node.value : null
+    }
   }
 
   /**

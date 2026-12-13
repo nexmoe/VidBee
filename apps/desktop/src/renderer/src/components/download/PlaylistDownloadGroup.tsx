@@ -1,3 +1,4 @@
+import { cn } from '@renderer/lib/utils'
 import { useAtomValue } from 'jotai'
 import { selectAtom } from 'jotai/utils'
 import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react'
@@ -10,6 +11,7 @@ import { Progress } from '../ui/progress'
 
 interface PlaylistDownloadGroupProps {
   expanded: boolean
+  flush?: boolean
   groupId: string
   onDeletePlaylist?: (playlistId: string, title: string, ids: string[]) => void
   onToggle: () => void
@@ -47,6 +49,7 @@ export const aggregatePercent = (
  */
 export function PlaylistDownloadGroup({
   expanded,
+  flush = false,
   groupId,
   onDeletePlaylist,
   onToggle,
@@ -74,7 +77,7 @@ export function PlaylistDownloadGroup({
   const toggleLabel = expanded ? t('playlist.groupCollapse') : t('playlist.groupExpand')
 
   return (
-    <div className="mx-6 rounded-md bg-muted/30">
+    <div className={cn('bg-muted/30', flush ? 'rounded-xl' : 'mx-6 rounded-md')}>
       <div className="flex items-center justify-between gap-2">
         <button
           aria-expanded={expanded}

@@ -7,7 +7,7 @@ import {
 import type { SubscriptionDownloadPreferences } from './types'
 
 interface SubscriptionDownloadDefaults {
-  oneClickDownloadType?: 'video' | 'audio'
+  oneClickDownloadType?: SubscriptionDownloadPreferences['downloadType']
   oneClickQuality?: OneClickQualityPreset
   oneClickContainer?: OneClickContainerOption
 }

@@ -1,6 +1,7 @@
 import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
 import type { DownloadHistoryItem } from '../../../shared/types'
 import { historyManager } from '../../lib/history-manager'
+import { FileSystemService } from './file-system-service'
 
 class HistoryService extends IpcService {
   static readonly groupName = 'history'
@@ -20,9 +21,17 @@ class HistoryService extends IpcService {
     historyManager.addHistoryItem(item)
   }
 
+  /** If requested, delete the resolved media file after dependent work has stopped. */
   @IpcMethod()
-  removeHistoryItem(_context: IpcContext, id: string): Promise<boolean> {
-    return historyManager.removeHistoryItem(id)
+  removeHistoryItem(_context: IpcContext, id: string, filePath?: string): Promise<boolean> {
+    if (filePath === undefined) {
+      return historyManager.removeHistoryItem(id)
+    }
+    return historyManager.removeHistoryItem(id, async () => {
+      if (!(await FileSystemService.deleteLocalFile(filePath, true))) {
+        throw new Error('Failed to delete the media file')
+      }
+    })
   }
 
   @IpcMethod()

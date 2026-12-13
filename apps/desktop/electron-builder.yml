@@ -1,9 +1,31 @@
 appId: com.vidbee
 productName: VidBee
 compression: maximum
+# Electron uses .lproj names on macOS and different .pak names on Windows and Linux.
+electronLanguages:
+  - ar
+  - de
+  - en-US
+  - en-GB
+  - en_GB
+  - es
+  - fr
+  - id
+  - it
+  - ja
+  - ko
+  - pt-BR
+  - pt_BR
+  - pt-PT
+  - pt_PT
+  - ru
+  - tr
+  - zh-CN
+  - zh_CN
+  - zh-TW
+  - zh_TW
 directories:
   buildResources: build
-beforeBuild: build/before-build.cjs
 beforePack: build/before-pack.cjs
 afterPack: build/after-pack.cjs
 protocols:
@@ -17,6 +39,9 @@ files:
   # Only compiled application files belong in app.asar; tools ship via extraResources.
   # electron-builder collects production node_modules and package.json separately.
   - 'out/**'
+  - '!node_modules/sherpa-onnx-darwin-*{,/**}'
+  - '!node_modules/sherpa-onnx-linux-*{,/**}'
+  - '!node_modules/sherpa-onnx-win-*{,/**}'
   - '!**/.vscode/*'
   - '!**/.context/**'
   - '!**/.github/**'
@@ -85,6 +110,33 @@ files:
   - '!node_modules/@zumer{,/**}'
   - '!node_modules/react-resizable-panels{,/**}'
   - '!node_modules/dayjs{,/**}'
+  # Mermaid diagram rendering.
+  - '!node_modules/d3{,/**}'
+  - '!node_modules/d3-*{,/**}'
+  - '!node_modules/dagre-d3-es{,/**}'
+  - '!node_modules/dompurify{,/**}'
+  - '!node_modules/delaunator{,/**}'
+  - '!node_modules/internmap{,/**}'
+  - '!node_modules/robust-predicates{,/**}'
+  - '!node_modules/layout-base{,/**}'
+  - '!node_modules/cose-base{,/**}'
+  - '!node_modules/khroma{,/**}'
+  - '!node_modules/@upsetjs/venn.js{,/**}'
+  # Video.js renderer dependencies.
+  - '!node_modules/imsc{,/**}'
+  - '!node_modules/localforage{,/**}'
+  - '!node_modules/mux-embed{,/**}'
+  # Streamdown math and Shiki renderer dependencies.
+  - '!node_modules/parse5{,/**}'
+  - '!node_modules/oniguruma-to-es{,/**}'
+  - '!node_modules/oniguruma-parser{,/**}'
+  - '!node_modules/regex{,/**}'
+  - '!node_modules/regex-recursion{,/**}'
+  - '!node_modules/regex-utilities{,/**}'
+  # Renderer translations and diagram utilities.
+  - '!node_modules/react-i18next{,/**}'
+  - '!node_modules/i18next{,/**}'
+  - '!node_modules/lodash-es{,/**}'
   # Main/renderer already bundle these; keep them out of app.asar.
   # Legacy plugins load through jiti; model providers are bundled with Durable.
   - '!node_modules/opencc-js{,/**}'
@@ -113,7 +165,7 @@ extraResources:
       - '!mpv{,/**}'
       - '!deno'
       - '!deno.exe'
-  # §11: official Node LTS binary (resources/node) also serves yt-dlp EJS.
+      - '!node{,/**}'
   # NOTE: VidBee CLI is now distributed standalone via npm / brew / shell
   # installer (NEX-148). Desktop no longer bundles `@vidbee/cli` and no
   # longer ships a `vidbee` shim. Users install the CLI explicitly with
@@ -156,8 +208,6 @@ deb:
   afterInstall: build/after-install.sh
 appImage:
   artifactName: ${name}-${version}.${ext}
-asarUnpack:
-  - node_modules/sherpa-onnx-*/**
 npmRebuild: true
 publish:
   provider: github

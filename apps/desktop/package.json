@@ -1,6 +1,6 @@
 {
   "name": "vidbee",
-  "version": "2.4.0",
+  "version": "2.6.0",
   "description": "Free, open-source desktop app to download media, create local transcripts, and ask AI",
   "main": "./out/main/index.js",
   "author": "VidBee",
@@ -8,6 +8,7 @@
   "scripts": {
     "check": "ultracite check && pnpm run check:i18n && pnpm run typecheck",
     "check:i18n": "node scripts/check-locales.js",
+    "test:downloader": "node tests/subtitle-fallback/run.mjs",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "pnpm run typecheck:node && pnpm run typecheck:web",
@@ -118,13 +119,6 @@
     "yaml": "2.9.0",
     "yt-dlp-wrap-plus": "^2.3.20",
     "zod": "^4.4.3"
-  },
-  "optionalDependencies": {
-    "sherpa-onnx-darwin-arm64": "1.13.8",
-    "sherpa-onnx-darwin-x64": "1.13.8",
-    "sherpa-onnx-linux-arm64": "1.13.8",
-    "sherpa-onnx-linux-x64": "1.13.8",
-    "sherpa-onnx-win-x64": "1.13.8"
   },
   "dependenciesMeta": {
     "@vidbee/downloader-core": {

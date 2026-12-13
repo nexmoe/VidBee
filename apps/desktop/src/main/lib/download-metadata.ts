@@ -6,7 +6,15 @@ import { fetchVideoInfo } from './yt-dlp-info'
 
 type DownloadMetadataInput = Pick<
   DownloadOptions,
-  'url' | 'title' | 'thumbnail' | 'description' | 'channel' | 'uploader' | 'viewCount' | 'duration'
+  | 'url'
+  | 'title'
+  | 'thumbnail'
+  | 'description'
+  | 'channel'
+  | 'uploader'
+  | 'viewCount'
+  | 'duration'
+  | 'selectedFormat'
 >
 
 /** Fill missing display metadata before admission without blocking downloads on probe failures. */
@@ -15,7 +23,7 @@ export const hydrateDownloadMetadata = async <T extends DownloadMetadataInput>(
   signal?: AbortSignal
 ): Promise<T & DownloadMetadataInput> => {
   signal?.throwIfAborted()
-  if (hasDisplayMetadata(options)) {
+  if (hasDisplayMetadata(options) || (options.selectedFormat && options.title?.trim())) {
     return options
   }
 

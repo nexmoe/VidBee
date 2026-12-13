@@ -23,7 +23,9 @@ import {
   getDesktopAuthApiUrl,
   getDesktopGiftedCreditRecords,
   getDesktopInvitationOverview,
-  getDesktopInvitedUsers
+  getDesktopInvitedUsers,
+  openDesktopBillingPortal,
+  resumeDesktopSubscription
 } from '../../lib/auth-client'
 
 class AccountService extends IpcService {
@@ -33,6 +35,18 @@ class AccountService extends IpcService {
   @IpcMethod()
   async getOverview(_context: IpcContext): Promise<DesktopAccountOverview> {
     return getDesktopAccountOverview()
+  }
+
+  /** Open account billing directly in the system browser. */
+  @IpcMethod()
+  async openBillingPortal(_context: IpcContext): Promise<void> {
+    return openDesktopBillingPortal()
+  }
+
+  /** Withdraw the signed-in account's scheduled subscription cancellation. */
+  @IpcMethod()
+  async resumeSubscription(_context: IpcContext): Promise<void> {
+    return resumeDesktopSubscription()
   }
 
   /** Read the balance together with its task holds through one RPC invocation. */

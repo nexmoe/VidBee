@@ -14,17 +14,20 @@ export interface CreditUsageBarSegments {
   usedPct: number
 }
 
-/** True when the account has both gifted and purchased credit quotas to show separately. */
-export function hasSplitCreditSources(credits: {
-  bySource?: {
-    granted: { quotaCredits: number }
-    purchased: { quotaCredits: number }
-  }
-}): boolean {
-  return (
-    (credits.bySource?.granted.quotaCredits ?? 0) > 0 &&
-    (credits.bySource?.purchased.quotaCredits ?? 0) > 0
-  )
+const CREDIT_SOURCES = ['subscription', 'granted', 'purchased'] as const
+type CreditSource = (typeof CREDIT_SOURCES)[number]
+interface CreditsBySource {
+  bySource?: Partial<Record<CreditSource, { quotaCredits: number }>>
+}
+
+/** Return the credit sources that have usage or a balance to display. */
+export function activeCreditSources(credits: CreditsBySource): CreditSource[] {
+  return CREDIT_SOURCES.filter((source) => (credits.bySource?.[source]?.quotaCredits ?? 0) > 0)
+}
+
+/** True when more than one credit source contributes to the total. */
+export function hasSplitCreditSources(credits: CreditsBySource): boolean {
+  return activeCreditSources(credits).length > 1
 }
 
 /** Use actual balances so expired grants cannot make available credits look used. */

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { setImmediate } from 'node:timers/promises'
+import { loadSherpaAddon } from '@vidbee/transcription'
 import { getTtsModel, type TtsModelId } from '../../shared/tts-models'
 import {
   localSpeechConfig,
@@ -46,7 +47,7 @@ interface SpeechAddon {
   writeWave: (filename: string, audio: GeneratedAudio) => boolean
 }
 
-/** Load the bundled native addon once per track, entirely outside Electron's main process. */
+/** Load the prepared native runtime once per track in the isolated speech worker. */
 async function synthesize(): Promise<void> {
   const requestFile = process.argv[2]
   if (!requestFile) {
@@ -54,7 +55,7 @@ async function synthesize(): Promise<void> {
   }
   const request = JSON.parse(readFileSync(requestFile, 'utf8')) as LocalSpeechRequest
   const directory = path.dirname(requestFile)
-  const addon = require('sherpa-onnx-node') as SpeechAddon
+  const addon = loadSherpaAddon() as SpeechAddon
   const definition = getTtsModel(request.modelId)
   const tts = new addon.OfflineTts(localSpeechConfig(request))
   if (

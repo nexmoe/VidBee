@@ -208,14 +208,43 @@ export const isRecoverableAiPromptError = (message: string): boolean => {
 }
 
 /**
+ * True when an error string indicates exhausted VidBee Cloud AI credits.
+ * Excludes per-run agent task budget stops, which do not mean the account balance is empty.
+ * @param message Error text from a Cloud prompt, agent run, or transcription request.
+ */
+export const isCloudCreditsExhaustedError = (message: string | null | undefined): boolean => {
+  const text = message?.trim() ?? ''
+  if (!text || /AI_AGENT_RUN_BUDGET_EXHAUSTED|reached its task budget/i.test(text)) {
+    return false
+  }
+  return /AI_CREDIT_QUOTA_EXCEEDED|not enough (?:cloud )?ai credits|\b402\b/i.test(text)
+}
+
+/**
+ * True when an error string indicates the user hit their plan's concurrent Cloud stream limit.
+ * @param message Error text from a Cloud prompt, agent run, or transcription request.
+ */
+export const isCloudConcurrencyLimitError = (message: string | null | undefined): boolean => {
+  const text = message?.trim() ?? ''
+  if (!text) {
+    return false
+  }
+  return /AI_GENERATION_LIMIT|concurrent generation limit|cloud tasks are already running/i.test(
+    text
+  )
+}
+
+/**
  * Map a provider/model failure to a guidance code.
  *
  * @param message Error text from pi-agent or the local runner.
  * @param emptyText True when the model finished without writing anything.
+ * @param usingCloud True when this run used VidBee Cloud instead of a local key.
  */
 export const classifyAiPromptError = (
   message: string | null | undefined,
-  emptyText = false
+  emptyText = false,
+  usingCloud = false
 ): AiPromptErrorCode => {
   const text = message?.trim() ?? ''
   if (/no ai provider/i.test(text)) {
@@ -233,8 +262,11 @@ export const classifyAiPromptError = (
   if (/transcript is empty/i.test(text)) {
     return 'empty-transcript'
   }
-  if (/AI_CREDIT_QUOTA_EXCEEDED|not enough ai credits|\b402\b/i.test(text)) {
+  if (usingCloud && isCloudCreditsExhaustedError(text)) {
     return 'credits-exhausted'
+  }
+  if (usingCloud && isCloudConcurrencyLimitError(text)) {
+    return 'concurrency-limit'
   }
   if (/sign in required/i.test(text) || text.includes('UNAUTHORIZED')) {
     return 'sign-in-required'

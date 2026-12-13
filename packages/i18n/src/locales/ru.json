@@ -166,6 +166,8 @@
     "autoFolderPlaceholder": "Автоматическая папка (на основе метаданных)",
     "autoFolderHint": "Автоматические папки создаются из метаданных.",
     "useAutoFolder": "Использовать автоматическую папку",
+    "summarize": "Подвести итог",
+    "mindmap": "Интеллект-карта",
     "downloadVideo": "Загрузить видео",
     "downloading": "Загрузка...",
     "enterUrl": "Введите URL видео",
@@ -223,6 +225,8 @@
     "logs": {
       "live": "Логи в реальном времени",
       "history": "Сохранённые логи",
+      "copy": "Копировать журнал",
+      "copied": "Журнал скопирован в буфер обмена",
       "command": "Команда yt-dlp",
       "empty": "Пока нет логов.",
       "scrollPaused": "Прокрутка приостановлена"
@@ -238,6 +242,23 @@
     "total": "Всего",
     "unknownQuality": "Неизвестное качество",
     "unknownSize": "Неизвестный размер",
+    "homeInputPlaceholder": "Введите ссылки, по одной на строку, или перетащите медиафайлы",
+    "mediaReceipts": {
+      "scrollPrevious": "Показать предыдущие вкладки",
+      "scrollNext": "Показать другие вкладки",
+      "extractAudio": "Извлечь аудио",
+      "trim": "Вырезать фрагмент",
+      "convert": "Сменить формат",
+      "compressVideo": "Сжать видео",
+      "outputFormat": "Выходной формат",
+      "targetSize": "Целевой размер (МБ)",
+      "invalidTargetSize": "Укажите допустимый целевой размер в МБ.",
+      "trimStart": "Начало (с)",
+      "trimEnd": "Конец (с)",
+      "invalidRange": "Укажите время окончания позже времени начала.",
+      "removeFile": "Убрать {{name}}",
+      "queueFailed": "Не удалось поставить в очередь некоторые медиафайлы или ссылки."
+    },
     "urlPlaceholder": "Вставьте URL, по одному в строке",
     "video": "Видео",
     "videoInfo": "Информация о видео",
@@ -287,10 +308,68 @@
     "cookiesSetupRetry": "Повторить загрузку",
     "cookiesSetupDone": "Готово",
     "creationSource": "Источник создания",
+    "layout": "Макет",
+    "layoutList": "Список",
+    "layoutMasonry": "Каскадный вид",
     "allSources": "Все источники",
     "createdManually": "Создано вручную",
     "createdByAgent": "Создано ИИ",
     "createdBySubscription": "Подписка",
+    "taskQueue": {
+      "activeSection": "Выполняется",
+      "activeCount": "Выполняется: {{count}}",
+      "filterLabel": "Фильтр задач",
+      "filters": {
+        "all": "Все задачи",
+        "active": "Выполняется",
+        "download": "Загрузки",
+        "transcript": "Транскрипция и ИИ",
+        "media": "Обработка медиа"
+      },
+      "stepProgress": "Шаг {{current}}/{{total}} · {{label}}",
+      "stages": {
+        "queued": "В очереди",
+        "paused": "Приостановлено",
+        "retryingIn": "Повтор через {{seconds}} с",
+        "fetchingInfo": "Получение информации",
+        "downloading": "Загрузка",
+        "downloadingSource": "Загрузка исходника",
+        "merging": "Объединение потоков",
+        "fetchingSubtitles": "Получение субтитров",
+        "probing": "Анализ медиа",
+        "extractingAudio": "Извлечение аудио",
+        "trimming": "Обрезка фрагмента",
+        "converting": "Конвертация формата",
+        "compressingPass1": "Сжатие (проход 1)",
+        "compressingPass2": "Сжатие (проход 2)",
+        "compressingRetry": "Подбор битрейта сжатия",
+        "runningSkill": "Выполнение «{{name}}»"
+      },
+      "actions": {
+        "stopTranscription": "Остановить транскрипцию",
+        "stopAgentTask": "Остановить задачу ИИ",
+        "retryStep": "Повторить"
+      },
+      "failedAt": "Ошибка на этапе «{{stage}}»",
+      "compressionRatio": "{{before}} → {{after}} (меньше на {{percent}}%)",
+      "formatChange": "{{from}} в {{to}}",
+      "trimRange": "{{start}}–{{end}}"
+    },
+    "detail": {
+      "mediaResultTitle": "Сводка результата",
+      "operation": "Операция",
+      "sizeComparison": "Размер файла",
+      "formatConversion": "Формат",
+      "clipRange": "Фрагмент",
+      "targetSize": "Целевой размер",
+      "fileActions": "Действия с файлом",
+      "transcribeOnDemand": "Создать транскрипцию",
+      "taskStatusTitle": "Статус задачи",
+      "taskLogsTitle": "Журнал задачи",
+      "noLogsYet": "Журнал пока пуст.",
+      "fileMissing": "Сохранённый файл больше не найден на диске.",
+      "noAudioTrackHint": "В этом медиафайле нет аудиодорожки для транскрипции."
+    },
     "openSourceConversation": "Открыть исходный чат",
     "agentTasks": {
       "title": "Задачи Agent",
@@ -520,7 +599,31 @@
       "creditsTooltipUsed": "использовано {{used}}",
       "creditsUsage": "Использовано {{used}} из {{total}}",
       "grantedCredits": "Бонусные кредиты",
-      "purchasedCredits": "Купленные кредиты",
+      "purchasedCredits": "Кредиты от пополнений",
+      "planTitle": "Облачный тариф",
+      "plans": {
+        "free": "Бесплатный",
+        "starter": "Стартовый",
+        "plus": "Плюс",
+        "pro": "Профессиональный"
+      },
+      "billingInterval": {
+        "month": "Ежемесячно",
+        "year": "Ежегодно"
+      },
+      "planStreamLimit": "Одновременных облачных потоков: {{limit}}",
+      "planRenews": "Дата продления: {{date}}",
+      "planCancels": "Дата окончания подписки: {{date}}",
+      "planChanges": "Переход на тариф «{{plan}}» состоится {{date}}",
+      "planPaymentFailed": "Платёж не прошёл. Обновите способ оплаты.",
+      "upgradePlan": "Повысить тариф",
+      "manageBilling": "Управление оплатой",
+      "resumeSubscription": "Возобновить подписку",
+      "manageBillingError": "Не удалось открыть раздел оплаты. Попробуйте ещё раз.",
+      "resumeSubscriptionError": "Не удалось возобновить подписку. Попробуйте ещё раз.",
+      "planCredits": "Кредиты по тарифу",
+      "planCreditsPeriodEnd": "Срок действия кредитов текущего периода истекает {{date}}",
+      "topUpCreditsNeverExpire": "Бессрочные",
       "description": "Войдите через GitHub, чтобы подключить аккаунт VidBee.",
       "error": "Не удалось завершить аутентификацию. Повторите попытку.",
       "loading": "Проверяем аккаунт…",
@@ -802,6 +905,11 @@
         "tag": "Лучшая точность по китайскому. Нужен мощный ПК",
         "size": "~840 MB"
       },
+      "fourier-en": {
+        "title": "Fourier 2B",
+        "tag": "Английский · Только для локального некоммерческого использования · CC BY-NC 4.0",
+        "size": "~2,4 ГБ"
+      },
       "qwen3-1.7b": {
         "title": "Qwen3-ASR 1.7B",
         "tag": "Более крупная модель Qwen3. Требует больше ОЗУ",
@@ -853,7 +961,7 @@
     "asrFamily": {
       "whisper": "Whisper — многоязычная",
       "sense-voice": "SenseVoice — китайский, японский, корейский, английский",
-      "qwen3": "Qwen3-ASR — лучшая точность по китайскому",
+      "qwen3": "Qwen3-ASR",
       "parakeet": "Parakeet",
       "fire-red-asr": "FireRedASR — китайский, английский и китайские диалекты"
     },
@@ -1242,7 +1350,8 @@
         "export_caption_share_image": "Экспортировать выбранные субтитры как изображения для публикации",
         "summarize_media": "Обобщить медиа с указанием временных меток",
         "download_and_transcribe": "Загрузить медиа и создать локальный транскрипт",
-        "diagnose_task": "Диагностировать сбой задачи и предложить восстановление"
+        "diagnose_task": "Диагностировать сбой задачи и предложить восстановление",
+        "search": "Поиск медиафайлов, субтитров и сообщений"
       }
     }
   },
@@ -1756,6 +1865,7 @@
     "promptGuide": {
       "interrupted": "Ответ ИИ прервался до завершения.",
       "creditsExhausted": "На этом аккаунте недостаточно ИИ-кредитов.",
+      "concurrencyLimit": "Достигнут лимит одновременных облачных потоков вашего тарифа.",
       "signInRequired": "Войдите в VidBee Cloud, чтобы сразу бесплатно пользоваться Ask AI.",
       "noProvider": "ИИ-провайдер не включён, поэтому этот Skill нельзя запустить.",
       "missingApiKey": "У активного провайдера нет API-ключа.",
@@ -1776,6 +1886,8 @@
     "promptWhatToDo": "Что сделать",
     "promptUsingProvider": "Провайдер: {{name}}",
     "promptCreditsByok": "Или <byok>используйте свой API-ключ</byok>.",
+    "promptCreditsUpgradeHint": "Повысьте тариф VidBee Cloud или пополните кредиты, чтобы продолжить сразу.",
+    "promptConcurrencyUpgradeHint": "Дождитесь завершения текущей облачной задачи или повысьте тариф, чтобы увеличить число одновременных облачных потоков.",
     "promptSolutions": {
       "creditsExhausted": {
         "s1": "Откройте Аккаунт и проверьте остаток кредитов.",
@@ -2139,5 +2251,24 @@
     "storageDownloadDir": "Download directory",
     "storageDataDir": "Data directory",
     "storageDbFile": "SQLite database"
+  },
+  "globalSearch": {
+    "title": "Поиск",
+    "description": "Ищите локальные медиафайлы, субтитры и сообщения или переходите на нужную страницу.",
+    "placeholder": "Поиск медиафайлов, субтитров, чатов и настроек…",
+    "noResults": "Ничего не найдено.",
+    "media": "Медиафайлы",
+    "recentMedia": "Недавние медиафайлы",
+    "navigation": "Перейти к",
+    "navigate": "Навигация",
+    "open": "Открыть",
+    "close": "Закрыть",
+    "limitHint": "Показаны первые {{count}} результатов поиска медиафайлов. Уточните запрос, чтобы найти остальные.",
+    "subtitles": "Текст субтитров",
+    "chats": "Сообщения чата",
+    "searching": "Поиск в локальном содержимом…",
+    "searchFailed": "Не удалось выполнить поиск. Введите запрос ещё раз.",
+    "openFailed": "Не удалось открыть результат. Возможно, содержимое изменилось или в чате создаётся ответ.",
+    "contentLimitHint": "Показаны первые {{count}} совпадений каждого типа. Уточните запрос."
   }
 }

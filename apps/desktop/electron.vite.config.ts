@@ -79,7 +79,7 @@ export default defineConfig(({ mode }) => {
       portlessUrl.replace('desktop.vidbee.', 'home.vidbee.')
     )
   }
-  const rendererResolve = createRendererResolve(import.meta.dirname)
+  const { alias, dedupe, shikiAlias } = createRendererResolve(import.meta.dirname)
 
   return {
     main: {
@@ -183,12 +183,50 @@ export default defineConfig(({ mode }) => {
     },
     renderer: {
       server: portlessUrl
-        ? { host: '127.0.0.1', port: Number(process.env.PORT), strictPort: true }
+        ? {
+            host: '127.0.0.1',
+            port: Number(process.env.PORT),
+            strictPort: true,
+            allowedHosts: process.env.PORTLESS_TAILSCALE_URL
+              ? [new URL(process.env.PORTLESS_TAILSCALE_URL).hostname]
+              : []
+          }
         : undefined,
       base: './',
       define,
       build: {
-        sourcemap: true
+        sourcemap: true,
+        rollupOptions: {
+          input: resolve(import.meta.dirname, 'src/renderer/index.html'),
+          output: {
+            codeSplitting: {
+              groups: [
+                {
+                  name: 'shiki-languages',
+                  test: /\/node_modules\/(?:shiki\/dist\/langs|@shikijs\/langs\/dist)\//
+                }
+              ]
+            }
+          }
+        }
+      },
+      css: {
+        postcss: {
+          plugins: [
+            {
+              postcssPlugin: 'katex-chromium-fonts',
+              Declaration: {
+                /** Keep one font source per KaTeX face for Electron's Chromium renderer. */
+                src(declaration) {
+                  declaration.value = declaration.value.replace(
+                    /^(url\([^)]*KaTeX_[^)]*\.(?:woff2|woff)["']?\)\s*format\(["']woff2?["']\))(?:,\s*url\([^)]*\)\s*format\(["'][^"']+["']\))+$/,
+                    '$1'
+                  )
+                }
+              }
+            }
+          ]
+        }
       },
       legacy: {
         inconsistentCjsInterop: true
@@ -200,7 +238,9 @@ export default defineConfig(({ mode }) => {
           '@vidbee/downloader-core/cookie-setup',
           '@vidbee/downloader-core/filename-style',
           '@vidbee/downloader-core/format-preferences',
-          'katex'
+          'katex',
+          // Let Vite resolve the plugin's Shiki import through the renderer alias.
+          '@streamdown/code'
         ],
         include: [
           'react',
@@ -208,13 +248,21 @@ export default defineConfig(({ mode }) => {
           'react/jsx-runtime',
           '@videojs/react',
           'streamdown',
-          '@streamdown/code',
           '@streamdown/math',
           '@streamdown/cjk',
           '@shadcn/react/message-scroller'
         ]
       },
-      resolve: rendererResolve,
+      resolve: {
+        alias: [
+          shikiAlias,
+          ...Object.entries(alias).map(
+            /** Preserve each renderer module alias in Vite's ordered alias list. */
+            ([find, replacement]) => ({ find, replacement })
+          )
+        ],
+        dedupe
+      },
       plugins: [
         {
           name: 'dev-csp-inline-scripts',

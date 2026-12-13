@@ -1,7 +1,27 @@
 import { readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
+import type { Task } from '@vidbee/task-queue'
 
 const MIN_STEM_LENGTH = 8
+
+/** Drop only partial files that can be attributed to this download. */
+export async function cleanupDownloadPartials(task: Task, log: string | null): Promise<void> {
+  const options = task.input.options ?? {}
+  if (options.source === 'local-import' || task.input.url.startsWith('file:')) {
+    return
+  }
+  const configured = options.customDownloadPath ?? options.downloadPath
+  const targets = cancelledPartTargets({
+    downloadDir: typeof configured === 'string' ? configured.trim() : '',
+    filePath: task.output?.filePath,
+    log,
+    outputTemplate:
+      typeof options.customFilenameTemplate === 'string' ? options.customFilenameTemplate : null
+  })
+  for (const target of targets) {
+    await deleteCancelledDownloadParts(target.directory, target.basenames)
+  }
+}
 
 /**
  * Turn a logged or saved path into the media basename used to recognize leftovers.

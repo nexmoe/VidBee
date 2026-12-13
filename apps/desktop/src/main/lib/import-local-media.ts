@@ -3,6 +3,10 @@ import { basename, dirname, resolve } from 'node:path'
 import { isDownloadTaskKind, type Task, type TaskQueueAPI } from '@vidbee/task-queue'
 import { type AsrTierId, enqueueTranscription, type TranscriptStore } from '@vidbee/transcription'
 import type { TranscriptionProvider } from '@vidbee/transcription/cloud'
+import {
+  readTranscriptWorkflowSkills,
+  type TranscriptWorkflowSkill
+} from '../../shared/transcript-workflow'
 import type { DownloadHistoryItem } from '../../shared/types'
 import { projectTaskForRendererHistory } from './projection'
 
@@ -76,6 +80,7 @@ export interface ImportLocalMediaInput {
   queue: TaskQueueAPI
   store: TranscriptStore
   paths: string[]
+  skill?: TranscriptWorkflowSkill
   language?: string
   asrTier?: AsrTierId
   provider?: TranscriptionProvider
@@ -188,6 +193,15 @@ export const importLocalMediaFiles = async (
 
     if (existing && existing.status === 'completed') {
       downloadId = existing.id
+      const skill = input.skill
+      if (skill) {
+        await input.queue.updateTaskOptions(existing.id, (options) => ({
+          ...options,
+          transcriptSkills: [
+            ...new Set([...readTranscriptWorkflowSkills(options.transcriptSkills), skill])
+          ]
+        }))
+      }
     } else {
       const added = await input.queue.importCompleted({
         input: {
@@ -199,7 +213,8 @@ export const importLocalMediaFiles = async (
             origin: 'manual',
             downloadPath: dirname(filePath),
             savedFileName: title,
-            source: 'local-import'
+            source: 'local-import',
+            ...(input.skill && { transcriptSkills: [input.skill] })
           }
         },
         output: {

@@ -506,7 +506,7 @@ export function SingleVideoDownload({
               />
             </div>
 
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 select-text">
               <h2 className="line-clamp-2 font-medium text-sm leading-snug">{displayTitle}</h2>
               <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
                 {videoInfo.uploader && <span className="truncate">{videoInfo.uploader}</span>}

@@ -166,6 +166,8 @@
     "autoFolderPlaceholder": "Folder otomatis (berdasarkan metadata)",
     "autoFolderHint": "Folder otomatis dibuat dari metadata.",
     "useAutoFolder": "Gunakan folder otomatis",
+    "summarize": "Ringkas",
+    "mindmap": "Peta pikiran",
     "downloadVideo": "Unduh Video",
     "downloading": "Mengunduh...",
     "enterUrl": "Masukkan URL Video",
@@ -223,6 +225,8 @@
     "logs": {
       "live": "Log langsung",
       "history": "Log tersimpan",
+      "copy": "Salin log",
+      "copied": "Log disalin ke papan klip",
       "command": "Perintah yt-dlp",
       "empty": "Belum ada log.",
       "scrollPaused": "Pengguliran dijeda"
@@ -238,6 +242,23 @@
     "total": "Total",
     "unknownQuality": "Kualitas tidak diketahui",
     "unknownSize": "Ukuran tidak diketahui",
+    "homeInputPlaceholder": "Masukkan tautan, satu per baris, atau jatuhkan file media",
+    "mediaReceipts": {
+      "scrollPrevious": "Tampilkan tab sebelumnya",
+      "scrollNext": "Tampilkan tab lainnya",
+      "extractAudio": "Ekstrak audio",
+      "trim": "Potong klip",
+      "convert": "Konversi format",
+      "compressVideo": "Kompres video",
+      "outputFormat": "Format keluaran",
+      "targetSize": "Ukuran target (MB)",
+      "invalidTargetSize": "Masukkan ukuran target yang valid dalam MB.",
+      "trimStart": "Mulai (dtk)",
+      "trimEnd": "Akhir (dtk)",
+      "invalidRange": "Masukkan waktu akhir setelah waktu mulai.",
+      "removeFile": "Hapus {{name}}",
+      "queueFailed": "Beberapa file media atau tautan tidak dapat dimasukkan ke antrean."
+    },
     "urlPlaceholder": "Tempel URL di sini, satu per baris",
     "video": "Video",
     "videoInfo": "Informasi Video",
@@ -287,10 +308,68 @@
     "cookiesSetupRetry": "Coba unduh lagi",
     "cookiesSetupDone": "Selesai",
     "creationSource": "Sumber pembuatan",
+    "layout": "Tata letak",
+    "layoutList": "Tampilan daftar",
+    "layoutMasonry": "Tampilan bertingkat",
     "allSources": "Semua sumber",
     "createdManually": "Dibuat manual",
     "createdByAgent": "Dibuat AI",
     "createdBySubscription": "Langganan",
+    "taskQueue": {
+      "activeSection": "Sedang berlangsung",
+      "activeCount": "{{count}} sedang berlangsung",
+      "filterLabel": "Filter tugas",
+      "filters": {
+        "all": "Semua tugas",
+        "active": "Sedang berlangsung",
+        "download": "Unduhan",
+        "transcript": "Transkrip & AI",
+        "media": "Alat media"
+      },
+      "stepProgress": "Langkah {{current}}/{{total}} · {{label}}",
+      "stages": {
+        "queued": "Dalam antrean",
+        "paused": "Dijeda",
+        "retryingIn": "Mencoba lagi dalam {{seconds}} dtk",
+        "fetchingInfo": "Mengambil informasi",
+        "downloading": "Mengunduh",
+        "downloadingSource": "Mengunduh sumber",
+        "merging": "Menggabungkan aliran",
+        "fetchingSubtitles": "Mengambil takarir",
+        "probing": "Memeriksa media",
+        "extractingAudio": "Mengekstrak audio",
+        "trimming": "Memotong klip",
+        "converting": "Mengonversi format",
+        "compressingPass1": "Mengompresi (Tahap 1)",
+        "compressingPass2": "Mengompresi (Tahap 2)",
+        "compressingRetry": "Menyesuaikan bitrate kompresi",
+        "runningSkill": "Menjalankan {{name}}"
+      },
+      "actions": {
+        "stopTranscription": "Hentikan transkripsi",
+        "stopAgentTask": "Hentikan tugas AI",
+        "retryStep": "Coba lagi"
+      },
+      "failedAt": "{{stage}} gagal",
+      "compressionRatio": "{{before}} → {{after}} ({{percent}}% lebih kecil)",
+      "formatChange": "{{from}} ke {{to}}",
+      "trimRange": "{{start}} hingga {{end}}"
+    },
+    "detail": {
+      "mediaResultTitle": "Ringkasan keluaran",
+      "operation": "Operasi",
+      "sizeComparison": "Ukuran berkas",
+      "formatConversion": "Format",
+      "clipRange": "Rentang klip",
+      "targetSize": "Ukuran target",
+      "fileActions": "Tindakan berkas",
+      "transcribeOnDemand": "Buat transkrip",
+      "taskStatusTitle": "Status tugas",
+      "taskLogsTitle": "Log tugas",
+      "noLogsYet": "Belum ada log yang tersedia.",
+      "fileMissing": "Berkas yang disimpan tidak lagi tersedia di disk.",
+      "noAudioTrackHint": "Media ini tidak memiliki trek audio untuk ditranskripsi."
+    },
     "openSourceConversation": "Buka percakapan asal",
     "agentTasks": {
       "title": "Tugas Agent",
@@ -520,7 +599,31 @@
       "creditsTooltipUsed": "{{used}} terpakai",
       "creditsUsage": "{{used}} dari {{total}} digunakan",
       "grantedCredits": "Kredit bonus",
-      "purchasedCredits": "Kredit yang dibeli",
+      "purchasedCredits": "Kredit isi ulang",
+      "planTitle": "Paket Cloud",
+      "plans": {
+        "free": "Gratis",
+        "starter": "Pemula",
+        "plus": "Lanjutan",
+        "pro": "Profesional"
+      },
+      "billingInterval": {
+        "month": "Bulanan",
+        "year": "Tahunan"
+      },
+      "planStreamLimit": "Aliran Cloud serentak: {{limit}}",
+      "planRenews": "Diperpanjang pada {{date}}",
+      "planCancels": "Langganan berakhir pada {{date}}",
+      "planChanges": "Beralih ke paket {{plan}} pada {{date}}",
+      "planPaymentFailed": "Pembayaran gagal. Perbarui metode pembayaran Anda.",
+      "upgradePlan": "Tingkatkan paket",
+      "manageBilling": "Kelola penagihan",
+      "resumeSubscription": "Lanjutkan langganan",
+      "manageBillingError": "Halaman penagihan tidak dapat dibuka. Silakan coba lagi.",
+      "resumeSubscriptionError": "Langganan tidak dapat dilanjutkan. Silakan coba lagi.",
+      "planCredits": "Kredit paket",
+      "planCreditsPeriodEnd": "Kredit periode berjalan kedaluwarsa pada {{date}}",
+      "topUpCreditsNeverExpire": "Tidak pernah kedaluwarsa",
       "description": "Masuk dengan GitHub untuk menghubungkan akun VidBee.",
       "error": "Autentikasi tidak dapat diselesaikan. Coba lagi.",
       "loading": "Memeriksa akun…",
@@ -802,6 +905,11 @@
         "tag": "Akurasi Tionghoa terbaik. Butuh PC bertenaga",
         "size": "~840 MB"
       },
+      "fourier-en": {
+        "title": "Fourier 2B",
+        "tag": "Bahasa Inggris · Hanya untuk penggunaan lokal nonkomersial · CC BY-NC 4.0",
+        "size": "~2,4 GB"
+      },
       "qwen3-1.7b": {
         "title": "Qwen3-ASR 1.7B",
         "tag": "Model Qwen3 lebih besar. Memerlukan lebih banyak RAM",
@@ -853,7 +961,7 @@
     "asrFamily": {
       "whisper": "Whisper — multibahasa",
       "sense-voice": "SenseVoice — Tionghoa, Jepang, Korea, Inggris",
-      "qwen3": "Qwen3-ASR — akurasi Tionghoa tertinggi",
+      "qwen3": "Qwen3-ASR",
       "parakeet": "Parakeet",
       "fire-red-asr": "FireRedASR — bahasa Mandarin, Inggris, dan dialek Tionghoa"
     },
@@ -1242,7 +1350,8 @@
         "export_caption_share_image": "Ekspor subtitle pilihan sebagai gambar untuk dibagikan",
         "summarize_media": "Ringkas media dengan bukti penanda waktu",
         "download_and_transcribe": "Unduh media dan buat transkrip lokal",
-        "diagnose_task": "Diagnosis tugas gagal dan sarankan pemulihan"
+        "diagnose_task": "Diagnosis tugas gagal dan sarankan pemulihan",
+        "search": "Cari media, subtitel, dan pesan obrolan"
       }
     }
   },
@@ -1756,6 +1865,7 @@
     "promptGuide": {
       "interrupted": "Respons AI terhenti sebelum selesai.",
       "creditsExhausted": "Akun ini tidak memiliki cukup kredit AI.",
+      "concurrencyLimit": "Anda telah mencapai batas aliran Cloud serentak untuk paket Anda.",
       "signInRequired": "Masuk ke VidBee Cloud untuk memakai Ask AI sekarang juga, gratis.",
       "noProvider": "Belum ada penyedia AI yang diaktifkan, jadi Skill ini tidak bisa dijalankan.",
       "missingApiKey": "Penyedia yang aktif belum punya kunci API.",
@@ -1776,6 +1886,8 @@
     "promptWhatToDo": "Yang bisa dicoba",
     "promptUsingProvider": "Menggunakan {{name}}",
     "promptCreditsByok": "Atau <byok>gunakan kunci API Anda sendiri</byok>.",
+    "promptCreditsUpgradeHint": "Tingkatkan paket VidBee Cloud atau isi ulang kredit untuk langsung melanjutkan.",
+    "promptConcurrencyUpgradeHint": "Tunggu tugas Cloud yang sedang berjalan selesai, atau tingkatkan paket untuk mendapatkan lebih banyak aliran Cloud serentak.",
     "promptSolutions": {
       "creditsExhausted": {
         "s1": "Buka Akun untuk melihat sisa kredit.",
@@ -2139,5 +2251,24 @@
     "storageDownloadDir": "Download directory",
     "storageDataDir": "Data directory",
     "storageDbFile": "SQLite database"
+  },
+  "globalSearch": {
+    "title": "Cari",
+    "description": "Cari media lokal, teks subtitel, dan pesan obrolan, atau buka halaman.",
+    "placeholder": "Cari media, subtitel, obrolan, dan pengaturan…",
+    "noResults": "Tidak ada hasil ditemukan.",
+    "media": "Media",
+    "recentMedia": "Media terbaru",
+    "navigation": "Buka halaman",
+    "navigate": "Navigasi",
+    "open": "Buka",
+    "close": "Tutup",
+    "limitHint": "Menampilkan {{count}} hasil media pertama. Persempit pencarian untuk menemukan hasil lainnya.",
+    "subtitles": "Teks subtitel",
+    "chats": "Pesan obrolan",
+    "searching": "Mencari konten lokal…",
+    "searchFailed": "Tidak dapat mencari konten lokal. Ketik ulang pencarian Anda.",
+    "openFailed": "Tidak dapat membuka hasil ini. Kontennya mungkin telah berubah atau percakapan sedang sibuk.",
+    "contentLimitHint": "Menampilkan {{count}} kecocokan pertama untuk setiap jenis konten. Persempit pencarian Anda."
   }
 }

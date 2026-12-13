@@ -4,7 +4,7 @@ import { Input } from '@renderer/components/ui/input'
 import { Label } from '@renderer/components/ui/label'
 import { TabItem, Tabs, TabsList } from '@renderer/components/ui/tabs'
 import { cn } from '@renderer/lib/utils'
-import type { PlaylistInfo } from '@shared/types'
+import { DESKTOP_DOWNLOAD_TYPES, type DesktopDownloadType, type PlaylistInfo } from '@shared/types'
 import { Loader2, Settings2 } from 'lucide-react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,7 +17,7 @@ interface PlaylistDownloadProps {
   playlistBusy: boolean
   selectedPlaylistEntries: PlaylistInfo['entries']
   selectedEntryIds: Set<string>
-  downloadType: 'video' | 'audio'
+  downloadType: DesktopDownloadType
   downloadTypeId: string
   containerSelect: ReactNode
   startIndex: string
@@ -26,7 +26,7 @@ interface PlaylistDownloadProps {
   setSelectedEntryIds: Dispatch<SetStateAction<Set<string>>>
   setStartIndex: Dispatch<SetStateAction<string>>
   setEndIndex: Dispatch<SetStateAction<string>>
-  setDownloadType: Dispatch<SetStateAction<'video' | 'audio'>>
+  setDownloadType: Dispatch<SetStateAction<DesktopDownloadType>>
   onAdvancedOpenChange: (open: boolean) => void
 }
 
@@ -126,13 +126,19 @@ export function PlaylistDownload({
 
           <div className="flex flex-wrap items-center gap-1.5">
             <Tabs
-              onValueChange={(value) => setDownloadType(value as 'video' | 'audio')}
+              onValueChange={(value) => {
+                const type = DESKTOP_DOWNLOAD_TYPES.find((option) => option === value)
+                if (type) {
+                  setDownloadType(type)
+                }
+              }}
               size="compact"
               value={downloadType}
             >
               <TabsList className="rounded-md [&>div]:rounded-md" id={downloadTypeId}>
                 <TabItem label={t('download.video')} value="video" />
                 <TabItem label={t('download.audio')} value="audio" />
+                <TabItem label={t('advancedOptions.subtitles')} value="subtitles" />
               </TabsList>
             </Tabs>
 

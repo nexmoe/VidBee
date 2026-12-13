@@ -166,6 +166,8 @@
     "autoFolderPlaceholder": "Otomatik klasör (meta verilere göre)",
     "autoFolderHint": "Otomatik klasörler meta verilerden oluşturulur.",
     "useAutoFolder": "Otomatik klasör kullan",
+    "summarize": "Özetle",
+    "mindmap": "Zihin haritası",
     "downloadVideo": "Videoyu İndir",
     "downloading": "İndiriliyor...",
     "enterUrl": "Video URL'sini girin",
@@ -223,6 +225,8 @@
     "logs": {
       "live": "Canlı günlükler",
       "history": "Kaydedilen günlükler",
+      "copy": "Günlükleri kopyala",
+      "copied": "Günlükler panoya kopyalandı",
       "command": "yt-dlp komutu",
       "empty": "Henüz kayıt yok.",
       "scrollPaused": "Kaydırma duraklatıldı"
@@ -238,6 +242,23 @@
     "total": "Toplam",
     "unknownQuality": "Bilinmeyen kalite",
     "unknownSize": "Bilinmeyen boyut",
+    "homeInputPlaceholder": "Her satıra bir bağlantı girin veya medya dosyalarını bırakın",
+    "mediaReceipts": {
+      "scrollPrevious": "Önceki sekmeleri göster",
+      "scrollNext": "Daha fazla sekme göster",
+      "extractAudio": "Sesi çıkar",
+      "trim": "Klip kırp",
+      "convert": "Biçimi dönüştür",
+      "compressVideo": "Videoyu sıkıştır",
+      "outputFormat": "Çıkış biçimi",
+      "targetSize": "Hedef boyut (MB)",
+      "invalidTargetSize": "MB cinsinden geçerli bir hedef boyut girin.",
+      "trimStart": "Başlangıç (sn)",
+      "trimEnd": "Bitiş (sn)",
+      "invalidRange": "Başlangıçtan sonraki bir bitiş zamanı girin.",
+      "removeFile": "{{name}} öğesini kaldır",
+      "queueFailed": "Bazı medya dosyaları veya bağlantılar kuyruğa eklenemedi."
+    },
     "urlPlaceholder": "URL'leri buraya, her satıra bir tane yapıştırın",
     "video": "Video",
     "videoInfo": "Video Bilgisi",
@@ -287,10 +308,68 @@
     "cookiesSetupRetry": "İndirmeyi yeniden dene",
     "cookiesSetupDone": "Bitti",
     "creationSource": "Oluşturma kaynağı",
+    "layout": "Düzen",
+    "layoutList": "Liste görünümü",
+    "layoutMasonry": "Şelale görünümü",
     "allSources": "Tüm kaynaklar",
     "createdManually": "Elle oluşturuldu",
     "createdByAgent": "YZ oluşturdu",
     "createdBySubscription": "Abonelik",
+    "taskQueue": {
+      "activeSection": "Devam edenler",
+      "activeCount": "{{count}} devam ediyor",
+      "filterLabel": "Görev filtresi",
+      "filters": {
+        "all": "Tüm görevler",
+        "active": "Devam edenler",
+        "download": "İndirmeler",
+        "transcript": "Metin ve Yapay Zeka",
+        "media": "Medya araçları"
+      },
+      "stepProgress": "Adım {{current}}/{{total}} · {{label}}",
+      "stages": {
+        "queued": "Sırada",
+        "paused": "Duraklatıldı",
+        "retryingIn": "{{seconds}} sn içinde yeniden denenecek",
+        "fetchingInfo": "Bilgi alınıyor",
+        "downloading": "İndiriliyor",
+        "downloadingSource": "Kaynak indiriliyor",
+        "merging": "Akışlar birleştiriliyor",
+        "fetchingSubtitles": "Altyazılar alınıyor",
+        "probing": "Medya inceleniyor",
+        "extractingAudio": "Ses çıkarılıyor",
+        "trimming": "Klip kırpılıyor",
+        "converting": "Biçim dönüştürülüyor",
+        "compressingPass1": "Sıkıştırılıyor (1. geçiş)",
+        "compressingPass2": "Sıkıştırılıyor (2. geçiş)",
+        "compressingRetry": "Sıkıştırma bit hızı yeniden ayarlanıyor",
+        "runningSkill": "{{name}} çalıştırılıyor"
+      },
+      "actions": {
+        "stopTranscription": "Deşifreyi durdur",
+        "stopAgentTask": "Yapay zeka görevini durdur",
+        "retryStep": "Yeniden dene"
+      },
+      "failedAt": "{{stage}} başarısız oldu",
+      "compressionRatio": "{{before}} → {{after}} (%{{percent}} daha küçük)",
+      "formatChange": "{{from}} → {{to}}",
+      "trimRange": "{{start}}–{{end}}"
+    },
+    "detail": {
+      "mediaResultTitle": "Çıktı özeti",
+      "operation": "İşlem",
+      "sizeComparison": "Dosya boyutu",
+      "formatConversion": "Biçim",
+      "clipRange": "Klip aralığı",
+      "targetSize": "Hedef boyut",
+      "fileActions": "Dosya işlemleri",
+      "transcribeOnDemand": "Metin oluştur",
+      "taskStatusTitle": "Görev durumu",
+      "taskLogsTitle": "Görev günlükleri",
+      "noLogsYet": "Henüz günlük yok.",
+      "fileMissing": "Kaydedilen dosya artık diskte bulunmuyor.",
+      "noAudioTrackHint": "Bu medyada deşifre edilecek ses parçası yok."
+    },
     "openSourceConversation": "Kaynak konuşmayı aç",
     "agentTasks": {
       "title": "Agent görevleri",
@@ -520,7 +599,31 @@
       "creditsTooltipUsed": "{{used}} kullanıldı",
       "creditsUsage": "{{total}} kredinin {{used}} kadarı kullanıldı",
       "grantedCredits": "Hediye krediler",
-      "purchasedCredits": "Satın alınan krediler",
+      "purchasedCredits": "Yüklenen krediler",
+      "planTitle": "Bulut planı",
+      "plans": {
+        "free": "Ücretsiz",
+        "starter": "Başlangıç",
+        "plus": "Artı",
+        "pro": "Profesyonel"
+      },
+      "billingInterval": {
+        "month": "Aylık",
+        "year": "Yıllık"
+      },
+      "planStreamLimit": "Eşzamanlı bulut akışı: {{limit}}",
+      "planRenews": "Yenileme tarihi: {{date}}",
+      "planCancels": "Abonelik bitiş tarihi: {{date}}",
+      "planChanges": "{{date}} tarihinde {{plan}} planına geçilecek",
+      "planPaymentFailed": "Ödeme başarısız oldu. Ödeme yönteminizi güncelleyin.",
+      "upgradePlan": "Planı yükselt",
+      "manageBilling": "Faturalandırmayı yönet",
+      "resumeSubscription": "Aboneliği sürdür",
+      "manageBillingError": "Faturalandırma sayfası açılamadı. Lütfen tekrar deneyin.",
+      "resumeSubscriptionError": "Abonelik sürdürülemedi. Lütfen tekrar deneyin.",
+      "planCredits": "Plan kredileri",
+      "planCreditsPeriodEnd": "Mevcut dönemin kredileri {{date}} tarihinde sona erer",
+      "topUpCreditsNeverExpire": "Süresiz",
       "description": "VidBee hesabını bağlamak için GitHub ile giriş yap.",
       "error": "Kimlik doğrulama tamamlanamadı. Lütfen tekrar dene.",
       "loading": "Hesabın kontrol ediliyor…",
@@ -802,6 +905,11 @@
         "tag": "En iyi Çince doğruluk. Güçlü bir PC ister",
         "size": "~840 MB"
       },
+      "fourier-en": {
+        "title": "Fourier 2B",
+        "tag": "İngilizce · Yalnızca yerel, ticari olmayan kullanım için · CC BY-NC 4.0",
+        "size": "~2,4 GB"
+      },
       "qwen3-1.7b": {
         "title": "Qwen3-ASR 1.7B",
         "tag": "Daha büyük Qwen3 modeli. Daha fazla RAM gerektirir",
@@ -853,7 +961,7 @@
     "asrFamily": {
       "whisper": "Whisper — çok dilli",
       "sense-voice": "SenseVoice — Çince, Japonca, Korece, İngilizce",
-      "qwen3": "Qwen3-ASR — en yüksek Çince doğruluk",
+      "qwen3": "Qwen3-ASR",
       "parakeet": "Parakeet",
       "fire-red-asr": "FireRedASR — Çince, İngilizce ve Çin lehçeleri"
     },
@@ -1242,7 +1350,8 @@
         "export_caption_share_image": "Seçili altyazıları paylaşım görselleri olarak dışa aktar",
         "summarize_media": "Zaman damgalı kanıtlarla medyayı özetle",
         "download_and_transcribe": "Medyayı indir ve yerel transkript oluştur",
-        "diagnose_task": "Başarısız görevi tanıla ve kurtarma öner"
+        "diagnose_task": "Başarısız görevi tanıla ve kurtarma öner",
+        "search": "Medya, altyazı ve sohbet mesajlarını ara"
       }
     }
   },
@@ -1756,6 +1865,7 @@
     "promptGuide": {
       "interrupted": "Yapay zekâ yanıtı tamamlanmadan kesildi.",
       "creditsExhausted": "Bu hesapta yeterli AI kredisi yok.",
+      "concurrencyLimit": "Planınızın eşzamanlı bulut akışı sınırına ulaştınız.",
       "signInRequired": "VidBee Cloud’da oturum açın, Ask AI’yi hemen ücretsiz kullanın.",
       "noProvider": "Etkin bir yapay zeka sağlayıcısı yok, bu Skill çalıştırılamaz.",
       "missingApiKey": "Etkin sağlayıcıda API anahtarı yok.",
@@ -1776,6 +1886,8 @@
     "promptWhatToDo": "Denenecekler",
     "promptUsingProvider": "Kullanılan: {{name}}",
     "promptCreditsByok": "Veya <byok>kendi API anahtarınızı kullanın</byok>.",
+    "promptCreditsUpgradeHint": "Hemen devam etmek için VidBee Cloud planınızı yükseltin veya kredi yükleyin.",
+    "promptConcurrencyUpgradeHint": "Çalışan bir bulut görevinin bitmesini bekleyin veya daha fazla eşzamanlı bulut akışı için planınızı yükseltin.",
     "promptSolutions": {
       "creditsExhausted": {
         "s1": "Kalan kredileri görmek için Hesap'ı aç.",
@@ -2139,5 +2251,24 @@
     "storageDownloadDir": "Download directory",
     "storageDataDir": "Data directory",
     "storageDbFile": "SQLite database"
+  },
+  "globalSearch": {
+    "title": "Ara",
+    "description": "Yerel medya, altyazı metni ve sohbet mesajlarını arayın veya bir sayfaya gidin.",
+    "placeholder": "Medya, altyazı, sohbet ve ayarlarda ara…",
+    "noResults": "Sonuç bulunamadı.",
+    "media": "Medya",
+    "recentMedia": "Son medya",
+    "navigation": "Şuraya git",
+    "navigate": "Gezin",
+    "open": "Aç",
+    "close": "Kapat",
+    "limitHint": "İlk {{count}} medya sonucu gösteriliyor. Daha fazlasını bulmak için aramanızı daraltın.",
+    "subtitles": "Altyazı metni",
+    "chats": "Sohbet mesajları",
+    "searching": "Yerel içerik aranıyor…",
+    "searchFailed": "Yerel içerikte arama yapılamadı. Aramanızı yeniden yazın.",
+    "openFailed": "Bu sonuç açılamadı. İçerik değişmiş veya sohbet meşgul olabilir.",
+    "contentLimitHint": "Her içerik türü için ilk {{count}} eşleşme gösteriliyor. Aramanızı daraltın."
   }
 }

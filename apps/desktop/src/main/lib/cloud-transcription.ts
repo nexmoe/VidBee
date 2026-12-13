@@ -67,15 +67,17 @@ export const runDesktopCloudTranscription: NonNullable<
       workRoot: join(app.getPath('userData'), 'transcript-work'),
       /** Keep the same request identity across ambiguous failures so Cloud can replay its result. */
       transcribe: async (audio, requestId, signal) => {
+        let cancellation: Promise<Response | undefined> | undefined
         /** Explicitly revoke the server hold when the local task is cancelled. */
         const cancel = (): void => {
-          void fetch(`${baseUrl}/api/ai/prompt/cancel`, {
+          cancellation = fetch(`${baseUrl}/api/ai/prompt/cancel`, {
             method: 'POST',
             headers: { Cookie: cookie, 'Content-Type': 'application/json' },
             body: JSON.stringify({ requestId }),
             signal: AbortSignal.timeout(10_000)
           }).catch(() => {
             /* Lease recovery releases the hold if cancellation cannot reach Cloud. */
+            return undefined
           })
         }
         signal.throwIfAborted()
@@ -112,6 +114,7 @@ export const runDesktopCloudTranscription: NonNullable<
           return body
         } finally {
           signal.removeEventListener('abort', cancel)
+          await cancellation
         }
       }
     })

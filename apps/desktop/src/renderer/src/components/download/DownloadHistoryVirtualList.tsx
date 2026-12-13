@@ -16,9 +16,10 @@ import {
   useRef,
   useState
 } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { DownloadSelectionModifiers } from '../../hooks/use-download-selection'
 import { downloadListGeometryRows, downloadListRowOffset } from '../../lib/download-list-geometry'
-import type { DownloadListModel } from '../../lib/download-list-rows'
+import type { DownloadListDisplayRow, DownloadListModel } from '../../lib/download-list-rows'
 import { readDownloadListScrollMargin } from '../../lib/download-list-scroll-margin'
 import { locateDownloadTransferTarget } from '../../lib/download-transfer-locate'
 import { DownloadTaskTree } from './DownloadTaskTree'
@@ -32,7 +33,7 @@ interface DownloadHistoryVirtualListProps {
   expandPlaylist: (groupId: string) => void
   isPlaylistExpanded: (groupId: string) => boolean
   listRef: RefObject<HTMLDivElement | null>
-  model: DownloadListModel
+  model: DownloadListModel<DownloadListDisplayRow>
   onContextMenuSelect?: (id: string) => void
   onDeletePlaylist?: (playlistId: string, title: string, ids: string[]) => void
   onSelectIds: (ids: string[]) => void
@@ -42,13 +43,17 @@ interface DownloadHistoryVirtualListProps {
   selectedIds: Set<string>
   selectionActive: boolean
   selectionContextMenu?: ReactNode
+  stickyHeaderRef?: RefObject<HTMLDivElement | null>
   viewport: HTMLDivElement | null
 }
 
 /**
  * Estimate a row before it has been measured.
  */
-const estimateRowSize = (row: DownloadListModel['rows'][number] | undefined): number => {
+const estimateRowSize = (row: DownloadListDisplayRow | undefined): number => {
+  if (row?.kind === 'section') {
+    return 32
+  }
   if (row?.kind === 'playlist') {
     return PLAYLIST_ROW_ESTIMATE
   }
@@ -56,6 +61,23 @@ const estimateRowSize = (row: DownloadListModel['rows'][number] | undefined): nu
     return 72
   }
   return TASK_ROW_ESTIMATE
+}
+
+/** Label the pinned active tasks without making the heading part of selection. */
+function ActiveTaskSection({ count }: { count: number }) {
+  const { t, i18n } = useTranslation()
+  return (
+    <h2 className="flex h-8 items-center gap-1.5 px-6 pt-2 pb-1 font-medium text-muted-foreground text-xs">
+      <span
+        aria-hidden
+        className="size-1.5 animate-pulse rounded-full bg-primary/65 motion-reduce:animate-none"
+      />
+      <span aria-hidden>
+        {t('download.taskQueue.activeSection')} · {count.toLocaleString(i18n.language)}
+      </span>
+      <span className="sr-only">{t('download.taskQueue.activeCount', { count })}</span>
+    </h2>
+  )
 }
 
 /**
@@ -75,17 +97,22 @@ export function DownloadHistoryVirtualList({
   selectedIds,
   selectionActive,
   selectionContextMenu,
+  stickyHeaderRef,
   viewport
 }: DownloadHistoryVirtualListProps) {
   const [scrollMargin, setScrollMargin] = useState(0)
+  const [scrollPaddingStart, setScrollPaddingStart] = useState(0)
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const pendingFocusRef = useRef<string | null>(null)
-  const { contextIds, locations, matchingIds, rowIndexById, rows } = model
+  const { contextIds, locations, matchingIds, recordIds, rowIndexById, rows } = model
+  const recordRows = useMemo(() => rows.filter((row) => row.kind !== 'section'), [rows])
   const locationsRef = useRef(locations)
+  const recordIdsRef = useRef(recordIds)
   const rowIndexRef = useRef(rowIndexById)
   const expandRef = useRef(expandPlaylist)
   const expandedRef = useRef(isPlaylistExpanded)
   locationsRef.current = locations
+  recordIdsRef.current = recordIds
   rowIndexRef.current = rowIndexById
   expandRef.current = expandPlaylist
   expandedRef.current = isPlaylistExpanded
@@ -98,6 +125,7 @@ export function DownloadHistoryVirtualList({
     getScrollElement: () => viewport,
     overscan: VIRTUAL_OVERSCAN,
     scrollMargin,
+    scrollPaddingStart,
     useFlushSync: false
   })
   const virtualizerRef = useRef(virtualizer)
@@ -109,11 +137,17 @@ export function DownloadHistoryVirtualList({
       return
     }
     /**
-     * Keep scrollMargin aligned with content above the virtual rows.
+     * Keep scrollMargin and sticky offset aligned with content above the virtual rows.
      */
     const measure = () => {
       const next = Math.round(readDownloadListScrollMargin(list, viewport))
       setScrollMargin((current) => (current === next ? current : next))
+      const nextStickyHeight = Math.round(
+        stickyHeaderRef?.current?.getBoundingClientRect().height ?? 0
+      )
+      setScrollPaddingStart((current) =>
+        current === nextStickyHeight ? current : nextStickyHeight
+      )
     }
     measure()
     if (typeof ResizeObserver === 'undefined') {
@@ -126,8 +160,12 @@ export function DownloadHistoryVirtualList({
     if (prefix) {
       observer.observe(prefix)
     }
+    const stickyHeader = stickyHeaderRef?.current
+    if (stickyHeader) {
+      observer.observe(stickyHeader)
+    }
     return () => observer.disconnect()
-  }, [listRef, prefixRef, viewport])
+  }, [listRef, prefixRef, stickyHeaderRef, viewport])
 
   useEffect(() => {
     return registerDownloadTransferLocator((downloadId, session) =>
@@ -136,6 +174,7 @@ export function DownloadHistoryVirtualList({
         expandGroup: (groupId) => expandRef.current(groupId),
         getLocation: (id) => locationsRef.current.get(id),
         getRowIndex: (id) => rowIndexRef.current.get(id),
+        hasRecord: (id) => recordIdsRef.current.has(id),
         isGroupExpanded: (groupId) => expandedRef.current(groupId),
         isRowMounted: (id) =>
           Boolean(listRef.current?.querySelector(`[data-download-id="${CSS.escape(id)}"]`)),
@@ -154,14 +193,15 @@ export function DownloadHistoryVirtualList({
     }
     virtualizer.getTotalSize()
     const rect = list.getBoundingClientRect()
+    // The virtualizer measures the section, while marquee geometry only accepts record rows.
     return downloadListGeometryRows({
       listRect: { left: rect.left, right: rect.right, top: rect.top },
       matchingIds,
-      measurements: virtualizer.measurementsCache,
-      rows,
+      measurements: virtualizer.measurementsCache.slice(rows.length - recordRows.length),
+      rows: recordRows,
       scrollMargin
     })
-  }, [listRef, matchingIds, rows, scrollMargin, virtualizer])
+  }, [listRef, matchingIds, recordRows, rows.length, scrollMargin, virtualizer])
 
   const {
     finishPointer,
@@ -290,6 +330,7 @@ export function DownloadHistoryVirtualList({
     // biome-ignore lint/a11y/useSemanticElements: virtual list group contains rows and independent controls, not form fields
     <div
       className={cn('relative w-full select-none pb-4 outline-none')}
+      data-download-layout="list"
       data-download-scroll-margin={scrollMargin}
       onClickCapture={onClickCapture}
       onContextMenuCapture={handleContextMenuCapture}
@@ -335,7 +376,9 @@ export function DownloadHistoryVirtualList({
               width: '100%'
             }}
           >
-            {row.kind === 'playlist' ? (
+            {row.kind === 'section' ? (
+              <ActiveTaskSection count={row.count} />
+            ) : row.kind === 'playlist' ? (
               <PlaylistDownloadGroup
                 expanded={isPlaylistExpanded(row.groupId)}
                 groupId={row.groupId}
