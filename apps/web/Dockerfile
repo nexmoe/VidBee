@@ -26,7 +26,7 @@ COPY packages/logger packages/logger
 COPY packages/subscriptions-core packages/subscriptions-core
 COPY packages/ui packages/ui
 
-RUN pnpm --filter ./apps/web run build
+RUN pnpm --config.verify-deps-before-run=false --filter ./apps/web run build
 RUN mkdir -p /prod/web/node_modules/@vidbee \
   && cp -RL packages/logger /prod/web/node_modules/@vidbee/logger
 

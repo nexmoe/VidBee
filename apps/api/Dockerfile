@@ -35,8 +35,9 @@ COPY packages/subscriptions-core packages/subscriptions-core
 COPY packages/task-queue packages/task-queue
 COPY packages/transcription packages/transcription
 
-RUN pnpm --filter ./apps/api run build
-RUN pnpm --filter ./apps/api deploy --prod --legacy --config.allowUnusedPatches=true /prod/api
+RUN pnpm --config.verify-deps-before-run=false --filter ./apps/api run build \
+  && rm -rf apps/desktop \
+  && pnpm --config.verify-deps-before-run=false --filter ./apps/api deploy --prod --legacy --config.allowUnusedPatches=true /prod/api
 
 FROM node:22-alpine AS runner
 
