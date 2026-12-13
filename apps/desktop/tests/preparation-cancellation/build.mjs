@@ -56,7 +56,9 @@ const workspace = {
           (k) => k.includes('*') && key.startsWith(k.split('*')[0])
         )
         if (wildcard) {
-          target = pkg.exports[wildcard].replace('*', key.slice(wildcard.split('*')[0].length))
+          const [prefix, suffix = ''] = wildcard.split('*')
+          const matched = key.slice(prefix.length, suffix ? -suffix.length : undefined)
+          target = pkg.exports[wildcard].replaceAll('*', matched)
         }
       }
       if (typeof target !== 'string') {
