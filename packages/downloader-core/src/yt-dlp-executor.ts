@@ -734,8 +734,20 @@ export class YtDlpExecutor implements Executor {
     let launched: ExecutorRun | undefined
     const pendingCancel = async (timeout?: number): Promise<void> => {
       cancelRequested = true
+      if (settled) {
+        return
+      }
       if (launched) {
         await launched.cancel(timeout)
+      } else {
+        finishOnce({
+          taskId: ctx.taskId,
+          attemptId: ctx.attemptId,
+          result: { type: 'cancelled' },
+          closedAt: this.opts.clock(),
+          stdoutTail: stdoutTail.read(),
+          stderrTail: stderrTail.read()
+        })
       }
     }
     void this.opts.prepareSettings(ctx.input).then(
