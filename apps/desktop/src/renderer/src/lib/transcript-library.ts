@@ -129,6 +129,30 @@ export const shouldOfferAsrStart = (input: {
   !input.running
 
 /**
+ * Show the no-subtitles empty state when a playable video has neither captions nor a transcript.
+ *
+ * @param input Visible source and workspace flags for a playable download.
+ */
+export const shouldShowNoSubtitlesEmptyState = (input: {
+  canUseAudioTools: boolean
+  failed: boolean
+  loading: boolean
+  noSpeech: boolean
+  ready: boolean
+  running: boolean
+  selectedSourceKind: 'asr' | 'captions' | null
+  sourcesCount: number
+}): boolean =>
+  input.canUseAudioTools &&
+  !input.loading &&
+  !input.failed &&
+  !input.noSpeech &&
+  !input.ready &&
+  !input.running &&
+  input.selectedSourceKind === null &&
+  input.sourcesCount === 0
+
+/**
  * Build a one-line preview from transcript segments.
  *
  * @param segments Ordered transcript segments.

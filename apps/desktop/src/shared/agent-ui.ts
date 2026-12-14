@@ -1,9 +1,10 @@
+import type { AgentUiTaskFacts } from '@vidbee/core/agent-ui'
 import type { TaskKind, TaskStatus } from '@vidbee/task-queue'
-import type { AgentUiTaskFacts } from '@vidbee/ui/lib/agent-ui'
 import type { DownloadItem } from './types'
 
-// biome-ignore lint/performance/noBarrelFile: Keep existing Desktop contracts while sharing the authoritative implementation with the browser.
-export * from '@vidbee/ui/lib/agent-ui'
+// biome-ignore lint/performance/noBarrelFile: Preserve the Desktop entry point for shared card validation.
+export * from '@vidbee/core/agent-ui'
+export { agentUiCatalog } from '@vidbee/ui/lib/agent-ui'
 
 /** Native task projection used by Desktop's existing download cards. */
 export interface AgentUiTask extends AgentUiTaskFacts {

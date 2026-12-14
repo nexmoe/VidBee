@@ -77,6 +77,7 @@
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-router": "^1.170.29",
     "@tanstack/react-virtual": "^3.14.9",
+    "@vidbee/core": "workspace:*",
     "@vidbee/db": "workspace:*",
     "@vidbee/downloader-core": "workspace:*",
     "@vidbee/i18n": "workspace:*",

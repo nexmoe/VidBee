@@ -1,4 +1,5 @@
 import { DownloadDialog } from '../components/download/DownloadDialog'
+import { FollowAuthorNotice } from '../components/download/FollowAuthorNotice'
 import { UnifiedDownloadHistory } from '../components/download/UnifiedDownloadHistory'
 import { UpdateOutdatedNotice } from '../components/update/UpdateOutdatedNotice'
 import { UpdateRestartNotice } from '../components/update/UpdateRestartNotice'
@@ -27,6 +28,7 @@ export function Home({
             <>
               <UpdateOutdatedNotice currentVersion={appVersion} onOpenAbout={onOpenAbout} />
               <DownloadDialog />
+              <FollowAuthorNotice />
             </>
           }
         />

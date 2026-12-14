@@ -1,4 +1,26 @@
 import {
+  type AgentGapRecovery,
+  acceptAgentThread,
+  applyAgentThreadPatch,
+  createAgentGapRecovery,
+  observeAgentSeq,
+  requestAgentRecovery,
+  resetAgentRecovery,
+  settleAgentRecovery
+} from '@vidbee/core/agent-thread-patch'
+
+export {
+  type AgentGapRecovery,
+  acceptAgentThread,
+  applyAgentThreadPatch,
+  createAgentGapRecovery,
+  observeAgentSeq,
+  requestAgentRecovery,
+  resetAgentRecovery,
+  settleAgentRecovery
+}
+
+import {
   type AgentActivity,
   type AgentArtifact,
   type AgentCatalogNotice,
@@ -34,18 +56,6 @@ export type AgentEventApplyResult =
   | { kind: 'applied'; thread: AgentThread }
   | { kind: 'gap'; thread: AgentThread | null; observedSeq: number }
 
-/**
- * In-flight gap repair for one identity.
- * One episode is a single RPC plus one follow-up. A newer seq may open another episode.
- */
-export interface AgentGapRecovery {
-  inflight: boolean
-  observedSeq: number
-  /** Highest seq already covered by a finished episode. Newer seqs may repair again. */
-  coveredSeq: number
-  followUpUsed: boolean
-}
-
 /** Remembered catalog notice so a late list cannot undo a newer rename or delete. */
 export interface CatalogMemoryEntry {
   revision: number
@@ -53,85 +63,6 @@ export interface CatalogMemoryEntry {
   history: boolean
   downloadId: string
   summary?: AgentThreadSummary
-}
-
-/**
- * Start a gap-repair record with no request outstanding.
- */
-export function createAgentGapRecovery(): AgentGapRecovery {
-  return { inflight: false, observedSeq: 0, coveredSeq: 0, followUpUsed: false }
-}
-
-/**
- * Raise the highest seq seen for this identity.
- * @param recovery Current repair record.
- * @param seq Seq observed on an event or accepted snapshot.
- */
-export function observeAgentSeq(recovery: AgentGapRecovery, seq: number): AgentGapRecovery {
-  if (!Number.isFinite(seq) || seq <= recovery.observedSeq) {
-    return recovery
-  }
-  return { ...recovery, observedSeq: seq }
-}
-
-/**
- * Open one recovery RPC.
- * Gap repairs wait until a seq newer than the last finished episode arrives.
- * Focus and the first load use `refresh` and are not held by that mark.
- * @param recovery Current repair record.
- * @param reason Why this repair was requested.
- */
-export function requestAgentRecovery(
-  recovery: AgentGapRecovery,
-  reason: 'gap' | 'refresh' = 'gap'
-): { recovery: AgentGapRecovery; action: 'start' | 'busy' | 'wait' } {
-  if (recovery.inflight) {
-    return { recovery, action: 'busy' }
-  }
-  if (reason === 'gap' && recovery.observedSeq <= recovery.coveredSeq) {
-    return { recovery, action: 'wait' }
-  }
-  return { recovery: { ...recovery, inflight: true, followUpUsed: false }, action: 'start' }
-}
-
-/**
- * Finish one recovery RPC. A short snapshot may start one follow-up, never a loop.
- * After that follow-up is still behind, wait for a newer seq instead of retrying now.
- * @param recovery Record that owns the RPC just finished.
- * @param appliedSeq Seq now held for this identity, or 0 when none was accepted.
- */
-export function settleAgentRecovery(
-  recovery: AgentGapRecovery,
-  appliedSeq: number
-): { recovery: AgentGapRecovery; action: 'settled' | 'follow-up' | 'wait' } {
-  const idle = { ...recovery, inflight: false }
-  if (appliedSeq >= idle.observedSeq) {
-    return {
-      recovery: { ...idle, followUpUsed: false, coveredSeq: idle.observedSeq },
-      action: 'settled'
-    }
-  }
-  if (!idle.followUpUsed) {
-    return {
-      recovery: { ...idle, followUpUsed: true, inflight: true },
-      action: 'follow-up'
-    }
-  }
-  return {
-    recovery: { ...idle, followUpUsed: false, coveredSeq: idle.observedSeq },
-    action: 'wait'
-  }
-}
-
-/**
- * Allow a focus repair to read again. Does not cancel an RPC already in flight.
- * @param recovery Current repair record.
- */
-export function resetAgentRecovery(recovery: AgentGapRecovery): AgentGapRecovery {
-  if (recovery.coveredSeq === 0 && !recovery.followUpUsed) {
-    return recovery
-  }
-  return { ...recovery, followUpUsed: false, coveredSeq: 0 }
 }
 
 /**
@@ -303,67 +234,6 @@ export function agentEventMatches(event: AgentRunEvent, identity: AgentRouteIden
     return route.threadId === identity.threadId
   }
   return route.promptId === identity.promptId
-}
-
-/**
- * Replace entities by id. The array is copied when any row changes; other rows keep their identity.
- * @param current Current array. It is not mutated.
- * @param updates Replacement or new rows.
- */
-function replaceById<T extends { id: string }>(
-  current: readonly T[],
-  updates: readonly T[] | undefined
-): T[] {
-  if (!updates?.length) {
-    return current as T[]
-  }
-  const next = current.slice()
-  for (const item of updates) {
-    const index = next.findIndex((row) => row.id === item.id)
-    if (index === -1) {
-      next.push(item)
-    } else {
-      next[index] = item
-    }
-  }
-  return next
-}
-
-/**
- * Apply one patch onto a thread without mutating either object.
- * @param current Authoritative thread.
- * @param patch Dirty public entities.
- * @param seq Committed seq of the patch event.
- */
-export function applyAgentThreadPatch(
-  current: AgentThread,
-  patch: AgentThreadPatch,
-  seq: number
-): AgentThread {
-  return {
-    ...current,
-    seq,
-    leafId: patch.leafId === undefined ? current.leafId : patch.leafId,
-    title: patch.title === undefined ? current.title : patch.title,
-    toolGrants: patch.toolGrants === undefined ? current.toolGrants : [...patch.toolGrants],
-    messages: replaceById(current.messages, patch.messages),
-    runs: replaceById(current.runs, patch.runs),
-    artifacts: replaceById(current.artifacts, patch.artifacts),
-    images:
-      patch.images === undefined ? current.images : patch.images.map((image) => ({ ...image }))
-  }
-}
-
-/**
- * Accept a full thread only when its seq is newer. Equal seq keeps the local object.
- * @param current Authoritative thread, or null before hydration.
- * @param incoming Snapshot from IPC or an applied patch.
- */
-export function acceptAgentThread(current: AgentThread | null, incoming: AgentThread): AgentThread {
-  if (current && current.id === incoming.id && current.seq >= incoming.seq) {
-    return current
-  }
-  return incoming
 }
 
 /**

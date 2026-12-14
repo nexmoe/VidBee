@@ -35,6 +35,7 @@ import { sharePromptUserText } from '@shared/types/share-card'
 import { AgentChatComposer } from '@vidbee/ui/components/agent-chat-composer'
 import { useAgentMessageSend } from '@vidbee/ui/components/agent-message-send'
 import { AgentConversationLayout } from '@vidbee/ui/components/agent-workspace'
+import { NoSubtitlesEmptyState } from '@vidbee/ui/components/no-subtitles-empty-state'
 import { useAtom, useAtomValue } from 'jotai'
 import { Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -70,6 +71,8 @@ export interface AgentChatProps {
   sourceDurationMs?: number
   /** First-pass ASR is still running, so this prompt must wait. */
   transcriptRunning?: boolean
+  /** Start AI transcription when the video has no subtitles yet. */
+  onGenerateSubtitles?: () => void
   /** Public video URL used as the Cloud cache identity. */
   sourceUrl?: string | null
   /** ISO 639 / BCP-47 language of the visible captions. */
@@ -174,6 +177,7 @@ export function AgentChat({
   sourceUrl,
   sourceDurationMs = 0,
   transcriptRunning = false,
+  onGenerateSubtitles,
   transcriptText = '',
   hasStoredTranscript = false
 }: AgentChatProps) {
@@ -400,6 +404,18 @@ export function AgentChat({
             armPromptIdentity(identity)
             setArmedTick((tick) => tick + 1)
           }}
+        />
+      )
+    }
+    if (onGenerateSubtitles) {
+      return (
+        <NoSubtitlesEmptyState
+          actionLabel={t('transcript.generateAiSubtitles')}
+          actionTestId="transcript-prompt-generate-ai-subtitles"
+          description={t('transcript.noSubtitlesDescription')}
+          onAction={onGenerateSubtitles}
+          testId="transcript-prompt-no-subtitles"
+          title={t('transcript.noSubtitlesTitle')}
         />
       )
     }

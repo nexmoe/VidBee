@@ -1,14 +1,22 @@
 import { parseAssCues, parseCaptionCues } from '@vidbee/transcription'
 
 export type ExtensionTranscriptStatus = 'running' | 'completed' | 'error'
-export type ExtensionTranscriptErrorCode = 'noCaptions' | 'unavailable' | 'blocked' | 'network'
+export type ExtensionTranscriptMode = 'captions' | 'ai'
+export type ExtensionTranscriptErrorCode =
+  | 'noCaptions'
+  | 'noSpeech'
+  | 'unavailable'
+  | 'blocked'
+  | 'network'
 
-/** Start a Desktop caption extract for the current watch URL. */
+/** Start a Desktop caption extract or on-demand AI transcription for the current watch URL. */
 export interface ExtensionTranscriptInput {
   requestId: string
   sourceUrl: string
   language?: string
   refresh?: boolean
+  mode?: ExtensionTranscriptMode
+  title?: string
 }
 
 export interface ExtensionTranscriptSegment {
@@ -35,6 +43,8 @@ export interface ExtensionTranscriptSnapshot {
   tracks: ExtensionTranscriptTrack[]
   selectedTrackId: string
   segments: ExtensionTranscriptSegment[]
+  stage?: string | null
+  progressPercent?: number | null
   updatedAt: number
 }
 
@@ -84,6 +94,60 @@ export function pickExtensionCaptionTrack<
     )
   }
   return tracks.find((track) => !track.auto) ?? tracks[0]
+}
+
+/** Stored transcript fields projected onto the public extension snapshot shape. */
+export interface StoredTranscriptSnapshotInput {
+  language: string | null
+  resultKind: 'transcript' | 'no-speech'
+  segments: ReadonlyArray<{ endMs: number; startMs: number; text: string }>
+  sourceKind: 'asr' | 'captions'
+}
+
+/** Convert a stored Desktop transcript record into a public extension snapshot. */
+export function extensionSnapshotFromStoredTranscript(
+  record: StoredTranscriptSnapshotInput,
+  metadata: { durationMs?: number | null; title?: string | null }
+): ExtensionTranscriptSnapshot | null {
+  if (record.resultKind !== 'transcript') {
+    return null
+  }
+  const segments = record.segments
+    .filter((segment) => segment.text.trim().length > 0)
+    .map((segment) => {
+      const start = Math.max(0, segment.startMs / 1000)
+      const end = Math.max(start + 0.1, segment.endMs / 1000)
+      return { start, end, text: segment.text }
+    })
+  if (segments.length === 0) {
+    return null
+  }
+  const isAi = record.sourceKind === 'asr'
+  const language = record.language || 'und'
+  const track = {
+    id: isAi ? 'ai' : language,
+    language,
+    label: isAi ? 'AI' : record.language || 'Desktop',
+    auto: isAi
+  }
+  const durationFromMeta =
+    typeof metadata.durationMs === 'number' && Number.isFinite(metadata.durationMs)
+      ? Math.max(0, Math.round(metadata.durationMs / 1000))
+      : 0
+  return {
+    status: 'completed',
+    error: null,
+    errorCode: null,
+    title: metadata.title?.trim() || '',
+    author: '',
+    duration: Math.max(durationFromMeta, segments.at(-1)?.end ?? 0),
+    tracks: [track],
+    selectedTrackId: track.id,
+    segments,
+    stage: null,
+    progressPercent: 100,
+    updatedAt: Date.now()
+  }
 }
 
 /** Map yt-dlp caption-extract stderr onto the extension's transcript error codes. */

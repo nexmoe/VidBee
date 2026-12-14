@@ -479,7 +479,7 @@ export const defaultSettings: AppSettings = {
   filenameStyle: 'pretty',
   filenameViaVidBee: true,
   shareWatermark: false,
-  autoTranscribeAfterDownload: true,
+  autoTranscribeAfterDownload: false,
   maxConcurrentTranscriptions: 1,
   asrTier: 'minimal',
   ttsModelId: DEFAULT_TTS_MODEL_ID,

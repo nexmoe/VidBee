@@ -4,7 +4,7 @@ import {
   formatPromptClock,
   PROMPT_CLOCK_PATTERN,
   parsePromptClock
-} from '@vidbee/ui/lib/prompt-text'
+} from '@vidbee/core/ai-prompt-text'
 
 export {
   buildOverviewPromptTranscriptText,

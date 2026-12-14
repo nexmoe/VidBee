@@ -39,6 +39,7 @@ import {
   needsTranscriptRetry,
   resolveTranscriptWorkspaceView,
   shouldOfferAsrStart,
+  shouldShowNoSubtitlesEmptyState,
   transcriptProgressLabelKey
 } from '@renderer/lib/transcript-library'
 import {
@@ -902,6 +903,25 @@ function TranscriptDetailPage({ downloadId }: { downloadId: string }) {
     }
   }, [applyLoaded, canUseAudioTools, downloadId, t])
 
+  /** Start AI transcription on demand from the no-subtitles empty state. */
+  const handleGenerateAiSubtitles = useCallback(async () => {
+    if (startingAsr || transcriptLoading || !canUseAudioTools) {
+      return
+    }
+    setStartingAsr(true)
+    detailRequestRef.current = bumpDetailRequest(detailRequestRef.current)
+    try {
+      const next = (await ipcServices.transcript.start({ downloadId })) as TranscriptSnapshotView
+      applyLoaded(next)
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : t('notifications.transcriptionStartFailed')
+      )
+    } finally {
+      setStartingAsr(false)
+    }
+  }, [applyLoaded, canUseAudioTools, downloadId, startingAsr, t, transcriptLoading])
+
   /** Open the workspace and request a transcript for this playable output. */
   const handleStartAsr = useCallback(async () => {
     if (startingAsr || transcriptLoading || !capabilities.canTranscribeOnDemand) {
@@ -1013,6 +1033,16 @@ function TranscriptDetailPage({ downloadId }: { downloadId: string }) {
   const transcriptOrigin: 'ai' | 'human' =
     snapshot?.sourceKind === 'asr' || selectedTranscriptSource?.auto ? 'ai' : 'human'
   const fromCaptions = viewingCaptions
+  const noSubtitles = shouldShowNoSubtitlesEmptyState({
+    canUseAudioTools,
+    failed,
+    loading: transcriptLoading,
+    noSpeech,
+    ready,
+    running,
+    selectedSourceKind,
+    sourcesCount: sources.length
+  })
   const canStartAsr =
     canUseAudioTools &&
     !startingAsr &&
@@ -1036,7 +1066,7 @@ function TranscriptDetailPage({ downloadId }: { downloadId: string }) {
           backLabel={t('transcript.back')}
           canExport={Boolean(ready && segments.length > 0)}
           canForce={noSpeech && canUseAudioTools}
-          canUpgrade={canUseAudioTools && !fromCaptions && !startingAsr}
+          canUpgrade={canUseAudioTools && !fromCaptions && !startingAsr && !noSubtitles}
           captionsCollapsed={captionsCollapsed}
           collapseLabel={t('transcript.collapsePanel')}
           expandLabel={t('transcript.expandPanel')}
@@ -1076,6 +1106,7 @@ function TranscriptDetailPage({ downloadId }: { downloadId: string }) {
       handleRetry,
       isTranscriptWorkspace,
       noSpeech,
+      noSubtitles,
       ready,
       segments.length,
       snapshot?.sourceKind,
@@ -1242,6 +1273,7 @@ function TranscriptDetailPage({ downloadId }: { downloadId: string }) {
             hasStoredTranscript={!holdingAsrIdle && Boolean(snapshot?.record)}
             noSpeech={noSpeech}
             noSpeechDetail={t('transcript.noSpeechDetail')}
+            noSubtitles={noSubtitles}
             onCancel={workspace.running ? () => void handleCancel() : undefined}
             onOpenDownload={(id, conversation) => {
               void navigate({
@@ -1255,7 +1287,13 @@ function TranscriptDetailPage({ downloadId }: { downloadId: string }) {
             onRetry={failed && canUseAudioTools ? () => void handleRetry() : undefined}
             onRouteTabChange={onRouteTabChange}
             onSeek={seek}
-            onStart={canStartAsr ? () => void handleForce() : undefined}
+            onStart={
+              noSubtitles
+                ? () => void handleGenerateAiSubtitles()
+                : canStartAsr
+                  ? () => void handleForce()
+                  : undefined
+            }
             promptsReady={Boolean(ready)}
             ready={Boolean(ready) || segments.length > 0}
             resolveColorIndex={speakerColorIndex}

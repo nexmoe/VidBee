@@ -193,7 +193,7 @@ export const isRecoverableAiFailure = (failure: {
 /** Retry transient upstream failures and truncated output without retrying permanent rejections. */
 export const isRecoverableAiPromptError = (message: string): boolean => {
   if (
-    /\b(?:400|401|402|403|404|422)\b|authentication|unauthori[sz]ed|forbidden|api.key|credits|quota|context.length|context.limit|content.filter|certificate|invalid (?:request|model|parameter)/i.test(
+    /\b(?:400|401|402|403|404|422)\b|authentication|unauthori[sz]ed|forbidden|api.key|credits|quota|daily generation budget unavailable|context.length|context.limit|content.filter|certificate|invalid (?:request|model|parameter)/i.test(
       message
     )
   ) {
@@ -226,7 +226,7 @@ export const isCloudCreditsExhaustedError = (message: string | null | undefined)
  */
 export const isCloudConcurrencyLimitError = (message: string | null | undefined): boolean => {
   const text = message?.trim() ?? ''
-  if (!text) {
+  if (!text || /daily generation budget unavailable/i.test(text)) {
     return false
   }
   return /AI_GENERATION_LIMIT|concurrent generation limit|cloud tasks are already running/i.test(

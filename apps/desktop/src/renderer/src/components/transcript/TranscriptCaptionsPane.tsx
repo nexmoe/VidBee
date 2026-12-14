@@ -105,6 +105,7 @@ import {
 import type { TranscriptSegmentView, TranscriptSpeakerView } from '@renderer/store/transcripts'
 import { isCloudConcurrencyLimitError, isCloudCreditsExhaustedError } from '@shared/ai-run'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { NoSubtitlesEmptyState } from '@vidbee/ui/components/no-subtitles-empty-state'
 import { useAtom } from 'jotai'
 import {
   ChevronDown,
@@ -219,6 +220,8 @@ interface TranscriptCaptionsPaneProps {
   failed?: boolean
   noSpeech: boolean
   noSpeechDetail: string
+  /** Video has neither platform/embedded captions nor a generated transcript yet. */
+  noSubtitles?: boolean
   /** Stop an in-flight local ASR run. */
   onCancel?: () => void
   /** Retry a failed local ASR run. */
@@ -267,6 +270,7 @@ export function TranscriptCaptionsPane({
   failed = false,
   noSpeech,
   noSpeechDetail,
+  noSubtitles = false,
   onCancel,
   onRetry,
   onSeek,
@@ -390,8 +394,21 @@ export function TranscriptCaptionsPane({
   matchesRef.current = matches
   const showSearch = ready && !running
   const showLines = ready || running || displaySegments.length > 0
+  const showNoSubtitles =
+    Boolean(noSubtitles && onStart) &&
+    !ready &&
+    !running &&
+    !failed &&
+    !noSpeech &&
+    displaySegments.length === 0
   const showAsrIdle =
-    Boolean(onStart) && !ready && !running && !failed && !noSpeech && displaySegments.length === 0
+    !showNoSubtitles &&
+    Boolean(onStart) &&
+    !ready &&
+    !running &&
+    !failed &&
+    !noSpeech &&
+    displaySegments.length === 0
   const indexById = useMemo(() => {
     const map = new Map<string, number>()
     for (const [index, segment] of visibleSegments.entries()) {
@@ -1357,169 +1374,179 @@ export function TranscriptCaptionsPane({
           : 'flex h-full min-h-0 flex-col border-border/60 border-t bg-background lg:border-t-0 lg:border-l'
       }
     >
-      <div className={embedded ? 'px-4' : 'border-border/60 border-b px-4'}>
-        {embedded ? null : (
-          <div className="flex items-end">
-            <p className="border-primary border-b-2 py-3 font-medium text-sm">
-              {t('transcript.title')}
-            </p>
-          </div>
-        )}
-        <div className="flex items-center gap-1.5 py-3">
-          {running ? (
-            <>
-              <div
-                aria-live="polite"
-                className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border bg-background px-3 text-sm"
-                data-testid="transcript-header-status"
-              >
-                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
-                <span className="truncate">{runningLabel}</span>
-              </div>
-              {onCancel ? (
-                <Button
-                  aria-label={t('transcript.stop')}
-                  className="h-9 shrink-0"
-                  data-testid="transcript-cancel"
-                  onClick={onCancel}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  <Square />
-                  {t('transcript.stop')}
-                </Button>
-              ) : null}
-            </>
-          ) : showSearch ? (
-            <>
-              <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                <Input
-                  aria-label={t('transcript.searchPlaceholder')}
-                  className="h-9 pl-8"
-                  data-testid="transcript-search"
-                  onChange={(event) => {
-                    setQuery(event.currentTarget.value)
-                    setActiveMatch(0)
-                    setFocusedSegmentId(null)
-                  }}
-                  placeholder={t('transcript.searchPlaceholder')}
-                  value={query}
-                />
-              </div>
-              {hasQuery ? (
-                <>
-                  <p className="shrink-0 text-muted-foreground text-xs">
-                    {matches.length === 0
-                      ? t('transcript.searchNoMatches')
-                      : t('transcript.searchMatches', { count: matches.length })}
-                  </p>
-                  <Button
-                    aria-label={t('transcript.searchPrevious')}
-                    className="h-8 w-8"
-                    disabled={matches.length === 0}
-                    onClick={() => jumpMatch(-1)}
-                    size="icon"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <ChevronUp />
-                  </Button>
-                  <Button
-                    aria-label={t('transcript.searchNext')}
-                    className="h-8 w-8"
-                    disabled={matches.length === 0}
-                    onClick={() => jumpMatch(1)}
-                    size="icon"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <ChevronDown />
-                  </Button>
-                </>
-              ) : null}
-            </>
-          ) : (
-            <div className="min-w-0 flex-1" />
+      {showNoSubtitles && embedded ? null : (
+        <div className={embedded ? 'px-4' : 'border-border/60 border-b px-4'}>
+          {embedded ? null : (
+            <div className="flex items-end">
+              <p className="border-primary border-b-2 py-3 font-medium text-sm">
+                {t('transcript.title')}
+              </p>
+            </div>
           )}
-          <fieldset
-            aria-label={t('transcript.bilingual')}
-            className="inline-flex shrink-0 -space-x-px"
-          >
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  aria-busy={secondary.loading}
-                  aria-label={t('transcript.bilingual')}
-                  aria-pressed={showBilingual}
-                  className={cn('h-9 w-9 rounded-r-none focus-visible:z-10', bilingualButtonClass)}
-                  data-testid="transcript-bilingual-toggle"
-                  onClick={() => {
-                    if (secondarySource) {
-                      rememberBilingual({ enabled: !bilingual, secondaryKey: secondarySource.key })
-                    } else {
-                      setBilingualMenuOpen(true)
-                    }
-                  }}
-                  size="icon"
-                  type="button"
-                  variant="outline"
-                >
-                  {secondary.loading ? <Loader2 className="animate-spin" /> : <Languages />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {t(secondary.loading ? 'transcript.subtitleLoading' : 'transcript.bilingual')}
-              </TooltipContent>
-            </Tooltip>
-            <DropdownMenu onOpenChange={setBilingualMenuOpen} open={bilingualMenuOpen}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  aria-label={t('transcript.secondarySubtitle')}
-                  className={cn(
-                    'h-9 w-7 rounded-l-none px-0 focus-visible:z-10',
-                    bilingualButtonClass
-                  )}
-                  data-testid="transcript-secondary-subtitle"
-                  size="icon"
-                  type="button"
-                  variant="outline"
-                >
-                  <ChevronDown className="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>
-                  {t(
-                    secondarySources.length
-                      ? 'transcript.secondarySubtitle'
-                      : 'transcript.noSecondarySubtitles'
-                  )}
-                </DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={secondarySource?.key}>
-                  {secondarySources.map((source) => (
-                    <DropdownMenuRadioItem
-                      key={source.key}
-                      onSelect={() =>
-                        rememberBilingual({ enabled: true, secondaryKey: source.key })
-                      }
-                      value={source.key}
+          {showNoSubtitles ? null : (
+            <div className="flex items-center gap-1.5 py-3">
+              {running ? (
+                <>
+                  <div
+                    aria-live="polite"
+                    className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border bg-background px-3 text-sm"
+                    data-testid="transcript-header-status"
+                  >
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+                    <span className="truncate">{runningLabel}</span>
+                  </div>
+                  {onCancel ? (
+                    <Button
+                      aria-label={t('transcript.stop')}
+                      className="h-9 shrink-0"
+                      data-testid="transcript-cancel"
+                      onClick={onCancel}
+                      size="sm"
+                      type="button"
+                      variant="outline"
                     >
-                      {transcriptSourceLabel(source, t, i18n.language)}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-                {secondarySources.length > 0 ? <DropdownMenuSeparator /> : null}
-                <DropdownMenuItem disabled={!onTranslate} onSelect={onTranslate}>
-                  <Sparkles />
-                  {t('transcript.translateSubtitles')}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </fieldset>
+                      <Square />
+                      {t('transcript.stop')}
+                    </Button>
+                  ) : null}
+                </>
+              ) : showSearch ? (
+                <>
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                    <Input
+                      aria-label={t('transcript.searchPlaceholder')}
+                      className="h-9 pl-8"
+                      data-testid="transcript-search"
+                      onChange={(event) => {
+                        setQuery(event.currentTarget.value)
+                        setActiveMatch(0)
+                        setFocusedSegmentId(null)
+                      }}
+                      placeholder={t('transcript.searchPlaceholder')}
+                      value={query}
+                    />
+                  </div>
+                  {hasQuery ? (
+                    <>
+                      <p className="shrink-0 text-muted-foreground text-xs">
+                        {matches.length === 0
+                          ? t('transcript.searchNoMatches')
+                          : t('transcript.searchMatches', { count: matches.length })}
+                      </p>
+                      <Button
+                        aria-label={t('transcript.searchPrevious')}
+                        className="h-8 w-8"
+                        disabled={matches.length === 0}
+                        onClick={() => jumpMatch(-1)}
+                        size="icon"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <ChevronUp />
+                      </Button>
+                      <Button
+                        aria-label={t('transcript.searchNext')}
+                        className="h-8 w-8"
+                        disabled={matches.length === 0}
+                        onClick={() => jumpMatch(1)}
+                        size="icon"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <ChevronDown />
+                      </Button>
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                <div className="min-w-0 flex-1" />
+              )}
+              <fieldset
+                aria-label={t('transcript.bilingual')}
+                className="inline-flex shrink-0 -space-x-px"
+              >
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      aria-busy={secondary.loading}
+                      aria-label={t('transcript.bilingual')}
+                      aria-pressed={showBilingual}
+                      className={cn(
+                        'h-9 w-9 rounded-r-none focus-visible:z-10',
+                        bilingualButtonClass
+                      )}
+                      data-testid="transcript-bilingual-toggle"
+                      onClick={() => {
+                        if (secondarySource) {
+                          rememberBilingual({
+                            enabled: !bilingual,
+                            secondaryKey: secondarySource.key
+                          })
+                        } else {
+                          setBilingualMenuOpen(true)
+                        }
+                      }}
+                      size="icon"
+                      type="button"
+                      variant="outline"
+                    >
+                      {secondary.loading ? <Loader2 className="animate-spin" /> : <Languages />}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {t(secondary.loading ? 'transcript.subtitleLoading' : 'transcript.bilingual')}
+                  </TooltipContent>
+                </Tooltip>
+                <DropdownMenu onOpenChange={setBilingualMenuOpen} open={bilingualMenuOpen}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      aria-label={t('transcript.secondarySubtitle')}
+                      className={cn(
+                        'h-9 w-7 rounded-l-none px-0 focus-visible:z-10',
+                        bilingualButtonClass
+                      )}
+                      data-testid="transcript-secondary-subtitle"
+                      size="icon"
+                      type="button"
+                      variant="outline"
+                    >
+                      <ChevronDown className="size-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuLabel>
+                      {t(
+                        secondarySources.length
+                          ? 'transcript.secondarySubtitle'
+                          : 'transcript.noSecondarySubtitles'
+                      )}
+                    </DropdownMenuLabel>
+                    <DropdownMenuRadioGroup value={secondarySource?.key}>
+                      {secondarySources.map((source) => (
+                        <DropdownMenuRadioItem
+                          key={source.key}
+                          onSelect={() =>
+                            rememberBilingual({ enabled: true, secondaryKey: source.key })
+                          }
+                          value={source.key}
+                        >
+                          {transcriptSourceLabel(source, t, i18n.language)}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                    {secondarySources.length > 0 ? <DropdownMenuSeparator /> : null}
+                    <DropdownMenuItem disabled={!onTranslate} onSelect={onTranslate}>
+                      <Sparkles />
+                      {t('transcript.translateSubtitles')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </fieldset>
+            </div>
+          )}
         </div>
-      </div>
+      )}
       <div className="relative min-h-0 flex-1">
         <div
           className="h-full select-none overflow-y-auto contain-strict"
@@ -1549,6 +1576,16 @@ export function TranscriptCaptionsPane({
               runningLabel={runningLabel}
               stage={stage}
               stageHistory={stageHistory}
+            />
+          ) : null}
+          {showNoSubtitles ? (
+            <NoSubtitlesEmptyState
+              actionLabel={t('transcript.generateAiSubtitles')}
+              actionTestId="transcript-generate-ai-subtitles"
+              description={t('transcript.noSubtitlesDescription')}
+              onAction={onStart}
+              testId="transcript-no-subtitles"
+              title={t('transcript.noSubtitlesTitle')}
             />
           ) : null}
           {showAsrIdle ? (

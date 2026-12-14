@@ -11,6 +11,7 @@
     "./components/ui/*": "./src/components/ui/*.tsx",
     "./lib/cn": "./src/lib/cn.ts",
     "./lib/feedback-diagnostics": "./src/lib/feedback-diagnostics.ts",
+    "./lib/follow-author-prompt": "./src/lib/follow-author-prompt.ts",
     "./lib/download-platform": "./src/lib/download-platform.ts",
     "./lib/download-transfer-target": "./src/lib/download-transfer-target.ts",
     "./lib/list-marquee": "./src/lib/list-marquee.ts",
@@ -53,7 +54,8 @@
     "./lib/agent-ui": "./src/lib/agent-ui.ts",
     "./lib/agent-progress": "./src/lib/agent-progress.ts",
     "./components/agent-message-send": "./src/components/agent-message-send.tsx",
-    "./components/agent-ui-runtime": "./src/components/agent-ui-runtime.tsx"
+    "./components/agent-ui-runtime": "./src/components/agent-ui-runtime.tsx",
+    "./components/no-subtitles-empty-state": "./src/components/no-subtitles-empty-state.tsx"
   },
   "peerDependencies": {
     "react": "^19.0.0",

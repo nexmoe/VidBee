@@ -1,2 +1,2 @@
-// biome-ignore lint/performance/noBarrelFile: Keep existing Desktop contracts while sharing the authoritative implementation with the browser.
-export * from '@vidbee/ui/lib/agent-progress'
+// biome-ignore lint/performance/noBarrelFile: Preserve the Desktop entry point for shared progress logic.
+export * from '@vidbee/core/agent-progress'

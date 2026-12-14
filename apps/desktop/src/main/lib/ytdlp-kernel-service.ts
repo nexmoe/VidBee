@@ -381,7 +381,8 @@ export class YtDlpKernelService extends EventEmitter {
       return false
     }
 
-    const nextPrevious = bundle === state.active && this.coldStartCleanupDone ? state.previous : null
+    const nextPrevious =
+      bundle === state.active && this.coldStartCleanupDone ? state.previous : null
     const normalizedState: KernelPersistentState = {
       ...state,
       active: bundle,

@@ -86,10 +86,13 @@ export function resolveDetailCapabilities({
     hasTranscriptIntent ||
     explicitlyOpened
   const transcriptIsActive = state === 'running' || state === 'queued'
+  const isRegularPlayableDownload =
+    !(isSubtitleOnly || isMediaTransform) && hasPlayableMedia && hasAudioTrack
   // A subtitles-only download with no captions still needs its task diagnostics.
   const canOpenWorkspace = isSubtitleOnly
     ? hasRecord || hasSources || transcriptIsActive || explicitlyOpened
-    : hasTranscriptContent && (isDownloadTerminalSuccess || hasRecord || transcriptIsActive)
+    : isRegularPlayableDownload ||
+      (hasTranscriptContent && (isDownloadTerminalSuccess || hasRecord || transcriptIsActive))
 
   let mode: DetailPageMode = 'task-status'
   if (canOpenWorkspace) {

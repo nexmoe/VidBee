@@ -181,7 +181,7 @@ export const AsrModelPicker = ({
               </ItemContent>
               <ItemActions>
                 <Switch
-                  checked={autoTranscribe ?? true}
+                  checked={autoTranscribe ?? false}
                   label=""
                   onToggle={onToggleAutoTranscribe}
                 />

@@ -604,7 +604,8 @@ const handleRequest = async (
           extensionOverview: 1,
           extensionChat: 1,
           extensionChatSidebar: 1,
-          extensionTranscript: 1
+          extensionTranscript: 1,
+          extensionAiTranscript: 1
         },
         extension: {
           connected: connection.connected,

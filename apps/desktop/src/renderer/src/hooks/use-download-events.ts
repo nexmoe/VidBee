@@ -23,6 +23,7 @@ import {
   removeHistoryRecordAtom,
   updateDownloadAtom
 } from '../store/downloads'
+import { recordFollowAuthorDownloadAtom } from '../store/follow-author-prompt'
 import { enableDownloadNotificationsAtom, settingsAtom } from '../store/settings'
 
 const isFinalStatus = (status?: string): boolean =>
@@ -34,6 +35,7 @@ export function useDownloadEvents() {
   const addHistoryRecord = useSetAtom(addHistoryRecordAtom)
   const removeDownload = useSetAtom(removeDownloadAtom)
   const removeHistoryRecord = useSetAtom(removeHistoryRecordAtom)
+  const recordFollowAuthorDownload = useSetAtom(recordFollowAuthorDownloadAtom)
   const { t } = useTranslation()
   const store = useStore()
   const enableDownloadNotifications = useAtomValue(enableDownloadNotificationsAtom)
@@ -47,6 +49,7 @@ export function useDownloadEvents() {
         }
         invalidateExistingFileCache(historyItem.savedFileName ?? historyItem.downloadPath)
         addHistoryRecord(historyItem)
+        recordFollowAuthorDownload(historyItem)
         if (isFinalStatus(historyItem.status)) {
           removeDownload(id)
         }
@@ -56,7 +59,7 @@ export function useDownloadEvents() {
         return undefined
       }
     },
-    [addHistoryRecord, removeDownload]
+    [addHistoryRecord, recordFollowAuthorDownload, removeDownload]
   )
 
   useEffect(() => {

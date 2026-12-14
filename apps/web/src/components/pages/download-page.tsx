@@ -20,6 +20,7 @@ import {
 	type DownloadFilterItem,
 } from "@vidbee/ui/components/ui/download-filter-bar";
 import { DownloadSelectionToolbar } from "@vidbee/ui/components/ui/download-selection-toolbar";
+import { FollowAuthorBanner } from "@vidbee/ui/components/ui/follow-author-banner";
 import { ListMarqueeBox } from "@vidbee/ui/components/ui/list-marquee-box";
 import { ScrollArea } from "@vidbee/ui/components/ui/scroll-area";
 import { cn } from "@vidbee/ui/lib/cn";
@@ -29,6 +30,15 @@ import {
 	listDownloadPlatformCounts,
 	matchesDownloadPlatformFilter,
 } from "@vidbee/ui/lib/download-platform";
+import {
+	applyCompletedDownloadsFromHistory,
+	dismissFollowAuthorPrompt,
+	type FollowAuthorPromptState,
+	loadFollowAuthorPromptState,
+	recordCompletedDownloads,
+	saveFollowAuthorPromptState,
+	shouldShowFollowAuthorPrompt,
+} from "@vidbee/ui/lib/follow-author-prompt";
 import { useListMarqueeSelection } from "@vidbee/ui/lib/use-list-marquee";
 import { Layers } from "lucide-react";
 import {
@@ -116,6 +126,37 @@ export const DownloadPage = () => {
 	const alsoDeleteFilesId = useId();
 	const [isApiReachable, setIsApiReachable] = useState(false);
 	const [apiConnectionMessage, setApiConnectionMessage] = useState("");
+	const [followPromptState, setFollowPromptState] =
+		useState<FollowAuthorPromptState>({
+			completedDownloads: 0,
+			dismissedAt: null,
+		});
+	const followPromptStateRef =
+		useRef<FollowAuthorPromptState>(followPromptState);
+	const followPromptLoadedRef = useRef(false);
+	const followHistorySyncedRef = useRef(false);
+	const seenCompletedIdsRef = useRef<ReadonlySet<string>>(new Set());
+
+	/**
+	 * Snooze the GitHub follow prompt for the cooldown period after follow or close.
+	 */
+	const handleDismissFollowAuthor = useCallback(() => {
+		const current = followPromptLoadedRef.current
+			? followPromptStateRef.current
+			: loadFollowAuthorPromptState();
+		followPromptLoadedRef.current = true;
+		const next = dismissFollowAuthorPrompt(current);
+		followPromptStateRef.current = next;
+		saveFollowAuthorPromptState(next);
+		setFollowPromptState(next);
+	}, []);
+
+	/**
+	 * Open an external link in a new browser tab safely.
+	 */
+	const handleOpenExternalUrl = useCallback((url: string) => {
+		window.open(url, "_blank", "noopener,noreferrer");
+	}, []);
 
 	const refreshData = useCallback(async () => {
 		try {
@@ -165,6 +206,35 @@ export const DownloadPage = () => {
 				}
 				return merged;
 			});
+			const basePromptState = followPromptLoadedRef.current
+				? followPromptStateRef.current
+				: loadFollowAuthorPromptState();
+			followPromptLoadedRef.current = true;
+			const promptResult = followHistorySyncedRef.current
+				? recordCompletedDownloads(
+						basePromptState,
+						historyEntries,
+						seenCompletedIdsRef.current,
+					)
+				: applyCompletedDownloadsFromHistory(
+						basePromptState,
+						historyEntries,
+						seenCompletedIdsRef.current,
+					);
+			followHistorySyncedRef.current = true;
+			seenCompletedIdsRef.current = promptResult.seenIds;
+			if (promptResult.state !== basePromptState) {
+				saveFollowAuthorPromptState(promptResult.state);
+			}
+			if (
+				promptResult.state.completedDownloads !==
+					followPromptStateRef.current.completedDownloads ||
+				promptResult.state.dismissedAt !==
+					followPromptStateRef.current.dismissedAt
+			) {
+				followPromptStateRef.current = promptResult.state;
+				setFollowPromptState(promptResult.state);
+			}
 			setIsApiReachable(true);
 			setApiConnectionMessage("");
 		} catch (error) {
@@ -689,6 +759,14 @@ export const DownloadPage = () => {
 						className="w-full space-y-3 overflow-x-hidden p-0"
 						data-download-transfer-list=""
 					>
+						{shouldShowFollowAuthorPrompt(followPromptState) ? (
+							<FollowAuthorBanner
+								className="mx-6 mt-4 mb-0"
+								onDismiss={handleDismissFollowAuthor}
+								onFollow={handleDismissFollowAuthor}
+								onOpenUrl={handleOpenExternalUrl}
+							/>
+						) : null}
 						{!hasCookieConfig ? (
 							<div className="mx-6 mt-4 rounded-xl bg-muted/40 px-6 py-5">
 								<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

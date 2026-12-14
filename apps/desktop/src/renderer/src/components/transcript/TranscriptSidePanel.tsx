@@ -51,6 +51,8 @@ interface TranscriptSidePanelProps {
   failed?: boolean
   noSpeech: boolean
   noSpeechDetail: string
+  /** Video has neither platform/embedded captions nor a generated transcript yet. */
+  noSubtitles?: boolean
   /** Stop an in-flight local ASR run. */
   onCancel?: () => void
   /** Retry a failed local ASR run. */
@@ -141,6 +143,7 @@ export function TranscriptSidePanel({
   failed = false,
   noSpeech,
   noSpeechDetail,
+  noSubtitles = false,
   onCancel,
   onRetry,
   onOpenDownload,
@@ -195,9 +198,9 @@ export function TranscriptSidePanel({
   const canUsePrompts = promptsReady ?? !running
   /**
    * Same wait control while the file is still downloading and after it finishes,
-   * until a transcript exists. No-speech and failed runs keep the guidance.
+   * until a transcript exists. Idle no-subtitles, no-speech, and failed states keep their guidance.
    */
-  const canWaitForTranscript = !(canUsePrompts || noSpeech || failed)
+  const canWaitForTranscript = !(canUsePrompts || noSpeech || failed || noSubtitles)
 
   /**
    * Load installed skills, sidebar preferences and the active provider.
@@ -634,6 +637,7 @@ export function TranscriptSidePanel({
             hasProvider={hasProvider}
             hasStoredTranscript={hasStoredTranscript}
             initialDraft={chatLaunchDraft?.threadId === threadId ? chatLaunchDraft.text : undefined}
+            onGenerateSubtitles={noSubtitles ? onStart : undefined}
             onSeek={onSeek}
             onThreadChange={consumeChatLaunchDraft}
             prompt={activePrompt}
@@ -661,6 +665,7 @@ export function TranscriptSidePanel({
             failed={failed}
             noSpeech={noSpeech}
             noSpeechDetail={noSpeechDetail}
+            noSubtitles={noSubtitles}
             onCancel={onCancel}
             onRetry={onRetry}
             onSeek={onSeek}

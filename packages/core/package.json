@@ -1,0 +1,38 @@
+{
+  "name": "@vidbee/core",
+  "version": "0.1.0",
+  "description": "Platform-agnostic pure TypeScript domain logic shared across VidBee Desktop, Web, Extension, and Mobile.",
+  "private": true,
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./video-identity": "./src/video-identity.ts",
+    "./subtitle-export": "./src/subtitle-export.ts",
+    "./transcript-export": "./src/transcript-export.ts",
+    "./transcript-karaoke": "./src/transcript-karaoke.ts",
+    "./overview-result": "./src/overview-result.ts",
+    "./ai-prompt-text": "./src/ai-prompt-text.ts",
+    "./media-transform": "./src/media-transform.ts",
+    "./media-transform-formats": "./src/media-transform-formats.ts",
+    "./detail-capabilities": "./src/detail-capabilities.ts",
+    "./download-platform": "./src/download-platform.ts",
+    "./ingest": "./src/ingest.ts",
+    "./media-search": "./src/media-search.ts",
+    "./agent-thread-patch": "./src/agent-thread-patch.ts",
+    "./agent-progress": "./src/agent-progress.ts",
+    "./agent-ui": "./src/agent-ui.ts",
+    "./builtin-skills": "./src/builtin-skills.ts",
+    "./subscriptions": "./src/subscriptions.ts"
+  },
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}
