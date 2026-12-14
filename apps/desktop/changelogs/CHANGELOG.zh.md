@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+## [v2.7.0](https://github.com/nexmoe/VidBee/releases/tag/v2.7.0) - 2026-12-14
+
+### 新增功能
+- 视频没有人工或自动字幕时显示专属空状态，支持一键点击「生成 AI 字幕」，并优化浏览器扩展的字幕衔接体验。
+- 累计成功下载 3 次后在首页展示轻量的 GitHub 关注提示条，支持关闭并采用 60 天冷静期循环提醒。
+
+### 改进与修复
+- 在 macOS 上跨更新和冷启动持久化 yt-dlp 目录运行时，加快启动速度并提升更新稳定性。 (by @miko-agent[bot], [#552](https://github.com/nexmoe/VidBee/pull/552))
+- 修复在下载配置准备阶段取消任务时未能彻底结束取消流程的问题。 (by @miko-agent[bot], [#551](https://github.com/nexmoe/VidBee/pull/551))
+- 优化桌面端冷启动和资料库滚动性能，支持缓存内置内核版本检查、渲染层封面缓存以及语言包按需加载。
+
 ## [v2.6.1](https://github.com/nexmoe/VidBee/releases/tag/v2.6.1) - 2026-12-13
 
 ### 新增功能

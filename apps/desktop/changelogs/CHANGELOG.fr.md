@@ -5,6 +5,17 @@ Pour les notes de version complètes, consultez [GitHub Releases](https://github
 
 ## [Unreleased]
 
+## [v2.7.0](https://github.com/nexmoe/VidBee/releases/tag/v2.7.0) - 2026-12-14
+
+### Nouveautés
+- Affichez un état dédié avec un bouton **Générer des sous-titres IA** lorsqu’une vidéo ne possède pas de sous-titres manuels ou automatiques, et améliorez le transfert des sous-titres depuis l’extension navigateur.
+- Ajout d’une bannière discrète et fermable sur l’accueil invitant les utilisateurs à suivre `@nexmoe` sur GitHub après trois téléchargements réussis (avec un délai de 60 jours).
+
+### Améliorations
+- Conservez l’environnement répertoire yt-dlp sur macOS entre les mises à jour et les démarrages à froid pour un lancement plus rapide et des mises à jour plus fiables. (by @miko-agent[bot], [#552](https://github.com/nexmoe/VidBee/pull/552))
+- Finalisez correctement l’annulation d’un téléchargement même lorsqu’elle intervient pendant la préparation des paramètres. (by @miko-agent[bot], [#551](https://github.com/nexmoe/VidBee/pull/551))
+- Démarrage plus rapide de l’application de bureau et navigation plus fluide dans la bibliothèque grâce à la mise en cache de la version du noyau embarqué, au cache des vignettes et au chargement à la demande des langues.
+
 ## [v2.6.1](https://github.com/nexmoe/VidBee/releases/tag/v2.6.1) - 2026-12-13
 
 ### Nouveautés

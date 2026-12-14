@@ -5,6 +5,17 @@ For full release notes, see [GitHub Releases](https://github.com/nexmoe/VidBee/r
 
 ## [Unreleased]
 
+## [v2.7.0](https://github.com/nexmoe/VidBee/releases/tag/v2.7.0) - 2026-12-14
+
+### What's New
+- Show a dedicated empty state with a one-click **Generate AI subtitles** action when a video has no manual or auto-generated subtitles, and improve caption handoff from the browser extension.
+- Added a subtle, dismissible Home banner inviting users to follow `@nexmoe` on GitHub after three completed downloads (with a 60-day cooldown).
+
+### Improvements
+- Persist the macOS yt-dlp directory runtime across updates and cold starts for faster launches and reliable updates. (by @miko-agent[bot], [#552](https://github.com/nexmoe/VidBee/pull/552))
+- Finish download cancellation reliably even when a task is canceled during settings preparation. (by @miko-agent[bot], [#551](https://github.com/nexmoe/VidBee/pull/551))
+- Faster desktop startup and smoother library browsing through cached packaged kernel version checks, renderer thumbnail caching, and on-demand language loading.
+
 ## [v2.6.1](https://github.com/nexmoe/VidBee/releases/tag/v2.6.1) - 2026-12-13
 
 ### What's New
