@@ -1083,6 +1083,9 @@ const mappingHookSite = `${rendererRoot}hooks/use-mapping-jobs.ts`;
 const mappingServiceSite = "apps/desktop/src/main/ipc/services/download-service.ts";
 const mappingWireSite = "apps/desktop/src/shared/Downloads.rpc.ts";
 const mappingQueueLineShifts: ReadonlyArray<LineShift> = [
+  // Plasma tray registration and the shutdown guard move existing send sites.
+  [mainSite, 764, 842, 4],
+  ["apps/desktop/src/main/lib/app-icon-menu.ts", 122, 122, 6],
   // The MappingJob import, then the two Rpc.make declarations after CancelInstagramProfileMapping.
   [mappingWireSite, 45, 123, 1],
   [mappingWireSite, 128, 240, 11],
