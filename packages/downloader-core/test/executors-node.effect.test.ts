@@ -22,6 +22,7 @@ import { layer as nativeProcess } from "../src/Process.driver.js";
 import { layer as ytDlpExecutor } from "../src/YtDlpExecutor.layer.js";
 import { YtDlpExecutorHost } from "../src/YtDlpExecutorHost.service.js";
 import { layer as ytDlpProcess } from "../src/YtDlpProcess.layer.js";
+import { normalizeBrowserCookiesSettingForYtDlp } from "../src/yt-dlp-args.js";
 import { pinnedNode } from "./fixtures/pinned-node.js";
 import type { ExecutorEvent } from "@vidbee/task-queue/TaskExecutor.service";
 
@@ -41,7 +42,7 @@ const host = Layer.effect(
     const binary = `${directory}/yt-dlp`;
     yield* fs.writeFileString(
       binary,
-      `#!${node}\nconst fs = require('node:fs'); const out = process.argv.at(-1); fs.writeFileSync(out, 'media'); process.stdout.write('[download]  100% of 5B\\n__VIDBEE_OUTPUT_PATH__:' + out + '\\n'); process.stderr.write('fixture stderr\\n'); const mode = process.argv[2]; if (mode === 'signal') process.kill(process.pid, 'SIGTERM'); else if (mode === 'cancel') { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); } else if(mode === 'descendant') { require('node:child_process').spawn(process.execPath,['-e',"process.stdout.write('descendant-ready'+String.fromCharCode(10));setInterval(()=>{},1000)"],{stdio:['ignore','inherit','inherit']}).unref();process.exit(0); } else process.exitCode = mode === 'poststat-cancel' ? 0 : mode === 'cancel-nonzero' ? 7 : Number(mode);\n`
+      `#!${node}\nconst fs = require('node:fs'); const out = process.argv.at(-1); fs.writeFileSync(out, 'media'); process.stdout.write('[download]  100% of 5B\\n__VIDBEE_OUTPUT_PATH__:' + out + '\\n'); process.stderr.write('fixture stderr\\n'); const mode = process.argv[2]; if (mode === 'subtitle' && process.argv.includes('--write-subs')) {process.stderr.write('Unable to download video subtitles for en\\n'); process.exitCode = 7;} else if (mode === 'subtitle') process.exitCode = process.argv.includes('--no-write-subs') ? 0 : 8; else if (mode === 'signal') process.kill(process.pid, 'SIGTERM'); else if (mode === 'cancel') { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); } else if(mode === 'descendant') { require('node:child_process').spawn(process.execPath,['-e',"process.stdout.write('descendant-ready'+String.fromCharCode(10));setInterval(()=>{},1000)"],{stdio:['ignore','inherit','inherit']}).unref();process.exit(0); } else process.exitCode = mode === 'poststat-cancel' ? 0 : mode === 'cancel-nonzero' ? 7 : Number(mode);\n`
     );
     yield* fs.chmod(binary, 0o755);
     let selectedBinary = binary;
@@ -67,7 +68,11 @@ const host = Layer.effect(
                     ? cancelController
                     : controller;
           return {
-            args: [String(input.options?.fixtureExitCode ?? 0), `${directory}/${input.url}.mp4`],
+            args: [
+              String(input.options?.fixtureExitCode ?? 0),
+              ...(input.options?.fixtureExitCode === "subtitle" ? ["--write-subs"] : []),
+              `${directory}/${input.url}.mp4`,
+            ],
             settings: {},
             initialSubtitleStatus: undefined,
             canRetryWithoutSubtitles: true,
@@ -115,6 +120,7 @@ layer(executorLayer)("native executor fake pinned Node executable", (it) => {
   for (const code of [
     0,
     7,
+    "subtitle",
     "signal",
     "missing",
     "preabort-missing",
@@ -176,7 +182,8 @@ layer(executorLayer)("native executor fake pinned Node executable", (it) => {
             expect(events).toEqual(expect.arrayContaining([expect.objectContaining({ type: "progress" })]));
         }
         if (result.type !== "finish") return yield* Effect.die("expected finish event");
-        if (code === 0)
+        if (code === "subtitle") expect(result.stderrTail).toContain("Unable to download video subtitles");
+        if (code === 0 || code === "subtitle")
           expect(result.result).toEqual({ type: "success", output: expect.objectContaining({ size: 5 }) });
         else if (
           code === "cancel" ||
@@ -479,3 +486,48 @@ for (const cancelled of [false, true]) {
     });
   }
 }
+
+layer(DownloadFilesLive.pipe(Layer.provideMerge(NodeServices.layer)))("explicit cookie profiles", (it) => {
+  it.effect("keeps absolute Chromium paths while reducing relative paths to names", () =>
+    Effect.gen(function* () {
+      for (const value of ["brave:/portable/Default", "chrome:C:/custom/Profile 1", "edge:C:\\custom\\Default"]) {
+        const normalized = yield* normalizeBrowserCookiesSettingForYtDlp(value);
+        expect(normalized).toBe(value);
+      }
+      const relative = yield* normalizeBrowserCookiesSettingForYtDlp("chrome:relative/Default");
+      expect(relative).toBe("chrome:Default");
+    })
+  );
+});
+const pendingHost = Layer.effect(
+  YtDlpExecutorHost,
+  Effect.gen(function* () {
+    const base = yield* YtDlpExecutorHost;
+    return YtDlpExecutorHost.of({ ...base, prepareSettings: Effect.fn("fixture.pendingSettings")(() => Effect.never) });
+  })
+).pipe(Layer.provide(host));
+layer(
+  ytDlpExecutor.pipe(
+    Layer.provide(Layer.mergeAll(pendingHost, filesWithGate, DownloadTimingLive, processLayer)),
+    Layer.provide(NodeServices.layer)
+  )
+)("settings preparation", (it) => {
+  it.effect("finishes cancellation exactly once without waiting for settings", () =>
+    Effect.gen(function* () {
+      const executor = yield* TaskExecutor;
+      const events: ExecutorEvent[] = [];
+      const handle = yield* executor.run(
+        { taskId: "pending", attemptId: "attempt", attemptNumber: 1, input: { kind: "video", url: "pending" } },
+        {
+          emit: (event) =>
+            Effect.sync(() => {
+              events.push(event);
+            }),
+        }
+      );
+      yield* handle.cancel();
+      yield* handle.cancel();
+      expect(events).toEqual([expect.objectContaining({ type: "finish", result: { type: "cancelled" } })]);
+    })
+  );
+});

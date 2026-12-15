@@ -12,7 +12,7 @@ export const WrapperProgress = S.Struct({
 export const WrapperObservation = S.Union([
   S.TaggedStruct("progress", { payload: WrapperProgress }),
   S.TaggedStruct("ytDlpEvent", { eventType: S.String, eventData: S.String }),
-  S.TaggedStruct("error", { error: S.Unknown }),
+  S.TaggedStruct("error", { error: S.Unknown, exitCode: S.Finite.pipe(S.NullOr, S.optional) }),
   S.TaggedStruct("close", { code: S.NullOr(S.Finite) }),
   S.TaggedStruct("stdout", { chunk: S.Uint8Array }),
   S.TaggedStruct("stderr", { chunk: S.Uint8Array }),

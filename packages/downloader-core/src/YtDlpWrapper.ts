@@ -86,6 +86,7 @@ export const advanceWrapper = ({
               : [
                   {
                     _tag: "error",
+                    exitCode: outcome.code,
                     error: wrapperError({ code: outcome.code, processError: state.processError, stderr: state.stderr }),
                   },
                 ],
@@ -101,6 +102,7 @@ export const advanceWrapper = ({
               : [
                   {
                     _tag: "error",
+                    exitCode: result.code,
                     error: wrapperError({ code: result.code, processError: undefined, stderr: state.stderr }),
                   },
                 ],

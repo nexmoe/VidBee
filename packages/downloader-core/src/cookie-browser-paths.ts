@@ -80,7 +80,10 @@ const getBrowserProfileBaseDirsDataFirst = (platform: string, homeDir: string, b
       return [join(homeDir, "AppData", "Local", "Chromium", "User Data")];
     }
     if (browser === "brave") {
-      return [join(homeDir, "AppData", "Local", "BraveSoftware", "Brave-Browser", "User Data")];
+      return [
+        join(homeDir, "AppData", "Local", "BraveSoftware", "Brave-Browser", "User Data"),
+        join(homeDir, "AppData", "Local", "BraveSoftware", "Brave-Origin", "User Data"),
+      ];
     }
     if (browser === "vivaldi") {
       return [join(homeDir, "AppData", "Local", "Vivaldi", "User Data")];
@@ -107,7 +110,10 @@ const getBrowserProfileBaseDirsDataFirst = (platform: string, homeDir: string, b
       return [join(homeDir, "Library", "Application Support", "Chromium")];
     }
     if (browser === "brave") {
-      return [join(homeDir, "Library", "Application Support", "BraveSoftware", "Brave-Browser")];
+      return [
+        join(homeDir, "Library", "Application Support", "BraveSoftware", "Brave-Browser"),
+        join(homeDir, "Library", "Application Support", "BraveSoftware", "Brave-Origin"),
+      ];
     }
     if (browser === "vivaldi") {
       return [join(homeDir, "Library", "Application Support", "Vivaldi")];
@@ -143,7 +149,10 @@ const getBrowserProfileBaseDirsDataFirst = (platform: string, homeDir: string, b
       return [join(homeDir, ".config", "chromium")];
     }
     if (browser === "brave") {
-      return [join(homeDir, ".config", "BraveSoftware", "Brave-Browser")];
+      return [
+        join(homeDir, ".config", "BraveSoftware", "Brave-Browser"),
+        join(homeDir, ".config", "BraveSoftware", "Brave-Origin"),
+      ];
     }
     if (browser === "vivaldi") {
       return [join(homeDir, ".config", "vivaldi")];

@@ -295,13 +295,12 @@ export const normalizeBrowserCookiesSettingForYtDlp = Effect.fn("DownloadArgumen
     return `${browser}:${profile}`;
   }
 
-  // GitHub issue #331: yt-dlp accepts either a profile name or an absolute
-  // path. Firefox profiles in non-default locations (portable/custom installs)
-  // cannot be resolved by name, so when the absolute path holds a
-  // cookies.sqlite we pass it verbatim; otherwise fall back to the basename,
-  // which keeps resolving for standard installs.
-  const isWindowsPath = Str.includes("\\")(profile);
+  // Portable Chromium profiles and Brave Origin cannot be resolved from a basename.
+  const isWindowsPath = Str.includes("\\")(profile) || /^[A-Za-z]:[\\/]/.test(profile);
   const isAbsolutePath = isWindowsPath ? windowsProfileIsAbsolute(profile) : Str.startsWith("/")(profile);
+  if (isAbsolutePath && A.contains(["brave", "chrome", "chromium", "edge", "opera", "vivaldi", "whale"], browser)) {
+    return `${browser}:${profile}`;
+  }
   if (browser === "firefox" && isAbsolutePath && (yield* files.exists(path.join(profile, "cookies.sqlite")))) {
     return `${browser}:${profile}`;
   }

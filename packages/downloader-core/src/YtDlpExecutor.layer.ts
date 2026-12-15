@@ -132,8 +132,16 @@ export const layer = Layer.effect(
         });
         let launched: ExecutorHandle | undefined;
         const pendingCancel = Effect.fn("YtDlpExecutor.pendingCancel")(function* (timeout?: number) {
+          if (settled) return;
           cancelRequested = true;
-          if (launched !== undefined) yield* launched.cancel(timeout);
+          if (launched !== undefined) return yield* launched.cancel(timeout);
+          yield* finishOnce({
+            ...identity,
+            result: { type: "cancelled" },
+            closedAt: host.now(),
+            stdoutTail: stdoutTail.read(),
+            stderrTail: stderrTail.read(),
+          });
         });
         const launch = Effect.fn("YtDlpExecutor.launch")(function* (
           settings?: import("./types.js").DownloadRuntimeSettings
@@ -201,10 +209,13 @@ export const layer = Layer.effect(
             if (processRun !== undefined) yield* processRun.signalChild("SIGTERM").pipe(Effect.ignore);
             yield* cancelRequest({ timeout: undefined, abortController: false });
           });
-          const finishSuccessful = Effect.fn("YtDlpExecutor.finishSuccessful")(function* (closedAt: number) {
+          const finishSuccessful = Effect.fn("YtDlpExecutor.finishSuccessful")(function* (
+            closedAt: number,
+            processOutput: string
+          ) {
             const stdout = stdoutTail.read();
             const stderr = stderrTail.read();
-            const filePath = filePathSeen ?? Helpers.extractSavedFilePath(`${stdout}\n${stderr}`) ?? "";
+            const filePath = filePathSeen ?? Helpers.extractSavedFilePath(processOutput) ?? "";
             let realSize = 0;
             if (filePath !== "" && (yield* files.exists(filePath)))
               realSize = yield* files.stat(filePath).pipe(
@@ -216,7 +227,7 @@ export const layer = Layer.effect(
               size: realSize,
               durationMs: mediaDurationMs,
               sha256: null,
-              formatId: formatIdSeen ?? Helpers.extractFormatId(stdout) ?? null,
+              formatId: formatIdSeen ?? Helpers.extractFormatId(processOutput) ?? null,
             };
             const subtitleOutcome = Helpers.resolveSubtitleOutcome({
               downloadedLanguages: subtitleLanguages,
@@ -267,11 +278,13 @@ export const layer = Layer.effect(
           ): Effect.fn.Return<void> {
             const attempt = ++currentAttempt;
             let processStderr = "";
+            const processStdout = Helpers.createTailBuffer(Helpers.STDOUT_TAIL_BYTES);
             const emit = Effect.fn("YtDlpExecutor.wrapperObservation")(function* (event: WrapperObservation) {
-              if (attempt !== currentAttempt) return;
+              if (attempt !== currentAttempt || settled) return;
               if (event._tag === "stdout" || event._tag === "stderr") {
                 const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(event.chunk);
                 if (event._tag === "stdout") {
+                  processStdout.append(text);
                   stdoutTail.append(text);
                   yield* capture(text, "stdout");
                   formatIdSeen = Helpers.extractFormatId(text) ?? formatIdSeen;
@@ -290,11 +303,42 @@ export const layer = Layer.effect(
                 const progress = progressAggregator.apply(event.payload);
                 if (progress !== null)
                   yield* sink.emit({ type: "progress", ...identity, progress, enteredProcessing: postprocessSeen });
-              } else if (event._tag === "error") {
-                const message = event.error instanceof Error ? event.error.message : String(event.error);
-                yield* finishError(message, false);
-              } else if (event._tag === "close") {
-                if (settled) return;
+              } else if (event._tag === "error" || event._tag === "close") {
+                const code = event._tag === "error" ? event.exitCode : event.code;
+                if (
+                  code != null &&
+                  code > 0 &&
+                  !cancelRequested &&
+                  !subtitleFallbackAttempted &&
+                  canRetryWithoutSubtitles &&
+                  Helpers.hasSubtitleDownloadArgs(processArgs) &&
+                  Helpers.SUBTITLE_DOWNLOAD_ERROR.test(processStderr)
+                ) {
+                  subtitleFallbackAttempted = true;
+                  stderrTail.append(`${Helpers.SUBTITLE_FALLBACK_LOG}\n`);
+                  yield* sink.emit({ type: "std", ...identity, stream: "stderr", line: Helpers.SUBTITLE_FALLBACK_LOG });
+                  if (cancelRequested || settled) return yield* finishError("Download cancelled", false);
+                  progressAggregator = new DownloadProgressAggregator();
+                  postprocessSeen = false;
+                  processingLines.stdout = "";
+                  processingLines.stderr = "";
+                  filePathSeen = undefined;
+                  formatIdSeen = undefined;
+                  outputPathProbe = "";
+                  subtitleSignalProbe = "";
+                  subtitleUnavailableSeen = false;
+                  subtitleLanguagesSeen = HashSet.empty<string>();
+                  subtitleLanguages.length = 0;
+                  mediaDurationMs = null;
+                  subtitleVisibility = undefined;
+                  yield* spawn(Helpers.withoutSubtitleDownloadArgs(processArgs), false);
+                  return;
+                }
+                if (event._tag === "error") {
+                  const message = event.error instanceof Error ? event.error.message : String(event.error);
+                  yield* finishError(message, false);
+                  return;
+                }
                 const closedAt = host.now();
                 const stdout = stdoutTail.read();
                 const stderr = stderrTail.read();
@@ -308,11 +352,12 @@ export const layer = Layer.effect(
                   });
                   return;
                 }
+                const processOutput = `${processStdout.read()}\n${processStderr}`;
                 if (event.code === 0) {
-                  yield* finishSuccessful(closedAt);
+                  yield* finishSuccessful(closedAt, processOutput);
                   return;
                 }
-                const savedPath = filePathSeen ?? Helpers.extractSavedFilePath(`${stdout}\n${stderr}`);
+                const savedPath = filePathSeen ?? Helpers.extractSavedFilePath(processOutput);
                 const nonempty =
                   savedPath === undefined || savedPath === ""
                     ? false
@@ -322,23 +367,7 @@ export const layer = Layer.effect(
                       );
                 if (nonempty && isUnsupportedThumbnailEmbedOnlyFailure(processStderr || stderr)) {
                   stderrTail.append(`\n${THUMBNAIL_EMBED_UNSUPPORTED_LOG}\n`);
-                  yield* finishSuccessful(closedAt);
-                  return;
-                }
-                if (
-                  !subtitleFallbackAttempted &&
-                  canRetryWithoutSubtitles &&
-                  Helpers.hasSubtitleDownloadArgs(processArgs) &&
-                  Helpers.SUBTITLE_DOWNLOAD_ERROR.test(processStderr)
-                ) {
-                  subtitleFallbackAttempted = true;
-                  stderrTail.append(`${Helpers.SUBTITLE_FALLBACK_LOG}\n`);
-                  yield* sink.emit({ type: "std", ...identity, stream: "stderr", line: Helpers.SUBTITLE_FALLBACK_LOG });
-                  progressAggregator = new DownloadProgressAggregator();
-                  postprocessSeen = false;
-                  processingLines.stdout = "";
-                  processingLines.stderr = "";
-                  yield* spawn(Helpers.withoutSubtitleDownloadArgs(processArgs), false);
+                  yield* finishSuccessful(closedAt, processOutput);
                   return;
                 }
                 yield* finishOnce({
@@ -402,6 +431,7 @@ export const layer = Layer.effect(
               else yield* cancel();
             }
           });
+          if (cancelRequested || settled) return noop;
           yield* spawn(args, true);
           return { cancel, pause: cancel(host.killGraceMs) };
         });

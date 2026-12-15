@@ -122,6 +122,10 @@ it("builds target-platform browser paths including roots and dot segments", () =
   expect(getBrowserProfileBaseDirs("win32", "\\\\server\\share\\a\\..", "firefox")).toEqual([
     "\\\\server\\share\\AppData\\Roaming\\Mozilla\\Firefox\\Profiles",
   ]);
+  expect(getBrowserProfileBaseDirs("linux", "/owner", "brave")).toEqual([
+    "/owner/.config/BraveSoftware/Brave-Browser",
+    "/owner/.config/BraveSoftware/Brave-Origin",
+  ]);
   expect(getBrowserProfileCandidates("linux", "/a/../owner", "chrome")).toEqual([
     "/owner/.config/google-chrome/Default",
     "/owner/.config/google-chrome/Profile 1",

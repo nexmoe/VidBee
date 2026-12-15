@@ -31,13 +31,18 @@ const checkPackagedYtDlp = (distRoot) => {
       const engine = join(
         distRoot,
         target.directory,
-        'VidBee.app',
+        'VidBeep.app',
         'Contents',
         'Resources',
         'resources',
         'yt-dlp_macos'
       )
       execFileSync('lipo', [engine, '-verify_arch', target.arch], options)
+      const hostArch = process.arch === 'x64' ? 'x86_64' : process.arch
+      if (target.arch !== hostArch) {
+        process.stdout.write(`Verified yt-dlp ${target.arch} skipping execution\n`)
+        continue
+      }
       const version = execFileSync(engine, ['--ignore-config', '--version'], options).trim()
       process.stdout.write(`Packaged yt-dlp ${target.arch}: ${version}\n`)
     }
