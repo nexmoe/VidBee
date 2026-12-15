@@ -9,7 +9,7 @@ import { buildFilePathCandidates } from "../src/download-file.js";
 import { getDisplayFormats } from "../src/format-presentation.js";
 import { resolveMappedProfileSource } from "../src/mapped-profile-source.js";
 import { InstagramInventory, SocialMappedProfile } from "../src/ProfilePersistence.model.js";
-import { SocialMediaOptionsSchema } from "../src/social-media.js";
+import { resolveSocialSource, SocialMediaOptionsSchema } from "../src/social-media.js";
 import { expandSubtitleLanguageAliases } from "../src/subtitle-languages.js";
 
 it.effect("retains mutable legacy fields, arrays and explicit undefined", () =>
@@ -160,6 +160,22 @@ it("calculates cookie expiry from explicit time and preserves Facebook routing",
   ]);
   expect(inspectNetscapeCookies("bad", 0).status).toBe("invalid");
   expect(resolveMappedProfileSource("https://facebook.com/people/example/123/photos")?.category).toBe("photos");
+});
+
+it("routes TikTok handles beginning with a period to the profile mapper and their posts", () => {
+  const owner = "._alexxandraashleyy";
+  const profileUrl = `https://www.tiktok.com/@${owner}`;
+  expect(resolveSocialSource(profileUrl)).toMatchObject({ platform: "tiktok", kind: "profile", owner });
+  expect(resolveMappedProfileSource(profileUrl)).toMatchObject({ owner, profileUrl });
+  expect(resolveMappedProfileSource(`${profileUrl}/posts`)).toMatchObject({ category: "posts", owner, profileUrl });
+  expect(resolveSocialSource(`${profileUrl}/video/123456`)).toMatchObject({ kind: "post", category: "video", owner });
+  const doubleDotProfile = "https://www.tiktok.com/@..alexxandraashleyy";
+  expect(resolveMappedProfileSource(`${doubleDotProfile}?lang=en`)).toMatchObject({
+    owner: "..alexxandraashleyy",
+    profileUrl: doubleDotProfile,
+    category: "posts",
+  });
+  expect(resolveSocialSource("https://www.tiktok.com/@..")?.kind).toBe("unsupported");
 });
 
 it("retains false cookie flags and the original expiration truthiness", () => {

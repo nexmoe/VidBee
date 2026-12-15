@@ -103,7 +103,7 @@ const INSTAGRAM_HOSTS = MutableHashSet.fromIterable([
 const INSTAGRAM_USER = /^[A-Za-z0-9_.]{1,30}$/;
 const INSTAGRAM_SHORTCODE = /^[A-Za-z0-9_-]+$/;
 const X_USER = /^[A-Za-z0-9_]{1,15}$/;
-const TIKTOK_USER = /^@[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/;
+const TIKTOK_USER = /^@(?=\.*\w)[\w.-]{1,64}$/;
 const REDDIT_USER = /^[A-Za-z0-9_-]+$/;
 const NUMERIC = /^\d+$/;
 const POST_ID = /^[a-z0-9]+$/i;
