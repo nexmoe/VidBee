@@ -280,7 +280,7 @@ export const layer = Layer.effect(
             let processStderr = "";
             const processStdout = Helpers.createTailBuffer(Helpers.STDOUT_TAIL_BYTES);
             const emit = Effect.fn("YtDlpExecutor.wrapperObservation")(function* (event: WrapperObservation) {
-              if (attempt !== currentAttempt || settled) return;
+              if (attempt !== currentAttempt) return;
               if (event._tag === "stdout" || event._tag === "stderr") {
                 const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(event.chunk);
                 if (event._tag === "stdout") {
@@ -304,6 +304,7 @@ export const layer = Layer.effect(
                 if (progress !== null)
                   yield* sink.emit({ type: "progress", ...identity, progress, enteredProcessing: postprocessSeen });
               } else if (event._tag === "error" || event._tag === "close") {
+                if (settled) return;
                 const code = event._tag === "error" ? event.exitCode : event.code;
                 if (
                   code != null &&

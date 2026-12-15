@@ -88,14 +88,17 @@ describe('old executor synchronous callback boundary', () => {
     markers.push(['await', structuredClone(state.trace)])
     expect(markers).toMatchSnapshot()
   })
-  it('cancel before settings completion silently suppresses launch and finish', async () => {
+  it('cancel before settings completion finishes once without launching', async () => {
     let release: (v: undefined) => void = () => {}
     const prepared = new Promise<undefined>((resolve) => { release = resolve })
     const state = setup({ prepareSettings: () => prepared })
     await state.run.cancel(0)
     release(undefined)
     await Promise.resolve()
-    expect(state.trace).toEqual([])
+    expect(state.trace).toEqual([['finish', {
+      taskId: 'task', attemptId: 'attempt', closedAt: 1000,
+      result: { type: 'cancelled' }, stdoutTail: '', stderrTail: ''
+    }]])
     expect(state.args).toEqual([])
   })
   it('prepareSettings synchronous throws escape run by identity', () => {
