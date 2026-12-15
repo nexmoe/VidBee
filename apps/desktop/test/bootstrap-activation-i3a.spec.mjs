@@ -3527,8 +3527,9 @@ for (const platform of ['linux', 'darwin']) {
           app.quit = () => calls.push('quit')
           const capture = { kind: 'capture', hide: () => calls.push('capture-hide') }
           const main = { kind: 'main', hide: () => calls.push('main-hide') }
+          let quitting = false
           runInThisContext(
-            `(function(app, settingsManager, process, BrowserWindow, isAppWindow){${source.slice(start, end)}\n})`
+            `(function(app, settingsManager, process, BrowserWindow, isAppWindow, isAppQuitting){${source.slice(start, end)}\n})`
           )(
             app,
             {
@@ -3539,13 +3540,20 @@ for (const platform of ['linux', 'darwin']) {
             },
             { platform },
             { getAllWindows: () => [capture, main] },
-            (window) => window.kind === 'main'
+            (window) => window.kind === 'main',
+            () => quitting
           )
           app.emit('window-all-closed')
           expect(calls).toEqual([
             ['settings', 'closeToTray'],
             ...(platform === 'darwin' ? [] : [closeToTray ? 'main-hide' : 'quit'])
           ])
+          if (!revision) {
+            quitting = true
+            const beforeQuit = calls.slice()
+            app.emit('window-all-closed')
+            expect(calls).toEqual(beforeQuit)
+          }
           expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
           expect(f.counts()).toEqual({ databaseReads: 0, routers: 0, legacyQueues: 0 })
           return calls

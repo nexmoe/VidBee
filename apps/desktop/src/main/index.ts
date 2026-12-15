@@ -614,8 +614,12 @@ export function createWindow(): void {
     mainWindow = null
     isRendererReady = false
     destroyShareCaptureWindow()
+    // Quit preparation disposes the settings runtime before Electron closes windows.
+    if (isAppQuitting()) {
+      return
+    }
     applyDockVisibility(settingsManager.get('hideDockIcon'))
-    if (process.platform !== 'darwin' && !isAppQuitting() && !settingsManager.get('closeToTray')) {
+    if (process.platform !== 'darwin' && !settingsManager.get('closeToTray')) {
       app.quit()
     }
   })
@@ -1242,6 +1246,9 @@ app.on('before-quit', (event) => {
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
+  if (isAppQuitting()) {
+    return
+  }
   const closeToTray = settingsManager.get('closeToTray')
 
   if (process.platform !== 'darwin') {
