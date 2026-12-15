@@ -8,7 +8,7 @@ import {
 } from '@shared/app-icon-menu'
 import { type TranslationDictionary, translationResources } from '@vidbee/i18n'
 import { normalizeLanguageCode } from '@vidbee/i18n/languages'
-import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, Menu, type MenuItemConstructorOptions, type Tray } from 'electron'
 import { publishFoundationHome } from '../legacy/foundation-events'
 import { settingsManager } from '../settings.compatibility'
 import { applyDockMenu } from '../utils/dock'
@@ -37,6 +37,12 @@ const FALLBACK_COPY: AppIconMenuCopy = {
 
 let menuState: AppIconMenuState = EMPTY_APP_ICON_MENU_STATE
 let trayContextMenu: Menu | null = null
+let linuxTray: Tray | null = null
+
+/** Plasma reads the registered menu over D-Bus and may never emit a right-click. */
+export function setLinuxTray(tray: Tray | null): void {
+  linuxTray = tray
+}
 
 /**
  * Read localized dock/tray labels, falling back to English.
@@ -208,6 +214,7 @@ export function refreshAppIconMenus(): void {
       label: copy.quit
     }
   ])
+  linuxTray?.setContextMenu(trayContextMenu)
 }
 
 /**

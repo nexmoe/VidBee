@@ -3,7 +3,12 @@ import { app, BrowserWindow, nativeImage, Tray } from 'electron'
 import windowsTrayIcon from '../../build/icon.ico?asset'
 import appIcon from '../../resources/icon.png?asset'
 import trayIcon from '../../resources/tray-icon.png?asset'
-import { getTrayContextMenu, refreshAppIconMenus, showAndFocusWindow } from './lib/app-icon-menu'
+import {
+  getTrayContextMenu,
+  refreshAppIconMenus,
+  setLinuxTray,
+  showAndFocusWindow
+} from './lib/app-icon-menu'
 import { isAppWindow } from './lib/share-capture-window'
 
 let tray: Tray | null = null
@@ -52,6 +57,9 @@ export function createTray(): void {
   tray = new Tray(trayIconImage)
 
   tray.setToolTip('VidBeep')
+  if (process.platform === 'linux') {
+    setLinuxTray(tray)
+  }
   refreshAppIconMenus()
   // Ignore the synthesized double-click so every single click shows the window.
   if (process.platform === 'darwin') {
@@ -68,6 +76,9 @@ export function createTray(): void {
     }
     showAndFocusWindow(mainWindow)
   })
+  if (process.platform === 'linux') {
+    return
+  }
   tray.on('right-click', () => {
     const menu = getTrayContextMenu()
     if (menu) {
@@ -81,6 +92,7 @@ export function createTray(): void {
  */
 export function destroyTray(): void {
   if (tray) {
+    setLinuxTray(null)
     tray.destroy()
     tray = null
   }
