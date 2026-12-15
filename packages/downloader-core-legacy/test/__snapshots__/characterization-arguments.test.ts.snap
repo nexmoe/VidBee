@@ -39,10 +39,13 @@ exports[`all browser target-platform path branches and database candidates 1`] =
         "brave",
         [
           "C:\\fixture\\home\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data",
+          "C:\\fixture\\home\\AppData\\Local\\BraveSoftware\\Brave-Origin\\User Data",
         ],
         [
           "C:\\fixture\\home\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\\Default",
           "C:\\fixture\\home\\AppData\\Local\\BraveSoftware\\Brave-Browser\\User Data\\Profile 1",
+          "C:\\fixture\\home\\AppData\\Local\\BraveSoftware\\Brave-Origin\\User Data\\Default",
+          "C:\\fixture\\home\\AppData\\Local\\BraveSoftware\\Brave-Origin\\User Data\\Profile 1",
         ],
       ],
       [
@@ -134,10 +137,13 @@ exports[`all browser target-platform path branches and database candidates 1`] =
         "brave",
         [
           "C:/fixture/home/Library/Application Support/BraveSoftware/Brave-Browser",
+          "C:/fixture/home/Library/Application Support/BraveSoftware/Brave-Origin",
         ],
         [
           "C:/fixture/home/Library/Application Support/BraveSoftware/Brave-Browser/Default",
           "C:/fixture/home/Library/Application Support/BraveSoftware/Brave-Browser/Profile 1",
+          "C:/fixture/home/Library/Application Support/BraveSoftware/Brave-Origin/Default",
+          "C:/fixture/home/Library/Application Support/BraveSoftware/Brave-Origin/Profile 1",
         ],
       ],
       [
@@ -240,10 +246,13 @@ exports[`all browser target-platform path branches and database candidates 1`] =
         "brave",
         [
           "C:/fixture/home/.config/BraveSoftware/Brave-Browser",
+          "C:/fixture/home/.config/BraveSoftware/Brave-Origin",
         ],
         [
           "C:/fixture/home/.config/BraveSoftware/Brave-Browser/Default",
           "C:/fixture/home/.config/BraveSoftware/Brave-Browser/Profile 1",
+          "C:/fixture/home/.config/BraveSoftware/Brave-Origin/Default",
+          "C:/fixture/home/.config/BraveSoftware/Brave-Origin/Profile 1",
         ],
       ],
       [
@@ -654,7 +663,7 @@ exports[`pre-port exact argument arrays > download option video-only 1`] = `"["-
 
 exports[`pre-port exact argument arrays > download option webm 1`] = `"["--no-playlist","--no-mtime","--encoding","utf-8","--no-allow-unplayable-formats","-f","bestvideo+bestaudio/best","--merge-output-format","webm","--remux-video","webm","--sub-langs","en,en-US,en_US,en-GB,en_GB,eng","--sleep-subtitles","1","--write-auto-subs","--write-subs","--embed-subs","--no-embed-thumbnail","--write-thumbnail","--embed-metadata","--embed-chapters","-o","/configured/%(title)s - %(uploader,creator,channel,uploader_id)s (%(height)sp, %(vcodec)s, %(extractor)s) via VidBeep.%(ext)s","--continue","--no-playlist-reverse","--print","after_move:__VIDBEE_OUTPUT_PATH__:%(filepath)s","--print","before_dl:VIDBEE_VISIBILITY:%(availability)s","--print","before_dl:VIDBEE_DURATION:%(duration)s","--no-quiet","--trim-filenames","120","--retries","30","--fragment-retries","30","--extractor-retries","10","--retry-sleep","2","--retry-sleep","extractor:2","--socket-timeout","30","--ignore-config","--extractor-args","youtube:player_client=default,-web","https://www.youtube.com/watch?v=fixture"]"`;
 
-exports[`pre-port exact argument arrays > home, FFmpeg, sanitization, quoting and cookie-profile helpers 1`] = `"{"home":["<HOME>","<HOME>/b","<HOME>/file",null,"~other/file"],"ffmpeg":"/fixture/bin","filename":"a---/b--/%(title)s","command":"yt-dlp \\"\\" \\"a b\\" \\"x\\\\\\"y\\" \\"x'y\\" \\"a\\\\\\\\b\\" $literal","cookies":["none","safari","firefox:profile","chrome:Default"]}"`;
+exports[`pre-port exact argument arrays > home, FFmpeg, sanitization, quoting and cookie-profile helpers 1`] = `"{"home":["<HOME>","<HOME>/b","<HOME>/file",null,"~other/file"],"ffmpeg":"/fixture/bin","filename":"a---/b--/%(title)s","command":"yt-dlp \\"\\" \\"a b\\" \\"x\\\\\\"y\\" \\"x'y\\" \\"a\\\\\\\\b\\" $literal","cookies":["none","safari","firefox:profile","chrome:C:\\\\Users\\\\Fixture\\\\Default"]}"`;
 
 exports[`pre-port exact argument arrays > injected platform darwin 1`] = `
 [
