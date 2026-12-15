@@ -101265,17 +101265,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -101738,17 +101731,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -102211,17 +102197,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -102680,17 +102659,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -103172,17 +103144,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -103636,17 +103601,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -104108,17 +104066,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -104583,17 +104534,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -105054,17 +104998,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -105522,17 +105459,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -105999,17 +105929,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -106457,10 +106380,6 @@
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
@@ -106928,17 +106847,10 @@
           "player:stop"
         ],
         [
-          "quit"
-        ],
-        [
           "console:flush"
         ],
         [
           "capture:destroy"
-        ],
-        [
-          "dock",
-          false
         ],
         [
           "capture:destroy"
