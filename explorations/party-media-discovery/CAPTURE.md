@@ -1422,3 +1422,21 @@ Editorial note. The selection arrived without a filesystem path. This records th
 How should the comparison treat a permitted member when two direct sources disagree about which Party it concerns? In the fictional replay, one publisher’s only new work depends on that disputed credit. Keeping it separate preserves a reason to review the publisher without counting an unresolved claim as established yield.
 Report disputed references separately and leave them out of established member and work counts until resolved (Recommended)
 ~~~~
+
+## 2026-12-16 · Follow-up about the missing evidence
+
+~~~~text
+Sorry what do you need from me?
+~~~~
+
+~~~~text
+what do you need?
+~~~~
+
+## 2026-12-16 · Photograph received
+
+~~~~text
+found it
+~~~~
+
+Editorial note. Benjamin attached the photograph with a readable local path. The attachment, identifying filename and path are excluded from the packet. This fulfilled the evidence request under the [background-only scope](decisions/2026-12-16-photograph-scope.md). The supplied filename is outside the pixel evidence.

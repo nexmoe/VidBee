@@ -7,7 +7,7 @@ tags: [cost, models, evaluation, rights]
 
 # Which decisions justify local compute, a service call or a reviewer?
 
-**Boundary.** On 2026-12-16 the lead checked public documentation, model cards and registry metadata. No model weights were downloaded, no paid requests or accounts were made, and no private data was submitted. A measured local OCR control is distinguished from vendor figures and illustrative arithmetic. [Benjamin prioritized a source for human review](../decisions/2026-12-16-review-question.md) with [separate role judgments](../decisions/2026-12-16-account-evaluation-roles.md). A low-cost image call has little value where an admissible source reference would answer the question before any pixels are acquired.
+**Boundary.** On 2026-12-16 the lead checked public documentation, model cards and registry metadata. The later local OCR check used two public ONNX weight files in temporary scratch. No weights entered the checkout. No paid requests, account creation or external fixture submission occurred. A measured local OCR control is distinguished from vendor figures and illustrative arithmetic. [Benjamin prioritized a source for human review](../decisions/2026-12-16-review-question.md) with [separate role judgments](../decisions/2026-12-16-account-evaluation-roles.md). A low-cost image call has little value where an admissible source reference would answer the question before any pixels are acquired.
 
 ## Compare the same task
 
@@ -45,6 +45,17 @@ The [supplied index](https://docs.typesafe.ai/llms.txt) led to the [System One i
 | Google Cloud Vision v1, [Node client 6.3.0](https://cloud.google.com/nodejs/docs/reference/vision/latest), [quotas](https://cloud.google.com/vision/quotas), [async batch](https://cloud.google.com/vision/docs/batch) | Managed OCR, logos, labels, landmarks and web matches as structured annotations. Up to 16 images per online request or 2,000 asynchronously. Published defaults include 1,800 requests/minute and a separate 1,800 text detections/minute. Actual throughput could fall below those ceilings. | [Data usage](https://cloud.google.com/vision/docs/data-usage) says immediate images processed in memory, asynchronous temporary storage with hours-scale failsafe, some request metadata logged, no content used to train Vision. Async results in customer storage have a separate lifetime. Feature-specific errors and missing annotations need distinction. No local inference or pinned backend weights. |
 
 The [ONNX Runtime Node support table](https://onnxruntime.ai/docs/get-started/with-javascript/node.html) lists CPU across the six platform columns and CUDA on Linux x64. A framework-wide [execution provider list](https://onnxruntime.ai/docs/execution-providers/) does not prove that an accelerated backend ships with a particular Node binding or that a model can be exported accurately. Local deployment still needs version, decoder and preprocessing parity, memory and throughput tests. Code license, model release, training data, test data and permitted deployment are separate checks.
+
+## What did local detection and reading cost?
+
+**Observed on 2026-12-16.** The [masked wall check](09-scene-text-and-events.md#can-a-detector-find-what-a-reader-can-transcribe) enabled a separate timing comparison using only invented text. On an AMD Ryzen Threadripper 9970X, one CPU thread per ONNX Runtime 1.27.0 session, OpenCV 4.11.0 single-threaded, measure from an in-memory Pillow image to the result described below. Use the [plain Kestrel Arc control](09-scene-text-and-events.md#observed-control-with-a-known-answer). In two fresh processes load both models, check the masks, then run three warmups and 20 sequential batch-one trials per operation with a monotonic timer. Each row gave the same output in all timed trials.
+
+| Operation | Process 1 min / median / max in ms | Process 2 min / median / max in ms |
+| --- | ---: | ---: |
+| English PP-OCRv5 mobile recognition, 480 × 100 line, conversion through greedy CTC, output Kestrel Arc | 10.96 / 11.72 / 26.72 | 8.37 / 8.55 / 10.40 |
+| PP-OCRv5 mobile detection, same line centered on 1280 × 720 white, resize through unexpanded candidate rectangles, one center | 83.93 / 133.29 / 178.29 | 87.21 / 91.81 / 98.99 |
+
+For **one synthetic page and one known crop**, summing the component medians gives about 145 and 100 ms respectively. The detector did not supply the crop. These are separate timings with no disk read, weight load, box expansion, crop selection, quality check or human work in the timed region. The Tesseract number above includes process startup. A speed ranking from these observations would compare different work. The two runs also show why an isolated latency cannot stand in for sustained throughput. Compare warm and cold end-to-end runs at equal recovery of complete and partial lines before assigning a cost to a useful result.
 
 ## Transparent workload arithmetic
 

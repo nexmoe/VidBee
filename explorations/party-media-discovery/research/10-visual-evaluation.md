@@ -9,7 +9,7 @@ tags: [vision, evaluation, consent, quality]
 
 **Question.** For a frame already permitted for a specified local evaluation, is there adequate evidence of an agreed target, and separately is it suitable for a named purpose? For the [first source-review question](../decisions/2026-12-16-review-yield.md), either judgment may be unavailable. A reviewer could find a relevant reference without a right to see or analyze its pixels. This note investigates a later question. It authorizes no biometric system.
 
-All external texts and local source references checked 2026-12-16. [Revision key](01-local-baseline.md). No person or image was matched, no gallery was built, and no training, weights or test datasets were used. The only empirical work in this note enumerated invented time intervals.
+All external texts and local source references checked 2026-12-16. [Revision key](01-local-baseline.md). This note used invented time intervals and no visual models, matching of people, galleries, training or test datasets. The separate [background-text experiment](09-scene-text-and-events.md#what-the-supplied-photograph-supports) used public OCR weights. It supplies no depiction judgments. [Different processing purposes](06-provenance-and-minimization.md#jurisdiction-and-the-authority-to-declare-a-use) also need separate authority.
 
 ## What is labeled now?
 

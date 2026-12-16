@@ -20,7 +20,9 @@ Provide the local path to the original in the free-text field so the readings ca
 
 ## Rationale
 
-Benjamin chose the local path option. It keeps the original on the workstation and preserves the full layout for [the background review](2026-12-16-photograph-scope.md). Attaching it would send the original through the conversation. Deferral would leave all readings untested. The selection contained no actual path. It gives no permission to search personal folders or to upload the image. [The seven hypotheses](../research/09-scene-text-and-events.md) remain unresolved pending the file.
+Benjamin chose the local path option. It keeps the original on the workstation and preserves the full layout for [the background review](2026-12-16-photograph-scope.md). Attaching it would send the original through the conversation. Deferral would leave all readings untested. The selection contained no actual path. It gives no permission to search personal folders or to upload the image. At that point [the seven hypotheses](../research/09-scene-text-and-events.md) were still awaiting the file.
+
+**Delivery update, 2026-12-16.** Benjamin later [attached the photograph](../CAPTURE.md#2026-12-16--photograph-received), which supplied a readable local path. The lead used that copy for the agreed background review. No additional access was needed.
 
 ## Reverse
 
