@@ -1,14 +1,17 @@
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import { curate, curationSource, previewCuration } from "./PartyCuration.js";
 import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
 import { fail } from "./PartyStore.js";
 import type { PartyFailure, Request, Status } from "../../../shared/Parties.model.js";
 import type { MemberReport } from "./GalleryReports.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
+import type { CurationDraft, CurationReview, TrainingExport } from "./PartyCuration.service.js";
 import type { Directory } from "./PartyDirectory.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { StorageOwner } from "./PartyRecovery.js";
@@ -26,6 +29,10 @@ export interface PartyDesktop {
   readonly collection?: {
     readonly read: (job: CollectionJob) => Stream.Stream<SocialEvent, PartyFailure>;
     readonly exportGraph: Effect.Effect<{ readonly saved: boolean; readonly nodes: number }, PartyFailure>;
+  };
+  readonly curation?: {
+    readonly layer: Layer.Layer<CurationDraft | CurationReview | TrainingExport>;
+    readonly reconcile: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
   readonly observeReports: (listener: (report: MemberReport) => void) => () => void;
@@ -86,6 +93,9 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       });
       // Opening a store (including a restored backup) must never resume network access.
       yield* instance.collections.interrupted;
+      // Draft recovery must not prevent browsing the graph. Resume independently
+      // rejects a draft from a different database or cleanup generation.
+      if (desktop.curation !== undefined) yield* desktop.curation.reconcile(db).pipe(Effect.ignore);
       services = instance;
       return instance;
     })
@@ -200,6 +210,24 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         })
       )
     );
+  const edits = Semaphore.makeUnsafe(1);
+  const curation = <A>(
+    job: Effect.Effect<
+      A,
+      PartyFailure,
+      CurationDraft | CurationReview | TrainingExport | import("./PartyCuration.service.js").PartyCurationSource
+    >
+  ) =>
+    read((app) =>
+      desktop.curation === undefined
+        ? fail("unavailable")
+        : curationSource({ db: app.db, files }).pipe(
+            Layer.merge(desktop.curation.layer),
+            Layer.build,
+            Effect.flatMap((ctx) => Effect.provide(job, ctx)),
+            Effect.scoped
+          )
+    );
   const exportGraph = read(() => desktop.collection?.exportGraph ?? fail("unavailable"));
   const status = Effect.fnUntraced(function* (app: PartyServices): Effect.fn.Return<Status, PartyFailure> {
     const { db } = app;
@@ -263,7 +291,11 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       })
     );
   const forget = (client: number, token: string) =>
-    maintain(Effect.flatMap(acquire, (app) => app.recovery.forget(client, token)));
+    maintain(
+      Effect.flatMap(acquire, (app) =>
+        app.recovery.forget(client, token).pipe(Effect.tap(() => desktop.curation?.reconcile(app.db) ?? Effect.void))
+      )
+    );
   const previewAccounts = (client: number, input: Request<"PreviewAccounts">) =>
     read((app) => app.directory.preview(client, input, desktop.changes?.prepare));
   const applyAccounts = (client: number, token: string) =>
@@ -283,7 +315,11 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       })
     );
   const clearIgnore = (client: number, input: Request<"ClearIgnore">) =>
-    maintain(Effect.flatMap(acquire, (app) => app.recovery.clear(client, input)));
+    maintain(
+      Effect.flatMap(acquire, (app) =>
+        app.recovery.clear(client, input).pipe(Effect.tap(() => desktop.curation?.reconcile(app.db) ?? Effect.void))
+      )
+    );
   const observe = (run: (app: PartyServices) => Effect.Effect<void, PartyFailure>) => {
     if (stopped) return;
     // Never throw from a queue event or perform a synchronous SQLite operation in its dispatch stack.
@@ -357,6 +393,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     clearIgnore,
     collect,
     cancelCollection,
+    curate: (input: Request<"Curate">) => edits.withPermit(curation(curate(input))),
+    previewCrop: (input: Request<"PreviewCrop">) => curation(previewCuration(input)),
     exportGraph,
     ready,
     stop,

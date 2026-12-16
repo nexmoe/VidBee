@@ -86,6 +86,8 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
     "Parties.Collections": invoke(client["Parties.Collections"]),
     "Parties.CancelCollection": invoke(client["Parties.CancelCollection"]),
     "Parties.SocialEvidence": invoke(client["Parties.SocialEvidence"]),
+    "Parties.Curate": invoke(client["Parties.Curate"]),
+    "Parties.PreviewCrop": invoke(client["Parties.PreviewCrop"]),
     "Parties.ExportGraph": invoke(client["Parties.ExportGraph"]),
   };
 };

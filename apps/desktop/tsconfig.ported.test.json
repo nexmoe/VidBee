@@ -1,6 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/shared/PartyCuration.model.ts",
+    "src/main/lib/parties/PartyCuration.ts",
+    "src/main/lib/parties/PartyCuration.service.ts",
     "src/renderer/src/components/transcript/TranscriptSpeakersPane.tsx",
     "src/renderer/src/components/transcript/TranscriptSourceSwitch.tsx",
     "src/renderer/src/components/transcript/TranscriptInfoPane.tsx",

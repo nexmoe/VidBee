@@ -2,6 +2,7 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
+import { CurationRequest, PreviewRequest } from "./PartyCuration.model.js";
 
 const $I = $DesktopId.create("shared/Parties.model");
 const Count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
@@ -1217,6 +1218,8 @@ export const requests = {
     section: LiteralKit(["posts", "comments", "tags", "followers", "following"]),
     search: S.optionalKey(Search),
   }),
+  Curate: CurationRequest,
+  PreviewCrop: PreviewRequest,
   ExportGraph: S.Struct({}),
 };
 /**

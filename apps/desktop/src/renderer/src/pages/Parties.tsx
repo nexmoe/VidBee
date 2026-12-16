@@ -19,6 +19,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { partyClient } from '../runtime/PartyClient.entry'
 import { PartyAccounts } from './parties/PartyAccounts'
+import { PartyCuration } from './parties/PartyCuration'
 import {
   ForgetPartyItem,
   PartyDialog,
@@ -591,6 +592,9 @@ function PartyDetail({
               </p>
             </div>
             <div className="party-row">
+              {data.kind === 'person' && (
+                <PartyCuration name={data.name} partyId={partyId} revision={index.revision} />
+              )}
               <Button onClick={() => setAccountsOpen(true)} size="sm" variant="outline">
                 {t('parties.accounts')}
                 {data.uncertain > 0 && (

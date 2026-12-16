@@ -8,6 +8,7 @@ import { settingsManager } from '../../settings.compatibility'
 import { resolveBundledResourcesPath } from '../bundled-resources-path'
 import { toSharedSettings } from '../command-utils'
 import { getDatabaseConnection } from '../database'
+import { ffmpegManager } from '../ffmpeg-manager'
 import { galleryDlManager } from '../gallery-dl-manager'
 import { installGalleryReports } from '../parties/GalleryReports'
 import { makePartyFiles } from '../parties/PartyFiles.driver'
@@ -16,6 +17,7 @@ import { getDesktopTaskQueueRef } from '../queue-ref'
 import { ytdlpManager } from '../ytdlp-manager'
 import { makePartyChanges } from './PartyChanges.driver'
 import { readCollection } from './PartyCollection.driver'
+import { makeCuration } from './PartyCuration.driver'
 import { exportPartyGraph } from './PartyExport.driver'
 import { makePartyStorage } from './PartyStorage.driver'
 
@@ -27,6 +29,14 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
   const storage = makePartyStorage(userData)
   return {
     userData,
+    curation: makeCuration(
+      userData,
+      () => ffmpegManager.ensureInitialized(),
+      async () => {
+        const choice = await dialog.showSaveDialog({ defaultPath: 'LoRA-stills' })
+        return choice.canceled ? undefined : choice.filePath
+      }
+    ),
     storage,
     collection: {
       read: (job) =>

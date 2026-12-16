@@ -2,6 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as S from "effect/Schema";
 import * as M from "./Parties.model.js";
+import { Dashboard, Preview } from "./PartyCuration.model.js";
 
 const operation = <K extends keyof typeof M.requests, A extends S.Top>(name: K, success: A) =>
   Rpc.make(`Parties.${name}` as const, { payload: M.requests[name], success, error: M.PartyFailure });
@@ -69,5 +70,7 @@ export const PartyRpcs = RpcGroup.make(
   operation("Collections", M.page(M.Collection)),
   operation("CancelCollection", M.Delta),
   operation("SocialEvidence", M.page(M.SocialRecord)),
+  operation("Curate", Dashboard),
+  operation("PreviewCrop", Preview),
   operation("ExportGraph", S.Struct({ saved: S.Boolean, nodes: S.Int }))
 );

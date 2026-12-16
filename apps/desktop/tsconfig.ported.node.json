@@ -1,6 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/shared/PartyCuration.model.ts",
+    "src/main/lib/parties/PartyCuration.ts",
+    "src/main/lib/parties/PartyCuration.service.ts",
     "src/shared/ArrayHelpers.ts",
     "src/shared/subtitle-export.ts",
     "src/shared/transcript-export.ts",

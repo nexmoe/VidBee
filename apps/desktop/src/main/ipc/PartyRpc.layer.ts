@@ -58,6 +58,8 @@ export const partyHandlers = PartyRpcs.toLayer(
     "Parties.Collections": (input, { client }) => library((app) => app.collections.history(client.id, input)),
     "Parties.CancelCollection": (input) => withPartyHost((host) => host.cancelCollection(input)),
     "Parties.SocialEvidence": (input, { client }) => library((app) => app.collections.browse(client.id, input)),
+    "Parties.Curate": (input) => withPartyHost((host) => host.curate(input)),
+    "Parties.PreviewCrop": (input) => withPartyHost((host) => host.previewCrop(input)),
     "Parties.ExportGraph": () => withPartyHost((host) => host.exportGraph),
   })
 );
