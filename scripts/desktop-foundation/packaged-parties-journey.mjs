@@ -552,7 +552,10 @@ async function observe(run, owned) {
     const rows = ${summarizeSubscriptionRows.toString()}
     e.ipcMain.prependListener(${JSON.stringify(rpcChannels.message)}, (_event, raw) => {
       const data = summarize(raw, rows)
-      if (data.tag === 'Request') methods.push(data.procedure)
+      if (data.tag === 'Request') {
+        methods.push(data.procedure)
+        if (data.procedure === 'Parties.Status') observe.statusProbe?.record()
+      }
     })
     for (const [method, fn] of e.ipcMain._invokeHandlers) {
       if (!/^(download|history|subscription)\\./.test(method)) continue

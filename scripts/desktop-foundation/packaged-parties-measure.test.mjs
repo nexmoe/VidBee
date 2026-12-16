@@ -1,5 +1,44 @@
 import { describe, expect, it, vi } from '@effect/vitest'
-import { heartbeatEvidence, startHeartbeat } from './packaged-parties-measure.mjs'
+import { heartbeatEvidence, startHeartbeat, statusProbe } from './packaged-parties-measure.mjs'
+
+describe('packaged Parties disposal checkpoints', () => {
+  it('waits for a fresh status request at each endpoint and keeps every timestamp', async () => {
+    vi.useFakeTimers()
+    try {
+      let time = 10
+      const status = statusProbe(() => time)
+      status.record()
+      const first = status.next()
+      expect(() => status.next()).toThrow('Already waiting')
+      time = 610
+      status.record()
+      await expect(first).resolves.toBe(610)
+      time = 1210
+      status.record()
+      const next = status.next()
+      time = 1810
+      status.record()
+      await expect(next).resolves.toBe(1810)
+      expect(status.ticks).toEqual([10, 610, 1210, 1810])
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fails an endpoint if the renderer stops polling', async () => {
+    vi.useFakeTimers()
+    try {
+      const status = statusProbe(() => 10)
+      const failure = expect(status.next()).rejects.toThrow('No Parties.Status request')
+      vi.advanceTimersByTime(3000)
+      await failure
+      expect(status.ticks).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
 
 describe('packaged Parties heartbeat evidence', () => {
   it('records deltas from the affected main timer interval only', () => {

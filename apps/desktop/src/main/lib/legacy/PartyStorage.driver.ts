@@ -400,6 +400,9 @@ export function makePartyStorage(userData: string): StorageOwner {
           syncDirectory(root)
         })
       }
+      // Keep the gallery, profile and mapped-post indexes hot between visits.
+      // SQLite allocates up to the 20 MiB target on demand for this connection.
+      yield* opened.store.exec('PRAGMA main.cache_size=-20480')
       active = opened
       return opened
     }).pipe(

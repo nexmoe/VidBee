@@ -328,6 +328,7 @@ node "$runner" "${candidate[@]}" --measure
 node "$runner" "${candidate[@]}" --measure --soak
 node "$runner" "${candidate[@]}" --measure --soak --heaps
 node --import tsx scripts/desktop-foundation/party-library-benchmark.mjs
+node --import tsx scripts/desktop-foundation/party-library-benchmark.mjs --pager
 ```
 
 The render fixture seeds the current schema with 100,000 items. The first
@@ -335,8 +336,14 @@ command measures 240 warm visits. The soak extends this to 1,000 visits and
 holds browser history fixed after 60. Each batch of ten records an immediate
 post-GC sample, then a second one after a frame and a renderer task. The
 first fixed-history batch at visit 70 and the final batch each get 500 ms
-of idle time before that second sample. Compare the two series from visit
-70 onward. Heap diagnostics take renderer snapshots
+of idle time. For these two batches, the additional idle check and the
+check after probe removal, `diagnostics.beforeStatus` retains the original
+readings. The corresponding comparison samples wait for the next observed
+`Parties.Status` request, two frames and one renderer task. This measures
+all four endpoints at the same point in the refresh cycle without stopping
+the poll. A missing poll or another poll during the comparison fails the
+run. Compare `diagnostics.statusTicks` with the timing of each GC and DOM
+reading to investigate transient listeners. Heap diagnostics take renderer snapshots
 at visits 200, 600 and 1,000 and record the first change in the listener
 count. Keep these files private. Inspector attachment starts timer coverage,
 so the readings exclude earlier boot. The main process reports memory
@@ -350,6 +357,11 @@ The separate store benchmark measures deep paging, large source lists and
 two real queue transfers from a local producer. One overlaps video hashing
 and one overlaps a large ownership change. It also checks the order of
 worker reads when a review or cancellation arrives during a background read.
+On Linux, `--pager` adds a comparison of the previous and current SQLite
+page-cache targets on the disposable database. It repeats directory, header,
+profile and gallery requests, checking identical responses after normalizing
+the opaque continuation token. The process read counts include filesystem
+cache hits and the small cost of reading `/proc/self/io`.
 
 The harness prints its evidence directory. Check the exit status and
 `passed.json` for the selected journeys. A screenshot or a partial

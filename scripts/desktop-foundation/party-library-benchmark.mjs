@@ -1,7 +1,7 @@
 // Run from the repository root with node --import tsx scripts/desktop-foundation/party-library-benchmark.mjs.
 // Only the disposable fixture uses bulk SQL. Requests below call the same store and worker as the desktop.
 import assert from 'node:assert/strict'
-import { closeSync, ftruncateSync, mkdtempSync, openSync, rmSync } from 'node:fs'
+import { closeSync, ftruncateSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { cpus, tmpdir } from 'node:os'
@@ -60,6 +60,48 @@ const timed = async (label, op, n = reads) => {
   report.measurements[label] = {
     n, medianMs: ms(times[Math.floor(n / 2)]), p95Ms: ms(times[Math.ceil(n * .95) - 1]),
     maxMs: ms(times.at(-1)), maxBytes
+  }
+}
+
+// Linux counts reads even when every page comes from the filesystem cache.
+// The two reads of /proc/self/io itself add a small amount of noise.
+const measurePager = async (app, gallery) => {
+  const counters = () => {
+    const io = readFileSync('/proc/self/io', 'utf8')
+    return {
+      bytes: Number(/^rchar: (\d+)/m.exec(io)[1]),
+      calls: Number(/^syscr: (\d+)/m.exec(io)[1])
+    }
+  }
+  const visit = async () => {
+    const directory = await run(app.directory.find(client, { search: '', limit: pageSize }))
+    const header = await run(app.directory.get(partyId))
+    const profiles = await run(app.directory.profiles(client, { partyId, limit: pageSize }))
+    const page = await gallery()
+    assert.equal(directory.rows[0].items, rows)
+    assert.equal(header.mapped, mappedPosts)
+    assert.equal(profiles.rows[0].files, rows)
+    assert.equal(page.rows.length, pageSize)
+    // The continuation token changes on every request, even for identical rows.
+    return JSON.stringify([directory, header, profiles, { ...page, next: Boolean(page.next) }])
+  }
+  const active = await run(app.db.number('SELECT cache_size n FROM pragma_cache_size'))
+  assert.equal(active, -20480)
+  const expected = await visit()
+  report.pager = []
+  for (const cache of [-16000, active, -16000, active]) {
+    await run(app.db.exec('PRAGMA main.cache_size=' + cache))
+    for (let i = 0; i < 4; i++) assert.equal(await visit(), expected)
+    const before = counters()
+    const start = performance.now()
+    for (let i = 0; i < reads; i++) assert.equal(await visit(), expected)
+    const elapsed = performance.now() - start
+    const after = counters()
+    report.pager.push({
+      targetKiB: -cache, visits: reads, meanMs: ms(elapsed / reads),
+      readCallsPerVisit: ms((after.calls - before.calls) / reads),
+      logicalKiBPerVisit: ms((after.bytes - before.bytes) / reads / 1024)
+    })
   }
 }
 
@@ -261,6 +303,7 @@ try {
     return page.next
   }
   const deep = await deepCursor()
+  if (process.argv.includes('--pager')) await measurePager(app, gallery)
   delay.enable()
   await timed('first', () => gallery())
   await timed('deep', () => gallery({ cursor: deep }))

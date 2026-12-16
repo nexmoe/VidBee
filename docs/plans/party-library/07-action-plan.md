@@ -62,24 +62,24 @@ linked files. Receiving a report alone never starts a hash or creates a party.
 
 ## Delivery order
 
-Each row is a reviewable result. Run the parts of each referenced test
-that the work package introduces and repeat them as later behavior lands.
-Record the evidence before checking off a row. W9 requires every case.
-Keep intermediate screens in the isolated desktop fixture until W9. A test
-mount can expose real routes without publishing an unfinished sidebar item.
+**Completed on 2026-12-16.** The [acceptance record](10-implementation.md#acceptance-evidence)
+links each row to its tests and records the results, separate dependency
+checks and timing limits. The combined checkout passed the repository
+suite and the isolated Linux package passed the desktop journeys and
+frozen comparisons. Installation and release remain separate.
 
 | Work | Depends on | Observable result | Proof |
 | --- | --- | --- | --- |
-| [ ] W0 | Start here | Reproducible evidence, schemas and failure cases | T1, T2 |
-| [ ] W1 | W0 | Create, find and reopen a party through the desktop | T3, T4 |
-| [ ] W2 | W1 | Link two saved accounts and reopen image two after history clear | T1, T2, T5 |
-| [ ] W3 | W0 for characterization, W2 for end-to-end proof | New downloads supply reliable context and member paths | T6 |
-| [ ] W4 | W2 | Verify exact bytes in the background and keep all sources | T5, T7, T12 |
-| [ ] W5 | W4 | Confirm appearances for any party and choose reference stills | T1, T8 |
-| [ ] W6 | W5 | Correct sources, transfer accounts and undo a rename or split | T2, T9 |
-| [ ] W7 | W2 and W3 | Browse saved maps, expand profile coverage and reach account controls | T2, T6, T10 |
-| [ ] W8 | W6 and W7 | Exclude, forget, restart and recover without reviving records | T3, T11 |
-| [ ] W9 | W8 | Publish the destination and shortcuts after the full desktop proof | T1–T13 |
+| [x] W0 | Start here | Reproducible evidence, schemas and failure cases | T1, T2 |
+| [x] W1 | W0 | Create, find and reopen a party through the desktop | T3, T4 |
+| [x] W2 | W1 | Link two saved accounts and reopen image two after history clear | T1, T2, T5 |
+| [x] W3 | W0 for characterization, W2 for end-to-end proof | New downloads supply reliable context and member paths | T6 |
+| [x] W4 | W2 | Verify exact bytes in the background and keep all sources | T5, T7, T12 |
+| [x] W5 | W4 | Confirm appearances for any party and choose reference stills | T1, T8 |
+| [x] W6 | W5 | Correct sources, transfer accounts and undo a rename or split | T2, T9 |
+| [x] W7 | W2 and W3 | Browse saved maps, expand profile coverage and reach account controls | T2, T6, T10 |
+| [x] W8 | W6 and W7 | Exclude, forget, restart and recover without reviving records | T3, T11 |
+| [x] W9 | W8 | Publish the destination and shortcuts after the full desktop proof | T1–T13 |
 
 **Parallel work.** Once W0 fixes the fixture IDs and contracts, characterize
 enqueue paths while W1 establishes the store. After W2, verification and

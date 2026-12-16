@@ -341,8 +341,10 @@ probeChannel.unsubscribe(collect);
 process.stdout.write(serialize({ ...result, sites }).toString("base64"));
 `
   );
+  // Bun and Node encode node:v8 payloads differently. Always use the
+  // deserializing runtime for the child, even if PATH resolves node elsewhere.
   return (scenario: "helper" | "transport", policy: "Foundation" | "LegacyCapability", ending = "protocol-end") =>
-    spawner.string(ChildProcess.make("node", [runner, scenario, policy, ending])).pipe(
+    spawner.string(ChildProcess.make(process.execPath, [runner, scenario, policy, ending])).pipe(
       Effect.map((encoded) => {
         const value: unknown = deserialize(Buffer.from(encoded, "base64"));
         if (!S.is(report)(value)) throw new Error("Malformed tracing fixture report");

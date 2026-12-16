@@ -148,10 +148,42 @@ export function heartbeatEvidence(ticks, phases) {
   return { ticks: ticks.length, ...statistics(ticks.map(tick => tick.lateMs)), phases: summaries, stalls }
 }
 
-function mainProbe(makeHeartbeat, intervalMs, thresholdMs) {
+// Runs in the main inspector. A request that arrives during a GC checkpoint
+// can still have its transient listeners at the instant Chromium counts them.
+// Wait for a new poll unconditionally, without looking at any counter.
+export function statusProbe(clock) {
+  const ticks = []
+  let pending
+  return {
+    ticks,
+    record() {
+      const at = clock()
+      ticks.push(at)
+      pending?.(at)
+    },
+    next() {
+      if (pending) throw Error('Already waiting for a status request')
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pending = undefined
+          reject(Error('No Parties.Status request during disposal'))
+        }, 3000)
+        pending = at => {
+          clearTimeout(timer)
+          pending = undefined
+          resolve(at)
+        }
+      })
+    }
+  }
+}
+
+function mainProbe(makeHeartbeat, intervalMs, thresholdMs, makeStatusProbe) {
   const { monitorEventLoopDelay, performance, PerformanceObserver } = process.mainModule.require('node:perf_hooks')
   const clock = () => performance.timeOrigin + performance.now()
   const startedAt = clock()
+  const status = makeStatusProbe(clock)
+  globalThis.__partyObserver.statusProbe = status
   const histogram = monitorEventLoopDelay({ resolution: 1 })
   const sample = () => {
     const thread = process.threadCpuUsage?.()
@@ -187,9 +219,10 @@ function mainProbe(makeHeartbeat, intervalMs, thresholdMs) {
     histogram.disable()
     record(observer.takeRecords())
     observer.disconnect()
+    delete globalThis.__partyObserver.statusProbe
     delete globalThis.__partyMeasureFinish
     return {
-      ticks, gc, memory, startedAt, endedAt: clock(), uptimeSeconds: process.uptime(),
+      ticks, gc, memory, statusTicks: status.ticks, startedAt, endedAt: clock(), uptimeSeconds: process.uptime(),
       histogram: {
         resolutionMs: 1, count: histogram.count,
         p95: histogram.percentile(95) / 1e6, maximum: histogram.max / 1e6
@@ -232,7 +265,9 @@ export async function measureJourney(u, run, observer, owned, {
   const samples = []
   const immediate = []
   const disposed = []
+  const beforeStatus = []
   const listeners = []
+  let statusTicks
   let startup
   let count
   let cold
@@ -246,12 +281,22 @@ export async function measureJourney(u, run, observer, owned, {
     const gc = { start, end: wallTime() }
     const after = await u.cdp.send('Runtime.getHeapUsage')
     const dom = await u.cdp.send('Memory.getDOMCounters')
+    const domEnd = wallTime()
     const history = await u.view('({ entries: history.length, key: history.state?.__TSR_key, timingEntries: performance.getEntries().length })')
     return {
-      visits, heap: after.usedSize, ...dom, ...history,
+      visits, heap: after.usedSize, ...dom, ...history, domEnd,
       before, after, forcedGcCommand: { ...gc, elapsedMs: gc.end - gc.start },
       processes: await Promise.all([Number(owned.appPid), ...startup.rendererPids].map(processMemory))
     }
+  }
+  // Keep the original idle reading too. Compare all four endpoints at the
+  // same point in the polling cycle, including the one after probe removal.
+  const endpoint = async (visits, label) => {
+    beforeStatus.push({ label, ...await checkpoint(visits) })
+    const statusAt = await run('globalThis.__partyObserver.statusProbe.next()')
+    await u.view(`new Promise(resolve => requestAnimationFrame(() =>
+      requestAnimationFrame(() => setTimeout(resolve, 0))))`)
+    return { statusAt, ...await checkpoint(visits) }
   }
   // Compare connected targets with the inspector's process-wide count.
   // Return plain counts only, so the probe holds no DOM handles.
@@ -281,7 +326,7 @@ export async function measureJourney(u, run, observer, owned, {
   }
   const visible = '.party-entry[href$="/large"]'
   try {
-    startup = await run(`(${mainProbe})(${startHeartbeat}, ${heartbeatMs}, ${stallMs})`)
+    startup = await run(`(${mainProbe})(${startHeartbeat}, ${heartbeatMs}, ${stallMs}, ${statusProbe})`)
     assert(startup.enabled)
     assert.equal(startup.rendererPids.length, 1, 'Expected one renderer process')
     await phase('initialize library and renderer probe', async () => {
@@ -388,7 +433,8 @@ export async function measureJourney(u, run, observer, owned, {
         // quiet period. Keep all immediate values, even at those endpoints.
         if (index === 70 || index === visitCount) await delay(500)
       })
-      disposed.push(await phase(`checkpoint after visit ${index}`, () => checkpoint(index)))
+      disposed.push(await phase(`checkpoint after visit ${index}`, () =>
+        index === 70 || index === visitCount ? endpoint(index, 'disposed') : checkpoint(index)))
       if (heaps && index >= 70) await inventory(disposed.at(-1))
       if (heaps && [200, 600, 1000].includes(index)) {
         await phase(`synthetic heap after ${index}`, () =>
@@ -396,9 +442,9 @@ export async function measureJourney(u, run, observer, owned, {
       }
     }
     await phase('idle after final visit', () => delay(500))
-    settled = await phase('idle checkpoint', () => checkpoint(samples.length))
+    settled = await phase('idle checkpoint', () => endpoint(samples.length, 'settled'))
     await phase('remove renderer probe', () => u.view('delete globalThis.__partyMeasure'))
-    withoutProbe = await phase('checkpoint after probe removal', () => checkpoint(samples.length))
+    withoutProbe = await phase('checkpoint after probe removal', () => endpoint(samples.length, 'withoutProbe'))
   } finally {
     // Flush a timer after the last active phase before asking the inspector
     // for the result. Inspector work can run ahead of an overdue timer.
@@ -407,6 +453,7 @@ export async function measureJourney(u, run, observer, owned, {
       if (startup?.enabled) {
         await phase('drain before reading probes', () => delay(heartbeatMs * 3))
         main = await run('globalThis.__partyMeasureFinish()')
+        statusTicks = main.statusTicks
       }
     } finally {
       const worker = stopWorker()
@@ -428,7 +475,7 @@ export async function measureJourney(u, run, observer, owned, {
           worker: heartbeatEvidence(worker, phases),
           mainGc: main?.gc, mainMemory: main?.memory,
           warmVisits: samples,
-          baseline, immediate, settled, withoutProbe, listeners
+          baseline, immediate, settled, withoutProbe, listeners, beforeStatus, statusTicks
         },
         disposed
       }
@@ -440,7 +487,12 @@ export async function measureJourney(u, run, observer, owned, {
   assert.equal(samples.length, visitCount)
   assert.equal(immediate.length, visitCount / 10)
   assert.equal(disposed.length, immediate.length)
-  assert([...fixed, ...immediate.filter(row => row.visits >= 70)].every(row =>
+  assert.equal(beforeStatus.length, 4)
+  for (const row of [fixed[0], fixed.at(-1), settled, withoutProbe]) {
+    assert.equal(statusTicks.findLast(at => at <= row.domEnd), row.statusAt,
+      'Another status poll overlapped a disposal endpoint')
+  }
+  assert([...fixed, ...beforeStatus, settled, withoutProbe, ...immediate.filter(row => row.visits >= 70)].every(row =>
     row.documents === 1 && row.entries === fixed[0].entries && row.key === fixed[0].key))
   assert.equal(fixed.at(-1).nodes, fixed[0].nodes)
   assert.equal(fixed.at(-1).jsEventListeners, fixed[0].jsEventListeners)

@@ -203,6 +203,14 @@ still contain information removed from the managed library.
 
 ## Acceptance evidence
 
+**Both source trees passed `bun run test` end to end.** Both Linux
+packages passed the six Parties journeys, all 15 desktop profiles,
+the binding checks and all 591 frozen comparisons. Build 20 includes
+the later curation changes. The [combined source results](#checks-on-the-combined-checkout)
+and [build 20 measurements](#build-20-measurements) cover that version.
+These checks used synthetic profiles. Coverage of a personal collection
+depends on the data each source actually supplied.
+
 The [acceptance matrix](09-acceptance.md#acceptance-matrix) defines T1–T13.
 Use the [packaged harness instructions](../../../scripts/desktop-foundation/README.md#parties-desktop-checks)
 to reproduce the synthetic desktop journeys and measurements.
@@ -231,15 +239,45 @@ archive hash before starting in an isolated display, network and data
 directory. No installation or production profile migration is part of
 these checks.
 
+Build 19 uses a private snapshot of the original Parties implementation.
+Its desktop, package, harness and Parties documentation inputs matched
+`c98119e4` before the pager change and verification updates. The snapshot
+preserved those inputs while separate work added still curation in
+`70ba6613` and updated repository tests in `654932a5`. The final comparison
+checked 6,082 files against the snapshot checkpoint, including 592 unchanged
+frozen files. The nine differences cover the pager, tests, benchmark,
+renderer measurements and documentation.
+
+The snapshot's port check uses `PORT_CHECK_TARGET=c98119e4`. Comparing it
+against the newer branch head had correctly flagged the later curation
+schema as missing. The combined checkout uses the default ownership
+baseline. The renderer measurements below identify the package tested.
+
 ### Source checks
 
 The independent [SQLite fixture](examples/membership.sql) passed all 20
-membership cases. The Parties suite passed 171 tests across 14 files. The
+membership cases. The Parties suite passed 174 tests across 14 files,
+including two tests of the renderer disposal measurements. The
 system Python run passed 42 tests and skipped three that require the
 optional reader modules. A separate run with those dependencies installed
 passed all 88 tests across the source metadata, comments, Instagram and
 social media suites, including the three optional cases. These tests use
 synthetic records and media.
+
+On a busy disk-backed temporary volume, one scan wait expired and a
+later run timed out in two different tests for restore and undo. All
+174 passed using a memory-backed temporary directory with the original
+deadlines. A later disk-backed run timed out after five seconds restoring
+an older compatible schema. All 174 passed on a fresh disk-backed run
+with that same deadline. The packaged profiles use disk-backed SQLite files.
+
+The successful build 19 source run used a private home and Btrfs
+temporary directory under `/var/tmp`, writable dependency overlays and
+required Bubblewrap isolation. Transport passed 4,504 tests in a single
+invocation. Foundation passed 38 Node tests and 91 Vitest tests. All 31
+workspace tasks succeeded, including 15 cache hits. The remaining service,
+audit, browser, tooling, desktop, download and subscription counts match
+the combined checkout below.
 
 The [desktop download checks](../../../apps/desktop/test/desktop-downloads-d1-facade-reads.mjs)
 passed all 5,920 cases. Eight new cases compare saved selections on X,
@@ -262,10 +300,19 @@ was newer than the recorded version. All five passed with real Chromium
 Both synthetic page programs and the recorded playback cases used
 temporary profiles and Xvfb. The host program checksums were unchanged.
 
+The [renderer tracing fixture](../../../apps/desktop/test/RendererI4TracingOracle.driver.ts)
+transfers a serialized `node:v8` value from a child process. A run with
+Bun as the test runner and Node as the first `node` on `PATH` failed to
+deserialize all 23 reports. The two runtimes produced different bytes for
+the same input. The fixture now launches its child with `process.execPath`.
+All 23 comparisons passed with that same path order. The tracing assertions,
+recorded expectations and application runtime are unchanged.
+
 `bun run check` compiled 1,755 shared and foundation examples and verified
-the shared ledger with 306 schemas. All 21 workspace checks passed, with
-18 cache hits. Existing warnings remained. The separate desktop strict
-checks passed for the main process, renderer and tests. `bun run deps:check`
+the shared ledger with 306 schemas. All 21 workspace checks passed. The
+last run reused 21 cached results after a run with 18 cache hits.
+Existing warnings remained. The separate desktop strict checks passed
+for the main process, renderer and tests. `bun run deps:check`
 passed and `bun run port:check` found zero violations across 30 ported
 configurations. The desktop inventory included 549 strict files and 678
 legacy files.
@@ -276,13 +323,66 @@ Parties strings in each of the 14 locales. The three groups contained
 All 61 interpolation occurrences matched the English keys. The packaged
 keyboard and layout checks sample specific locales and window sizes.
 
+#### Checks on the combined checkout
+
+At `654932a5` with the pager and verification edits applied, the Parties
+suite passed 184 tests across 16 files. This includes the ten additional
+tests in the two curation suites. The three optional Python skips were
+unchanged. The dependency, locale and standalone strict checks passed.
+The port check reported 552 strict and 682 legacy desktop files, with
+zero violations across 30 ported configurations.
+
+`bun run check` compiled 1,777 examples and checked 320 shared schemas.
+All 21 workspace tasks used cached results. The desktop build checks
+ran with their existing warnings. A separate packet check validated 29
+documents. No target override was used on the combined checkout.
+
+`bun run test` passed end to end in a temporary home with Bubblewrap
+required. The command used the repository's pinned runtimes and the
+[isolated environment](../../../goals/party-lora-still-export/history/2026-12-16-verification.md#reproduction).
+It included the following results.
+
+| Group | Combined checkout |
+| --- | --- |
+| Transport | 181 startup cases and 4,323 remaining cases passed |
+| Services and foundation | 52 service tests, 39 Node tests and 91 Vitest tests passed |
+| Audit | 656 Node and 7,264 Vitest tests passed |
+| Browser | 26 audit and 299 unit tests passed. The five version-dependent cases passed in the pinned run above. |
+| Workspaces and port tooling | All 31 tasks succeeded, including 14 cache hits. All 26 tooling tests passed. |
+| Desktop and downloads | 907 desktop tests, 5,920 download checks and 11 session checks passed |
+| Subscriptions | 46 comparisons passed and one inventory completed |
+
+One run on the older source snapshot had failed the foundation pathname
+test. Under a temporary directory in `/tmp`, the test could create a
+second file with the same path in its private mount. The combined
+[source harness](../../../scripts/desktop-foundation/containment.mjs)
+limits writes to its own workspace and gives packaged processes a separate
+temporary mount. Both assertions passed on the combined checkout.
+
+Two other environment differences surfaced in the older snapshot.
+Vitest tried to refresh a cache inside the read-only dependencies. A
+temporary writable overlay let all 7,264 audit tests use the same
+dependencies without altering the checkout's cache. The older video
+rollback fixture also assumed the media would be enumerated before its
+captions. Bun returned the captions first on tmpfs and the media first
+on Btrfs. The older fixture failed on tmpfs and passed on disk. The
+[current fixture](../../../apps/desktop/test/video-library-files-d2.spec.ts)
+rejects the second move and verifies the inverse reference update. Its
+six tests passed on both filesystems with identical production code.
+
 ### Desktop acceptance
 
-The Linux candidate has 385 entries in the build manifest. Its `app.asar`
-SHA-256 is `2d27e8335497245df6a61026b4025912034779c2d21b7dfbf9e1a1e1d3c0f850`.
-Rebuilding after the final import rename produced an identical manifest.
+Linux builds 16 and 17 produced identical 385-entry manifests. Both had
+`app.asar` SHA-256 `2d27e8335497245df6a61026b4025912034779c2d21b7dfbf9e1a1e1d3c0f850`.
+The next build completed compilation but packaging was interrupted. Build
+19 packaged that compiled output in a fresh directory. Its 385 entries
+matched the new manifest. Only `app.asar` changed, to SHA-256
+`820da67e76bbf91a3aa26239b4d33044eccad6a0c53a0701cf0d5a9054a9af7a`.
+The archive comparison found one added SQLite statement in the main
+bundle. The isolated build also omitted 36 Turbo log and directory
+entries. The renderer, preload, workers and bundled tools were unchanged.
 
-All six Parties journeys passed on this build. The narrow Turkish window
+All six Parties journeys passed on builds 16 and 19. The narrow Turkish window
 kept visible keyboard focus when closing the collection dialog. The social
 fixture checked explicit selection, cancellation, a verified local file,
 search, tags in both directions and the JSON-LD save dialog. The index and
@@ -295,12 +395,84 @@ All 15 foundation profiles passed, including background launch, restart,
 invalid settings, single-instance behavior and portable data. The comparison
 expects 27 insertions of the Parties label in the frozen screens and
 startup observations. It compares every other field unchanged. The suite
-also passed its Electron logging and enabled OTLP checks.
+also passed its Electron logging and enabled OTLP checks. The two builds
+produced byte-identical observation files.
+
+Three earlier attempts on build 19 stopped in the fresh profile. The
+debugger missed a renderer breakpoint, the next attempt still showed
+Settings at the Home check after reload, and a capture timed out while
+running a manifest-verified memory copy of the package. An isolated
+memory-backed profile then matched all 26 fresh-profile observations.
+The full passing run used the original package and disk-backed profiles.
+The cause of the earlier failures remains uncertain. All deadlines and
+the Home and reload assertions stayed in place.
 
 The separate binding check passed 14 steps across two visible documents
 and five capture documents. It exercised admission, pause, resume, retry,
 file actions, playback, reload and share capture. The observer recorded
 no binding failures and was removed at the end.
+
+#### Combined Linux build
+
+Build 20 used a fresh copy of the 6,119 tracked inputs at `654932a5`
+with the same pager, tracing and measurement edits. The CLI and extension
+were rebuilt there. The unpacked application has 385 manifest entries and
+`app.asar` SHA-256
+`1136a2ada322e9004269766dd004d55be468814afa27d120f811a12ab20ff877`.
+
+The first comparison expected only the application archive to change.
+The unpacked account-change worker also changed. Its dependency list
+grew from 205 to 206 inputs when the shared request model imported the
+curation schema. Bundling that worker in memory reproduced the new file
+byte for byte. Substituting just the previous request model in that
+comparison reproduced the build 19 worker byte for byte. The remaining
+383 manifest entries matched exactly. The six packaged Parties journeys
+passed on build 20, including the localized keyboard and collection checks.
+
+The first two attempts at the wider desktop check stopped before the
+comparison. The contained scratch helper reached its ten-second limit
+writing the build record on one run and creating a seed directory on
+another. A new run with the same package, disk-backed storage and original
+timeouts passed all 15 profiles, logging and enabled OTLP. Its aggregate
+observations were byte-for-byte identical to build 19. The separate binding
+run passed all 14 steps across two visible documents and five hidden ones.
+
+#### Frozen comparisons
+
+The final build 19 run passed all 591 comparisons and the separate
+browser-unavailable case in 414.4 seconds. The first suite compared 485
+main cases, four after restart and 81 download cases. The second used
+archived local models and passed 18 transcription cases and three more
+after restart. Each of the seven DNS audits found zero unexpected names.
+All 592 frozen files matched the starting revision for this build.
+
+Build 20 repeated the full comparison in 375.8 seconds. All 591 cases,
+the browser-unavailable check and seven DNS audits passed on the first
+attempt. This run used the freshly built CLI and extension, the same
+local models and the isolated browser configuration described below.
+
+The [offline suite](../../effect-port/GOLDENS.md) uses synthetic profiles
+and loopback media. In an isolated mount the browser-capture launcher
+used Chrome for Testing 159.0.8154.6. An earlier run passed the 485 main,
+four restart and 81 download comparisons, then failed the DNS audit on
+two additional background lookups by that browser. For the subsequent
+checks, a temporary launcher turned off background network time queries,
+search preconnection and startup search eligibility requests. It added
+`NetworkTimeServiceQuerying`, `PreconnectToSearch`,
+`PreconnectToSearchDesktop`, `AimServerEligibilityEnabled` and
+`AimServerRequestOnStartupEnabled` to Chrome's disabled features
+in the isolated mount. The focused check passed 26
+browser cases, two restart cases and all three DNS audits. The DNS
+allowlist and the host browser remained unchanged.
+
+Two other attempts ended before that audit. The system's low-memory
+service terminated a suite process in one. In another, a paused task
+went through an additional processing state and a synthetic CLI transfer
+reached completion 23.9 seconds after admission. The harness waited for
+a cancellation that never arrived. A subsequent run observed the expected
+pause sequence and a cancellation 1.17 seconds after admission. The
+timing differences remain unexplained. No timeout or recorded expectation
+changed.
 
 ### Library queries and concurrent downloads
 
@@ -308,46 +480,68 @@ The [store benchmark](../../../scripts/desktop-foundation/party-library-benchmar
 used 100,000 distinct items, 250,000 source associations, 100,000 mapped
 posts and 30,000 positive reviews. One item had 10,000 sources. All items
 shared a sort timestamp. Reopening the store and requesting its first page
-took 19.25 ms. The measurements below are the 95th percentile of 30 requests
+took 19.44 ms. The measurements below are the 95th percentile of 30 requests
 each, including JSON encoding. The desktop render measurement is separate.
 
 | Query | p95 in ms |
 | --- | ---: |
-| First 48 files | 8.51 |
-| Last 48 files by cursor | 5.95 |
-| Last 48 files with an active ignore | 6.87 |
-| First 100 sources for the shared item | 3.06 |
-| Confirmed appearances | 6.34 |
-| Unjudged items | 8.15 |
-| Party header | 6.41 |
-| Linked profiles | 5.30 |
-| Account filter | 7.96 |
-| Mapped posts | 2.80 |
-| Missing or partial posts | 1.10 |
-| First page during hashing and a queue transfer | 8.55 |
+| First 48 files | 8.32 |
+| Last 48 files by cursor | 6.62 |
+| Last 48 files with an active ignore | 9.42 |
+| First 100 sources for the shared item | 3.46 |
+| Confirmed appearances | 9.19 |
+| Unjudged items | 11.87 |
+| Party header | 10.31 |
+| Linked profiles | 8.25 |
+| Account filter | 11.78 |
+| Mapped posts | 5.48 |
+| Missing or partial posts | 1.59 |
+| First page during hashing and a queue transfer | 9.76 |
 
 The largest measured page was 23,291 bytes. The deep query used
 `gallery_page` and the sparse missing-post query used `mapped_incomplete`.
 An old cursor was rejected after the ignore set changed. The process reached
-325,984 KiB peak RSS. During browsing the event-loop delay was 7.97 ms at
-p95 and 30.47 ms at maximum.
+331,092 KiB peak RSS. During browsing the event-loop delay was 9.91 ms at
+p95 and 26.90 ms at maximum.
+
+The [active library connection](../../../apps/desktop/src/main/lib/legacy/PartyStorage.driver.ts)
+uses a 20 MiB SQLite cache target. The [connection test](../../../apps/desktop/test/parties/PartyRecovery.spec.mjs)
+checks that the setting survives reopening and restoring the library.
+The worker, backup and separate connections retain their own defaults.
+SQLite allocates the cache as needed.
+
+The Linux `--pager` comparison alternated between two cache targets. Each
+round warmed the cache four times and measured 30 visits. A visit requested
+the directory, header, linked profiles and first gallery page. All responses
+matched after normalizing the opaque page cursor.
+
+| Cache target | Mean visit time in the two rounds | Read calls per visit | Logical KiB per visit |
+| --- | ---: | ---: | ---: |
+| 16,000 KiB | 29.80 and 32.67 ms | 4,623.07 | 18,492 |
+| 20,480 KiB | 26.96 and 26.88 ms | 0.07 | 0 rounded |
+
+These process counters include filesystem cache hits and the reads of
+`/proc/self/io` used for measurement. They measure logical reads. Physical
+disk traffic can be lower. A disposable copy of the separate renderer
+fixture, which has no mapped posts, already fit the smaller cache. The
+comparison cannot explain the renderer outliers below.
 
 The real queue wrote two separate 64 MiB files from a local producer, each
 in 256 chunks. The first ran alongside a worker hashing a sparse 256 MiB
 video and the first-page requests. The longest event-loop delay was
-8.86 ms. The second ran during a 100,000-item account transfer. Preview
-took 165.82 ms and apply took 2,838.47 ms. A main-thread timer fired 0.70 ms
+11.23 ms. The second ran during a 100,000-item account transfer. Preview
+took 254.18 ms and apply took 3,859.03 ms. A main-thread timer fired 0.85 ms
 after apply began. The largest event-loop delay during that run was
-3.45 ms. Both transfers completed at the expected size. This measures
+6.59 ms. Both transfers completed at the expected size. This measures
 queue responsiveness with local file I/O and excludes network latency.
 
-In a separate run the verifier received a review request during its fourth
-1 MiB background read. The current read finished after 0.62 ms. The worker
-started the selected 64 KiB still at 0.63 ms and completed it at 1.63 ms.
+In a separate phase the verifier received a review request during its fourth
+1 MiB background read. The current read finished after 0.59 ms. The worker
+started the selected 64 KiB still at 0.63 ms and completed it at 1.54 ms.
 Switching files closes the previous handle, so hashing the video restarted
 and read 260 MiB in total. The final digest matched the uninterrupted hash.
-Cancellation waited 1.03 ms for the in-flight read. Shutdown finished in
-2.69 ms and the worker received no further read command.
+Cancellation waited 2.02 ms for the in-flight read. Shutdown finished in
+4.48 ms and the worker received no further read command.
 
 ### Renderer lifetime
 
@@ -374,3 +568,108 @@ runs counted 14,995,000 UTF-8 bytes. Reusing the encoder reduced p95 batch
 time from 0.66 to 0.24 ms and observed garbage collections from 25 to 10.
 These figures measure serialization alone. The cursor tests also cover
 multibyte text and continuation after the encoded page limit.
+
+The [renderer harness](../../../scripts/desktop-foundation/packaged-parties-measure.mjs)
+starts its timers after inspector attachment. Cold here means the first
+gallery open from the directory in that process. Paint includes navigation
+and a frame after all 48 tiles appear. Decoding covers the images in the
+first viewport. All times below are milliseconds. The main-loop column
+uses the one-millisecond event-loop histogram.
+
+The first three runs used build 16, before the pager change.
+
+| Warm visits | Cold paint / decoded | Warm paint p95 / max | Warm decoded p95 | Main loop p95 / max |
+| ---: | ---: | ---: | ---: | ---: |
+| 240 | 69.0 / 81.2 | 56.4 / 67.8 | 72.7 | 1.63 / 24.76 |
+| 1,000 | 117.2 / 132.5 | 55.2 / 303.4 | 68.6 | 1.47 / 230.82 |
+| 1,000 | 314.9 / 331.4 | 56.6 / 1,002.9 | 72.9 | 1.63 / 965.21 |
+
+The two long runs reached 33.60 and 33.61 MB of renderer JavaScript heap
+after disposal and collection at visit 1,000. Both started near 31.4 MB
+at visit 70 and reached 33.57 and 33.46 MB at visit 600. From visit 800
+to 1,000 they grew by 53,320 and 59,652 bytes. Both ended with 228 nodes
+and 182 listeners, the same counts as at visit 70. An intermediate sample
+reached 186 listeners. Peak process RSS across the runs was 469.61 MiB
+in main and 327.65 MiB in the renderer. The observed heap growth slowed
+substantially. These samples cannot rule out longer-term retention.
+
+All three runs met the 250 ms warm paint p95 target. Slow individual
+visits remain possible. During the 1,002.9 ms visit the main heartbeat
+was late by 959 ms. Its interval included 17.25 ms of main-thread CPU
+time and 5,832 process-wide filesystem blocks read. Host pressure samples
+recorded 813 ms of full I/O pressure over the surrounding 1,054 ms.
+That overlap does not establish which file or process caused the wait.
+An earlier development build's 4.899 s main-loop delay did not recur
+and its cause remains unknown.
+
+#### Comparing disposal during status refreshes
+
+On build 19 an initial 1,000-visit run recorded 182 listeners at visits
+70 and 1,000, then 186 after another 500 ms idle, then 182 after probe
+removal. The equality check failed. A diagnostic run reproduced the
+failure and recorded the time of each status request. All ten readings
+of 186 across 202 checkpoints overlapped a status request between the
+start of forced collection and the DOM count. Five other overlapping
+samples and the 187 remaining samples measured 182. This identifies
+when the extra listeners were visible. It does not identify their owner.
+
+The harness now keeps the original readings and compares all four
+endpoints after a fresh status request, two frames and a renderer task.
+Polling stays active. The comparison runs regardless of the earlier
+count and fails if a poll is missing or another request crosses the
+measurement. The listener and node counts must still match exactly.
+The timed gallery visits, idle waits and 250 ms target are unchanged.
+
+#### Build 19 measurements
+
+Build 19 passed the 240-visit and 1,000-visit runs. The first row uses
+the original timing. The next two include the status timing above.
+
+| Warm visits | Cold paint / decoded | Warm paint p95 / max | Warm decoded p95 | Main loop p95 / max |
+| ---: | ---: | ---: | ---: | ---: |
+| 240 | 210.0 / 225.5 | 75.0 / 1,082.9 | 86.1 | 1.68 / 1,690.30 |
+| 240 | 138.7 / 154.0 | 57.8 / 72.5 | 73.2 | 1.76 / 137.63 |
+| 1,000 | 118.2 / 125.3 | 53.6 / 123.3 | 68.7 | 1.40 / 153.35 |
+
+All four comparison points in each final run had 228 nodes, 182 listeners
+and one document. The long run recorded seven readings of 186 listeners
+among 206 samples, including the original idle reading at visit 70.
+Every one coincided with a status request. The other 199 readings had
+182 listeners. The renderer heap after collection measured 31.47 MB at
+visit 70, 33.52 MB at visit 600 and 33.65 MB at visit 1,000. It grew
+52,664 bytes over the final 200 visits. Peak RSS reached 495.90 MiB in
+main and 336.38 MiB in the renderer.
+
+The 1,082.9 ms visit overlapped a late heartbeat of 900.3 ms with
+51.0 ms of main-thread CPU time and 71,680 filesystem blocks read.
+A separate 1,679.6 ms heartbeat interval included 62.0 ms of main-thread
+CPU time, 106,968 filesystem blocks read and 14 major page faults.
+These outliers did not recur at that scale on the two later runs. Two
+heartbeats during warm navigation in the last run were late by 50.4
+and 76.3 ms. The results meet the gallery p95 target but do not establish
+a maximum latency or attribute the intermittent stalls to one cause.
+
+#### Build 20 measurements
+
+The combined package passed both workloads on the same 100,000-item
+fixture. The timed interval starts at the gallery request. Initialization
+of the library and the measurement probes is outside that interval.
+
+| Warm visits | Cold paint / decoded | Warm paint p95 / max | Warm decoded p95 | Main loop p95 / max |
+| ---: | ---: | ---: | ---: | ---: |
+| 240 | 211.9 / 226.8 | 54.7 / 72.2 | 70.2 | 1.71 / 617.61 |
+| 1,000 | 106.0 / 117.3 | 53.5 / 99.7 | 67.9 | 1.45 / 84.08 |
+
+Each run recorded one document, 229 nodes and 182 listeners at all four
+disposal comparisons. One of 54 samples in the short run and six of 206
+in the long run recorded 186 listeners. All seven overlapped a status
+request. Heap after forced collection in the long run grew from 31.52 MB
+at visit 70 to 33.53 MB at visit 600 and 33.68 MB at visit 1,000. The last
+200 visits added 49,948 bytes. Peak RSS reached 497.94 MiB in the main
+process and 313.91 MiB in the renderer.
+
+The 240-visit run recorded main heartbeat delays of 615.6 and 66.9 ms
+during initialization and 158.2 ms during the first gallery open. The
+long run recorded delays of 73.6 ms during initialization and 55.0 ms
+during the first ten visits. Both met the warm paint target. These
+measurements still leave the cause of the intermittent delays open.

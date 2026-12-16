@@ -15,7 +15,10 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from '@effect/vitest'
 import Database from 'better-sqlite3'
 import * as Effect from 'effect/Effect'
-import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import {
+  makePartyStorage,
+  withPartyChangeStore
+} from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { initialSchema, schemaVersion } from '../../src/main/lib/parties/PartySchema.js'
 
 const digest = createHash('sha256').update('fixture').digest('hex')
@@ -101,6 +104,23 @@ it.effect(
       storage.close()
       yield* checked(yield* storage.open)
     })
+)
+
+it.effect('T12 the library pager budget stays local to the active browsing connection', () =>
+  Effect.gen(function* () {
+    const { storage, root, file, snapshot } = yield* fixture()
+    const setting = (db) => db.number('SELECT cache_size n FROM pragma_cache_size')
+    const ordinary = usingDb(':memory:', (db) => db.pragma('cache_size', { simple: true }))
+    const db = yield* seed(storage)
+    expect(yield* setting(db)).toBe(-20_480)
+    expect(scalar(file, 'PRAGMA cache_size')).toBe(ordinary)
+    expect(scalar(snapshot, 'PRAGMA cache_size')).toBe(ordinary)
+    expect(yield* withPartyChangeStore(root, setting)).toBe(ordinary)
+    storage.close()
+    expect(yield* setting(yield* storage.open)).toBe(-20_480)
+    yield* storage.restore()
+    expect(yield* setting(yield* storage.open)).toBe(-20_480)
+  })
 )
 
 it.effect(
