@@ -313,7 +313,7 @@ class SocialMediaTest(unittest.TestCase):
                 'caption': None, 'user': {'pk': '7', 'username': 'fixture'}, 'carousel_media': items}
         config.set(('extractor', 'vidbee-social'), 'source',
                    {'platform': 'instagram', 'kind': 'post', 'owner': 'fixture'})
-        with patch.object(instagram.InstagramRestAPI, 'media', return_value=[post]):
+        with patch.object(instagram.InstagramAPI, 'media', return_value=[post]):
             status, result = self.run_download(url='https://www.instagram.com/p/DYlQVsCDFmP/')
         self.assertEqual(status, 0)
         self.assertEqual((result['posts'], result['images'], result['videos']), (1, 3, 0))
@@ -321,6 +321,9 @@ class SocialMediaTest(unittest.TestCase):
             self.assertEqual((Path(self.temp.name) / f'Instagram/fixture/99/{i}.png').read_bytes(), PNG)
 
     def test_pinned_reddit_extractor_includes_comment_media(self):
+        # Select the Reddit layout. The shared fixture starts with X's flat filenames.
+        config.set(('extractor', 'vidbee-social'), 'source',
+                   {'platform': 'reddit', 'kind': 'post', 'owner': 'fixture'})
         post = {'id': 'abc123', 'author': 'fixture', 'created_utc': 1789516800,
                 'url': '', 'is_video': False, 'is_self': True, 'selftext_html': '',
                 'subreddit': 'fixture', 'title': 'thread'}

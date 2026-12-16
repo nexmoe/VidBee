@@ -154,6 +154,10 @@ deb:
 appImage:
   artifactName: ${name}-${version}.${ext}
 asarUnpack:
+  - out/main/party-change-worker.js
+  - out/main/party-files-worker.js
+  - out/main/PartyFilesNode-*.js
+  - out/main/rolldown-runtime-*.js
   - node_modules/sherpa-onnx-*/**
   - node_modules/playwright-core/**
 npmRebuild: true

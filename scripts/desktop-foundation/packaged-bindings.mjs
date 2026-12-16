@@ -173,11 +173,12 @@ export async function packagedBindings(owned, cdp, command) {
         `(()=>{const button=[...document.querySelectorAll('button,[role=tab],[role=menuitem]')].find(n=>!n.disabled&&n.getClientRects().length&&(n.getAttribute('aria-label')===${JSON.stringify(label)}||n.innerText.trim()===${JSON.stringify(label)}));if(!button)return false;button.click();return true})()`,
         `control ${label}`
       )
-    const typeUrl = (value) =>
-      until(
-        `(()=>{const n=document.querySelector('textarea');if(!n)return false;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(n,${JSON.stringify(value)});n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`,
-        'URL field'
-      )
+    const typeUrl = async (value) => {
+      const field = `[...document.querySelectorAll('textarea')].find(n=>n.placeholder===${JSON.stringify(labels.download.urlPlaceholder)}&&!n.disabled&&n.getClientRects().length)`
+      await until(`(()=>{const n=${field};if(!n)return false;n.focus();n.select();return document.activeElement===n})()`, 'visible URL field')
+      await command('Input.insertText', { text: value })
+      await until(`(${field})?.value===${JSON.stringify(value)}`, 'URL entry')
+    }
     const rowsMatching = (needle) => `[...document.querySelectorAll('[data-download-id]')].filter(n=>n.innerText.includes(${JSON.stringify(needle)}))`
     const rowControls = (needle) =>
       view(`${rowsMatching(needle)}.map(n=>({id:n.dataset.downloadId,text:n.innerText,controls:[...n.querySelectorAll('button,[role=button],[role=checkbox],a')].map(b=>({tag:b.tagName,label:b.getAttribute('aria-label'),title:b.title,text:b.innerText.trim(),testid:b.dataset.testid}))}))`)

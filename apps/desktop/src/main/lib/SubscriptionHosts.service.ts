@@ -1,5 +1,6 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
+import type { SourceContextV1 } from "@vidbee/downloader-core";
 import type { CheckToken } from "@vidbee/subscriptions-core/CheckCancellation.service";
 import type { StoredSubscriptionRule } from "@vidbee/subscriptions-core/Feed.model";
 import type { ProfileCheckResult } from "@vidbee/subscriptions-core/Subscription.model";
@@ -124,6 +125,7 @@ export class SubscriptionProfilePorts extends Context.Service<
       readonly batch: { readonly id: string; readonly title: string };
       readonly destination: string;
       readonly settings: SubscriptionTaskSettings;
+      readonly sourceContext?: SourceContextV1;
       readonly url: string;
     }) => Effect.Effect<{ readonly ids: ReadonlyArray<string> }, SubscriptionFailure>;
     readonly enqueueInstagram: (input: {

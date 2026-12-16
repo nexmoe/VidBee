@@ -1,0 +1,458 @@
+import { type ReactNode, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Detail, FailureCode, Request, Status, Tile } from '../../../../shared/Parties.model'
+import { PartyFailure } from '../../../../shared/Parties.model'
+import { Button } from '../../components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from '../../components/ui/dialog'
+import { partyClient } from '../../runtime/PartyClient.entry'
+import { failureCode, usePartyPages, usePartyQuery } from './PartyQueries'
+import { EmptyPartyView, PartyError, PartyPageFooter, TileLabel, TilePreview } from './PartyUI'
+import { DetailRow } from './PartyViewer'
+
+export function PartyDialog({
+  title,
+  description,
+  close,
+  children
+}: {
+  title: string
+  description: string
+  close: () => void
+  children: ReactNode
+}) {
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open) {
+          close()
+        }
+      }}
+      open
+    >
+      <DialogContent className="party-dialog max-h-[85vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        {children}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface ForgetProps {
+  partyId: string
+  item: Tile
+  revision: number
+  close: () => void
+  onForgot: (revision: number) => void
+}
+const sections = ['copies', 'sources', 'parties'] as const
+
+export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: ForgetProps) {
+  const { t } = useTranslation()
+  const [section, setSection] = useState<Detail['section']>('copies')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<FailureCode>()
+  const identity = { partyId, itemId: item.id, version: item.version }
+  // The owner validates the impact at commit. Freeze the reviewed token until an explicit re-preview.
+  const preview = usePartyQuery(item.id, 0, async () =>
+    (await partyClient())['Parties.PreviewForget']({ ...identity, section: 'copies', limit: 24 })
+  )
+  const impact = usePartyPages(
+    JSON.stringify([section, preview.data?.token]),
+    0,
+    async (cursor) => {
+      if (section === 'copies' && cursor === undefined && preview.data) {
+        return preview.data
+      }
+      const page = await (await partyClient())['Parties.PreviewForget']({
+        ...identity,
+        section,
+        ...(cursor ? { cursor } : {}),
+        limit: 24
+      })
+      if (page.revision !== preview.data?.revision) {
+        throw PartyFailure.make({ code: 'stalePreview' })
+      }
+      return page
+    },
+    preview.data !== undefined && !preview.error
+  )
+  const stale = preview.data !== undefined && revision > preview.data.revision
+  const rePreview = () => {
+    setError(undefined)
+    setSection('copies')
+    preview.retry()
+  }
+  const forget = async () => {
+    if (!preview.data || busy || stale) {
+      return
+    }
+    setBusy(true)
+    setError(undefined)
+    try {
+      const delta = await (await partyClient())['Parties.Forget']({ token: preview.data.token })
+      onForgot(delta.revision)
+    } catch (reason) {
+      setError(failureCode(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <PartyDialog
+      close={() => {
+        if (!busy) {
+          close()
+        }
+      }}
+      description={t('parties.forgetHelp')}
+      title={t('parties.forget')}
+    >
+      <PartyError code={preview.error} retry={rePreview} />
+      <PartyError code={error ?? (stale ? 'stalePreview' : undefined)} retry={rePreview} />
+      {preview.loading && <p role="status">{t('parties.loading')}</p>}
+      {preview.data && !stale && (
+        <>
+          {preview.data.partial && <p role="status">{t('parties.partial')}</p>}
+          <dl className="party-metrics">
+            {(['copies', 'sources', 'parties', 'judgments', 'references'] as const).map((key) => (
+              <div key={key}>
+                <dt>{t(`parties.impact_${key}`)}</dt>
+                <dd>{preview.data?.[key]}</dd>
+              </div>
+            ))}
+          </dl>
+          <fieldset aria-label={t('parties.impact')} className="party-segments">
+            {sections.map((name) => (
+              <button
+                aria-pressed={section === name}
+                key={name}
+                onClick={() => setSection(name)}
+                type="button"
+              >
+                {t(`parties.section_${name}`)}
+              </button>
+            ))}
+          </fieldset>
+          <PartyError code={impact.error} retry={rePreview} />
+          {impact.data?.rows.length === 0 && (
+            <p className="party-muted">{t(`parties.no_${section}`)}</p>
+          )}
+          <ul className="party-detail-list">
+            {impact.data?.rows.map((row) => (
+              <DetailRow key={row.id} row={row} />
+            ))}
+          </ul>
+          <PartyPageFooter loading={impact.loading} more={impact.more} page={impact.data} />
+        </>
+      )}
+      <div className="party-row party-end">
+        <Button disabled={busy} onClick={close} variant="outline">
+          {t('parties.cancel')}
+        </Button>
+        <Button
+          disabled={
+            busy ||
+            stale ||
+            !preview.data ||
+            preview.loading ||
+            !!preview.error ||
+            !!error ||
+            !!impact.error
+          }
+          onClick={() => void forget()}
+          variant="destructive"
+        >
+          {t('parties.confirmForget')}
+        </Button>
+      </div>
+    </PartyDialog>
+  )
+}
+
+interface MaintenanceProps {
+  revision: number
+  onRevision: (revision: number) => void
+  close: () => void
+}
+
+export function PartyUnavailable({
+  partyId,
+  revision,
+  close,
+  onForget
+}: Omit<MaintenanceProps, 'onRevision'> & { partyId: string; onForget?: (tile: Tile) => void }) {
+  const { t } = useTranslation()
+  const rows = usePartyPages(partyId, revision, async (cursor) =>
+    (await partyClient())['Parties.Unavailable']({
+      partyId,
+      ...(cursor ? { cursor } : {}),
+      limit: 24
+    })
+  )
+  return (
+    <PartyDialog
+      close={close}
+      description={t('parties.unavailableHelp')}
+      title={t('parties.unavailableFiles')}
+    >
+      <PartyError code={rows.error} retry={rows.retry} />
+      <ul className="party-settings-list">
+        {rows.data?.rows.map((item) => (
+          <li key={item.id}>
+            <TileLabel item={item} />
+            <Button
+              disabled={!(onForget && item.verified) || rows.loading}
+              onClick={() => onForget?.(item)}
+              size="sm"
+              variant="outline"
+            >
+              {t('parties.forget')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <PartyPageFooter loading={rows.loading} more={rows.more} page={rows.data} />
+    </PartyDialog>
+  )
+}
+
+export function PartyExclusions({
+  partyId,
+  revision,
+  onRevision,
+  close
+}: MaintenanceProps & { partyId: string }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<FailureCode>()
+  const rows = usePartyPages(partyId, revision, async (cursor) =>
+    (await partyClient())['Parties.Exclusions']({
+      partyId,
+      ...(cursor ? { cursor } : {}),
+      limit: 24
+    })
+  )
+  const restore = async (item: Tile) => {
+    setBusy(true)
+    setError(undefined)
+    const identity = { partyId, itemId: item.id, version: item.version }
+    try {
+      const api = await partyClient()
+      const verified = item.verified ? item : await api['Parties.Verify'](identity)
+      const delta = await api['Parties.SetExcluded']({
+        partyId,
+        itemId: verified.id,
+        version: verified.version,
+        excluded: false
+      })
+      onRevision(delta.revision)
+    } catch (reason) {
+      setError(failureCode(reason))
+      rows.retry()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <PartyDialog
+      close={close}
+      description={t('parties.exclusionHelp')}
+      title={t('parties.exclusions')}
+    >
+      <PartyError code={error ?? rows.error} retry={rows.retry} />
+      {rows.data?.rows.length === 0 && <EmptyPartyView>{t('parties.noExclusions')}</EmptyPartyView>}
+      <ul className="party-settings-list">
+        {rows.data?.rows.map((item) => (
+          <li key={item.id}>
+            <TilePreview item={item} />
+            <TileLabel item={item} />
+            <Button
+              disabled={busy || rows.loading}
+              onClick={() => void restore(item)}
+              size="sm"
+              variant="outline"
+            >
+              {t('parties.restoreItem')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <PartyPageFooter loading={rows.loading} more={rows.more} page={rows.data} />
+    </PartyDialog>
+  )
+}
+
+type RecoveryAction = Request<'Recovery'>['action']
+
+export function PartyMaintenance({
+  status,
+  statusError,
+  revision,
+  onRevision,
+  onStatus,
+  close
+}: MaintenanceProps & {
+  status?: Status
+  statusError?: FailureCode
+  onStatus: (status: Status) => void
+}) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<FailureCode>()
+  const [restore, setRestore] = useState(false)
+  const [ignore, setIgnore] = useState<{ id: string; revision: number }>()
+  const [notice, setNotice] = useState('')
+  const rows = usePartyPages('ignores', revision, async (cursor) =>
+    (await partyClient())['Parties.ListIgnores']({ ...(cursor ? { cursor } : {}), limit: 24 })
+  )
+  const recover = async (action: RecoveryAction) => {
+    setBusy(true)
+    setError(undefined)
+    setNotice('')
+    try {
+      const next = await (await partyClient())['Parties.Recovery']({ action })
+      onStatus(next)
+      if (action === 'restore') {
+        setRestore(false)
+      }
+      rows.retry()
+      setNotice(t(`parties.recoveryDone_${action}`))
+    } catch (reason) {
+      setError(failureCode(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const clear = async () => {
+    if (!ignore) {
+      return
+    }
+    setBusy(true)
+    setError(undefined)
+    setNotice('')
+    try {
+      const result = await (await partyClient())['Parties.ClearIgnore'](ignore)
+      onRevision(result.revision)
+      setIgnore(undefined)
+      setNotice(t('parties.ignoreCleared'))
+    } catch (reason) {
+      setError(failureCode(reason))
+      setIgnore(undefined)
+      rows.retry()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <PartyDialog
+      close={() => {
+        if (!busy) {
+          close()
+        }
+      }}
+      description={t('parties.maintenanceHelp')}
+      title={t('parties.maintenance')}
+    >
+      <PartyError code={error ?? statusError} />
+      {notice && (
+        <p className="party-notice" role="status">
+          {notice}
+        </p>
+      )}
+      <section className="party-section">
+        <h3>{t('parties.recovery')}</h3>
+        <p className="party-muted">
+          {t(status?.cleanup ? 'parties.cleanupHelp' : 'parties.backupHelp')}
+        </p>
+        <div className="party-row">
+          <Button
+            disabled={busy || status?.cleanup === true || !!statusError}
+            onClick={() => void recover('backup')}
+            size="sm"
+            variant="outline"
+          >
+            {t('parties.backup')}
+          </Button>
+          <Button
+            disabled={busy || status?.backup === false || status?.cleanup === true}
+            onClick={() => setRestore(true)}
+            size="sm"
+            variant="outline"
+          >
+            {t('parties.restoreBackup')}
+          </Button>
+          <Button disabled={busy} onClick={() => void recover('retry')} size="sm" variant="outline">
+            {t('parties.retryRecovery')}
+          </Button>
+        </div>
+        {restore && (
+          <div className="party-notice">
+            <p>{t('parties.restoreHelp')}</p>
+            <Button disabled={busy} onClick={() => setRestore(false)} size="sm" variant="outline">
+              {t('parties.cancel')}
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() => void recover('restore')}
+              size="sm"
+              variant="destructive"
+            >
+              {t('parties.confirmRestore')}
+            </Button>
+          </div>
+        )}
+      </section>
+      <section className="party-section">
+        <h3>{t('parties.ignores')}</h3>
+        <p className="party-muted">{t('parties.ignoreHelp')}</p>
+        <PartyError code={rows.error} retry={rows.retry} />
+        {rows.data?.rows.length === 0 && <p className="party-muted">{t('parties.noIgnores')}</p>}
+        <ul className="party-settings-list">
+          {rows.data?.rows.map((row) => (
+            <li key={row.id}>
+              <code>{row.prefix}</code>
+              <Button
+                disabled={busy || rows.loading}
+                onClick={() => {
+                  if (rows.data) {
+                    setIgnore({ id: row.id, revision: rows.data.revision })
+                  }
+                }}
+                size="sm"
+                variant="outline"
+              >
+                {t('parties.clearIgnore')}
+              </Button>
+              {ignore?.id === row.id && (
+                <div className="party-notice">
+                  <p>{t('parties.clearIgnoreHelp')}</p>
+                  <Button
+                    disabled={busy}
+                    onClick={() => setIgnore(undefined)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    {t('parties.cancel')}
+                  </Button>
+                  <Button disabled={busy} onClick={() => void clear()} size="sm">
+                    {t('parties.confirmClearIgnore')}
+                  </Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <PartyPageFooter loading={rows.loading} more={rows.more} page={rows.data} />
+      </section>
+    </PartyDialog>
+  )
+}

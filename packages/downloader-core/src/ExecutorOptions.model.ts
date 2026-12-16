@@ -3,6 +3,7 @@ import * as S from "effect/Schema";
 import { DownloadRuntimeSettings } from "./Download.model.js";
 import { OneClickContainerOption } from "./format-preferences.js";
 export const YtDlpTaskOptions = S.Struct({
+  sourceContext: S.Unknown.pipe(S.optional, S.mutableKey),
   type: LiteralKit(["video", "audio"]).pipe(S.optional, S.mutableKey),
   format: S.String.pipe(S.optional, S.mutableKey),
   audioFormat: S.String.pipe(S.optional, S.mutableKey),

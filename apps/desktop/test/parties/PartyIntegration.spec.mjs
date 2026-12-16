@@ -1,0 +1,1171 @@
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Worker } from 'node:worker_threads'
+import { beforeAll, expect, it } from '@effect/vitest'
+import Database from 'better-sqlite3'
+import * as Cause from 'effect/Cause'
+import * as Effect from 'effect/Effect'
+import * as Exit from 'effect/Exit'
+import * as Layer from 'effect/Layer'
+import * as Stream from 'effect/Stream'
+import { build } from 'esbuild'
+import { vi } from 'vitest'
+import { partyHandlers } from '../../src/main/ipc/PartyRpc.layer.js'
+import { exportPartyGraph } from '../../src/main/lib/legacy/PartyExport.driver.js'
+import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import { makePartyFilesWithWorker } from '../../src/main/lib/parties/PartyFiles.driver.js'
+import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
+import {
+  partyQueueReady,
+  startPartyHost,
+  stopPartyHost
+} from '../../src/main/lib/parties/PartyHost.entry.js'
+import { toLocalFileSrc } from '../../src/renderer/src/lib/local-file-src.js'
+import {
+  bindPartyDocument,
+  isPartyClientAvailable,
+  partyClient
+} from '../../src/renderer/src/runtime/PartyClient.entry.js'
+import {
+  DesktopPartiesRpcs,
+  DesktopTranscriptRpcs,
+  TranscriptCapabilityRpcs
+} from '../../src/shared/Desktop.rpc.js'
+import { PartyRpcs } from '../../src/shared/Parties.rpc.js'
+import { parsePartyProfile } from '../../src/shared/PartySourceUrls.model.js'
+import { SubscriptionRpcs } from '../../src/shared/subscriptions/Subscription.rpc.js'
+import { fromPromise } from '../LegacyRejectionTest.driver.js'
+import { makeMergedTransport } from '../RendererI4MergedTransportTest.entry.js'
+
+const instagram = 'https://www.instagram.com/northline/'
+const stage = 'https://www.instagram.com/p/StageSet/'
+const afterHours = 'https://www.instagram.com/p/AfterHours/'
+const x = 'https://x.com/northline'
+const recap = 'https://x.com/northline/status/123'
+const soundcheck = 'https://x.com/northline/status/456'
+const pinProfile = 'https://www.pinterest.com/northline/'
+const failure = (code) => ({ _tag: 'PartyFailure', code })
+
+const strictHandlers = (group, overrides = {}) =>
+  group.toLayer(
+    Object.fromEntries(
+      [...group.requests.keys()].map((tag) => [
+        tag,
+        overrides[tag] ?? (() => Effect.die(new Error(`Unexpected ${tag} fixture call`)))
+      ])
+    )
+  )
+
+const success = (value) => Effect.succeed({ exit: { _tag: 'Success', value }, cuts: [] })
+const feed = {
+  sourceUrl: instagram,
+  feedUrl: instagram,
+  platform: 'instagram',
+  sourceKind: 'profile',
+  profileOwner: 'northline',
+  availableCategories: ['tagged']
+}
+const cloudModels = { defaultModelId: 'fixture', models: [] }
+const mounts = {
+  parties: partyHandlers,
+  subscriptions: () =>
+    strictHandlers(SubscriptionRpcs, {
+      'Subscriptions.Resolve': ({ url }) => {
+        expect(url).toBe(instagram)
+        return success(feed)
+      }
+    }),
+  transcript: () =>
+    strictHandlers(TranscriptCapabilityRpcs, {
+      'Transcript.GetCloudModels': () => success(cloudModels)
+    })
+}
+
+let workerSource
+beforeAll(async () => {
+  const result = await build({
+    entryPoints: [
+      fileURLToPath(
+        new URL('../../src/main/lib/parties/PartyFilesWorker.entry.ts', import.meta.url)
+      )
+    ],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node'
+  })
+  workerSource = result.outputFiles[0].text
+})
+
+const fixture = Effect.fnUntraced(function* (reader) {
+  const root = mkdtempSync(join(tmpdir(), 'vidbee-party-integration-'))
+  yield* Effect.addFinalizer(() =>
+    fromPromise(async () => {
+      try {
+        await stopPartyHost()
+      } finally {
+        rmSync(root, { force: true, recursive: true })
+      }
+    })
+  )
+  const tasks = new Map()
+  const subscriptions = new Map()
+  const originals = new Map()
+  const hashes = []
+  let scans = 0
+  let queueListener
+  let reportListener
+
+  const boot = () => {
+    const files = makePartyFilesWithWorker(() => new Worker(workerSource, { eval: true }))
+    startPartyHost({
+      userData: root,
+      storage: makePartyStorage(root),
+      ...(reader && {
+        collection: {
+          read: reader,
+          exportGraph: Effect.promise((signal) =>
+            exportPartyGraph(root, join(root, 'graph.jsonld'), signal)
+          )
+        }
+      }),
+      files: {
+        inspect: files.inspect,
+        verify: (path, stamp, priority) =>
+          Effect.sync(() => hashes.push({ path, priority })).pipe(
+            Effect.andThen(files.verify(path, stamp, priority))
+          ),
+        close: Effect.promise(files.stop)
+      },
+      observeReports: (listener) => {
+        reportListener = listener
+        return () => {
+          reportListener = undefined
+        }
+      },
+      queue: {
+        get: (id) => tasks.get(id),
+        list: (cursor) => {
+          expect(cursor).toBeNull()
+          scans++
+          return {
+            tasks: [...tasks.values()].filter(({ status }) => status === 'completed'),
+            nextCursor: null
+          }
+        },
+        subscription: (_taskId, id) => subscriptions.get(id) ?? null,
+        observe: (complete, removed) => {
+          queueListener = { complete, removed }
+          return () => {
+            queueListener = undefined
+          }
+        }
+      }
+    })
+    partyQueueReady()
+  }
+  const complete = (task) => {
+    tasks.set(task.id, task)
+    queueListener?.complete()
+  }
+  const clear = () => {
+    const ids = [...tasks.keys()]
+    tasks.clear()
+    for (const id of ids) {
+      queueListener?.removed(id)
+    }
+  }
+  const report = (task, paths, attemptId = `${task.id}-dispatch-${task.attempt}`) =>
+    reportListener({
+      taskId: task.id,
+      createdAt: task.createdAt,
+      attemptId,
+      members: paths.map((path) => ({
+        path,
+        stamp: physicalStamp(lstatSync(path, { bigint: true }))
+      }))
+    })
+
+  const media = (name, bytes = name) => {
+    const path = join(root, name)
+    const original = Buffer.from(bytes)
+    writeFileSync(path, original)
+    originals.set(path, original)
+    return path
+  }
+  const json = (directory, value) => {
+    mkdirSync(join(root, directory), { recursive: true })
+    writeFileSync(join(root, directory, 'northline.json'), JSON.stringify(value))
+  }
+  const inspectStore = (query) => {
+    const db = new Database(join(root, 'parties.db'), { readonly: true, fileMustExist: true })
+    try {
+      return db.prepare(query).all()
+    } finally {
+      db.close()
+    }
+  }
+  return {
+    root,
+    tasks,
+    subscriptions,
+    hashes,
+    scans: () => scans,
+    boot,
+    complete,
+    clear,
+    report,
+    media,
+    json,
+    inspectStore,
+    checkBytes: () => {
+      for (const [path, bytes] of originals) {
+        expect(readFileSync(path)).toEqual(bytes)
+      }
+    },
+    restart: async () => {
+      await stopPartyHost()
+      boot()
+    }
+  }
+})
+
+const mount = Effect.fnUntraced(function* (role = 'visible', options = mounts) {
+  const transport = yield* makeMergedTransport(role, undefined, options)
+  const release = bindPartyDocument(transport.document)
+  yield* Effect.addFinalizer(() => Effect.sync(release))
+  return { transport, release }
+})
+
+const settled = (call) =>
+  vi.waitFor(async () => {
+    const status = await call('Status', {})
+    expect(status).toMatchObject({ scanning: false, lastRefresh: expect.any(Number) })
+    return status
+  })
+
+const refresh = async (call) => {
+  await call('Refresh', {})
+  return settled(call)
+}
+
+const client = async () => {
+  const api = await partyClient()
+  expect(Object.keys(api).sort()).toEqual([...PartyRpcs.requests.keys()].sort())
+  return (name, input = {}) => api[`Parties.${name}`](input)
+}
+
+const create = (call, name = 'Northline', kind = 'collective') =>
+  call('Create', { name, kind, requestId: `fixture-${name.trim()}` })
+
+const link = async (call, partyId, urls) => {
+  const preview = await call('PreviewAccounts', { action: 'link', partyId, urls })
+  expect(preview.token).toEqual(expect.any(String))
+  await call('ApplyAccounts', { token: preview.token })
+  await settled(call)
+  return preview
+}
+
+const request = (partyId, { id, version }) => ({ partyId, itemId: id, version })
+const paths = (page) => page.rows.map(({ path }) => path).sort()
+const byPath = (page, path) => {
+  const row = page.rows.find((candidate) => candidate.path === path)
+  expect(row, path).toBeDefined()
+  return row
+}
+
+const completed = (
+  id,
+  url,
+  filePath,
+  { kind = 'social-media', options, subscriptionId, output } = {}
+) => ({
+  id,
+  kind,
+  parentId: null,
+  input: { kind, url, ...(options && { options }), ...(subscriptionId && { subscriptionId }) },
+  priority: 0,
+  groupKey: 'fixture',
+  status: 'completed',
+  prevStatus: 'running',
+  statusReason: null,
+  enteredStatusAt: 3,
+  attempt: 1,
+  maxAttempts: 3,
+  nextRetryAt: null,
+  progress: {
+    percent: 100,
+    bytesDownloaded: null,
+    bytesTotal: null,
+    etaMs: null,
+    speedBps: null,
+    ticks: 0
+  },
+  output: { filePath, size: 1, durationMs: null, sha256: null, ...output },
+  lastError: null,
+  pid: null,
+  pidStartedAt: null,
+  createdAt: 1,
+  updatedAt: 3
+})
+
+const instagramFixture = (f) => {
+  const a = f.media('2026-12-16_101.jpg', 'stage A')
+  const b = f.media('2026-12-16_102.jpg', 'stage B')
+  const z = f.media('2026-12-16_103.jpg', 'unrelated Z')
+  f.json('instagram-profiles', {
+    inspectionId: 'northline',
+    expiresAt: 1,
+    complete: true,
+    profile: { username: 'northline', profileUrl: instagram },
+    categories: [
+      {
+        category: 'tagged',
+        state: 'ready',
+        sourceCount: 2,
+        assetCount: 3,
+        items: [
+          { id: stage, url: stage, assetIds: ['101', '102'], assetCount: 2 },
+          { id: afterHours, url: afterHours, assetIds: ['104'], assetCount: 1 }
+        ]
+      }
+    ],
+    totalSourceCount: 2,
+    totalAssetCount: 3
+  })
+  const task = completed('stage', stage, a, {
+    kind: 'instagram-profile-category',
+    options: {
+      expectedAssetCount: 2,
+      sourceContext: {
+        version: 1,
+        site: 'instagram',
+        account: instagram,
+        listing: 'tagged',
+        post: stage
+      }
+    },
+    output: { fileCount: 2 }
+  })
+  return { a, b, z, task }
+}
+
+const xFixture = (f, a, z) => {
+  const copy = f.media('recap.jpg', readFileSync(a))
+  const video = f.media('soundcheck.mp4', 'synthetic video')
+  const manifestPath = join(f.root, 'social.sqlite')
+  const db = new Database(manifestPath)
+  try {
+    db.exec('CREATE TABLE assets (id TEXT PRIMARY KEY, path TEXT)')
+    const insert = db.prepare('INSERT INTO assets VALUES (?, ?)')
+    insert.run('twitter:123:1:image', copy)
+    insert.run('twitter:1234:1:image', z)
+  } finally {
+    db.close()
+  }
+  f.json('social-profiles', {
+    platform: 'x',
+    profileUrl: x,
+    owner: 'northline',
+    updatedAt: 1,
+    categories: {
+      media: {
+        state: 'complete',
+        items: [
+          { id: '123', url: recap, author: 'northline', images: 1, videos: 0 },
+          { id: '456', url: soundcheck, author: 'northline', images: 0, videos: 1 }
+        ]
+      }
+    }
+  })
+  return {
+    copy,
+    video,
+    tasks: [
+      completed('recap', 'https://x.com/i/web/status/123', manifestPath, {
+        output: {
+          collectionSummary: {
+            posts: 1,
+            images: 1,
+            videos: 0,
+            downloaded: 1,
+            existing: 0,
+            failed: 0,
+            totalSize: 1,
+            reason: 'exhausted',
+            manifestPath,
+            startedAt: 1
+          }
+        }
+      }),
+      completed('soundcheck', soundcheck, video)
+    ]
+  }
+}
+
+const pendingPaths = (f) =>
+  f.inspectStore('SELECT path FROM pending_member ORDER BY path').map(({ path }) => path)
+
+it.effect(
+  'T4 negotiates real Parties handlers and survives another window, reload and a failed store',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const f = yield* fixture()
+        expect([...DesktopPartiesRpcs.requests.keys()].sort()).toEqual(
+          [...DesktopTranscriptRpcs.requests.keys(), ...PartyRpcs.requests.keys()].sort()
+        )
+        const missing = yield* Effect.exit(
+          Effect.scoped(
+            makeMergedTransport('visible', undefined, {
+              ...mounts,
+              parties: Layer.empty
+            })
+          )
+        )
+        expect(Exit.isFailure(missing) && Cause.squash(missing.cause)).toMatchObject({
+          message: expect.stringMatching(/^Missing capability handler: Parties\./)
+        })
+
+        const legacy = yield* makeMergedTransport('visible')
+        const releaseLegacy = bindPartyDocument(legacy.document)
+        yield* Effect.addFinalizer(() => Effect.sync(releaseLegacy))
+        yield* fromPromise(async () => {
+          expect(await isPartyClientAvailable()).toBe(false)
+          await expect(partyClient()).rejects.toMatchObject({ reason: 'UnknownProcedure' })
+          expect(await legacy.runFoundation(legacy.document.calls.app.getPlatform)).toBe('linux')
+          expect(legacy.inputs.some(({ message }) => message.tag?.startsWith('Parties.'))).toBe(
+            false
+          )
+        })
+
+        f.boot()
+        const { transport: first, release } = yield* mount()
+        const firstCall = yield* fromPromise(client)
+        const party = yield* fromPromise(async () => {
+          expect(await isPartyClientAvailable()).toBe(true)
+          await expect(firstCall('Find', { limit: 0 })).rejects.toThrow('Schema validation failed')
+          expect(first.inputs.some(({ message }) => message.tag === 'Parties.Find')).toBe(false)
+          const party = await create(firstCall)
+          expect(party).toMatchObject({ name: 'Northline', kind: 'collective', accounts: 0 })
+          await expect(
+            firstCall('Create', {
+              name: 'Changed',
+              kind: 'collective',
+              requestId: 'fixture-Northline'
+            })
+          ).rejects.toMatchObject(failure('conflict'))
+          expect(
+            first.inputs.find(({ message }) => message.tag === 'Parties.Create')?.message.payload
+          ).toMatchObject({ name: 'Northline', kind: 'collective', requestId: 'fixture-Northline' })
+          return party
+        })
+        const { transport: second } = yield* mount()
+        const secondCall = yield* fromPromise(client)
+        yield* fromPromise(async () => {
+          expect(await secondCall('Get', { partyId: party.id })).toEqual(party)
+          await create(secondCall, 'Rei', 'person')
+          expect((await firstCall('Find', { limit: 1 })).total).toBe(2)
+          expect(first.counters().connections).toBe(1)
+          expect(second.counters().connections).toBe(1)
+          await Promise.resolve(first.document.close())
+          release()
+          expect((await secondCall('Find', { search: 'Rei' })).total).toBe(1)
+        })
+        const { transport: reload } = yield* mount()
+        yield* fromPromise(async () => {
+          expect(await (await client())('Get', { partyId: party.id })).toEqual(party)
+          expect(reload.counters().connections).toBe(1)
+        })
+
+        const { transport: hidden } = yield* mount('capture')
+        expect(yield* fromPromise(isPartyClientAvailable)).toBe(false)
+        const forged = yield* Effect.exit(
+          hidden.graph.capabilities.client['Parties.Create']({
+            name: 'Forged',
+            kind: 'person',
+            requestId: 'forged'
+          })
+        )
+        expect(Exit.isFailure(forged)).toBe(true)
+        expect(hidden.inputs.some(({ message }) => message.tag === 'Parties.Create')).toBe(true)
+
+        const other = second.graph.capabilities.client
+        const subscription = yield* other['Subscriptions.Resolve']({ url: instagram })
+        expect(subscription).toEqual({ exit: { _tag: 'Success', value: feed }, cuts: [] })
+        const transcript = yield* other['Transcript.GetCloudModels']({ dependencies: {} })
+        expect(transcript).toEqual({ exit: { _tag: 'Success', value: cloudModels }, cuts: [] })
+
+        yield* fromPromise(async () => {
+          expect((await secondCall('Find')).total).toBe(2)
+          await secondCall('Recovery', { action: 'backup' })
+          await stopPartyHost()
+          writeFileSync(join(f.root, 'parties.db'), 'synthetic corrupt sqlite')
+          f.boot()
+          await expect(secondCall('Status')).rejects.toMatchObject(failure('unavailable'))
+          expect(await second.runFoundation(second.document.calls.app.getPlatform)).toBe('linux')
+          expect(await second.facade.download.getQueueStatus()).toEqual({ active: 0, pending: 1 })
+          await secondCall('Recovery', { action: 'restore' })
+          expect((await secondCall('Find')).total).toBe(2)
+          expect(readFileSync(join(f.root, 'party-recovery', 'damaged.db'), 'utf8')).toBe(
+            'synthetic corrupt sqlite'
+          )
+          expect(await second.facade.download.getQueueStatus()).toEqual({ active: 0, pending: 1 })
+        })
+      })
+    )
+)
+
+it.effect(
+  'T5/P1/P3 promotes reported B after restart and opens B and C after clearing history',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const f = yield* fixture()
+        const { a, b, z, task } = instagramFixture(f)
+        const social = xFixture(f, a, z)
+        f.boot()
+        const { transport } = yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const party = await create(call)
+          const rei = await create(call, 'Rei', 'person')
+          await create(call, 'Sol', 'person')
+          f.complete(task)
+          for (const entry of social.tasks) {
+            f.complete(entry)
+          }
+          f.report(task, [a, b, b])
+          await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]))
+          expect(await refresh(call)).toMatchObject({ verified: 0, pending: 0 })
+          expect(f.hashes).toEqual([])
+          expect((await call('Library', { partyId: party.id })).total).toBe(0)
+          expect((await call('Profiles')).rows).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({ site: 'instagram', posts: 2, files: 2, owner: null }),
+              expect.objectContaining({ site: 'x', posts: 2, files: 2, owner: null })
+            ])
+          )
+          await f.restart()
+          expect(await settled(call)).toMatchObject({ verified: 0 })
+          expect(f.hashes).toEqual([])
+          expect(pendingPaths(f)).toEqual([a, b])
+          const preview = await link(call, party.id, [instagram, x])
+          expect(preview).toMatchObject({ changes: 2, files: 4, posts: 4 })
+          const page = await call('Library', { partyId: party.id })
+          expect(page).toMatchObject({ total: 3, next: null })
+          expect(page.rows.every(({ verified }) => verified)).toBe(true)
+          expect(page.rows.find(({ copies }) => copies === 2)).toMatchObject({ sourceCount: 2 })
+          const duplicate = page.rows.find(({ copies }) => copies === 2)
+          expect([a, social.copy]).toContain(duplicate.path)
+          const copies = await call('Details', {
+            ...request(party.id, duplicate),
+            section: 'copies'
+          })
+          expect(paths(copies)).toEqual([a, social.copy].sort())
+          expect(paths(page)).toEqual([duplicate.path, b, social.video].sort())
+          const firstPage = await call('Library', { partyId: party.id, limit: 1 })
+          expect(firstPage).toMatchObject({
+            total: 3,
+            rows: [page.rows[0]],
+            next: expect.any(String)
+          })
+          const rest = await call('Library', {
+            partyId: party.id,
+            limit: 2,
+            cursor: firstPage.next
+          })
+          expect(rest).toMatchObject({ total: 3, rows: page.rows.slice(1), next: null })
+          const bTile = byPath(page, b)
+          const bRequest = request(party.id, bTile)
+          const videoRequest = request(party.id, byPath(page, social.video))
+          expect(await call('OpenMedia', bRequest)).toMatchObject({
+            path: b,
+            taskId: null,
+            kind: 'image'
+          })
+          expect(await call('OpenMedia', videoRequest)).toMatchObject({
+            path: social.video,
+            taskId: 'soundcheck',
+            kind: 'video'
+          })
+          expect(await call('Verify', bRequest)).toEqual(bTile)
+          expect(pendingPaths(f)).toEqual([])
+          const mapped = await call('Mapped', { partyId: party.id })
+          expect(
+            mapped.rows.map(({ post, saved, coverage }) => [post, saved, coverage]).sort()
+          ).toEqual([
+            ['123', 1, 'saved'],
+            ['456', 1, 'saved'],
+            ['AfterHours', 0, 'missing'],
+            ['StageSet', 2, 'saved']
+          ])
+          const sources = await call('Sources', { partyId: party.id, state: 'supported' })
+          expect(paths(sources)).toEqual([a, b, social.copy, social.video].sort())
+          expect(byPath(sources, b).reason).toBe('source-context:reported-member')
+          expect((await call('Details', { ...bRequest, section: 'copies' })).rows).toMatchObject([
+            { path: b, available: true }
+          ])
+          await call('Judge', {
+            ...bRequest,
+            targetId: rei.id,
+            verdict: 'appears',
+            expected: 'unjudged',
+            expectedVersion: 0
+          })
+          expect((await call('Appearances', { partyId: rei.id })).rows).toMatchObject([{ path: b }])
+
+          expect(transport.trace.filter((entry) => entry[0] === 'host')).toEqual([])
+          await transport.facade.history.clearHistory()
+          f.clear()
+          await f.restart()
+          await refresh(call)
+          expect(f.tasks.size).toBe(0)
+          expect(await call('OpenMedia', bRequest)).toMatchObject({ path: b, taskId: null })
+          const playable = await call('OpenMedia', videoRequest)
+          expect(playable).toMatchObject({ path: social.video, taskId: null, kind: 'video' })
+          const url = new URL(toLocalFileSrc(playable.path))
+          expect(decodeURIComponent(url.pathname)).toBe(social.video)
+          expect(transport.trace.filter((entry) => entry[0] === 'host')).toEqual([
+            ['host', 'clearHistory']
+          ])
+          const [account] = await call('ResolveAccounts', { urls: [instagram] })
+          const { token } = await call('PreviewAccounts', {
+            action: 'unlink',
+            partyId: party.id,
+            accountId: account.accountId
+          })
+          await call('ApplyAccounts', { token })
+          await settled(call)
+          expect((await call('Library', { partyId: party.id })).total).toBe(2)
+          expect((await call('Appearances', { partyId: rei.id })).rows).toMatchObject([
+            { path: b, verdict: 'appears' }
+          ])
+          f.checkBytes()
+        })
+      })
+    )
+)
+
+for (const mode of ['no report', 'online removal', 'offline removal']) {
+  it.effect(`P1/P3 preserves only live member evidence after ${mode}`, () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const f = yield* fixture()
+        const { a, b, task } = instagramFixture(f)
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const party = await create(call)
+          f.complete(task)
+          if (mode !== 'no report') {
+            f.report(task, [a, b])
+            await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]))
+            if (mode === 'offline removal') {
+              await stopPartyHost()
+            }
+            f.clear()
+            if (mode === 'offline removal') {
+              f.boot()
+            }
+            await refresh(call)
+            f.report(task, [a, b], 'late-after-clear')
+          }
+          await refresh(call)
+          expect(f.hashes).toEqual([])
+          await link(call, party.id, [instagram])
+          const page = await call('Library', { partyId: party.id })
+          expect(paths(page)).toEqual(mode === 'no report' ? [a] : [])
+          expect(pendingPaths(f)).toEqual([])
+          const mapped = await call('Mapped', { partyId: party.id })
+          expect(mapped.rows.find(({ post }) => post === 'StageSet')).toMatchObject({
+            expected: 2,
+            saved: mode === 'no report' ? 1 : 0,
+            coverage: mode === 'no report' ? 'partial' : 'missing'
+          })
+          f.checkBytes()
+        })
+      })
+    )
+  )
+}
+
+it.effect(
+  'T6/P3 rejects a queued old report when a fresh dispatch reuses its task and attempt number',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const f = yield* fixture()
+        const { a, b, task } = instagramFixture(f)
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const party = await create(call)
+          f.complete(task)
+          await refresh(call)
+          // Delivery was live at callback entry. Replacement wins before the host's deferred staging.
+          f.report(task, [a, b], 'old-dispatch')
+          f.complete({ ...task, enteredStatusAt: 5, updatedAt: 5 })
+          await refresh(call)
+          expect(f.hashes).toEqual([])
+          await link(call, party.id, [instagram])
+          expect(paths(await call('Library', { partyId: party.id }))).toEqual([a])
+          expect(pendingPaths(f)).toEqual([])
+          f.checkBytes()
+        })
+      })
+    )
+)
+
+it.effect(
+  'T6 distinguishes source contexts and saved subscription fallback while indexing a category job',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const f = yield* fixture()
+        const { a, b, task } = instagramFixture(f)
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const party = await create(call)
+          const browserProfile = 'https://fansly.com/northline'
+          const browserFile = f.media('browser.jpg')
+          const manifestPath = `${browserFile}.manifest.json`
+          f.json('fansly-profiles', {
+            profileUrl: browserProfile,
+            username: 'northline',
+            state: 'complete',
+            updatedAt: 1,
+            pages: 1,
+            items: [{ id: '42', postId: '123', category: 'photos', state: 'available' }]
+          })
+          writeFileSync(
+            manifestPath,
+            JSON.stringify({ files: [browserFile], posts: 1, images: 1, videos: 0 })
+          )
+          await settled(call)
+          await link(call, party.id, [pinProfile, instagram, browserProfile])
+          f.complete(
+            completed('browser', `${browserProfile}/posts`, browserFile, {
+              options: { onlyFansProfile: browserProfile, onlyFansMediaId: '42' },
+              output: {
+                collectionSummary: {
+                  posts: 1,
+                  images: 1,
+                  videos: 0,
+                  downloaded: 1,
+                  existing: 0,
+                  failed: 0,
+                  totalSize: 1,
+                  reason: 'exhausted',
+                  manifestPath,
+                  startedAt: 1
+                }
+              }
+            })
+          )
+          f.subscriptions.set('saved-profile', parsePartyProfile(pinProfile))
+          const valid = { version: 1, site: 'pinterest', account: pinProfile, listing: 'pins' }
+          const contexts = [undefined, { ...valid, account: [] }, { ...valid, version: 2 }, valid]
+          const expected = [
+            [a, 'instagram-media-id:task-output'],
+            [b, 'instagram-media-id:reported-member'],
+            [browserFile, 'browser-media-id:browser-manifest']
+          ]
+          const uncertain = []
+          for (const subscription of [false, true]) {
+            for (const [index, sourceContext] of contexts.entries()) {
+              const id = 100 + index + (subscription ? 10 : 0)
+              const path = f.media(`pin-${id}.jpg`)
+              f.complete(
+                completed(`pin-${id}`, `https://www.pinterest.com/pin/${id}/`, path, {
+                  options: sourceContext === undefined ? undefined : { sourceContext },
+                  subscriptionId: subscription ? 'saved-profile' : undefined
+                })
+              )
+              if (index === 3) {
+                expected.push([path, 'source-context:task-output'])
+              } else if (subscription) {
+                // An edited subscription alone cannot establish historical ownership.
+                uncertain.push([path, 'subscription:task-output'])
+              }
+            }
+          }
+          const category = {
+            ...task,
+            input: {
+              ...task.input,
+              url: `${instagram}tagged/`,
+              options: {
+                ...task.input.options,
+                sourceContext: {
+                  version: 1,
+                  site: 'instagram',
+                  account: instagram,
+                  listing: 'tagged'
+                }
+              }
+            }
+          }
+          f.complete(category)
+          f.report(category, [b, b])
+          await refresh(call)
+          const sources = await call('Sources', { partyId: party.id, state: 'supported' })
+          expect(sources.rows.map(({ path, reason }) => [path, reason]).sort()).toEqual(
+            expected.sort()
+          )
+          const review = await call('Sources', { partyId: party.id, state: 'uncertain' })
+          expect(review.rows.map(({ path, reason }) => [path, reason]).sort()).toEqual(
+            uncertain.sort()
+          )
+          expect((await call('Library', { partyId: party.id })).total).toBe(5)
+          expect(f.hashes.map(({ path }) => path).sort()).toEqual(
+            [...expected, ...uncertain].map(([path]) => path).sort()
+          )
+          const rows = review.rows.map(({ id, version }) => ({ id, version }))
+          const attached = await call('ResolveSources', {
+            partyId: party.id,
+            action: 'attach',
+            rows
+          })
+          expect(attached.changed.sort()).toEqual(rows.map(({ id }) => id).sort())
+          await refresh(call)
+          expect((await call('Library', { partyId: party.id })).total).toBe(8)
+          expect((await call('Sources', { partyId: party.id, state: 'uncertain' })).total).toBe(0)
+          f.checkBytes()
+        })
+      })
+    )
+)
+
+it.effect('a burst of completions during debounce requires a single queue scan', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { task } = instagramFixture(f)
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        await settled(call)
+        const initial = f.scans()
+        for (let index = 0; index < 5; index++) {
+          f.complete({ ...task, id: `completion-${index}` })
+        }
+        await settled(call)
+        expect(f.scans() - initial).toBe(1)
+        f.checkBytes()
+      })
+    })
+  )
+)
+
+it.effect('P1 keeps one observation per member when replaying a promoted gallery', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { a, b, task } = instagramFixture(f)
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        f.complete(task)
+        f.report(task, [a, b, b])
+        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]))
+        await refresh(call)
+        await link(call, partyId, [instagram])
+        const sourcePaths = async () =>
+          paths(await call('Sources', { partyId, state: 'supported' }))
+        expect(await sourcePaths()).toEqual([a, b])
+        await f.restart()
+        expect(await refresh(call)).toMatchObject({ partial: false })
+        expect(await sourcePaths()).toEqual([a, b])
+        f.report(task, [a, b, b])
+        expect(await refresh(call)).toMatchObject({ partial: false })
+        expect(await sourcePaths()).toEqual([a, b])
+        expect(pendingPaths(f)).toEqual([])
+        f.complete({ ...task, enteredStatusAt: task.enteredStatusAt + 1 })
+        expect(await refresh(call)).toMatchObject({ partial: true })
+        expect(await sourcePaths()).toEqual([a, b])
+        f.checkBytes()
+      })
+    })
+  )
+)
+
+it.effect(
+  'round-trips reference, exclusion, correction and recovery operations through the Parties codec',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const f = yield* fixture()
+        const { a, task } = instagramFixture(f)
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const { id: partyId } = await create(call)
+          f.complete(task)
+          await refresh(call)
+          await link(call, partyId, [instagram])
+          const query = { partyId }
+          const identity = request(partyId, byPath(await call('Library', query), a))
+          const [origin] = (await call('Sources', { partyId, state: 'supported' })).rows
+          expect(
+            await call('ResolveSources', {
+              partyId,
+              action: 'dismiss',
+              rows: [{ id: origin.id, version: origin.version }]
+            })
+          ).toMatchObject({ changed: [], skipped: [origin.id], conflicted: [] })
+
+          await call('SetReference', { ...identity, action: 'cover' })
+          expect(await call('Get', query)).toMatchObject({ cover: a, references: 1 })
+          expect(await call('Unavailable', query)).toMatchObject({ total: 0, rows: [] })
+          await call('SetExcluded', { ...identity, excluded: true })
+          expect((await call('Library', query)).total).toBe(0)
+          expect((await call('Exclusions', query)).rows).toMatchObject([
+            { path: a, excluded: true }
+          ])
+          await call('SetExcluded', { ...identity, excluded: false })
+          expect((await call('Exclusions', query)).total).toBe(0)
+
+          expect(await call('Recovery', { action: 'backup' })).toMatchObject({ backup: true })
+          await settled(call)
+          const impact = await call('PreviewForget', { ...identity, section: 'copies' })
+          expect(impact).toMatchObject({
+            copies: 1,
+            sources: 1,
+            references: 1,
+            judgments: 0,
+            rows: [{ path: a }]
+          })
+          await call('Forget', { token: impact.token })
+          await settled(call)
+          expect((await call('Library', query)).total).toBe(0)
+          const ignores = await call('ListIgnores')
+          expect(ignores.rows).toMatchObject([
+            { id: expect.any(String), prefix: expect.stringMatching(/^[a-f0-9]{12}$/) }
+          ])
+          expect(ignores.total).toBe(1)
+          await call('ClearIgnore', { id: ignores.rows[0].id, revision: ignores.revision })
+          await settled(call)
+          expect((await call('ListIgnores')).total).toBe(0)
+          expect((await call('Library', query)).rows).toMatchObject([
+            { path: a, reference: false, excluded: false }
+          ])
+          f.checkBytes()
+        })
+      })
+    )
+)
+
+it.effect('P3 a managed restore keeps only reports owned by live completions in the primary', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { a, b, z, task } = instagramFixture(f)
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        await refresh(call)
+        await call('Recovery', { action: 'backup' })
+        await settled(call)
+        const stale = { ...task, id: 'reused' }
+        const removed = { ...task, id: 'gone' }
+        for (const entry of [task, stale, removed]) {
+          f.complete(entry)
+          f.report(entry, entry === task ? [a, b] : [z])
+        }
+        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b, z, z]))
+        // Neither removal delivers an event. The restore must consult live queue state.
+        f.tasks.set(stale.id, { ...stale, enteredStatusAt: 9, updatedAt: 9 })
+        f.tasks.delete(removed.id)
+        await call('Recovery', { action: 'restore' })
+        await settled(call)
+        expect(pendingPaths(f)).toEqual([a, b])
+        expect(f.hashes).toEqual([])
+        await f.restart()
+        await settled(call)
+        await link(call, partyId, [instagram])
+        expect(paths(await call('Library', { partyId }))).toEqual([a, b])
+        expect(pendingPaths(f)).toEqual([])
+        f.checkBytes()
+      })
+    })
+  )
+)
+
+it.effect('P3 an unlinked report cannot attribute a same-size replacement to its post', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { a, b, task } = instagramFixture(f)
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        f.complete(task)
+        f.report(task, [a, b])
+        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]))
+        await refresh(call)
+        expect(f.hashes).toEqual([])
+        writeFileSync(`${b}.tmp`, 'stage X')
+        renameSync(`${b}.tmp`, b)
+        await refresh(call)
+        await link(call, partyId, [instagram])
+        expect(paths(await call('Library', { partyId }))).toEqual([a])
+        expect(paths(await call('Sources', { partyId, state: 'supported' }))).toEqual([a])
+        expect(f.hashes.map(({ path }) => path)).toEqual([a])
+        expect((await call('Status')).partial).toBe(true)
+        f.clear()
+        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([]))
+        expect(readFileSync(b, 'utf8')).toBe('stage X')
+      })
+    })
+  )
+)
+
+it.effect(
+  'C9 runs only explicit selections serially, cancels an active listing and exports local evidence',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const started = []
+        let finalized = 0
+        const f = yield* fixture((job) => {
+          started.push(job.listing)
+          if (job.listing === 'followers') {
+            return Stream.make(
+              { type: 'follow', account: { handle: 'listener', native: '7' } },
+              { type: 'end', status: 'observed', count: 1, reason: null }
+            )
+          }
+          return Stream.fromEffect(Effect.never).pipe(
+            Stream.ensuring(
+              Effect.sync(() => {
+                finalized++
+              })
+            )
+          )
+        })
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const { id: partyId } = await create(call)
+          await refresh(call)
+          await link(call, partyId, [instagram])
+          const [{ accountId }] = await call('ResolveAccounts', { urls: [instagram] })
+          const history = async () => (await call('Collections', { partyId })).rows
+          const selected = {
+            partyId,
+            accountId,
+            requestId: 'selection-1',
+            listings: ['posts', 'followers']
+          }
+          expect(await history()).toEqual([])
+          expect(started).toEqual([])
+          await call('Collect', selected)
+          await call('Collect', selected)
+          await vi.waitFor(() => expect(started).toEqual(['posts']))
+          const rows = await history()
+          expect(rows).toHaveLength(2)
+          const pending = rows.find((row) => row.listing === 'posts')
+          expect(pending.status).toBe('running')
+          expect(rows.find((row) => row.listing === 'followers').status).toBe('queued')
+          await expect(
+            call('CancelCollection', { partyId: 'other', id: pending.id })
+          ).rejects.toMatchObject(failure('changed'))
+          await call('CancelCollection', { partyId, id: pending.id })
+          await vi.waitFor(async () => {
+            expect((await history()).find((row) => row.listing === 'followers')).toMatchObject({
+              count: 1,
+              status: 'observed'
+            })
+          })
+          expect(finalized).toBe(1)
+          expect(started).toEqual(['posts', 'followers'])
+          const page = await call('SocialEvidence', {
+            partyId,
+            accountId,
+            section: 'followers',
+            search: '@listener'
+          })
+          expect(page.total).toBe(1)
+          expect(page.rows[0]).toMatchObject({ account: 'listener', kind: 'followers' })
+          const exported = await call('ExportGraph')
+          const graph = JSON.parse(readFileSync(join(f.root, 'graph.jsonld'), 'utf8'))
+          expect(exported).toEqual({ saved: true, nodes: graph['@graph'].length })
+          expect(graph['@graph'].some((row) => row.handle === 'listener')).toBe(true)
+          expect(JSON.stringify(graph)).not.toContain(f.root)
+          await call('Collect', {
+            ...selected,
+            requestId: 'selection-2',
+            listings: ['posts', 'following']
+          })
+          await vi.waitFor(() => expect(started).toEqual(['posts', 'followers', 'posts']))
+          await f.restart()
+          await settled(call)
+          expect(finalized).toBe(2)
+          expect((await history()).filter((row) => row.status === 'cancelled')).toHaveLength(3)
+          expect(started).toEqual(['posts', 'followers', 'posts'])
+          expect(f.tasks.size).toBe(0)
+        })
+      })
+    )
+)
+
+it.effect(
+  'C11 a restriction stops remaining listings on the site, including a queued comment job',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const started = []
+        const f = yield* fixture((job) => {
+          started.push(job.listing)
+          return Stream.make({ type: 'end', status: 'unavailable', count: 0, reason: 'challenge' })
+        })
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const { id: partyId } = await create(call)
+          await refresh(call)
+          await link(call, partyId, [instagram])
+          const [{ accountId }] = await call('ResolveAccounts', { urls: [instagram] })
+          await call('Collect', {
+            partyId,
+            accountId,
+            requestId: 'restricted',
+            listings: ['comments', 'posts', 'highlights']
+          })
+          await vi.waitFor(async () => {
+            const { rows } = await call('Collections', { partyId })
+            expect(rows).toHaveLength(3)
+            for (const row of rows) {
+              expect(row).toMatchObject({ status: 'unavailable', reason: 'challenge', count: 0 })
+            }
+          })
+          expect(started).toEqual(['posts'])
+        })
+      })
+    )
+)

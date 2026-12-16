@@ -40,6 +40,13 @@ exports[`Instagram enqueue cap/get/add/settlement microtasks and exact task payl
           "settings": {
             "proxy": "http://proxy.invalid",
           },
+          "sourceContext": {
+            "account": "https://www.instagram.com/fixture/",
+            "listing": "highlights",
+            "post": "highlights-one",
+            "site": "instagram",
+            "version": 1,
+          },
           "type": "video",
         },
         "thumbnail": undefined,
@@ -79,6 +86,13 @@ exports[`Instagram enqueue cap/get/add/settlement microtasks and exact task payl
           "galleryDlFilenameTemplate": "{date:%Y-%m-%d}_{media_id}.{extension}",
           "settings": {
             "proxy": "http://proxy.invalid",
+          },
+          "sourceContext": {
+            "account": "https://www.instagram.com/fixture/",
+            "listing": "posts",
+            "post": "posts-one",
+            "site": "instagram",
+            "version": 1,
           },
           "type": "video",
         },
@@ -147,6 +161,12 @@ exports[`social download exact task payload and Promise markers; duplicate categ
             "media": "images",
             "scope": "post",
             "slideshowAudio": false,
+          },
+          "sourceContext": {
+            "account": "https://x.com/fixture",
+            "listing": "tweets",
+            "site": "x",
+            "version": 1,
           },
           "sourceMediaKind": "image",
         },

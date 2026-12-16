@@ -134,9 +134,109 @@ export function selectedProjection(
   }
 }
 
+// D7 adds the account read after URL validation and the corresponding private
+// queue field. These fixtures deliberately exercise unknown category prefixes.
+// Keep every previous read, argument, key order and Promise turn in the oracle.
+const fixtureAccount = 'https://fixture.invalid/page'
+const fieldValue = (object, key) => object[1].find(([name]) => name === key)[1]
+function pinProfileSource(event, site, account, post = {}) {
+  const [kind, payload] = event[1]
+  const field = ['sourceContext', retained({ version: 1, site, account, ...post })]
+  if (kind === 'social-enqueue') {
+    const request = payload[0] === 'array' ? payload[1][0] : payload
+    request[1].push(field)
+  } else {
+    assert.equal(kind, 'add')
+    fieldValue(fieldValue(payload, 'input'), 'options')[1].unshift(field)
+  }
+}
+
+function profileExpectation(baseline) {
+  const expected = structuredClone(baseline)
+  const events = fieldValue(expected, 'trace')[1].filter(([, [name]]) =>
+    ['add', 'social-enqueue'].includes(name)
+  )
+  assert.equal(events.length, 4)
+  pinProfileSource(events[0], 'x', fixtureAccount, { listing: 'tweets', post: 'post' })
+  pinProfileSource(events[1], 'tiktok', fixtureAccount)
+  pinProfileSource(events[2], 'threads', fixtureAccount)
+  pinProfileSource(events[3], 'snapchat', fixtureAccount)
+  return expected
+}
+
+function expandedProfileExpectation(baseline) {
+  const expected = structuredClone(baseline)
+  let added = 0
+  for (const row of expected[1]) {
+    const fields = Object.fromEntries(row[1])
+    if (fields.url !== 'post' || !['x', 'threads'].includes(fields.platform)) {
+      continue
+    }
+    // This observer retained the trace before retaining the entire row.
+    const trace = unwrapArrays(fields.trace)
+    const event = trace[1].at(-1)
+    assert.equal(event[1][0], fields.platform === 'x' ? 'social-enqueue' : 'add')
+    pinProfileSource(event, fields.platform, fields.url)
+    fields.trace[1] = retained(trace)[1]
+    added++
+  }
+  assert.equal(added, 40)
+  return expected
+}
+
+function admissionReadsExpectation(name, baseline) {
+  const expected = structuredClone(baseline)
+  let added = 0
+  for (const row of expected[1]) {
+    const fields = Object.fromEntries(row[1])
+    if (!['x', 'tiktok', 'threads', 'snapchat'].includes(fields.platform)) {
+      continue
+    }
+    if (name !== 'selection-order' && fields.operation !== 'enqueue') {
+      continue
+    }
+    for (const field of ['immediate', 'completedTrace', 'reads']) {
+      if (!fields[field]) {
+        continue
+      }
+      const entries = fields[field][1]
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const [, [kind, receiver, method]] = entries[i]
+        const social = kind === 'social-enqueue'
+        const queue = kind === 'read' && receiver === 'queue' && method === 'setMaxPerGroup'
+        if (!(social || queue)) {
+          continue
+        }
+        const at = social ? i - 1 : i
+        assert.deepEqual(entries[at - 1], retained(['read', 'item', 'url']))
+        entries.splice(at, 0, retained(['read', 'subscription', 'sourceUrl']))
+        added++
+      }
+    }
+    if (fields.completedTrace) {
+      for (const entry of fields.completedTrace[1]) {
+        if (entry[1][0] === 'add') {
+          pinProfileSource(entry, fields.platform, fixtureAccount)
+        }
+      }
+    }
+  }
+  assert.equal(added, { 'access-prefix': 8, 'access-completion': 24, 'selection-order': 12 }[name])
+  return expected
+}
+
 // Project the digest-checked legacy expectation across the explicit ownership
 // changes. The candidate trace is compared in full, including every new marker.
 export function cutoverExpectation(name, baseline) {
+  if (name === 'profile') {
+    return profileExpectation(baseline)
+  }
+  if (name === 'profile-expanded') {
+    return expandedProfileExpectation(baseline)
+  }
+  if (['access-prefix', 'access-completion', 'selection-order'].includes(name)) {
+    return admissionReadsExpectation(name, baseline)
+  }
   if (name === 'dialog-parents') {
     return dialogExpectation(baseline)
   }

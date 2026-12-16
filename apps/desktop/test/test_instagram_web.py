@@ -45,6 +45,20 @@ def highlight(identifier='1'):
 
 
 class TestInstagramWeb(unittest.TestCase):
+    def test_party_count_excludes_only_disabled_music_without_changing_gallery_files(self):
+        ie = object.__new__(VidBeeInstagramPostsExtractor)
+        files = [{"media_id": "1"}, {"media_id": "2", "video_url": "video"},
+                 {"media_id": "3", "audio_url": "music"}]
+        for audio, previews, expected in [(False, False, 2), (True, False, None), (False, True, None)]:
+            with self.subTest(audio=audio, previews=previews):
+                ie.config = {"audio": audio, "previews": previews}.get
+                parsed = {"_files": list(files), "count": 3}
+                with patch('instagram_web.InstagramPostsExtractor._parse_post', return_value=parsed):
+                    result = ie._parse_post({})
+                self.assertEqual(result.get("vidbee_visual_count"), expected)
+                self.assertEqual(result["count"], 3)
+                self.assertEqual(result["_files"], files)
+
     def test_all_profile_categories_preserve_session_csrf(self):
         for cls, path in [
             (VidBeeInstagramPostExtractor, 'p/FIXTURE/'),

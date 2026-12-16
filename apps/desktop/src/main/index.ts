@@ -19,6 +19,7 @@ import {
 } from '../shared/utils/format-preferences'
 import { configureLogger } from './config/logger-config'
 import { services } from './ipc'
+import { partyHandlers } from './ipc/PartyRpc.layer'
 import { startFoundationTransport } from './legacy/foundation-boot'
 import { publishFoundationKernel } from './legacy/foundation-events'
 import { registerFoundationWindow } from './legacy/foundation-windows'
@@ -41,8 +42,10 @@ import {
   PROGRESS_IPC_INTERVAL_MS
 } from './lib/ipc-coalescer'
 import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
+import { makePartyDesktop } from './lib/legacy/PartyDesktop.driver'
 import * as subscriptionApp from './lib/legacy/SubscriptionOwner.entry'
 import * as transcriptApp from './lib/legacy/TranscriptOwner.entry'
+import { partyQueueReady, startPartyHost, stopPartyHost } from './lib/parties/PartyHost.entry'
 import { stopPlayerHost } from './lib/player-host'
 import {
   installPrivilegedSchemeCollector,
@@ -1112,8 +1115,17 @@ app.whenReady().then(async () => {
     desktopSubscriptions === undefined
       ? undefined
       : subscriptionApp.makeDesktopSubscriptionHandlers(desktopSubscriptions),
-    desktopSubscriptions === undefined ? undefined : transcriptApp.makeDesktopTranscriptHandlers()
+    desktopSubscriptions === undefined ? undefined : transcriptApp.makeDesktopTranscriptHandlers(),
+    desktopSubscriptions === undefined
+      ? undefined
+      : {
+          handlers: partyHandlers,
+          stop: stopPartyHost
+        }
   )
+  if (desktopSubscriptions !== undefined) {
+    startPartyHost(makePartyDesktop(app.getPath('userData')))
+  }
 
   const ffmpegInitialization = initializeOptionalTool({
     initialize: () => ffmpegManager.initialize(),
@@ -1163,6 +1175,9 @@ app.whenReady().then(async () => {
     subscribeTranscriptBroadcasts()
     startIdleMinimalModelFill()
     isTaskQueueReady = true
+    if (desktopSubscriptions !== undefined) {
+      partyQueueReady()
+    }
     handleMediaArgv(process.argv)
     void flushPendingMediaImports()
   } catch (err) {

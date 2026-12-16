@@ -65,6 +65,7 @@ import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { buildTranscriptPlaybackInput } from '../../lib/transcript-playback-source'
 import { flyCoverToPlaylistButton } from '../../lib/transcript-playlist-fly'
+import { PartyHistoryNotice } from '../../pages/parties/PartyShortcuts'
 import type { DownloadRecord } from '../../store/downloads'
 import {
   addDownloadAtom,
@@ -832,6 +833,7 @@ export function UnifiedDownloadHistory({
             <DialogHeader>
               <DialogTitle>{confirmContent.title}</DialogTitle>
               <DialogDescription>{confirmContent.description}</DialogDescription>
+              {confirmAction && <PartyHistoryNotice />}
             </DialogHeader>
             {confirmAction?.type === 'delete-selected' && (
               <div className="flex items-center space-x-2">

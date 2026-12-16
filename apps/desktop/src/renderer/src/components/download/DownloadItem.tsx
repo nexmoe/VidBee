@@ -155,6 +155,7 @@ interface DownloadItemProps {
   isSelected?: boolean
   isTabStop?: boolean
   selectionActive?: boolean
+  partyMenuItem?: ReactNode
   selectionContextMenu?: ReactNode
   onToggleSelect?: (id: string, modifiers?: DownloadSelectionModifiers) => void
 }
@@ -188,6 +189,7 @@ export function DownloadItem({
   isSelected = false,
   isTabStop = true,
   selectionActive = false,
+  partyMenuItem,
   selectionContextMenu,
   onToggleSelect
 }: DownloadItemProps) {
@@ -1340,6 +1342,7 @@ export function DownloadItem({
             canResumeDownload={canResumeDownload}
             canRetry={canRetry}
             canShowOpenFolder={showOpenFolderAction}
+            extraItems={partyMenuItem}
             isInProgressStatus={isInProgressStatus}
             onAddToPlaylist={handleAddToPlaylist}
             onCancel={() => {

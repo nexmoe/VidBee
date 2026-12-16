@@ -227,8 +227,15 @@ describe('Instagram highlight downloads', () => {
       customDownloadPath: path.join('/downloads', 'Instagram', 'vidbee', 'Highlights'),
       galleryDlBaseDirectory: path.join('/downloads', 'Instagram', 'vidbee'),
       galleryDlDirectorySegments: ['Highlights', '{highlight_title}'],
-      galleryDlDirectoryTemplate: path.join('/downloads', 'Instagram', 'vidbee', 'Highlights')
+      galleryDlDirectoryTemplate: path.join('/downloads', 'Instagram', 'vidbee', 'Highlights'),
+      sourceContext: {
+        version: 1,
+        site: 'instagram',
+        account: 'https://www.instagram.com/vidbee/',
+        listing: 'highlights'
+      }
     })
+    expect(add.mock.calls[0]?.[0].input.options.sourceContext).not.toHaveProperty('post')
   })
 })
 

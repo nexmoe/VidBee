@@ -45,6 +45,7 @@ export const makeBridgeConnection = Effect.fn("DesktopRpcConnection.make")(funct
   const result: DesktopRpcConnection["Service"] = {
     session: connection.session,
     transcriptMounted: connection.transcript === true,
+    partiesMounted: connection.parties === true,
     listen: (receive) =>
       Effect.acquireRelease(
         Effect.sync(() => {

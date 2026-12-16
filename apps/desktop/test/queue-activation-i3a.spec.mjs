@@ -27,6 +27,8 @@ import {
   DesktopQueuePolicy
 } from '../src/main/lib/DesktopQueueHost.model.ts'
 import { DesktopQueueHost } from '../src/main/lib/DesktopQueueHost.service.ts'
+import * as GalleryReports from '../src/main/lib/parties/GalleryReports.ts'
+import * as PartyFilesNode from '../src/main/lib/parties/PartyFilesNode.ts'
 
 // Same I/O fixture as I1; the queue, cap policies, SQL adapter and attachment are real.
 const scratch = resolve('.cache/i3a/queue')
@@ -222,6 +224,8 @@ const baseHost = (objects, supplied = {}, revision = 'f28d553c', sourceOverride 
   const nativeRequire = createRequire(import.meta.url)
   const modules = {
     '../settings.compatibility': { settingsManager: objects.settings },
+    './parties/GalleryReports': GalleryReports,
+    './parties/PartyFilesNode': PartyFilesNode,
     electron: { app: objects.paths },
     '@vidbee/task-queue-legacy/source-admission': { SourceAdmission: LegacyAdmission },
     ...supplied

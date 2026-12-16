@@ -27,6 +27,7 @@ import {
   type InstagramProfileInspection,
   planPlaylistDownloadOrder,
   playlistEntryGroupKey,
+  sourceContextOptions as profileSourceOptions,
   resolveDownloadTaskKind,
   shouldUseGalleryDl
 } from '@vidbee/downloader-core'
@@ -160,6 +161,10 @@ const hydrateMediaDownloadMetadata = async (options: DownloadOptions): Promise<D
     ? hydrateDownloadMetadata(options)
     : options
 
+// Only saved-profile admission can attach this evidence. A renderer-provided
+// option with the same spelling must never act as an account assertion.
+const savedProfileSource = Symbol('saved profile source')
+
 const buildTaskInput = (id: string, options: DownloadOptions): TaskInput => {
   const settings = settingsManager.getAll()
   const downloadPath = options.customDownloadPath?.trim() || settings.downloadPath || ''
@@ -214,6 +219,7 @@ const buildTaskInput = (id: string, options: DownloadOptions): TaskInput => {
       viewCount: options.viewCount,
       duration: options.duration,
       selectedFormat: options.selectedFormat,
+      ...(savedProfileSource in options ? profileSourceOptions(options[savedProfileSource]) : {}),
       batchId: options.batchId,
       batchKind: options.batchId ? 'social-media' : undefined,
       batchTitle: options.batchTitle,
@@ -270,9 +276,17 @@ class DownloadFacade extends EventEmitter {
     }
     const batchId = `social_profile_${randomUUID()}`
     const batchTitle = `@${profile.owner}`
+    const sourceFor = (post: string) => ({
+      version: 1,
+      site: profile.platform,
+      account: profile.profileUrl,
+      listing: category,
+      post
+    })
     // Only X and TikTok posts are `social-media` tasks; every other platform's
     // post URL routes itself through the host executor.
     if (profile.platform !== 'x' && profile.platform !== 'tiktok') {
+      const savedOptions = (post: string) => ({ [savedProfileSource]: sourceFor(post) })
       this.subscribeOnce()
       await startDesktopTaskQueue()
       for (const [index, item] of items.entries()) {
@@ -285,6 +299,7 @@ class DownloadFacade extends EventEmitter {
             singleVideo: !shouldUseGalleryDl(item.url) && item.videos > 0,
             title: item.title,
             customDownloadPath: destination,
+            ...savedOptions(item.id),
             batchId,
             batchTitle,
             batchOrder: index
@@ -300,6 +315,7 @@ class DownloadFacade extends EventEmitter {
         {
           url: item.url,
           customDownloadPath: destination,
+          ...profileSourceOptions(sourceFor(item.id)),
           settings: toSharedSettings(settingsManager.getAll())
         },
         { id: batchId, title: batchTitle, order: index }

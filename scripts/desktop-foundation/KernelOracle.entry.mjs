@@ -319,9 +319,31 @@ async function gallery(old, mode) {
   trace.push(["args", api.getRuntimeArgs({ browserForCookies: "chrome" }, "https://fixture.invalid")]);
   return JSON.parse(JSON.stringify(trace));
 }
+// Existing files get a read-only receipt. Pin that one extra hook without
+// changing any other argument, lookup, or observer in the frozen trace.
+function withSavedFileInspection(trace, resources = "/fixture/resources") {
+  const source = `${resources}/gallery-dl-extractors/source_metadata.py`;
+  const tag = { name: "python", event: "after", function: `${source}:tag` };
+  const inspect = { name: "python", event: "skip", function: `${source}:inspect_saved` };
+  const original = `extractor.postprocessors=${JSON.stringify([tag])}`;
+  const expected = structuredClone(trace);
+  const rows = expected.filter(
+    ([method, status]) => method === "args" || (method === "getRuntimeArgs" && status === "return")
+  );
+  assert.equal(rows.length, 1);
+  const args = rows[0].at(-1);
+  assert.equal(args.filter((arg) => arg === original).length, 1);
+  args[args.indexOf(original)] = `extractor.postprocessors=${JSON.stringify([tag, inspect])}`;
+  return expected;
+}
 for (const mode of ["bundled", "permission", "lookup", "override"])
-  it(`gallery discovery matches frozen original: ${mode}`, async () =>
-    assert.deepEqual(await gallery(false, mode), await gallery(true, mode)));
+  it(`gallery discovery matches frozen original: ${mode}`, async () => {
+    const actual = await gallery(false, mode);
+    const frozen = await gallery(true, mode);
+    // System lookup resolves metadata from the packaged resource directory.
+    const resources = mode === "lookup" ? "/ship" : "/fixture/resources";
+    assert.deepEqual(actual, withSavedFileInspection(frozen, resources));
+  });
 function ytdlp(old, runtime) {
   const trace = [];
   const original = Error("wrapper sentinel");
@@ -673,7 +695,7 @@ async function receiverConventions(old) {
   return JSON.parse(JSON.stringify(trace));
 }
 it("legacy binary facade retains receiver and constructor conventions", async () =>
-  assert.deepEqual(await receiverConventions(false), await receiverConventions(true)));
+  assert.deepEqual(await receiverConventions(false), withSavedFileInspection(await receiverConventions(true))));
 
 const turns = async (count) => {
   for (let index = 0; index < count; index++) await new Promise((resolve) => setImmediate(resolve));

@@ -1,4 +1,4 @@
-import { shouldUseGalleryDl } from "@vidbee/downloader-core";
+import { shouldUseGalleryDl, sourceContextOptions } from "@vidbee/downloader-core";
 import { isMappedProfilePostUrl } from "@vidbee/downloader-core/mapped-profile-source";
 import { planPlaylistDownloadOrder, playlistEntryGroupKey } from "@vidbee/downloader-core/playlist-plan";
 import * as Arr from "effect/Array";
@@ -14,6 +14,7 @@ import type { resolveDownloadTaskKind } from "@vidbee/downloader-core";
 import type { DownloadRuntimeSettings } from "@vidbee/downloader-core/Download.model";
 import type { SocialMappedProfile } from "@vidbee/downloader-core/ProfilePersistence.model";
 import type { resolveSocialSource, SocialMediaOptions } from "@vidbee/downloader-core/social-media";
+import type { SocialMediaDownloadRequest } from "@vidbee/downloader-core/social-media-service";
 import type { Task, TaskStatus } from "@vidbee/task-queue/Task.model";
 import type { AddTaskRequest } from "@vidbee/task-queue/TaskQueue.model";
 import type {
@@ -22,7 +23,6 @@ import type {
   PlaylistDownloadResult,
   PlaylistInfo,
 } from "../../shared/types/index.js";
-import type { SocialRequest } from "./Downloads.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 import type { applyAutoVideoDownloadPath } from "./path-resolver.js";
 
@@ -1309,7 +1309,7 @@ const downloadSavedProfileTasksWith = Effect.fnUntraced(function* <E, F extends 
   },
   host: SavedProfileAdmissionHost,
   acquireSocial: () => (
-    request: Pick<SocialRequest, "url" | "customDownloadPath" | "settings">,
+    request: Pick<SocialMediaDownloadRequest, "url" | "customDownloadPath" | "settings" | "sourceContext">,
     batch: { readonly id: string; readonly title: string; readonly order: number }
   ) => Effect.Effect<{ readonly ids: ReadonlyArray<string> }, E>,
   failure: ControlFailureMapper<F>
@@ -1331,6 +1331,14 @@ const downloadSavedProfileTasksWith = Effect.fnUntraced(function* <E, F extends 
     return selected;
   });
   const batch = yield* sync(() => ({ id: `social_profile_${host.uuid()}`, title: `@${profile.owner}` }));
+  const sourceFor = (post: string) =>
+    sourceContextOptions({
+      version: 1,
+      site: profile.platform,
+      account: profile.profileUrl,
+      listing: input.category,
+      post,
+    });
   if (profile.platform !== "x" && profile.platform !== "tiktok") {
     yield* sync(host.restore);
     yield* adopt(operation, () => host.start());
@@ -1338,18 +1346,23 @@ const downloadSavedProfileTasksWith = Effect.fnUntraced(function* <E, F extends 
       const id = yield* sync(host.uuid);
       yield* adopt(operation, () => {
         const add = host.acquireAdd();
+        const taskInput = host.buildInput(id, {
+          url: item.url,
+          type: "video",
+          singleVideo: !shouldUseGalleryDl(item.url) && item.videos > 0,
+          title: item.title,
+          customDownloadPath: input.destination,
+          batchId: batch.id,
+          batchTitle: batch.title,
+          batchOrder: index,
+        });
+        const source = sourceFor(item.id);
         return add({
           id,
-          input: host.buildInput(id, {
-            url: item.url,
-            type: "video",
-            singleVideo: !shouldUseGalleryDl(item.url) && item.videos > 0,
-            title: item.title,
-            customDownloadPath: input.destination,
-            batchId: batch.id,
-            batchTitle: batch.title,
-            batchOrder: index,
-          }),
+          input:
+            source.sourceContext === undefined
+              ? taskInput
+              : { ...taskInput, options: { ...taskInput.options, ...source } },
           priority: host.priority,
         });
       });
@@ -1365,6 +1378,7 @@ const downloadSavedProfileTasksWith = Effect.fnUntraced(function* <E, F extends 
           url: item.url,
           customDownloadPath: input.destination,
           settings: host.runtimeSettings(),
+          ...sourceFor(item.id),
         },
         { ...batch, order: index }
       )
@@ -1397,7 +1411,7 @@ export const downloadSavedProfileTasks = Effect.fnUntraced(function* <E>(
   },
   host: SavedProfileAdmissionHost,
   acquireSocial: () => (
-    request: Pick<SocialRequest, "url" | "customDownloadPath" | "settings">,
+    request: Pick<SocialMediaDownloadRequest, "url" | "customDownloadPath" | "settings" | "sourceContext">,
     batch: { readonly id: string; readonly title: string; readonly order: number }
   ) => Effect.Effect<{ readonly ids: ReadonlyArray<string> }, E>
 ) {
@@ -1424,7 +1438,7 @@ export const downloadSavedProfileTasksRaw = Effect.fnUntraced(function* <E>(
   },
   host: SavedProfileAdmissionHost,
   acquireSocial: () => (
-    request: Pick<SocialRequest, "url" | "customDownloadPath" | "settings">,
+    request: Pick<SocialMediaDownloadRequest, "url" | "customDownloadPath" | "settings" | "sourceContext">,
     batch: { readonly id: string; readonly title: string; readonly order: number }
   ) => Effect.Effect<{ readonly ids: ReadonlyArray<string> }, E>
 ) {

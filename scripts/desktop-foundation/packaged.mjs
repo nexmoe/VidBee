@@ -445,5 +445,24 @@ await io.writeFile(path.join(work, 'build.json'), JSON.stringify({ appAsarSha256
 await io.writeFile(path.join(work, 'actual.json'), JSON.stringify(observations, null, 2))
 if (args.includes('--record')) await fs.writeFile(expected, JSON.stringify(observations, null, 2) + '\n')
 else if(args.includes('--bindings')) {const proof=observations.fresh;if(proof?.failure||!proof?.assessment?.ok){process.stderr.write(`Binding observer rejected the package: ${JSON.stringify({failure:proof?.failure,failures:proof?.assessment?.failures},null,2)}\nevidence ${work}\n`);process.exit(1)}}
-else if(!args.includes('--downloads-characterization') && option('--only-profile')!=='loggingEnabled') {const oracle=JSON.parse(await fs.readFile(expected,'utf8'));assert.deepEqual(observations,option('--only-profile')?{[option('--only-profile')]:oracle[option('--only-profile')]}:oracle)}
+else if(!args.includes('--downloads-characterization') && option('--only-profile')!=='loggingEnabled') {
+  const oracle = JSON.parse(await fs.readFile(expected, 'utf8'))
+  if (args.includes('--parties')) {
+    // Assert exactly the new rail row in the two screens and the captured
+    // kernel race. Keep every other character of the frozen oracles.
+    let changes = 0
+    const withParties = text => {
+      assert.equal(text.split('Subscribe\nTools').length, 2)
+      changes++
+      return text.replace('Subscribe\nTools', 'Subscribe\nParties\nTools')
+    }
+    for (const profile of Object.values(oracle)) {
+      for (const screen of profile.screens ?? []) screen.displayedText = withParties(screen.displayedText)
+      const race = profile.packagedEvents?.kernel?.raced
+      if (race?.body) race.body = withParties(race.body)
+    }
+    assert.equal(changes, 27)
+  }
+  assert.deepEqual(observations, option('--only-profile') ? { [option('--only-profile')]: oracle[option('--only-profile')] } : oracle)
+}
 process.stdout.write(`Packaged ${args.includes('--bindings') ? 'selected bindings' : args.includes('--downloads-characterization') ? 'downloads characterization' : 'foundation'}: ${Object.keys(observations).length} profiles passed${loggingVerified ? '; Electron logging and enabled OTLP passed' : ''}; evidence ${work}\n`)

@@ -4,6 +4,8 @@ import { ListMarqueeBox } from '@vidbee/ui/components/ui/list-marquee-box'
 import { registerDownloadTransferLocator } from '@vidbee/ui/lib/download-transfer-target'
 import { isListIgnoreTarget } from '@vidbee/ui/lib/list-marquee'
 import { useListMarqueeSelection } from '@vidbee/ui/lib/use-list-marquee'
+import * as MutableHashMap from 'effect/MutableHashMap'
+import * as Option from 'effect/Option'
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -22,6 +24,12 @@ import { downloadListGeometryRows, downloadListRowOffset } from '../../lib/downl
 import type { DownloadListModel } from '../../lib/download-list-rows'
 import { readDownloadListScrollMargin } from '../../lib/download-list-scroll-margin'
 import { locateDownloadTransferTarget } from '../../lib/download-transfer-locate'
+import {
+  PartyShortcutButton,
+  PartyShortcutItem,
+  usePartyShortcuts
+} from '../../pages/parties/PartyShortcuts'
+import { historyPartyProfile } from '../../pages/parties/PartyShortcuts.model'
 import type { DownloadRecord } from '../../store/downloads'
 import {
   downloadHistoryVirtualOverscan,
@@ -193,6 +201,29 @@ export function DownloadHistoryVirtualList({
     scrollElement: viewport
   })
   const virtualRows = virtualizer.getVirtualItems()
+  const sourceUrls = MutableHashMap.empty<number, string>()
+  for (const { index } of virtualRows) {
+    const row = rows[index]
+    if (!row) {
+      continue
+    }
+    if (row.kind === 'task') {
+      const url = historyPartyProfile(row.record.url, row.record.origin)
+      if (url) {
+        MutableHashMap.set(sourceUrls, index, url)
+      }
+    } else {
+      // A presentation group is not evidence. Require every actual source to agree.
+      const first = historyPartyProfile(row.records[0]?.url, row.records[0]?.origin)
+      if (
+        first &&
+        row.records.every((record) => historyPartyProfile(record.url, record.origin) === first)
+      ) {
+        MutableHashMap.set(sourceUrls, index, first)
+      }
+    }
+  }
+  const partyShortcuts = usePartyShortcuts(Array.from(MutableHashMap.values(sourceUrls)))
   const navigationIds = useMemo(
     () =>
       rows.flatMap((row) =>
@@ -337,6 +368,9 @@ export function DownloadHistoryVirtualList({
         if (!row) {
           return null
         }
+        const profileUrl = Option.getOrUndefined(MutableHashMap.get(sourceUrls, virtualRow.index))
+        const profile = profileUrl ? partyShortcuts?.get(profileUrl) : undefined
+        const partyShortcut = profile && <PartyShortcutButton profile={profile} />
         return (
           <div
             data-index={virtualRow.index}
@@ -355,6 +389,7 @@ export function DownloadHistoryVirtualList({
                 expanded={isPlaylistExpanded(row.groupId)}
                 onRetryFailed={onRetryGroupFailed}
                 onToggle={() => onTogglePlaylist(row.groupId)}
+                partyShortcut={partyShortcut}
                 records={row.records}
                 url={row.url}
               />
@@ -366,6 +401,7 @@ export function DownloadHistoryVirtualList({
                 onDeletePlaylist={row.isPlaylist ? onDeletePlaylist : undefined}
                 onRetryFailed={onRetryGroupFailed}
                 onToggle={() => onTogglePlaylist(row.groupId)}
+                partyShortcut={partyShortcut}
                 platformDomain={row.platformDomain}
                 platformLabel={row.platformLabel}
                 records={row.records}
@@ -380,6 +416,7 @@ export function DownloadHistoryVirtualList({
                 isTabStop={row.record.id === tabStopId}
                 matchingIds={matchingIds}
                 onToggleSelect={onToggleSelect}
+                partyMenuItem={profile && <PartyShortcutItem profile={profile} />}
                 selectedIds={selectedIds}
                 selectionActive={selectionActive}
                 selectionContextMenu={selectionContextMenu}

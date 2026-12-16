@@ -26,7 +26,14 @@ import {
 } from '@renderer/store/transcript-playback'
 import { seedPlaybackCuesAtom } from '@renderer/store/transcript-playback-cues'
 import { upsertTranscriptAtom } from '@renderer/store/transcripts'
-import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import {
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+  useRouter,
+  useSearch
+} from '@tanstack/react-router'
 import { DragRegion, NoDrag } from '@vidbee/ui/components/ui/drag-region'
 import {
   downloadPlatformDisplayLabel,
@@ -57,13 +64,22 @@ function useTranscriptRouteNavigation() {
     from: '/downloads/$downloadId/transcript'
   })
   const navigate = useNavigate({ from: '/downloads/$downloadId/transcript' })
+  const router = useRouter()
+  const fromParty = useLocation({
+    select: ({ state }) => 'fromParty' in state && state.fromParty === true
+  })
   const goBack = useCallback(() => {
+    if (fromParty && router.history.canGoBack()) {
+      router.history.back()
+      return
+    }
     void navigate({ to: '/' })
-  }, [navigate])
+  }, [fromParty, navigate, router])
   const selectTab = useCallback(
     (tab: string, threadId: string | null) => {
       void navigate({
         replace: true,
+        state: true,
         search: transcriptTabSearch(tab, threadId),
         to: '/downloads/$downloadId/transcript'
       })
@@ -72,6 +88,7 @@ function useTranscriptRouteNavigation() {
   )
   return {
     downloadId,
+    fromParty,
     routeTab,
     routeThreadId,
     goBack,

@@ -1,11 +1,97 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import { it } from '@effect/vitest'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import { makeElectronWire } from '../../src/main/ipc/ElectronRpcServer.driver.js'
+import { allowsCaptureProcedure } from '../../src/main/ipc/RegistrationPolicy.model.js'
 import { makeBridgeConnection } from '../../src/renderer/src/transport/DesktopRpcConnection.driver.js'
 import { channels } from '../../src/renderer/src/transport/ElectronRpc.model.js'
+
+it.effect(
+  'Parties capability follows each visible window generation and stays hidden from capture',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const url = 'file:///app/renderer/index.html'
+        const sender = (id) =>
+          Object.assign(new EventEmitter(), {
+            id,
+            mainFrame: { url },
+            isDestroyed: () => false
+          })
+        const first = sender(1)
+        const second = sender(2)
+        const capture = sender(3)
+        const ipc = new EventEmitter()
+        let connect
+        const wire = makeElectronWire({
+          ipc: Object.assign(ipc, {
+            handle: (_channel, callback) => {
+              connect = callback
+            },
+            removeHandler: () => {
+              connect = undefined
+            }
+          }),
+          authority: {
+            registeredRole: (contents) => {
+              if (contents === first || contents === second) {
+                return 'visible'
+              }
+              return contents === capture ? 'capture' : undefined
+            },
+            packagedRendererUrl: url,
+            transcriptMounted: true,
+            partiesMounted: true,
+            allowsProcedure: allowsCaptureProcedure
+          }
+        })
+        const retired = []
+        yield* wire.listen(
+          () => {},
+          (session) => retired.push(session)
+        )
+        const open = (contents) => connect({ sender: contents, senderFrame: contents.mainFrame })
+        const initial = open(first)
+        const other = open(second)
+        const hidden = open(capture)
+        assert.deepEqual(initial, {
+          session: '1/1',
+          generation: 1,
+          version: 1,
+          transcript: true,
+          parties: true
+        })
+        assert.deepEqual(other, {
+          session: '2/2',
+          generation: 2,
+          version: 1,
+          transcript: true,
+          parties: true
+        })
+        assert.deepEqual(hidden, { session: '3/3', generation: 3, version: 1 })
+        assert.equal(yield* wire.authorize(hidden.session, 'Parties.Status'), false)
+
+        first.emit('did-start-navigation', {}, url, false, true)
+        first.mainFrame = { url }
+        first.emit('did-frame-navigate', {}, url, 200, 'OK', true)
+        const reloaded = open(first)
+        assert.deepEqual(retired, [initial.session])
+        assert.deepEqual(reloaded, {
+          session: '1/4',
+          generation: 4,
+          version: 1,
+          transcript: true,
+          parties: true
+        })
+        assert.equal(yield* wire.authorize(initial.session, 'Parties.Status'), false)
+        assert.equal(yield* wire.authorize(reloaded.session, 'Parties.Status'), true)
+        assert.equal(yield* wire.authorize(other.session, 'Parties.Status'), true)
+      })
+    )
+)
 
 it('native driver partial listener installation releases exact acquired handlers', async () => {
   const listeners = new Map()

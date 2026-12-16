@@ -6,6 +6,7 @@ import { BrowserCookiesRpcs } from "./BrowserCookies.rpc.js";
 import { DownloadsRpcs } from "./Downloads.rpc.js";
 import { FilesRpcs } from "./Files.rpc.js";
 import { HistoryRpcs } from "./History.rpc.js";
+import { PartyRpcs } from "./Parties.rpc.js";
 import { PlayerRpcs } from "./Player.rpc.js";
 import { SettingsRpcs } from "./Settings.rpc.js";
 import { ShareCaptureRpcs } from "./ShareCapture.rpc.js";
@@ -69,3 +70,15 @@ export const TranscriptCapabilityRpcs = TranscriptRpcs.merge(RpcGroup.make(Agent
  * @since 0.0.0
  */
 export const DesktopTranscriptRpcs = DesktopSubscriptionsRpcs.merge(TranscriptCapabilityRpcs);
+
+/** Complete production RPC group including the Parties library.
+ *
+ * **Example** (Inspect the mounted Parties status procedure)
+ * ```ts
+ * import { DesktopPartiesRpcs } from "./Desktop.rpc.js"
+ * DesktopPartiesRpcs.requests.has("Parties.Status") // => true
+ * ```
+ * @category rpc
+ * @since 0.0.0
+ */
+export const DesktopPartiesRpcs = DesktopTranscriptRpcs.merge(PartyRpcs);

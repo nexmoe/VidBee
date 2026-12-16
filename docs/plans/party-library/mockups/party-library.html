@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parties · VidBeep offline example</title>
+<style>
+@font-face {font-family: Inter; font-weight: 100 900; font-display: swap; src: url("../../../../packages/ui/src/assets/fonts/inter-latin-wght-normal.woff2") format("woff2")}
+* {box-sizing: border-box}
+body {margin: 0}
+#demo {
+  --ground: #09090b; --panel: #18181b; --step: #27272a; --line: #363639;
+  --text: #fafafa; --dim: #b4b4bb; --good: #98cb9c;
+  color-scheme: dark; color: var(--text); background: var(--ground);
+  padding: 16px; border-radius: var(--radius, 16px);
+  font: 400 14px/1.45 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums
+}
+main {max-width: 1140px; margin-inline: auto}
+button, select {appearance: none; margin: 0; font: inherit; font-weight: 500; color: inherit; background: none;
+  border: 0; border-radius: 999px; cursor: pointer; padding: 8px 14px; min-height: 36px; text-align: center}
+button:focus-visible,select:focus-visible {outline: 2px solid var(--good); outline-offset: 3px}
+button:disabled {cursor: default; color: var(--dim); opacity: .7}
+button:hover:enabled,select:hover {background: var(--step); color: var(--text)}
+button:active:enabled {transform: translateY(1px)}
+svg {display: block}
+h1,h2,h3,p {margin: 0}
+h1 {font-size: 23px; line-height: 1.24; letter-spacing: -.6px; font-weight: 600}
+h2 {font-size: 19px; line-height: 1.3; letter-spacing: -.4px; font-weight: 600}
+h3 {font-size: 14px; font-weight: 600}
+small,.small {font-size: 12px; color: var(--dim)}
+strong {font-weight: 600}
+.row,.bar,.title,.party,.tabs,.picker,.action,.source,.strip,.option,.feedback {display: flex; align-items: center; gap: 10px}
+.bar,.title,.tabs,.source,.feedback {justify-content: space-between}
+.bar {height: 44px; padding-bottom: 10px}
+.bar .row {gap: 6px; font-weight: 600}
+.bar img {width: 25px; height: 25px}
+.divider {color: var(--dim); padding-inline: 4px; font-weight: 400}
+.bar button {display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 13px; color: var(--dim)}
+.title {padding: 14px 18px 14px 14px; background: var(--panel); border-radius: 16px; gap: 12px}
+.party {gap: 14px}
+.cover {width: 56px; height: 62px; border-radius: 9px; overflow: hidden; flex: none;
+  display: grid; place-items: center; background: var(--step); font-size: 22px; font-weight: 600}
+.party p {margin-top: 4px; color: var(--dim); font-size: 13px}
+.picker {gap: 3px}
+.picker button,.option button {color: var(--dim); font-size: 13px}
+.picker button[aria-pressed=true],.option button[aria-pressed=true] {background: #39393d; color: var(--text)}
+.picker button span {margin-left: 6px; font-size: 12px; color: var(--dim)}
+.tabs {margin: 12px 0 16px; border-bottom: 1px solid var(--line); min-height: 48px; gap: 6px}
+.tabs .row {gap: 22px}
+.tabs button {border-radius: 0; color: var(--dim); background: none; border-bottom: 2px solid transparent; padding: 12px 0; margin-bottom: -1px}
+.tabs button[aria-pressed=true],.tabs button:hover:enabled {border-color: currentColor; color: var(--text); background: none}
+.tabs button small {margin-left: 5px}
+.filter {position: relative; display: flex; align-items: center}
+.filter select {font-size: 13px; min-height: 34px; padding: 5px 27px 5px 11px; background: var(--panel); border: 1px solid var(--line)}
+.filter svg {pointer-events: none; position: absolute; right: 9px}
+/* Six tracks and five 14px gaps. At 1140, four tracks take 755.33px and two take 370.67px. */
+.detail {display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 14px; align-items: start}
+.visual {grid-column: span 4; min-width: 0}
+.art {aspect-ratio: 16 / 9; overflow: hidden; border-radius: 14px; background: var(--panel)}
+.art svg,.thumb svg {width: 100%; height: 100%}
+.strip {align-items: stretch; margin: 14px 0 0; gap: 10px}
+.strip button {border-radius: 12px; background: var(--panel); padding: 7px; display: flex; align-items: center;
+  gap: 9px; text-align: left; flex: 1; min-width: 0; max-width: 33.33%; font-size: 13px}
+.strip button[aria-pressed=true] {outline: 1px solid var(--text); outline-offset: 1px}
+.strip span {display: block}
+.thumb {width: 36%; aspect-ratio: 4/3; border-radius: 7px; overflow: hidden; flex: none}
+.info {background: var(--panel); padding: 20px; border-radius: 16px; grid-column: span 2}
+.info>p,.muted {color: var(--dim); font-size: 13px; margin-top: 4px}
+.section {border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px}
+.source {margin-top: 12px; gap: 8px; line-height: 1.4; font-size: 13px}
+.source > svg {flex: none}
+.source .row {gap: 10px}
+.good {color: var(--good)}
+.action {justify-content: center; background: var(--text); color: var(--ground); font-weight: 600; font-size: 13px}
+.action:hover:enabled {background: #d8d8dc; color: var(--ground)}
+.info .action {margin-top: 18px; width: 100%}
+.block {display: grid; gap: 10px}
+.option {gap: 4px; flex-wrap: wrap}
+.option button {padding: 6px 11px}
+.pair {display: flex; gap: 8px; margin-top: 12px}
+.pair button {flex: 1; border: 1px solid #57575d; font-size: 13px}
+.pair button[aria-pressed=true] {background: var(--text); color: var(--ground)}
+.undo {font-size: 12px; text-decoration: underline; text-underline-offset: 3px; padding: 6px 2px}
+.feedback {margin-top: 8px; font-size: 13px; min-height: 36px; flex-wrap: wrap; gap: 4px}
+.feedback button {font-size: 13px; padding: 6px 8px}
+.empty {padding: 38px 16px; border-radius: 16px; text-align: center; background: var(--panel)}
+.empty p {max-width: 440px; margin: 8px auto 18px; color: var(--dim)}
+.empty .action {margin: auto}
+.post {display: grid; align-items: center; grid-template-columns: 1.2fr 1fr .9fr 108px; gap: 16px; padding: 16px 8px; border-bottom: 1px solid var(--line)}
+.post .thumb {width: 67px; border-radius: 6px}
+.post h3 {font-size: 14px}
+.post button {border: 1px solid var(--line); font-size: 13px; padding-inline: 10px}
+.post .row svg {flex: none}
+.missing {background: var(--panel); display:grid; place-items:center; color: var(--dim)}
+.missing svg {width: 21px; height: 21px}
+footer {color: var(--dim); font-size: 13px; margin: 18px 0 2px; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap}
+[hidden] {display: none !important}
+@media (max-width: 1000px) {
+  .strip button {flex-direction: column; align-items: stretch; gap: 6px}
+  .strip .thumb {width: 100%; aspect-ratio: 16/8}
+  .strip .label {padding-inline: 3px}
+  .info {padding: 15px}
+  .post {grid-template-columns: 1.4fr 1fr .8fr 104px; gap: 10px}
+}
+@media (min-width: 680px) and (max-width: 850px) {
+  .detail {grid-template-columns: minmax(0, 1fr) 260px}
+  .visual,.info {grid-column: span 1}
+  .picker button {padding: 7px 10px}
+  .strip button {font-size: 13px}
+  .post .thumb {display: none}
+}
+@media (max-width: 679px) {
+  .title,.tabs {flex-wrap: wrap}
+  .title {gap: 14px; padding: 14px}
+  .picker {width: 100%; justify-content: space-between}
+  .picker button {padding: 7px 10px; flex-grow: 1}
+  .tabs {gap: 10px; padding-bottom: 10px; margin-top: 4px}
+  .tabs .row {gap: 18px; width: 100%}
+  .tabs button {font-size: 13px}
+  .tabs button small {margin-left: 3px}
+  .detail {display: flex; flex-direction: column; gap: 16px}
+  .visual,.info {width: 100%}
+  .strip {gap: 8px; margin-top: 10px}
+  .strip button {font-size: 13px; padding: 6px 5px}
+  .strip .thumb {aspect-ratio: 16/10}
+  .post {grid-template-columns: 1fr auto; gap: 9px 8px; padding-inline: 0}
+  .post .thumb {width: 52px}
+  .post>div:nth-child(2) {grid-column: 1; grid-row: 2}
+  .post button {grid-column: 2; grid-row: 2}
+  .post>span {justify-self: end}
+  .bar .extra {display: none}
+  footer {gap: 5px}
+}
+@media (max-width: 380px) {
+  #demo {padding: 12px}
+  .picker button {padding: 7px 6px}
+  .strip .label {padding-inline: 0; text-align: center}
+  .strip .label {font-size: 12px}
+  .tabs .row {gap: 13px}
+  .party {gap: 10px}
+}
+</style>
+</head>
+<body>
+<div id="demo">
+  <main>
+    <header class="bar">
+      <div class="row"><img alt="" src="../../../../packages/ui/src/assets/beep-mark.svg"> VidBeep <span class="divider">/</span> Parties</div>
+      <div class="row"><small class="extra">Offline example</small><button type="button" data-reset>
+        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3v5h5M3 8a7 7 0 1 1 .9 6"/></svg> Reset</button></div>
+    </header>
+    <div id="head"></div>
+    <nav aria-label="Party views" class="tabs" id="tabs"></nav>
+    <div id="body"></div>
+    <footer><span id="tip">Try confirming Rei in the first photo, then open Rei’s library.</span><span>Fictional media · Changes stay in this example</span></footer>
+    <div aria-live="polite" role="status" id="live" style="position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden"></div>
+  </main>
+</div>
+<!-- All drawings and identities in this scenario are fictional. -->
+<svg width="0" height="0" aria-hidden="true" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="cover" viewBox="0 0 56 62">
+      <path fill="#243246" d="M0 0h56v62H0z"/>
+      <circle cx="33" cy="24" r="16" fill="#ffc297"/>
+      <path fill="#ed795e" d="M0 41l19-21 16 16 8-8 13 15v19H0z"/>
+      <path fill="#10182b" d="m0 50 15-19 19 17 13-12 9 8v18H0z"/>
+      <path d="M7 53h41M10 56h12" stroke="#ffd5ac" stroke-width="1.3"/>
+    </symbol>
+    <g id="rig" fill="none" stroke="#162033" stroke-width="5">
+      <path d="M0 11h800M0 30h800M8 33l25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24 25-24 25 24"/>
+      <path d="M16 30v308M35 30v308M765 30v308M784 30v308"/>
+    </g>
+    <g id="light"><path d="M-12 0h24l-2 21H-10z" fill="#192237"/><ellipse cy="21" rx="10" ry="3" fill="#ffe6b9"/></g>
+    <g id="amp">
+      <rect width="90" height="98" rx="5" fill="#151b2c"/><path fill="#2c3747" d="M7 15h76v74H7z"/>
+      <path stroke="#111c2c" stroke-width="2" d="M12 21h66M12 28h66M12 35h66M12 42h66M12 49h66M12 56h66M12 63h66M12 70h66M12 77h66M12 84h66"/>
+      <path d="M10 8h42" stroke="#bd8064" stroke-width="4" stroke-dasharray="3 3"/>
+    </g>
+    <g id="kit" fill="#20263b" stroke="#151d30" stroke-width="5">
+      <path fill="none" d="M-69-125v117m-18 8 18-22 19 22M62-105V-8M46 0l16-23L81 0"/>
+      <path d="M-103-109l35-10 37 3zm133 18 33-9 36 5z" fill="#c57552"/>
+      <rect x="-63" y="-62" width="114" height="28" rx="5"/>
+      <path d="M-46-87h39v29h-39zM1-90h40v29H1z" fill="#b06e61"/>
+      <circle cy="-34" r="38" fill="#dca67b"/>
+      <circle cy="-34" r="31" fill="#192033" stroke="#303548" stroke-width="2"/>
+      <path d="M-16-25v-20l16 17v-17l16 17v-17" fill="none" stroke="#e0a57e" stroke-width="3"/>
+    </g>
+    <g id="emptyMic" fill="#141e31">
+      <path d="M0 0v-189m-21 190L0-21 20 0M-16-178l44-27" stroke="#141e31" stroke-width="5" fill="none"/>
+      <rect x="20" y="-207" width="28" height="9" rx="4" transform="rotate(-17 23 -205)"/>
+      <path d="M25-204C72-46-45-37 47 3" fill="none" stroke="#141e31" stroke-width="2"/>
+    </g>
+    <g id="stage">
+      <use href="#rig"/>
+      <use href="#light" transform="translate(88 28) rotate(-25)"/>
+      <use href="#light" transform="translate(210 28) rotate(-16)"/>
+      <use href="#light" transform="translate(590 28) rotate(16)"/>
+      <use href="#light" transform="translate(712 28) rotate(25)"/>
+      <use href="#amp" transform="translate(54 249)"/>
+      <use href="#amp" transform="translate(655 249)"/>
+      <use href="#kit" transform="translate(397 335) scale(.9)"/>
+      <path d="M0 339h800v111H0z" fill="#141b2f"/>
+      <path d="M0 342h800M0 370h800M0 405h800M163 340 42 450M643 340l109 110M321 340l-46 110M477 340l42 110" stroke="#484256" stroke-width="2"/>
+      <path d="M275 345q-60-5-51 12t-72 2m321-14q-49 12 7 18t-9 25M547 358q32 7 94 3t16 15" fill="none" stroke="#070e21" stroke-width="4"/>
+    </g>
+    <g id="singer" fill="#11172a">
+      <path d="M245 158q-9-9-6-26l7-14 19-5 16 9 3 16 5 6-5 3q-1 12-10 12l-1 14-31 3z"/>
+      <path d="M229 176q13-12 35-11l16 11 3 30-9 36 11 12-66 1 10-41-11-20z"/>
+      <path d="m237 178 15 6-28 39-19 24-10-8 11-23zM263 182l13-6 16 23 11-43 11 3-4 48q-8 20-24 10z"/>
+      <path d="M304 159q-5-8-3-15l7-3 7 5-1 13-8 6zm-99 80-1 14-6 9-5-2-1-16z"/>
+      <path d="M223 244h56l5 40 34 63h-30l-37-67-12 31-27 39h-28l32-61z"/>
+      <path d="m184 344 25-1 13 10v7h-46zm109 0h24l19 9v6h-45z"/>
+      <path fill="#813d47" d="M235 177l13-7-14 62-12 13 8-37zM266 170l10 7-6 19zM183 352h20l9 3h-32z"/>
+      <path d="M236 162q-12-14-1-32l-3-9 14-11 18-4 16 6 9 13-15 4-12 10 4 15-15 7-20 9z"/>
+      <path d="M238 123q8-15 27-13" fill="none" stroke="#e98c68" stroke-width="3"/>
+      <path d="m297 144 33 8" stroke="#121729" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="296" cy="144" r="7"/>
+      <path d="M326 152q24 25 7 91t19 109q18 14-14 21t-96-3" fill="none" stroke="#10172a" stroke-width="3"/>
+    </g>
+    <g id="player" fill="#11172a">
+      <path d="M515 135q8-15 24-16l17 11 3 19-6 17 3 12-34 6 1-18-8-6 1-9-6-4z"/>
+      <path d="M506 138q-4-12 8-22l16-3 16-4 8 10 9 4 4 18-5 14-5 9-14-4-2-14-10-9-11 1-8 6z"/>
+      <path d="M516 176q13-8 36-7l20 9 23 29-15 10-15-13 11 54-66 4-8-50-10 18-18-8 20-34z"/>
+      <path d="m510 252 60-8 9 45 18 59-28 3-26-65-8 8-20 57h-26l14-64z"/>
+      <path d="m488 345 26 2 2 13h-44q-3-7 16-15zm80 1 29-1 18 10-2 6h-45z"/>
+      <path fill="#5a4d59" d="m515 175 13-4 31 71-10 2zm41 4 16 4 9 16-13-4-9 20z"/>
+      <path d="m491 227 36 13-4 12-44-13-6-16zm102-22 29-17 7 10-35 30-12-12z"/>
+      <path fill="#efad78" stroke="#191e32" stroke-width="4" d="M516 235q-22 15-7 32 9 13 31 5l16-14q3-9 23-14l-9-14-15 2q-17 3-12-16-22-6-27 19z"/>
+      <path stroke="#391f2b" stroke-width="13" d="m545 244 108-69"/>
+      <path stroke="#e49d6d" stroke-width="2" d="m520 260 134-87"/>
+      <path d="m640 178 18-20 19-3-8 17-21 10z"/>
+      <circle cx="543" cy="249" r="9" fill="#653845"/>
+      <path d="M521 240q13-3 15 6l-7 8-11-4zm95-44 8-14 10 12-3 8z"/>
+    </g>
+    <symbol id="show" viewBox="0 0 800 450">
+      <path fill="#513649" d="M0 0h800v450H0z"/>
+      <path fill="#c45e54" d="M112 32h576v307H112z"/>
+      <circle cx="400" cy="190" r="142" fill="#ffb375"/>
+      <path d="M110 164h580m-580 19h580m-580 24h580m-580 29h580m-580 37h580" stroke="#c45e54" stroke-width="5"/>
+      <path d="M30 339 175 199l64 53 79-28 53 41 60-9 32-38 86 44 85-78 163 155" fill="#8c474b"/>
+      <path d="M0 339V173l184 96 78-16 64 42 122-22 70 21 119-59 163 18v86" fill="#5a3648"/>
+      <g fill="#ffda9e" opacity=".3"><path d="m88 42 22-6 233 310H161zm120 7 19-6 223 298H237zm383 0-19-6-223 298h213zm124-7-21-7-244 310h186z"/></g>
+      <use href="#stage"/><use href="#singer"/><use href="#player"/>
+      <g fill="#090f20"><path d="M0 410q48-22 92-12t78 4q64-26 136 6t143-1q60-26 123-9t133-4q60-27 95 10v46H0z"/>
+      <circle cx="31" cy="387" r="31"/><circle cx="113" cy="401" r="25"/><circle cx="184" cy="398" r="22"/>
+      <circle cx="260" cy="407" r="31"/><circle cx="345" cy="424" r="27"/><circle cx="430" cy="395" r="22"/>
+      <circle cx="486" cy="402" r="25"/><circle cx="571" cy="393" r="22"/><circle cx="638" cy="411" r="29"/><circle cx="769" cy="390" r="33"/>
+      <path d="m133 430-26-86-13-16 2-14 9 8 5-22 4 4 1 17 8-22 4 5-3 24-4 12 37 86zm490 0 69-100 6-24 12-13 3 5-5 11 16 7-8 16-12 5-50 92z"/></g>
+    </symbol>
+    <symbol id="quiet" viewBox="0 0 800 450">
+      <path fill="#4b6677" d="M0 0h800v450H0z"/>
+      <path fill="#8db2b8" d="M112 32h576v307H112z"/>
+      <circle cx="397" cy="170" r="97" fill="#d9d4a9"/>
+      <path d="m112 270 176-100 100 80 55-68 82 78 163-120v198H112z" fill="#587d86"/>
+      <path d="m112 210 131 64 121 8 89-45 61 43 174-23v81H112z" fill="#335368"/>
+      <path d="M96 40 281 338H139zm600 0L532 338h145z" fill="#f7dda0" opacity=".24"/>
+      <use href="#stage"/><use href="#emptyMic" transform="translate(247 349)"/><use href="#emptyMic" transform="translate(563 349) scale(-.94 .94)"/>
+    </symbol>
+    <symbol id="check" viewBox="0 0 800 450">
+      <path fill="#62394d" d="M0 0h800v450H0z"/>
+      <path fill="#b07569" d="M0 0h490v450H0z"/>
+      <path fill="#efb07d" d="M0 0h230L30 450H0zm330 0h68L241 450H101z"/>
+      <path d="M492 48h222v218H492z" fill="#203045"/>
+      <use href="#amp" transform="translate(490 69) scale(3.1)"/>
+      <use href="#player" transform="translate(-838 -214) scale(2.1)"/>
+      <circle cx="400" cy="225" r="45" fill="#09090b" opacity=".72"/><path fill="#fff" d="M390 204l31 21-31 21z"/>
+    </symbol>
+  </defs>
+</svg>
+<script>
+/* Local examples only. The duplicate is stipulated, no files are read or hashed here. */
+const parties = ['Northline', 'Rei', 'Sol']
+const accounts = ['Instagram', 'X']
+const files = [
+  { art: 'show', title: 'Stage set', label: 'Image 1 of 2', alt: 'Rei singing and Sol playing guitar under amber stage lights', type: 'Photo' },
+  { art: 'quiet', title: 'Empty stage', label: 'Image 2 of 2', alt: 'The same stage before the show with two empty microphones', type: 'Photo' },
+  { art: 'check', title: 'Soundcheck', label: 'Whole video', alt: 'An illustrated video still of Sol checking the guitar', type: 'Video' }
+]
+const posts = [
+  { title: 'Stage set', site: 0, listing: 'Posts', items: [0, 1] },
+  { title: 'Show recap', site: 1, listing: 'Media', items: [0] },
+  { title: 'Soundcheck', site: 0, listing: 'Reels', items: [2] },
+  { title: 'After hours', site: 1, listing: 'Media', items: [] }
+]
+const blank = () => ({ owner: 0, page: 'Library', focus: 0, subject: 1, filter: 'all', judgments: [[], [], []], notice: '' })
+let state = blank()
+const byId = id => document.getElementById(id)
+const judgments = (person, file) => state.judgments[person][file] || 'Unreviewed'
+const sources = file => posts.filter(post => post.items.includes(file))
+const library = person => files.map((_, id) => id).filter(id =>
+  (person === 0 && sources(id).length > 0) || judgments(person, id) === 'Appears'
+)
+const counted = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+const thumb = (file, large = false) =>
+  `<svg viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" ${large ? `role="img" aria-label="${files[file].alt}"` : 'aria-hidden="true"'}>
+    <use href="#${files[file].art}"/>
+  </svg>`
+const icon = (site) => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${
+  site === 0
+    ? '<g stroke="currentColor" fill="none" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/></g><circle cx="17.7" cy="6.6" r="1.2" fill="currentColor"/>'
+    : '<path d="M3 3h5l13 18h-5zM20 3 4 21" stroke="currentColor" stroke-width="1.7" fill="none"/>'
+}</svg>`
+function siteLine(post) {
+  return `<div class="row">${icon(post.site)}<div><strong>${accounts[post.site]}</strong> · ${post.listing}<br><small>@northline</small></div></div>`
+}
+const label = (name, number) => `${name}<span>${number}</span>`
+function drawHeader() {
+  const {owner, page, filter} = state
+  const n = library(owner).length
+  const cover = owner === 0
+    ? '<svg viewBox="0 0 56 62" width="56" height="62" aria-hidden="true"><use href="#cover"/></svg>'
+    : parties[owner][0]
+  byId('head').innerHTML = `<div class="title">
+    <div class="party"><div class="cover" aria-hidden="true">${cover}</div>
+      <div><h1>${parties[owner]}</h1><p>${owner ? 'Person · No linked accounts' : 'Collective · 2 linked accounts'}</p></div></div>
+    <div class="picker" role="group" aria-label="Switch party">
+      ${parties.map((name, id) => `<button data-party="${id}" aria-label="Open ${name}, ${counted(library(id).length, 'local item')}" aria-pressed="${owner === id}">${label(name,library(id).length)}</button>`).join('')}
+    </div></div>`
+  byId('tabs').innerHTML = `<div class="row">
+    ${['Library','Mapped','Appearances'].map((name,i) => `<button data-page="${name}" aria-pressed="${name === page}">${name}${i === 2 ? '' : `<small>${i === 0 ? n : owner === 0 ? posts.length : 0}</small>`}</button>`).join('')}
+    </div>
+    ${page === 'Library' ? `<label class="filter"><select id="filter" aria-label="Filter library">
+       ${[['all','All local media'],['positive','Confirmed appearances'],['hidden','Hide absent']].map(([id,title]) => `<option value="${id}" ${filter === id ? 'selected' : ''}>${title}</option>`).join('')}
+     </select><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></label>` : ''}
+  `
+}
+function empty(title, text, clear = false) {
+  return `<div class="empty"><h2>${title}</h2><p>${text}</p>
+    <button class="action" ${clear ? 'data-clear-filter' : 'data-start'}>${clear ? 'Show all local media' : 'Review the band photo'}</button></div>`
+}
+function mapped() {
+  if (state.owner !== 0) return empty('No accounts linked', 'A confirmed appearance adds the file to this library. The original account and its mapped posts stay with Northline.')
+  return posts.map((post,i) => `<div class="post">
+      <div class="row">${post.items.length
+        ? `<span class="thumb">${thumb(post.items[0])}</span>`
+        : '<span class="thumb missing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 10 8-7 8 7M5 13v8h14v-8M12 4v13" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>'}
+        <div><h3>${post.title}</h3><small>${post.items.length ? counted(post.items.length, 'file') : 'Mapped only'}</small></div></div>
+      ${siteLine(post)}
+      <span class="${post.items.length ? 'good' : 'muted'}">${post.items.length ? 'Saved' : 'Not saved'}</span>
+      <button ${post.items.length ? `data-open="${post.items[0]}"` : 'data-controls'}>${post.items.length ? 'View file' + (post.items.length === 1 ? '' : 's') : 'Controls'}</button>
+    </div>`).join('') + (state.notice ? `<p class="section" role="status">${state.notice}</p>` : '')
+}
+function strip(ids) {
+  return `<div class="strip" role="group" aria-label="Choose a local file">
+    ${ids.map(i => `<button data-file="${i}" aria-pressed="${i === state.focus}">
+      <span class="thumb">${thumb(i)}</span>
+      <span class="label">${files[i].title}<br><small>${i === 2 ? 'Video' : counted(sources(i).length, 'source')}</small></span></button>`).join('')}
+  </div>`
+}
+function review() {
+  const {subject,focus} = state
+  const vote = judgments(subject,focus)
+  return `<div class="section block"><h3>Who are you reviewing?</h3>
+    <div class="option" role="group" aria-label="Choose a party to review">
+    ${parties.map((name,id) => `<button data-subject="${id}" aria-pressed="${subject === id}">${name}</button>`).join('')}
+    </div></div>
+    <div class="section"><h3>Does ${parties[subject]} appear${focus === 2 ? ' anywhere in the video' : ' in this photo'}?</h3>
+    <div class="pair">
+      ${['Appears','Absent'].map(value => `<button data-vote="${value}" aria-pressed="${vote === value}">${value}</button>`).join('')}
+    </div>
+    <div class="feedback"><span class="${vote === 'Appears' ? 'good' : 'muted'}">${vote}</span>
+      <button class="undo" data-vote="Clear" ${vote === 'Unreviewed' ? 'disabled' : ''}>Clear</button></div>
+    <p class="small">${counted(library(subject).length,'local item')} under ${parties[subject]}.</p>
+    <button class="action" data-party="${subject}">Open ${parties[subject]}’s library</button></div>`
+}
+function provenance() {
+  const {owner,focus} = state
+  const found = sources(focus)
+  const present = parties.filter((_,i) => judgments(i,focus) === 'Appears')
+  const reason = owner === 0 ? 'From linked accounts' : `${parties[owner]} appears here`
+  return `<div class="section"><h3>${reason}</h3>
+      ${found.map(post => `<div class="source">${siteLine(post)}<small>${post.title}</small></div>`).join('')}
+      ${found.length > 1 ? '<p class="muted" style="margin-top:14px">Two saved copies have identical bytes. Both sources stay attached.</p>' : ''}
+    </div>
+    <div class="section"><h3>Confirmed appearances</h3>
+      <p class="${present.length ? 'good' : 'muted'}">${present.length ? present.join(', ') : 'None yet'}</p>
+      ${judgments(owner,focus) === 'Absent' ? `<p class="muted">${parties[owner]} marked absent. Kept by source.</p>` : ''}
+      <button class="action" data-review>Review appearances</button>
+    </div>`
+}
+function details() {
+  const {owner,filter,page} = state
+  const reviewing = page === 'Appearances'
+  const ids = library(owner).filter(id => reviewing || filter === 'all' ||
+    (filter === 'positive' ? judgments(owner,id) === 'Appears' : judgments(owner,id) !== 'Absent'))
+  if (reviewing && !ids.includes(state.focus) && state.retain === true) ids.unshift(state.focus)
+  if (!ids.length) {
+    if (library(owner).length) return empty('No matching files', 'Other saved files remain available in this party’s library.', true)
+    return empty('No local media yet', `Review a file from Northline and confirm ${parties[owner]} appears in it. Only that file will show up here.`)
+  }
+  if (!ids.includes(state.focus)) state.focus = ids[0]
+  const file = files[state.focus]
+  return `<div class="detail">
+    <div class="visual"><div class="art">${thumb(state.focus,true)}</div>${strip(ids)}</div>
+    <section class="info" aria-label="Selected file">
+      <h2>${file.title}</h2><p>${file.label} · ${counted(sources(state.focus).length, 'source')}</p>
+      ${reviewing ? review() : provenance()}
+    </section></div>`
+}
+function render(message = '') {
+  const current = document.activeElement
+  const key = current?.getAttributeNames().find(name => name.startsWith('data-'))
+  const value = key ? current.getAttribute(key) : ''
+  drawHeader()
+  byId('body').innerHTML = state.page === 'Mapped' ? mapped() : details()
+  byId('tip').textContent = state.page === 'Mapped'
+    ? 'Maps belong to the account. Looking here never downloads anything.'
+    : state.page === 'Appearances'
+    ? 'Only the selected party’s judgment changes. Switch parties to review another performer.'
+    : state.owner ? 'These files appear here through review. Northline keeps the source accounts.'
+    : judgments(1,0) === 'Appears' ? 'Open Rei to see the shared photo without the rest of Northline’s library.'
+    : 'Try confirming Rei in the first photo, then open Rei’s library.'
+  byId('live').textContent = message
+  const target = current?.id === 'filter' ? byId('filter') : key && document.querySelector(`[${key}="${value}"]`)
+  if (target && !target.disabled) target.focus({preventScroll:true})
+  else if (key) document.querySelector('.option [aria-pressed=true], .tabs [aria-pressed=true]')?.focus({preventScroll:true})
+}
+function switchParty(id) {
+  state.owner = id
+  state.page = 'Library'
+  state.filter = 'all'
+  state.retain = false
+  state.subject = id === 0 ? 1 : id
+}
+byId('demo').addEventListener('click', e => {
+  const button = e.target.closest('button')
+  if (!button || button.disabled) return
+  const d = button.dataset
+  state.notice = ''
+  let note = ''
+  if ('reset' in d) { state = blank(); note = 'Example reset' }
+  if ('party' in d) { switchParty(Number(d.party)); note = parties[state.owner] + ' library' }
+  if ('page' in d) { state.page = d.page; state.retain = false; note = d.page }
+  if ('file' in d) { state.focus = Number(d.file); state.retain = false; note = files[state.focus].title }
+  if ('open' in d) { state.page = 'Library'; state.filter = 'all'; state.focus = Number(d.open) }
+  if ('controls' in d) state.notice = 'In VidBeep this opens the X profile controls. Mapping there may queue downloads. This offline example makes no requests.'
+  if ('clearFilter' in d) state.filter = 'all'
+  if ('start' in d) { const who = state.owner; switchParty(0); state.subject = who || 1; state.focus = 0; state.page = 'Appearances' }
+  if ('review' in d) { state.page = 'Appearances'; note = 'Reviewing ' + parties[state.subject] }
+  if ('subject' in d) { state.subject = Number(d.subject); note = 'Reviewing ' + parties[state.subject] }
+  if ('vote' in d) {
+    state.judgments[state.subject][state.focus] = d.vote === 'Clear' ? null : d.vote
+    state.retain = true
+    note = parties[state.subject] + ', ' + judgments(state.subject,state.focus) + '. ' + counted(library(state.subject).length, 'local item')
+  }
+  render(note)
+})
+byId('demo').addEventListener('change', e => {
+  if (e.target.id === 'filter') { state.filter = e.target.value; render('Library filter changed') }
+})
+render()
+</script>
+</body>
+</html>

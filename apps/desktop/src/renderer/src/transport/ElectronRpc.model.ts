@@ -1,5 +1,6 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
+import * as A from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -272,6 +273,7 @@ export const Connect = S.Struct({
   generation: Counter,
   version: S.Literal(1),
   transcript: S.optionalKey(S.Literal(true)),
+  parties: S.optionalKey(S.Literal(true)),
 }).pipe($TransportId.annoteSchema("Connect", { description: "Connect boundary in the desktop transport contract." }));
 /**
  * Decoded representation validated by {@link Connect}; use the runtime codec at untrusted boundaries before passing values to typed consumers.
@@ -511,6 +513,20 @@ export const makeRetentionLedger = ({
   };
 };
 
+// Every enumerable index costs at least 32 bytes for its name and 128
+// bytes each for the edge and its value. A dense prefix can prove that an
+// array exceeds the budget before allocating millions of keys. A hole or
+// non-enumerable property falls back to normal descriptor accounting.
+const valueBudget = 1024 * 1024 * 1024;
+const overBudgetPrefix = Math.floor(valueBudget / (32 + 128 + 128)) + 1;
+const hasOversizedPrefix = (values: ReadonlyArray<unknown>) => {
+  if (values.length < overBudgetPrefix) return false;
+  for (let index = 0; index < overBudgetPrefix; index++) {
+    if (!Object.prototype.propertyIsEnumerable.call(values, index)) return false;
+  }
+  return true;
+};
+
 /**
  * Computes a conservative retained-data reservation before serialization; returns undefined for unsupported, cyclic or over-complex values instead of traversing unbounded native objects.
  *
@@ -529,12 +545,14 @@ export const makeRetentionLedger = ({
 export const measureValue = (input: unknown): number | undefined => {
   let nodes = 0;
   const visit = (value: unknown, ancestors: ReadonlyArray<object>, depth: number): number | undefined => {
-    if (S.is(S.Uint8Array)(value)) return 256 + value.byteLength * 2;
+    // Check the same Uint8Array instance boundary without building a schema
+    // parser for every key in a large gallery or saved-profile response.
+    if (P.isUint8Array(value)) return 256 + value.byteLength * 2;
     // Every traversed node retains at least 128 accounted bytes. Keep traversal
     // subordinate to the 1-GiB value ceiling. Each native object edge
     // expands to three tagged wire edges; 4 * 64 also covers RPC envelopes while
     // preserving the observation codec's full 64-level native depth contract.
-    if (++nodes > (1024 * 1024 * 1024) / 128 || depth > 4 * 64) return undefined;
+    if (++nodes > valueBudget / 128 || depth > 4 * 64) return undefined;
     if (P.isString(value)) {
       let escapes = 0;
       for (let index = 0; index < value.length; index++) {
@@ -557,6 +575,7 @@ export const measureValue = (input: unknown): number | undefined => {
     }
     if (value === null || value === undefined || P.isBoolean(value) || P.isNumber(value)) return 128;
     if (!P.isObjectOrArray(value) || ancestors.includes(value)) return undefined;
+    if (A.isArray(value) && hasOversizedPrefix(value)) return undefined;
     let size = 256;
     const next = [...ancestors, value];
     for (const key of Reflect.ownKeys(value)) {
@@ -567,7 +586,7 @@ export const measureValue = (input: unknown): number | undefined => {
       const amount = visit(child, next, depth + 1);
       if (amount === undefined) return undefined;
       size += key.length * 32 + amount + 128;
-      if (size > 1024 * 1024 * 1024) return undefined;
+      if (size > valueBudget) return undefined;
     }
     return size;
   };

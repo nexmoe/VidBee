@@ -4,7 +4,11 @@ import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { resolveDownloadTaskKind, shouldUseGalleryDl } from '@vidbee/downloader-core'
+import {
+  resolveDownloadTaskKind,
+  shouldUseGalleryDl,
+  sourceContextOptions
+} from '@vidbee/downloader-core'
 import { isMappedProfilePostUrl } from '@vidbee/downloader-core/mapped-profile-source'
 import {
   planPlaylistDownloadOrder,
@@ -109,7 +113,8 @@ const loadBase = (f, compiled = code) => {
       planPlaylistDownloadOrder,
       playlistEntryGroupKey,
       resolveDownloadTaskKind,
-      shouldUseGalleryDl
+      shouldUseGalleryDl,
+      sourceContextOptions
     },
     '@vidbee/downloader-core/mapped-profile-source': { isMappedProfilePostUrl },
     '@vidbee/downloader-core/social-media': { resolveSocialSource },
@@ -1058,6 +1063,7 @@ const savedFixture = (platform, scenario) => {
   const profile = {
     platform,
     owner: 'owner',
+    ...(scenario === 'with-profile-url' ? { profileUrl: 'https://fixture.invalid/owner' } : {}),
     categories: {
       posts: {
         items: [
@@ -1211,6 +1217,24 @@ const runSaved = async (
 }
 for (const platform of Object.keys(postUrls)) {
   assert.ok(isMappedProfilePostUrl(platform, postUrls[platform]), `valid ${platform} post fixture`)
+  test(`saved ${platform} admission records the original account and each selected post`, async () => {
+    const args = [platform, 'with-profile-url', ['first', 'second'], '/saved', 'posts']
+    const expected = await runSaved(false, ...args)
+    const admissions = expected.trace.filter(([event]) => event === 'add' || event === 'social-add')
+    assert.equal(admissions.length, 2)
+    for (const [index, [event, request]] of admissions.entries()) {
+      const options = event === 'add' ? request.input.options : request
+      options.sourceContext = {
+        version: 1,
+        site: platform,
+        account: 'https://fixture.invalid/owner',
+        listing: 'posts',
+        post: ['second', 'first'][index]
+      }
+    }
+    assert.deepEqual(await runSaved(true, ...args), expected)
+    assert.deepEqual(await runSaved('compatibility', ...args), expected)
+  })
   for (const scenario of [
     'normal',
     'invalid-url',

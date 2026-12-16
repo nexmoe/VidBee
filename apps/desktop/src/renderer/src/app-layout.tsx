@@ -71,7 +71,7 @@ import {
   upsertTranscriptAtom
 } from './store/transcripts'
 
-type Page = 'about' | 'chat' | 'home' | 'settings' | 'subscriptions'
+type Page = 'about' | 'chat' | 'home' | 'parties' | 'settings' | 'subscriptions'
 type LayoutStore = ReturnType<typeof useStore>
 type VisibleBinding = Awaited<ReturnType<typeof makeVisibleRendererBinding>>
 interface VisibleSelection {
@@ -175,6 +175,7 @@ const pageToPath: Record<Page, string> = {
   about: '/about',
   chat: '/chat',
   home: '/',
+  parties: '/parties',
   settings: '/settings',
   subscriptions: '/subscriptions'
 }
@@ -200,6 +201,9 @@ const pathToPage = (pathname: string): Page => {
   const normalized = normalizePathname(pathname)
   if (normalized === '/transcripts' || isTranscriptDetailPathname(normalized)) {
     return 'home'
+  }
+  if (normalized === '/parties' || normalized.startsWith('/parties/')) {
+    return 'parties'
   }
   switch (normalized) {
     case '/chat':
@@ -293,14 +297,16 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
   useHistorySync()
   const { applyImportResult } = useImportLocalMedia()
 
+  // Read the latest path without replacing the deep-link subscription on
+  // every navigation. The legacy event bridge wraps each registered callback.
   const handlePageChange = useCallback(
     (page: Page) => {
       const targetPath = pageToPath[page] ?? '/'
-      if (normalizePathname(pathname) !== targetPath) {
+      if (normalizePathname(pathnameRef.current) !== targetPath) {
         void navigate({ to: targetPath })
       }
     },
-    [navigate, pathname]
+    [navigate]
   )
 
   const handleOpenCookiesSettings = useCallback(() => {

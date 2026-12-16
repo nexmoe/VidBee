@@ -12,6 +12,7 @@ import { DesktopChromeContext } from './desktop-chrome'
 import { validateTranscriptTabSearch } from './lib/transcript-tab-search'
 import { transcriptRouteTransitionTypes } from './lib/transcript-view-transition'
 import { Home } from './pages/Home'
+import { validatePartyLinkSearch } from './pages/parties/PartyShortcuts.model'
 
 // Only the home page ships in the entry chunk. The transcript and settings
 // pages pull in the markdown, math, and diagram renderers, so they load on
@@ -19,6 +20,7 @@ import { Home } from './pages/Home'
 const About = lazyRouteComponent(() => import('./pages/About'), 'About')
 const Chat = lazyRouteComponent(() => import('./pages/Chat'), 'Chat')
 const ImageDetail = lazyRouteComponent(() => import('./pages/ImageDetail'), 'ImageDetail')
+const Parties = lazyRouteComponent(() => import('./pages/Parties'), 'Parties')
 const Settings = lazyRouteComponent(() => import('./pages/Settings'), 'Settings')
 const Subscriptions = lazyRouteComponent(() => import('./pages/Subscriptions'), 'Subscriptions')
 const TranscriptPage = lazyRouteComponent(
@@ -96,6 +98,20 @@ const subscriptionsRoute = createRoute({
   component: Subscriptions
 })
 
+const partiesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/parties',
+  validateSearch: validatePartyLinkSearch,
+  component: Parties
+})
+
+const partyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/parties/$partyId',
+  validateSearch: validatePartyLinkSearch,
+  component: Parties
+})
+
 const chatRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/chat',
@@ -152,6 +168,8 @@ const notFoundRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   subscriptionsRoute,
+  partiesRoute,
+  partyRoute,
   chatRoute,
   settingsRoute,
   aboutRoute,

@@ -71,7 +71,14 @@ import { ffmpegManager } from './ffmpeg-manager'
 import { galleryDlManager } from './gallery-dl-manager'
 import { DesktopAsrModelExecutor } from './legacy/AsrModelExecutor.entry'
 import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
+import { prepareVideoPublication } from './legacy/PartyCollection.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
+import {
+  detachGalleryReports,
+  observeGalleryDispatches,
+  offerGalleryMembers
+} from './parties/GalleryReports'
+import { validateGalleryPaths } from './parties/PartyFilesNode'
 import { setDesktopTaskQueueRef } from './queue-ref'
 import { SubtitleDownloadExecutor } from './subtitle-download-executor'
 import {
@@ -87,6 +94,18 @@ import {
 import { ytdlpManager } from './ytdlp-manager'
 
 const LEGACY_TASK_QUEUE_DB_NAME = 'task-queue.db'
+
+const observeDesktopGallery = observeGalleryDispatches({
+  queue: () => getDesktopTaskQueue(),
+  expire: (expire) => {
+    const timer = setTimeout(expire, 30_000)
+    timer.unref()
+    return () => clearTimeout(timer)
+  },
+  validate: (paths, done) => {
+    setImmediate(() => void validateGalleryPaths(paths).then(done, () => done([])))
+  }
+})
 
 export const resolveDesktopDownloadDir = (): string => {
   if (downloadsActivation) {
@@ -136,6 +155,18 @@ const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
   const ytDlp = new YtDlpExecutor({
     resolveYtDlpPath,
     resolveFfmpegLocation,
+    offerMembers: offerGalleryMembers,
+    preparePublication: (member, url, started, signal) =>
+      prepareVideoPublication(member, url, started, signal, {
+        program:
+          process.env.VIDBEE_COLLECTION_PYTHON?.trim() ||
+          (process.platform === 'win32' ? 'python' : 'python3'),
+        controller: path.join(
+          resolveBundledResourcesPath(['party-collection']),
+          'party-collection',
+          'collect.py'
+        )
+      }),
     defaultDownloadDir: resolveDesktopDownloadDir(),
     extraArgs: () => ytdlpManager.getJsRuntimeArgs?.() ?? [],
     prepareSettings: (input) =>
@@ -148,7 +179,8 @@ const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
     resolveBinaryPath: () => galleryDlManager.getPath(),
     resolveExtraArgs: (settings, url) => galleryDlManager.getRuntimeArgs(settings, url),
     resolveFfmpegLocation,
-    defaultDownloadDir: resolveDesktopDownloadDir()
+    defaultDownloadDir: resolveDesktopDownloadDir(),
+    offerMembers: offerGalleryMembers
   })
   const capture = new BrowserCaptureExecutor({
     resolveSidecarScript: () =>
@@ -364,15 +396,17 @@ export const getDesktopTaskQueue = (): TaskQueueAPI => {
   const { adapter, persistent: isPersistent, dbPath: unifiedPath } = buildPersistAdapter(true)
   dbPath = unifiedPath
   persistent = isPersistent
-  const executor = new ExecutorRouter({
-    defaultExecutor: buildDownloadExecutor(),
-    byKind: {
-      transcription: buildTranscriptionExecutor(),
-      conversion: new MediaTransformExecutor(),
-      subtitles: new SubtitleDownloadExecutor(),
-      'model-download': new AsrModelExecutor()
-    }
-  })
+  const executor = observeDesktopGallery(
+    new ExecutorRouter({
+      defaultExecutor: buildDownloadExecutor(),
+      byKind: {
+        transcription: buildTranscriptionExecutor(),
+        conversion: new MediaTransformExecutor(),
+        subtitles: new SubtitleDownloadExecutor(),
+        'model-download': new AsrModelExecutor()
+      }
+    })
+  )
   const maxConcurrent = settingsManager.get('maxConcurrentDownloads')
   taskQueueInstance = new TaskQueueAPI({
     admission: sourceAdmission,
@@ -483,6 +517,7 @@ async function initializeDesktopTaskQueue(): Promise<void> {
 }
 
 export const stopDesktopTaskQueue = async (): Promise<void> => {
+  detachGalleryReports()
   if (downloadsActivation) {
     if (stopping !== undefined) {
       return stopping
@@ -533,6 +568,7 @@ export const stopDesktopTaskQueue = async (): Promise<void> => {
       settled.reject(error)
       throw error
     } finally {
+      detachGalleryReports()
       stopping = undefined
     }
     return
@@ -544,6 +580,7 @@ export const stopDesktopTaskQueue = async (): Promise<void> => {
   stopPowerSaveGuard = null
   stopAutoTranscription()
   await taskQueueInstance?.stop()
+  detachGalleryReports()
   started = false
 }
 
@@ -603,14 +640,16 @@ export const desktopQueueActivationSuppliers = () => ({
   instagram: getDesktopInstagramProfileInspector,
   instagramService: (raw: InstagramProfileInspector) => raw.nativeService(),
   executor: () =>
-    new ExecutorRouter({
-      defaultExecutor: buildDownloadExecutor() /* same executor suppliers */,
-      byKind: {
-        transcription: acquireDesktopTranscriptionExecutor(),
-        conversion: new MediaTransformExecutor(), // Borrow the original shipping supplier.
-        subtitles: new SubtitleDownloadExecutor(), // Borrow the original shipping supplier.
-        'model-download': new DesktopAsrModelExecutor()
-      }
-    }),
+    observeDesktopGallery(
+      new ExecutorRouter({
+        defaultExecutor: buildDownloadExecutor() /* same executor suppliers */,
+        byKind: {
+          transcription: acquireDesktopTranscriptionExecutor(),
+          conversion: new MediaTransformExecutor(), // Borrow the original shipping supplier.
+          subtitles: new SubtitleDownloadExecutor(), // Borrow the original shipping supplier.
+          'model-download': new DesktopAsrModelExecutor()
+        }
+      })
+    ),
   publish: setDesktopTaskQueueRef
 })

@@ -313,7 +313,15 @@ export function TranscriptPage({
   useActions,
   usePlayback,
 }: TranscriptRouteProps) {
-  const { downloadId, routeTab, routeThreadId, goBack, selectTab: onRouteTabChange, openDownload } = useNavigation();
+  const {
+    downloadId,
+    fromParty,
+    routeTab,
+    routeThreadId,
+    goBack,
+    selectTab: onRouteTabChange,
+    openDownload,
+  } = useNavigation();
   const { t } = useTranslation();
   const { hasTitleBar, useTitleBar, upsert } = useDocumentWrites();
   const isWide = useWideTranscriptLayout();
@@ -505,7 +513,7 @@ export function TranscriptPage({
   const header = useMemo(
     () => (
       <TranscriptHeader
-        backLabel={t("transcript.back")}
+        backLabel={t(fromParty === true ? "partyAccounts.nav" : "transcript.back")}
         Button={Button}
         NoDrag={NoDrag}
         Tooltip={Tooltip}
@@ -542,6 +550,7 @@ export function TranscriptPage({
       TooltipContent,
       captionsCollapsed,
       failed,
+      fromParty,
       fromCaptions,
       goBack,
       handleExport,

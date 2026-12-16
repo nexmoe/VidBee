@@ -24,6 +24,7 @@ import { summarizePlaylistGroup } from './PlaylistDownloadGroupPresentation.mode
 const POST_STRIP_LIMIT = 6
 
 interface PostDownloadGroupProps {
+  partyShortcut?: React.ReactNode
   expanded: boolean
   onRetryFailed?: (records: DownloadRecord[]) => void
   onToggle: () => void
@@ -68,6 +69,7 @@ function PostThumbnail({ record }: { record: DownloadRecord }) {
  * group. Its member rows are separate virtual rows rendered below it.
  */
 export function PostDownloadGroup({
+  partyShortcut,
   expanded,
   onRetryFailed,
   onToggle,
@@ -161,6 +163,7 @@ export function PostDownloadGroup({
           </span>
         </button>
         <div className="flex shrink-0 items-center gap-1 pr-2">
+          {partyShortcut}
           {failedRecords.length > 0 && onRetryFailed ? (
             <Button
               aria-label={t('playlist.groupRetryFailed', { count: failedRecords.length })}

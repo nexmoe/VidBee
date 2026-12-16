@@ -15,6 +15,7 @@ import {
 } from './PlaylistDownloadGroupPresentation.model'
 
 interface PlaylistDownloadGroupProps {
+  partyShortcut?: React.ReactNode
   expanded: boolean
   groupId: string
   isPlaylist?: boolean
@@ -35,6 +36,7 @@ export const aggregatePercent = aggregatePlaylistGroupPercent
  * Playlist header. Child rows are rendered by the virtual list, not inside this component.
  */
 export function PlaylistDownloadGroup({
+  partyShortcut,
   expanded,
   groupId,
   onDeletePlaylist,
@@ -152,6 +154,7 @@ export function PlaylistDownloadGroup({
           </div>
         </button>
         <div className="flex shrink-0 items-center gap-1 pr-3">
+          {partyShortcut}
           {errorCount > 0 && onRetryFailed && (
             <Button
               aria-label={t('playlist.groupRetryFailed', { count: errorCount })}

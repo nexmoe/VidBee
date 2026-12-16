@@ -4,6 +4,7 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Scheduler from 'effect/Scheduler'
 import { runLegacyPromise, runLegacySync } from '@vidbee/task-queue-legacy/runtime'
 import { TaskExecutor } from '@vidbee/task-queue/TaskExecutor.service'
+import type { GalleryMemberMetadata, GalleryMemberOffer } from '../../downloader-core/src/GalleryDlExecutorHost.service.js'
 import { YtDlpExecutorHost } from '../../downloader-core/src/YtDlpExecutorHost.service.js'
 import { DownloadTiming } from '../../downloader-core/src/DownloadTiming.service.js'
 import { HostFailure } from '../../downloader-core/src/Downloader.errors.js'
@@ -142,6 +143,10 @@ export interface YtDlpExecutorOptions {
    * before yt-dlp starts, including retries.
    */
   prepareSettings?: (input: TaskInput) => Promise<DownloadRuntimeSettings | undefined>
+  /** Offer confirmed direct-video publication metadata to the host. */
+  offerMembers?: (report: GalleryMemberOffer) => void
+  /** Optional metadata preparation on a confirmed file, before the final size observation. */
+  preparePublication?: (member: GalleryMemberMetadata, url: string, started: number, signal: AbortSignal) => Promise<string>
   /** Grace period between SIGTERM and SIGKILL. Default 10s. */
   killGraceMs?: number
   /** Test seam. Defaults to Date.now. */
@@ -156,10 +161,10 @@ export class YtDlpExecutor implements Executor {
   private readonly opts: Required<
     Omit<
       YtDlpExecutorOptions,
-      'extraArgs' | 'buildArgs' | 'spawnFn' | 'defaultRuntimeSettings' | 'prepareSettings'
+      'extraArgs' | 'buildArgs' | 'spawnFn' | 'defaultRuntimeSettings' | 'prepareSettings' | 'offerMembers' | 'preparePublication'
     >
   > &
-    Pick<YtDlpExecutorOptions, 'extraArgs' | 'buildArgs' | 'spawnFn' | 'prepareSettings'> & {
+    Pick<YtDlpExecutorOptions, 'extraArgs' | 'buildArgs' | 'spawnFn' | 'prepareSettings' | 'offerMembers' | 'preparePublication'> & {
       defaultRuntimeSettings: DownloadRuntimeSettings
     }
   private readonly runtime: ManagedRuntime.ManagedRuntime<TaskExecutor, never>
@@ -173,14 +178,23 @@ export class YtDlpExecutor implements Executor {
       extraArgs: options.extraArgs,
       buildArgs: options.buildArgs,
       prepareSettings: options.prepareSettings,
+      offerMembers: options.offerMembers,
+      preparePublication: options.preparePublication,
       killGraceMs: options.killGraceMs ?? DEFAULT_KILL_GRACE_MS,
       clock: options.clock ?? Date.now,
       spawnFn: options.spawnFn
     }
     const sync = <A>(operation: string, evaluate: () => A) => Effect.try({ try: evaluate, catch: cause => new HostFailure({ operation, cause, legacyMessage: cause instanceof Error ? cause.message : String(cause) }) })
+    const preparePublication = this.opts.preparePublication
     const host = Layer.succeed(YtDlpExecutorHost, {
       now: this.opts.clock, parseDate: Date.parse, killGraceMs: this.opts.killGraceMs, platform: process.platform,
       prepareSettings: this.opts.prepareSettings ? input => { const pending = this.opts.prepareSettings!(input); return Effect.tryPromise({ try: () => pending, catch: cause => new HostFailure({ operation: 'prepareSettings', cause, legacyMessage: cause instanceof Error ? cause.message : String(cause) }) }) } : undefined,
+      offerMembers: this.opts.buildArgs === undefined ? this.opts.offerMembers : undefined,
+      preparePublication: preparePublication === undefined ? undefined : (member, url, started, signal) =>
+        Effect.tryPromise({
+          try: () => preparePublication(member, url, started, signal),
+          catch: cause => new HostFailure({ operation: 'preparePublication', cause, legacyMessage: 'Publication metadata unavailable' })
+        }),
       command: (input, settings) => sync('buildArgs', () => ({ args: this.buildArgsFor(input, settings), settings: this.resolveRuntimeSettings(input, settings), initialSubtitleStatus: this.resolveInitialSubtitleStatus(input) as 'skipped-auth' | undefined, canRetryWithoutSubtitles: !(input.rawArgs?.length || this.opts.buildArgs) })),
       binary: sync('binary', this.opts.resolveYtDlpPath), ffmpeg: Effect.sync(this.opts.resolveFfmpegLocation),
       cancellation: Effect.sync(() => { const controller = new AbortController(); return { signal: controller.signal, abort: Effect.sync(() => { try { controller.abort() } catch {} }) } }),

@@ -211,14 +211,15 @@ const profile = Layer.succeed(SubscriptionProfilePorts, {
         }
       )
     ),
-  downloadSocial: ({ url, destination, settings, batch }) =>
+  downloadSocial: ({ url, destination, settings, batch, sourceContext }) =>
     profileEnqueue((queue) =>
       downloadSocialMediaWithQueue(
         queue,
         {
           url,
           customDownloadPath: destination,
-          settings: shareDownloadSettings(settings)
+          settings: shareDownloadSettings(settings),
+          ...(sourceContext === undefined ? {} : { sourceContext })
         },
         { ...batch, order: 0 }
       )

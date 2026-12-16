@@ -1,0 +1,113 @@
+import { join } from 'node:path'
+import * as Effect from 'effect/Effect'
+import * as S from 'effect/Schema'
+import { app, dialog } from 'electron'
+import { PartyFailure } from '../../../shared/Parties.model'
+import { parsePartyProfile } from '../../../shared/PartySourceUrls.model'
+import { settingsManager } from '../../settings.compatibility'
+import { resolveBundledResourcesPath } from '../bundled-resources-path'
+import { toSharedSettings } from '../command-utils'
+import { getDatabaseConnection } from '../database'
+import { galleryDlManager } from '../gallery-dl-manager'
+import { installGalleryReports } from '../parties/GalleryReports'
+import { makePartyFiles } from '../parties/PartyFiles.driver'
+import type { PartyDesktop } from '../parties/PartyHost.entry'
+import { getDesktopTaskQueueRef } from '../queue-ref'
+import { ytdlpManager } from '../ytdlp-manager'
+import { makePartyChanges } from './PartyChanges.driver'
+import { readCollection } from './PartyCollection.driver'
+import { exportPartyGraph } from './PartyExport.driver'
+import { makePartyStorage } from './PartyStorage.driver'
+
+const urls = S.decodeUnknownSync(S.Array(S.Struct({ url: S.String })))
+
+/** Borrow the recovered queue and its existing SQLite connection. Never start a queue on a page read. */
+export const makePartyDesktop = (userData: string): PartyDesktop => {
+  const files = makePartyFiles()
+  const storage = makePartyStorage(userData)
+  return {
+    userData,
+    storage,
+    collection: {
+      read: (job) =>
+        readCollection(job, () => {
+          const settings = settingsManager.getAll()
+          const args = galleryDlManager.getRuntimeArgs(toSharedSettings(settings), job.url)
+          const option = (flag: string) =>
+            args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined
+          const browser = option('--cookies-from-browser')
+          const cookies = option('--cookies')
+          // yt-dlp writes back to a cookie jar. Never pass an operator's file to it.
+          if (job.listing === 'reels' && !browser && cookies) {
+            throw PartyFailure.make({ code: 'unavailable' })
+          }
+          return {
+            program:
+              process.env.VIDBEE_COLLECTION_PYTHON?.trim() ||
+              (process.platform === 'win32' ? 'python' : 'python3'),
+            controller: join(
+              resolveBundledResourcesPath(['party-collection']),
+              'party-collection',
+              'collect.py'
+            ),
+            destination: join(
+              settings.downloadPath?.trim() || app.getPath('downloads'),
+              'VidBeep Parties'
+            ),
+            ...(job.listing === 'reels'
+              ? { video: ytdlpManager.getPath() }
+              : job.listing === 'comments'
+                ? {}
+                : { gallery: galleryDlManager.getPath() }),
+            ...(browser ? { browser } : cookies ? { cookies } : {})
+          }
+        }),
+      exportGraph: Effect.tryPromise({
+        try: async (signal) => {
+          const choice = await dialog.showSaveDialog({
+            defaultPath: 'Parties.jsonld',
+            filters: [{ name: 'JSON-LD', extensions: ['jsonld'] }]
+          })
+          if (choice.canceled || !choice.filePath) {
+            return { saved: false, nodes: 0 }
+          }
+          signal.throwIfAborted()
+          return exportPartyGraph(userData, choice.filePath, signal)
+        },
+        catch: () => PartyFailure.make({ code: 'unavailable' })
+      })
+    },
+    changes: makePartyChanges(userData),
+    files: { inspect: files.inspect, verify: files.verify, close: Effect.promise(files.stop) },
+    observeReports: installGalleryReports,
+    queue: {
+      get: (id) => getDesktopTaskQueueRef().get(id),
+      list: (cursor) => getDesktopTaskQueueRef().list({ status: 'completed', limit: 48, cursor }),
+      subscription: (taskId, subscriptionId) => {
+        const db = getDatabaseConnection().sqlite
+        const selected = subscriptionId
+          ? db
+              .prepare(
+                "SELECT source_url url FROM subscriptions WHERE source_kind='profile' AND id=?"
+              )
+              .all(subscriptionId)
+          : db
+              .prepare(`SELECT DISTINCT s.source_url url FROM subscription_items i
+              JOIN subscriptions s ON i.subscription_id=s.id
+              WHERE i.task_id=? AND s.source_kind='profile' LIMIT 2`)
+              .all(taskId)
+        const rows = urls(selected)
+        return rows.length === 1 ? parsePartyProfile(rows[0].url) : null
+      },
+      observe: (complete, removed) =>
+        getDesktopTaskQueueRef().subscribe((event) => {
+          if (event.type === 'task-removed') {
+            removed(event.taskId)
+          }
+          if (event.type === 'snapshot-changed' && event.task.status === 'completed') {
+            complete()
+          }
+        })
+    }
+  }
+}

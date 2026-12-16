@@ -120,7 +120,10 @@ it('maps Fansly responses without cookies, enqueues adapter task and downloads v
   const add = vi.spyOn(queue, 'add'); const group = vi.spyOn(queue, 'setMaxPerGroup')
   await expect(f.profiles.enqueue(queue, { url, itemIds: ['1'], customDownloadPath: '/fixture/downloads' })).resolves.toEqual({ count: 1 })
   expect(group.mock.calls).toEqual([['fansly-browser', 1]])
-  expect(add.mock.calls).toEqual([[{ id: `fansly_example_1_${createHash('sha256').update('/fixture/downloads').digest('hex').slice(0, 16)}`, priority: 0, groupKey: 'fansly-browser', input: { kind: 'social-media', url: `${url}/posts`, title: '@example · photos · 1', options: { onlyFansProfile: url, onlyFansMediaId: '1', customDownloadPath: '/fixture/downloads' } } }]])
+  expect(add.mock.calls).toEqual([[{ id: `fansly_example_1_${createHash('sha256').update('/fixture/downloads').digest('hex').slice(0, 16)}`, priority: 0, groupKey: 'fansly-browser', input: { kind: 'social-media', url: `${url}/posts`, title: '@example · photos · 1', options: {
+    onlyFansProfile: url, onlyFansMediaId: '1', customDownloadPath: '/fixture/downloads',
+    sourceContext: { version: 1, site: 'fansly', account: url, listing: 'photos', post: '100', member: '1' }
+  } } }]])
   const fetchMedia = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/jpeg', 'content-length': '3' } })); vi.stubGlobal('fetch', fetchMedia)
   const callbacks = { onSpawn: vi.fn(), onStd: vi.fn(), onProgress: vi.fn(), onFinish: vi.fn() }
   const fallback = { run: vi.fn() }

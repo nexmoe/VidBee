@@ -88,6 +88,7 @@ export { SocialDownloadsLive } from "./SocialDownloads.layer.js";
 export { SocialDownloads } from "./SocialDownloads.service.js";
 export { SocialInventoryCodec } from "./SocialInventoryCodec.service.js";
 export { SocialTraversal } from "./SocialTraversal.service.js";
+export { readSourceContext, SourceContextV1, sourceContextOptions } from "./SourceContext.model.js";
 export * from "./schemas.js";
 export { SocialProfileManager as SocialProfiles } from "./social-profile-manager.js";
 export {

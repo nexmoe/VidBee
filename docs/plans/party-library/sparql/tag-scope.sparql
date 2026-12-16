@@ -1,0 +1,21 @@
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+PREFIX vb: <https://vidbee.org/ns/parties#>
+
+# This reports the original evidence, including tags on unclaimed accounts.
+SELECT DISTINCT ?page ?scope ?actor ?handle ?sha256
+WHERE {
+  ?tag a vb:TagObservation ;
+       vb:superseded false ;
+       vb:scope ?scope ;
+       vb:actor ?actor ;
+       vb:post ?post .
+  ?post foaf:page ?page .
+  ?member vb:post ?post ;
+          vb:occurrence/vb:content/vb:sha256 ?sha256 .
+  # A file tag must identify this exact member of the post.
+  FILTER (?scope IN ("post", "listing") ||
+          (?scope = "file" && EXISTS { ?tag vb:member ?member }))
+  OPTIONAL { ?actor foaf:accountName ?handle }
+}
+ORDER BY ?page ?scope ?actor ?sha256
+LIMIT 100

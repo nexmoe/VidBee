@@ -25,6 +25,7 @@ import { layer as ytDlpProcess } from "../src/YtDlpProcess.layer.js";
 import { normalizeBrowserCookiesSettingForYtDlp } from "../src/yt-dlp-args.js";
 import { pinnedNode } from "./fixtures/pinned-node.js";
 import type { ExecutorEvent } from "@vidbee/task-queue/TaskExecutor.service";
+import type { GalleryMemberOffer } from "../src/GalleryDlExecutorHost.service.js";
 
 const controller = new AbortController();
 const preAbortedController = new AbortController();
@@ -210,6 +211,7 @@ layer(executorLayer)("native executor fake pinned Node executable", (it) => {
   }
 });
 
+const galleryOffers: GalleryMemberOffer[] = [];
 const galleryInspectStarted = Deferred.makeUnsafe<void>();
 const releaseGalleryInspect = Deferred.makeUnsafe<void>();
 const galleryHost = Layer.effect(
@@ -222,7 +224,7 @@ const galleryHost = Layer.effect(
     const binary = `${directory}/gallery-dl`;
     yield* fs.writeFileString(
       binary,
-      `#!${node}\nconst fs = require('node:fs'); const out = process.argv.at(-1); fs.writeFileSync(out, 'media'); process.stdout.write('__VIDBEE_GDL__\\tprepare\\t' + out + '\\n__VIDBEE_GDL__\\tafter\\t' + out + '\\n'); process.stderr.write('fixture stderr\\n'); const mode = process.argv[2]; if (mode === 'signal') process.kill(process.pid, 'SIGTERM'); else if (mode === 'cancel') { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); } else if(mode === 'descendant') { require('node:child_process').spawn(process.execPath,['-e',"process.stdout.write('descendant-ready'+String.fromCharCode(10));setInterval(()=>{},1000)"],{stdio:['ignore','inherit','inherit']}).unref();process.exit(0); } else process.exitCode = mode === 'poststat-cancel' ? 0 : mode === 'cancel-nonzero' ? 7 : Number(mode);\n`
+      `#!${node}\nconst fs = require('node:fs'); const out = process.argv.at(-1); fs.writeFileSync(out, 'media'); process.stdout.write('__VIDBEE_GDL__\\tprepare\\t' + out + '\\n__VIDBEE_GDL__\\tafter\\t' + out + '\\n'); process.stderr.write('fixture stderr\\n'); const mode = process.argv[2]; if (mode === 'signal') process.kill(process.pid, 'SIGTERM'); else if (mode === 'cancel') { process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); } else if(mode === 'descendant') { require('node:child_process').spawn(process.execPath,['-e',"process.stdout.write('descendant-ready'+String.fromCharCode(10));setInterval(()=>{},1000)"],{stdio:['ignore','inherit','inherit']}).unref();process.exit(0); } else if (mode === 'duplicate') process.stdout.write('__VIDBEE_GDL__\\tskip\\t' + out + '\\n'); else process.exitCode = mode === 'poststat-cancel' ? 0 : mode === 'cancel-nonzero' ? 7 : Number(mode);\n`
     );
     yield* fs.chmod(binary, 0o755);
     let selectedBinary = binary;
@@ -234,6 +236,9 @@ const galleryHost = Layer.effect(
         Option.match(DateTime.make(value), { onNone: () => Number.NaN, onSome: DateTime.toEpochMillis }),
       killGraceMs: 0,
       platform: () => "linux",
+      offerMembers: (offer) => {
+        galleryOffers.push(offer);
+      },
       command: Effect.fn("fixture.galleryCommand")((ctx) =>
         Effect.sync(() => {
           selectedBinary = ctx.input.options?.fixtureMissing === true ? `${directory}/missing` : binary;
@@ -304,6 +309,7 @@ layer(galleryLayer)("native gallery fake pinned Node executable", (it) => {
     "preabort-missing",
     "preabort",
     "poststat-cancel",
+    "duplicate",
     "descendant",
     "cancel-nonzero",
     "cancel",
@@ -356,12 +362,25 @@ layer(galleryLayer)("native gallery fake pinned Node executable", (it) => {
           expect(A.filter(events, (event) => event.type === "spawn")).toHaveLength(0);
         else expect(events[0]?.type).toBe("spawn");
         if (result.type !== "finish") return yield* Effect.die("expected finish event");
-        if (code === 0)
+        const offers = A.filter(galleryOffers, (offer) => offer.taskId === `gallery${code}`);
+        if (code !== 0) expect(offers).toHaveLength(0);
+        if (code === 0) {
           expect(result.result).toEqual({
             type: "success",
             output: expect.objectContaining({ size: 5, fileCount: 1, downloadedCount: 1 }),
           });
-        else if (
+          expect(offers).toEqual([
+            { taskId: "gallery0", attemptId: "attempt", paths: [expect.stringMatching(/media0\.jpg$/)] },
+          ]);
+        } else if (code === "duplicate") {
+          expect(result.result).toEqual({
+            type: "error",
+            exitCode: 0,
+            error: expect.objectContaining({
+              rawMessage: "Gallery incomplete: 0 failed, 0 unfinished, and 1 non-unique assets.",
+            }),
+          });
+        } else if (
           code === "cancel" ||
           code === "descendant" ||
           code === "preabort-missing" ||
@@ -400,6 +419,18 @@ for (const cancelled of [false, true]) {
             yield* Effect.forkIn(
               Effect.gen(function* () {
                 yield* Effect.yieldNow;
+                if (kind === "gallery") {
+                  const utf8 = new TextEncoder();
+                  for (const text of [
+                    "fixture stdout\r\n__VID",
+                    "BEE_PARTY__\t",
+                    Str.repeat(1048577)("x"),
+                    "\npartial",
+                  ]) {
+                    yield* sink.emit({ _tag: "stdout", chunk: utf8.encode(text) });
+                  }
+                  yield* sink.emit({ _tag: "stderr", chunk: utf8.encode("fixture stderr\n__VIDBEE_PARTY__\tprivate") });
+                }
                 if (cancelled) yield* sink.abort;
                 yield* sink.emit({
                   _tag: "complete",
@@ -470,6 +501,21 @@ for (const cancelled of [false, true]) {
           );
           const result = yield* Deferred.await(finish);
           if (result.type !== "finish") return yield* Effect.die("expected finish event");
+          if (kind === "gallery") {
+            expect(result.stdoutTail).toBe("fixture stdout\r\npartial");
+            expect(result.stderrTail).toBe("fixture stderr\n");
+            expect(A.filter(events, (event) => event.type === "std")).toEqual([
+              { type: "std", taskId: "failure", attemptId: "attempt", stream: "stdout", line: "fixture stdout" },
+              {
+                type: "std",
+                taskId: "failure",
+                attemptId: "attempt",
+                stream: "stderr",
+                line: "fixture stderr",
+                expectedSilenceMs: undefined,
+              },
+            ]);
+          }
           if (cancelled) {
             expect(result.result).toEqual({ type: "cancelled" });
             if (kind === "yt-dlp") expect(signals).toEqual(expect.arrayContaining(["child:SIGTERM", "tree:SIGTERM"]));

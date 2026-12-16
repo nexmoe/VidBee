@@ -4604,7 +4604,13 @@ for (const platform of ['threads', 'x', 'instagram']) {
         await f.close()
       }
     }
-    expect(await run()).toEqual(await run('f28d553c'))
+    const observed = await run()
+    const baseline = await run('f28d553c')
+    if (platform === 'x') {
+      const [, request] = baseline.find(([name]) => name === 'social-download')
+      request.sourceContext = { version: 1, site: 'x', account: 'https://x.com/fixture' }
+    }
+    expect(observed).toEqual(baseline)
   })
 }
 
@@ -5822,7 +5828,33 @@ test('activated default foundation and Downloads protocol shares the installed q
     }
   }
   try {
-    expect(await run()).toEqual(await run('7d3ca56e'))
+    const observed = await run()
+    const baseline = await run('7d3ca56e')
+    // D7 adds precisely one value to each saved-profile admission. Preserve
+    // the full pre-change queue, provider, and RPC comparison around it.
+    const provenance = (site, index) => ({
+      version: 1,
+      site,
+      account: 'https://x.com/fixture',
+      listing: 'tweets',
+      post: String(index)
+    })
+    const selected = baseline.boundaryCalls.filter(
+      ([name, args]) =>
+        name === 'social.download' && args[0].customDownloadPath === '/fixture/saved'
+    )
+    expect(selected).toHaveLength(4)
+    for (const [index, [, [request]]] of selected.entries()) {
+      request.sourceContext = provenance(index < 2 ? 'x' : 'tiktok', index % 2)
+    }
+    const [, , , tasks] = baseline.replies.find(
+      ([tag, platform]) => tag === 'saved-admission' && platform === 'threads'
+    )
+    expect(tasks).toHaveLength(2)
+    for (const [index, request] of tasks.entries()) {
+      request.input.options.sourceContext = provenance('threads', index)
+    }
+    expect(observed).toEqual(baseline)
   } finally {
     Date.now = originalNow
   }
@@ -9814,6 +9846,18 @@ const joinedInstalled = async (lifecycle) => {
                 expect(expected.error, `${tag} raw provider failure`).toBe(nativeFailure)
               }
               const expectedCalls = nativeCalls.slice()
+              if (success && tag === 'Downloads.DownloadSocialProfileItems') {
+                const [, request] = expectedCalls.find(
+                  ([operation]) => operation === 'social.download'
+                )
+                request.sourceContext = {
+                  version: 1,
+                  site: 'x',
+                  account: profileUrl,
+                  listing: 'tweets',
+                  post: '123'
+                }
+              }
               nativeCalls.length = 0
               joinedProviders[0].resetEntropy()
               const actual = yield* visible.client[tag](payload)

@@ -284,3 +284,71 @@ snapshots and `trace.json` under `<profile>/bindings/`, and the result to
 `bindings-proof.json`. `binding-trace.test.mjs` covers the pure checks against
 synthetic traces, including a reverted selection and a Ready sent before both
 capture streams registered.
+
+## Parties desktop checks
+
+Use Node 22.23.4, a private lane with `BRIEF.md`, the unpacked Linux build and
+its complete manifest as described above. The Parties harness uses the same
+build admission and per-run network, display and data isolation. It requires
+FFmpeg, Python 3.11 or later, ExifTool, Xvfb and the offline launch tools. The
+social fixture supplies its own synthetic gallery reader inside the namespace.
+Keep personal data and sign-ins out of these tests.
+
+```bash
+export TZ=UTC
+candidate=(--build "$BUILD" --scratch "$LANE" --manifest "$LANE/candidate.json" --sha256 "$CANDIDATE_ASAR_SHA256")
+runner=scripts/desktop-foundation/packaged-parties.mjs
+node "$runner" --fixture-only --scratch "$LANE"
+node "$runner" "${candidate[@]}"
+bun run test:foundation:packaged "${candidate[@]}" --parties
+bun run test:foundation:packaged "${candidate[@]}" --bindings --only-profile fresh
+```
+
+The fixture-only command generates synthetic media with the host FFmpeg,
+checks the fixture and exits before launching Electron. The complete command
+runs six journeys. The localized journey checks keyboard controls and visible
+focus in a narrow Turkish window. The social journey checks category opt-in,
+cancellation, search, both directions of a tag, verified source fields and a
+save-dialog export. The remaining journeys exercise indexing, two windows,
+review, recovery, history clearing, playback after restart, incomplete
+evidence and a damaged library. Use `--localized` or `--social` to run one of
+the first two in isolation.
+
+The foundation comparison with `--parties` requires exactly 27 insertions of
+the new rail label across the existing screens and kernel races. It checks
+the rest of the frozen observations unchanged. Keep the separate binding
+observer for visible and hidden-capture routing.
+
+```bash
+node "$runner" "${candidate[@]}" --measure
+node "$runner" "${candidate[@]}" --measure --soak
+node "$runner" "${candidate[@]}" --measure --soak --heaps
+node --import tsx scripts/desktop-foundation/party-library-benchmark.mjs
+```
+
+The render fixture seeds the current schema with 100,000 items. The first
+command measures 240 warm visits. The soak extends this to 1,000 visits and
+holds browser history fixed after 60. Each batch of ten records an immediate
+post-GC sample, then a second one after a frame and a renderer task. The
+first fixed-history batch at visit 70 and the final batch each get 500 ms
+of idle time before that second sample. Compare the two series from visit
+70 onward. Heap diagnostics take renderer snapshots
+at visits 200, 600 and 1,000 and record the first change in the listener
+count. Keep these files private. Inspector attachment starts timer coverage,
+so the readings exclude earlier boot. The main process reports memory
+usage every second and after a GC event of at least 50 ms. Use the run without heap snapshots
+for latency comparisons. A late main heartbeat of at least 50 ms includes
+main-thread CPU time when available, along with process-wide page faults
+and filesystem operations. Those deltas span the
+entire timer interval, including its intended 10 ms wait. Compare them to
+the phase timestamps and GC events before assigning a cause to a delay.
+The separate store benchmark measures deep paging, large source lists and
+two real queue transfers from a local producer. One overlaps video hashing
+and one overlaps a large ownership change. It also checks the order of
+worker reads when a review or cancellation arrives during a background read.
+
+The harness prints its evidence directory. Check the exit status and
+`passed.json` for the selected journeys. A screenshot or a partial
+`measure/measurements.json` alone cannot prove a completed run. See the
+[implementation record](../../docs/plans/party-library/10-implementation.md)
+for the measured results and scope.

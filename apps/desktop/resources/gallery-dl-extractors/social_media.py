@@ -343,7 +343,7 @@ class VidBeeSocialExtractor(Extractor):
                 self.event("progress")
                 return
         origin_sha256 = digest(filename)
-        source_metadata.tag_file(filename, data.get("vb_page_url"), data.get("_url"))
+        source_metadata.tag_asset(data, filename)
         size = self.manifest.record(data["vb_key"], filename, width, height, origin_sha256)
         self.asset(filename, data["vb_kind"])
         self.asset_done = True
@@ -556,6 +556,8 @@ class VidBeeSocialExtractor(Extractor):
                         key, filename, width, height, child.category == "twitter"):
                     self.summary["existing"] += 1
                     self.summary["totalSize"] += os.path.getsize(verified_path)
+                    if child.category in ("tiktok", "instagram"):
+                        source_metadata.tag_asset(metadata, verified_path, existing=True)
                     self.asset(verified_path, kind)
                     self.event("progress")
                     continue

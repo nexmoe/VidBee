@@ -22,6 +22,7 @@ interface DownloadTaskTreeProps {
   onToggleSelect?: (id: string, modifiers?: DownloadSelectionModifiers) => void
   selectedIds?: Set<string>
   selectionActive?: boolean
+  partyMenuItem?: ReactNode
   selectionContextMenu?: ReactNode
 }
 
@@ -37,6 +38,7 @@ export function DownloadTaskTree({
   onToggleSelect,
   selectedIds,
   selectionActive,
+  partyMenuItem,
   selectionContextMenu
 }: DownloadTaskTreeProps) {
   const { t } = useTranslation()
@@ -59,6 +61,7 @@ export function DownloadTaskTree({
           onToggleSelect={
             downloadTaskTreeSelectionEnabled(matchingIds, download.id) ? onToggleSelect : undefined
           }
+          partyMenuItem={partyMenuItem}
           selectionActive={selectionActive}
           selectionContextMenu={selectionContextMenu}
         />

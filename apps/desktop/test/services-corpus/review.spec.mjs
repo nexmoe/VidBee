@@ -247,6 +247,26 @@ describe('review legacy and real registry boundaries', () => {
   })
 })
 
+it('charges sparse arrays by enumerable keys without invoking accessors', () => {
+  const sparse = []
+  sparse.length = 8 * 1024 * 1024 + 1
+  sparse[0] = null
+  Object.defineProperty(sparse, '1', {
+    enumerable: false,
+    get: () => {
+      throw new Error('Unexpected property read')
+    }
+  })
+  expect(measureValue(sparse)).toBe(measureValue([null]))
+  Object.defineProperty(sparse, '2', {
+    enumerable: true,
+    get: () => {
+      throw new Error('Unexpected property read')
+    }
+  })
+  expect(measureValue(sparse)).toBeUndefined()
+})
+
 it('retains finite observation byte/depth and decoded-value admission failures', async () => {
   const oversized = 'x'.repeat(12 * 1024 * 1024)
   for (const effect of [

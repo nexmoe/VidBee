@@ -1123,13 +1123,36 @@ const mappingQueueLineShifts: ReadonlyArray<LineShift> = [
   [`${rendererRoot}components/download/DownloadItem.tsx`, 250, 541, 17],
   [`${rendererRoot}components/download/DownloadItem.tsx`, 750, 750, 41],
 ];
-const shiftMappingQueueSite = (site: CensusAnchor): CensusAnchor => {
-  const shift = A.findFirst(
-    mappingQueueLineShifts,
-    ([path, from, through]) => path === site.path && site.line >= from && site.line <= through
-  );
-  return Option.isNone(shift) ? site : anchor(site.path, site.line + shift.value[3], site.kind);
-};
+// Parties adds a navigation destination, account controls and a history notice.
+// These are the exact ranges of existing calls after the mapping queue changes.
+const partyLineShifts: ReadonlyArray<LineShift> = [
+  [mainSite, 409, 426, 3],
+  [mainSite, 768, 846, 3],
+  [layoutSite, 394, 394, 6],
+  [mappingDialogSite, 91, 104, 2],
+  [mappingDialogSite, 246, 537, 3],
+  [mappingDialogSite, 690, 690, 6],
+  [mappingDialogSite, 754, 1092, 12],
+  [mappingDialogSite, 1204, 1209, 13],
+  [mappingDialogSite, 1221, 1224, 14],
+  [mappingDialogSite, 1306, 1759, 15],
+  [mappingHistorySite, 180, 516, 1],
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 260, 791, 2],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 116, 116, 2],
+  [pageSite, 391, 391, 5],
+  [pageSite, 635, 635, 22],
+];
+const shiftSite =
+  (shifts: ReadonlyArray<LineShift>) =>
+  (site: CensusAnchor): CensusAnchor => {
+    const shift = A.findFirst(
+      shifts,
+      ([path, from, through]) => path === site.path && site.line >= from && site.line <= through
+    );
+    return Option.isNone(shift) ? site : anchor(site.path, site.line + shift.value[3], site.kind);
+  };
+const shiftMappingQueueSite = shiftSite(mappingQueueLineShifts);
+const shiftPartySite = shiftSite(partyLineShifts);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1545,8 +1568,10 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
             expectedRow = {
               ...expectedRow,
               wire: shiftMappingQueueSite(expectedRow.wire),
-              producer: uniqueSorted(A.map(expectedRow.producer, shiftMappingQueueSite)),
-              renderer: uniqueSorted([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added]),
+              producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
+              renderer: uniqueSorted(
+                A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], shiftPartySite)
+              ),
             };
           }
           assert.deepEqual(row, expectedRow, row.procedure);

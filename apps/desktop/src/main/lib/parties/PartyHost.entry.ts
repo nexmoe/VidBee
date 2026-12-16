@@ -1,0 +1,442 @@
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
+import { makePartyServices } from "./PartyServices.js";
+import { fail } from "./PartyStore.js";
+import type { PartyFailure, Request, Status } from "../../../shared/Parties.model.js";
+import type { MemberReport } from "./GalleryReports.js";
+import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
+import type { Directory } from "./PartyDirectory.js";
+import type { PartyFiles } from "./PartyMedia.js";
+import type { StorageOwner } from "./PartyRecovery.js";
+import type { PartyQueue } from "./PartyScan.js";
+import type { PartyServices } from "./PartyServices.js";
+
+/**
+ * Desktop adapters borrowed by the library. Queue ownership and the download database remain with the existing application.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface PartyDesktop {
+  readonly changes?: Pick<Directory, "prepare" | "commit">;
+  readonly collection?: {
+    readonly read: (job: CollectionJob) => Stream.Stream<SocialEvent, PartyFailure>;
+    readonly exportGraph: Effect.Effect<{ readonly saved: boolean; readonly nodes: number }, PartyFailure>;
+  };
+  readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
+  readonly observeReports: (listener: (report: MemberReport) => void) => () => void;
+  readonly queue: PartyQueue & {
+    readonly observe: (onComplete: () => void, onRemoved: (taskId: string) => void) => () => void;
+  };
+  readonly storage: StorageOwner;
+  readonly userData: string;
+}
+
+/**
+ * Manage lazy database acquisition, queued observations, scans and exclusive recovery for one desktop lifetime.
+ *
+ * **Example** (Read status through the host's access gate)
+ *
+ * ```ts
+ * import { makePartyHost } from "./PartyHost.entry.js"
+ * import type { PartyDesktop } from "./PartyHost.entry.js"
+ * export const status = (desktop: PartyDesktop) => {
+ *   const host = makePartyHost(desktop)
+ *   return { read: host.read(host.status), stop: host.stop }
+ * }
+ * ```
+ *
+ * @category lifecycle
+ * @since 0.0.0
+ */
+export const makePartyHost = (desktop: PartyDesktop) => {
+  const { storage, files, userData } = desktop;
+  let services: PartyServices | undefined;
+  let stopped = false;
+  let queue: PartyQueue | undefined;
+  let unsubscribe: (() => void) | undefined;
+  let scan: Fiber.Fiber<void, PartyFailure> | undefined;
+  let requested = false;
+  let maintaining = false;
+  let incomplete = false;
+  let reader: Fiber.Fiber<boolean, PartyFailure> | undefined;
+  let runningId: string | undefined;
+  let enqueued = false;
+  const opening = Semaphore.makeUnsafe(1);
+  const gate = Semaphore.makeUnsafe(64);
+  const exclusive = gate.withPermits(64);
+  const events = Semaphore.makeUnsafe(1);
+  const acquire = opening.withPermit(
+    Effect.gen(function* () {
+      if (stopped) return yield* fail("cancelled");
+      if (services !== undefined) return services;
+      const db = yield* storage.open;
+      const instance = makePartyServices({
+        db,
+        storage,
+        files,
+        liveTask: (id, path) => {
+          const task = queue?.get(id);
+          return task?.status === "completed" && task.output?.filePath === path;
+        },
+      });
+      // Opening a store (including a restored backup) must never resume network access.
+      yield* instance.collections.interrupted;
+      services = instance;
+      return instance;
+    })
+  );
+  const schedule = (): void => {
+    if (stopped || maintaining) return;
+    if (scan !== undefined) {
+      requested = true;
+      return;
+    }
+    const job = Effect.gen(function* () {
+      yield* Effect.sleep(40);
+      const app = yield* acquire;
+      // All requests received during the debounce or store open are already
+      // covered by this scan. Only later events require another pass.
+      requested = false;
+      yield* scanLibrary({ userData, files, queue, services: app });
+    }).pipe(Effect.catchDefect(() => fail("unavailable")));
+    const fiber = Effect.runFork(job);
+    scan = fiber;
+    fiber.addObserver((exit) => {
+      if (scan !== fiber) return;
+      scan = undefined;
+      incomplete = Exit.isFailure(exit);
+      if (requested) {
+        requested = false;
+        schedule();
+      }
+    });
+  };
+  const cancelScan = Effect.gen(function* () {
+    const active = scan;
+    scan = undefined;
+    requested = false;
+    if (active !== undefined) yield* Fiber.interrupt(active);
+  });
+  const read = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>) =>
+    gate.withPermit(
+      Effect.gen(function* () {
+        const initial = services === undefined;
+        const app = yield* acquire;
+        if (initial && scan === undefined) schedule();
+        return yield* run(app);
+      })
+    );
+  // One explicitly admitted listing at a time. Only storage work uses the gate.
+  // The reader's scope owns the entire child process group, including on interruption.
+  const pump = (): void => {
+    const port = desktop.collection;
+    if (port === undefined || stopped || maintaining) return;
+    if (reader !== undefined) {
+      enqueued = true;
+      return;
+    }
+    enqueued = false;
+    const work = Effect.gen(function* () {
+      yield* Effect.yieldNow;
+      const next = yield* read((app) => app.collections.next);
+      if (next === undefined) return false;
+      runningId = next.id;
+      yield* Effect.gen(function* () {
+        const job = yield* read((app) => app.collections.start(next.id));
+        let ended = false;
+        yield* Stream.runForEach(port.read(job), (event) =>
+          read((app) => app.collections.receive(job, event)).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                ended = event.type === "end";
+              })
+            )
+          )
+        );
+        if (!ended) yield* read((app) => app.collections.failed(next.id, "incomplete"));
+      }).pipe(
+        Effect.catchDefect(() => fail("unavailable")),
+        Effect.catch((error) =>
+          error.code === "cancelled" ? Effect.void : read((app) => app.collections.failed(next.id, "reader"))
+        )
+      );
+      return true;
+    });
+    const fiber = Effect.runFork(work);
+    reader = fiber;
+    fiber.addObserver((exit) => {
+      if (reader !== fiber) return;
+      reader = undefined;
+      runningId = undefined;
+      if (enqueued || (Exit.isSuccess(exit) && exit.value)) {
+        enqueued = true;
+        pump();
+      }
+    });
+  };
+  const stopReader = Effect.gen(function* () {
+    const active = reader;
+    reader = undefined;
+    runningId = undefined;
+    enqueued = false;
+    if (active !== undefined) yield* Fiber.interrupt(active);
+  });
+  const collect = (input: Request<"Collect">) =>
+    desktop.collection === undefined
+      ? fail("unavailable")
+      : read((app) => app.collections.enqueue(input).pipe(Effect.tap(() => Effect.sync(pump))));
+  const cancelCollection = (input: Request<"CancelCollection">) =>
+    read((app) =>
+      app.collections.cancel(input).pipe(
+        Effect.tap(() => {
+          if (input.id !== runningId || reader === undefined) return Effect.void;
+          enqueued = true;
+          return Fiber.interrupt(reader);
+        })
+      )
+    );
+  const exportGraph = read(() => desktop.collection?.exportGraph ?? fail("unavailable"));
+  const status = Effect.fnUntraced(function* (app: PartyServices): Effect.fn.Return<Status, PartyFailure> {
+    const { db } = app;
+    const meta = yield* db.metadata;
+    const pending = yield* db.number(`SELECT count(*) n FROM content i WHERE sha IS NULL AND EXISTS(
+      SELECT 1 FROM occurrence o JOIN observation s ON s.occurrence_id=o.id JOIN claim c ON c.account_id=s.account_id
+      WHERE o.item_id=i.id AND o.available=1)`);
+    const total = yield* db.number("SELECT count(*) n FROM content");
+    const unverified = yield* db.number("SELECT count(*) n FROM content WHERE sha IS NULL");
+    const withheld = yield* db.number("SELECT EXISTS(SELECT 1 FROM ignored) OR EXISTS(SELECT 1 FROM quarantine) n");
+    return {
+      revision: meta.revision,
+      scanning: scan !== undefined,
+      partial: meta.partial === 1 || incomplete,
+      pending,
+      verified: total - unverified,
+      withheld: withheld === 1 && pending > 0,
+      cleanup: meta.cleanup === 1,
+      lastRefresh: meta.last_refresh,
+      backup: storage.backupExists(),
+    };
+  });
+  const maintain = <A>(body: Effect.Effect<A, PartyFailure>) =>
+    exclusive(
+      Effect.gen(function* () {
+        if (stopped) return yield* fail("cancelled");
+        maintaining = true;
+        return yield* cancelScan.pipe(
+          Effect.andThen(body),
+          Effect.ensuring(
+            Effect.sync(() => {
+              maintaining = false;
+              schedule();
+              if (enqueued) pump();
+            })
+          )
+        );
+      }).pipe(Effect.uninterruptible)
+    );
+  const recovery = (action: Request<"Recovery">["action"]) =>
+    maintain(
+      Effect.gen(function* () {
+        if (action === "restore") {
+          yield* stopReader;
+          services?.session.clear();
+          services = undefined;
+          yield* storage.restore(
+            (id, created, completed) => isCurrentCompletion({ task: desktop.queue.get(id), created, completed }),
+            "preserve"
+          );
+        } else if (action === "backup") yield* storage.backup;
+        else {
+          yield* stopReader;
+          services?.session.clear();
+          services = undefined;
+          storage.close();
+          yield* storage.finish;
+        }
+        const app = yield* acquire;
+        return yield* status(app);
+      })
+    );
+  const forget = (client: number, token: string) =>
+    maintain(Effect.flatMap(acquire, (app) => app.recovery.forget(client, token)));
+  const previewAccounts = (client: number, input: Request<"PreviewAccounts">) =>
+    read((app) => app.directory.preview(client, input, desktop.changes?.prepare));
+  const applyAccounts = (client: number, token: string) =>
+    maintain(
+      Effect.gen(function* () {
+        const app = yield* acquire;
+        const result = yield* app.directory.apply(client, token, desktop.changes?.commit);
+        const id = runningId;
+        if (
+          id !== undefined &&
+          (yield* app.db.number("SELECT EXISTS(SELECT 1 FROM social_run WHERE id=? AND status='running') n", id)) === 0
+        ) {
+          yield* stopReader;
+          enqueued = true;
+        }
+        return result;
+      })
+    );
+  const clearIgnore = (client: number, input: Request<"ClearIgnore">) =>
+    maintain(Effect.flatMap(acquire, (app) => app.recovery.clear(client, input)));
+  const observe = (run: (app: PartyServices) => Effect.Effect<void, PartyFailure>) => {
+    if (stopped) return;
+    // Never throw from a queue event or perform a synchronous SQLite operation in its dispatch stack.
+    Effect.runFork(
+      Effect.gen(function* () {
+        yield* Effect.yieldNow;
+        if (stopped) return;
+        yield* gate.withPermit(events.withPermit(Effect.flatMap(acquire, run)));
+      }).pipe(
+        Effect.catchCause(() =>
+          Effect.sync(() => {
+            incomplete = true;
+          })
+        )
+      )
+    );
+  };
+  const detach = desktop.observeReports((report) => {
+    // Capture the exact immutable completion while the validated dispatch still owns it.
+    // A new dispatch can reuse both the task ID and attempt number before the deferred write.
+    const completion = desktop.queue.get(report.taskId);
+    if (completion?.status !== "completed" || completion.createdAt !== report.createdAt) return;
+    observe((app) =>
+      Effect.gen(function* () {
+        if (desktop.queue.get(report.taskId) !== completion) return;
+        yield* app.evidence.stage(report, completion.enteredStatusAt);
+        if (desktop.queue.get(report.taskId) !== completion) {
+          yield* app.evidence.removeTask(report.taskId);
+          return;
+        }
+        if ((yield* app.db.number("SELECT EXISTS(SELECT 1 FROM claim) n")) === 1) schedule();
+      })
+    );
+  });
+  const ready = () => {
+    if (stopped || queue !== undefined) return;
+    queue = desktop.queue;
+    unsubscribe = desktop.queue.observe(
+      () => {
+        if (services !== undefined || storage.initialized()) schedule();
+      },
+      (id) => {
+        if (services !== undefined || storage.initialized()) observe((app) => app.evidence.removeTask(id));
+      }
+    );
+    if (services !== undefined || storage.initialized()) schedule();
+  };
+  const stop = Effect.gen(function* () {
+    if (stopped) return;
+    stopped = true;
+    detach();
+    unsubscribe?.();
+    yield* cancelScan;
+    yield* stopReader;
+    yield* files.close;
+    yield* Effect.gen(function* () {
+      if (services !== undefined) yield* services.collections.interrupted.pipe(Effect.ignore);
+      services?.session.clear();
+      services = undefined;
+      storage.close();
+    }).pipe(exclusive);
+  });
+  return {
+    read,
+    schedule,
+    status,
+    recovery,
+    previewAccounts,
+    applyAccounts,
+    forget,
+    clearIgnore,
+    collect,
+    cancelCollection,
+    exportGraph,
+    ready,
+    stop,
+  };
+};
+
+/**
+ * One desktop's shared library access gate, scan scheduler and shutdown action.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type PartyHost = ReturnType<typeof makePartyHost>;
+let host: PartyHost | undefined;
+/**
+ * Register the desktop host after the complete transport is ready. Subsequent calls leave the current host intact.
+ *
+ * **Example** (Supply adapters created by desktop boot)
+ *
+ * ```ts
+ * import { startPartyHost } from "./PartyHost.entry.js"
+ * import type { PartyDesktop } from "./PartyHost.entry.js"
+ * export const start = (makeAdapters: () => PartyDesktop) => startPartyHost(makeAdapters())
+ * ```
+ *
+ * @category lifecycle
+ * @since 0.0.0
+ */
+export const startPartyHost = (desktop: PartyDesktop): void => {
+  host ??= makePartyHost(desktop);
+};
+/**
+ * Attach queue listeners only after task recovery has completed. A cold store stays closed until needed.
+ *
+ * **Example** (Connect the queue-ready callback)
+ *
+ * ```ts
+ * import { partyQueueReady } from "./PartyHost.entry.js"
+ * export const subscribe = (onReady: (listener: () => void) => void) =>
+ *   onReady(partyQueueReady)
+ * ```
+ *
+ * @category lifecycle
+ * @since 0.0.0
+ */
+export const partyQueueReady = (): void => {
+  host?.ready();
+};
+/**
+ * Detach task observers and await the scan, file reader and database shutdown before the app quits.
+ *
+ * **Example** (Release the host before running the final quit hook)
+ *
+ * ```ts
+ * import { stopPartyHost } from "./PartyHost.entry.js"
+ * export const dispose = (finish: () => void) => stopPartyHost().then(finish)
+ * ```
+ *
+ * @category lifecycle
+ * @since 0.0.0
+ */
+export const stopPartyHost = (): Promise<void> => {
+  const active = host;
+  host = undefined;
+  return Effect.runPromise(active?.stop ?? Effect.void);
+};
+/**
+ * Resolve the active desktop host when the effect runs. Convert a missing host or an unexpected defect to a library error.
+ *
+ * **Example** (Read current indexing status for an RPC)
+ *
+ * ```ts
+ * import { withPartyHost } from "./PartyHost.entry.js"
+ * export const status = withPartyHost(host => host.read(host.status))
+ * ```
+ *
+ * @category lifecycle
+ * @since 0.0.0
+ */
+export const withPartyHost = <A>(run: (host: PartyHost) => Effect.Effect<A, PartyFailure>) =>
+  Effect.suspend(() => (host === undefined ? fail("unavailable") : run(host))).pipe(
+    Effect.catchDefect(() => fail("unavailable"))
+  );

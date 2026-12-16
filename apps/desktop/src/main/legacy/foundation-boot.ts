@@ -45,10 +45,15 @@ const makeTransportRuntime = () => {
 }
 let foundationTransportRuntime: ReturnType<typeof makeTransportRuntime> | undefined
 let server: ReturnType<ReturnType<typeof makeTransportRuntime>['runFork']> | undefined
+let stopParties: (() => Promise<void>) | undefined
 let stopping: Promise<void> | undefined
 export const startFoundationTransport = (
   subscriptions?: Parameters<typeof runFoundationServer>[0]['subscriptions'],
-  transcript?: Parameters<typeof runFoundationServer>[0]['transcript']
+  transcript?: Parameters<typeof runFoundationServer>[0]['transcript'],
+  parties?: {
+    readonly handlers: NonNullable<Parameters<typeof runFoundationServer>[0]['parties']>
+    readonly stop: () => Promise<void>
+  }
 ): void => {
   if (server) {
     return
@@ -61,6 +66,7 @@ export const startFoundationTransport = (
         ? { developmentRendererUrl: process.env.PORTLESS_URL || process.env.ELECTRON_RENDERER_URL }
         : {}),
       transcriptMounted: transcript !== undefined && subscriptions !== undefined,
+      ...(parties === undefined ? {} : { partiesMounted: true }),
       registeredRole: foundationWindowRole,
       allowsProcedure: allowsCaptureProcedure
     }
@@ -85,6 +91,7 @@ export const startFoundationTransport = (
       capabilities: capabilitySuppliers,
       ...(subscriptions === undefined ? {} : { subscriptions }),
       ...(transcript === undefined ? {} : { transcript }),
+      ...(parties === undefined ? {} : { parties: parties.handlers }),
       coalesce: createKeyedCoalescer,
       ready: () => {
         ready = true
@@ -98,10 +105,14 @@ export const startFoundationTransport = (
     throw new Error('Foundation transport failed to initialize')
   }
   server = running
+  stopParties = parties?.stop
   registerFoundationDisposal(stopFoundationTransport)
 }
 export const stopFoundationTransport = (): Promise<void> => {
-  stopping ??= foundationRuntime
+  if (stopping !== undefined) {
+    return stopping
+  }
+  const foundation = foundationRuntime
     .runPromise(
       Effect.gen(function* () {
         const operations = yield* ApplicationOperations
@@ -115,5 +126,6 @@ export const stopFoundationTransport = (): Promise<void> => {
       })
     )
     .then(() => foundationRuntime.dispose())
+  stopping = stopParties === undefined ? foundation : foundation.finally(stopParties)
   return stopping
 }

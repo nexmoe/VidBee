@@ -1,3 +1,4 @@
+import { sourceContextOptions } from "@vidbee/downloader-core";
 import { resolveDownloadTaskKind } from "@vidbee/downloader-core/gallery-dl-executor";
 import { instagramInspectionId } from "@vidbee/downloader-core/instagram-profile";
 import { normalizeInstagramProfileUrl } from "@vidbee/downloader-core/instagram-url";
@@ -182,8 +183,9 @@ const enqueueProfile = Effect.fn("SubscriptionAdmission.enqueueProfile")(functio
   const directory = context.subscription.downloadDirectory;
   const destinationSource = directory === undefined ? "" : Str.trim(directory);
   const destination = destinationSource.length > 0 ? destinationSource : yield* ports.defaultDownloadDirectory;
+  const itemId = String(context.item.id);
   const category = S.is(SubscriptionPlatform)(context.subscription.platform)
-    ? profileItemCategory(context.subscription.platform, String(context.item.id))
+    ? profileItemCategory(context.subscription.platform, itemId)
     : undefined;
   const batch = context.batch ?? {
     id: `subscription_${context.subscription.id}_${uuidV4Unsafe()}`,
@@ -219,12 +221,24 @@ const enqueueProfile = Effect.fn("SubscriptionAdmission.enqueueProfile")(functio
   ) {
     return null;
   }
+  const source = sourceContextOptions({
+    version: 1,
+    site: context.subscription.platform,
+    account: context.subscription.sourceUrl,
+    ...(category === undefined
+      ? {}
+      : {
+          listing: mapperCategory(context.subscription.platform, category),
+          post: Str.slice(category.length + 1)(itemId),
+        }),
+  });
   if (context.subscription.platform === "x" || context.subscription.platform === "tiktok") {
     const result = yield* ports.downloadSocial({
       url: context.item.url,
       destination,
       settings: snapshot,
       batch,
+      ...source,
     });
     return O.getOrUndefined(A.head(result.ids)) ?? null;
   }
@@ -245,6 +259,7 @@ const enqueueProfile = Effect.fn("SubscriptionAdmission.enqueueProfile")(functio
         ...(title === undefined ? {} : { title }),
         ...(thumbnail === undefined ? {} : { thumbnail }),
         options: {
+          ...source,
           type: "video",
           customDownloadPath: destination,
           downloadPath: destination,

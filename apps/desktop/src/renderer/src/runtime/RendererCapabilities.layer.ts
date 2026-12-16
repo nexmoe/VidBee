@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { DesktopTranscriptRpcs } from "../../../shared/Desktop.rpc.js";
+import { DesktopPartiesRpcs } from "../../../shared/Desktop.rpc.js";
 import { DownloadsRpcs } from "../../../shared/Downloads.rpc.js";
 import { RendererTraceSelection } from "../../../shared/RendererTracePolicy.service.js";
 import { RendererDownloads } from "../store/RendererDownloads.service.js";
@@ -53,7 +53,7 @@ const endedByOwner = (cause: Cause.Cause<unknown>) =>
 
 const makeCapabilityClient = DesktopRpcClient.use((transport) =>
   transport
-    .makeClient(DesktopTranscriptRpcs, { disableTracing: true })
+    .makeClient(DesktopPartiesRpcs, { disableTracing: true })
     .pipe(Effect.provideService(RendererTraceSelection, "LegacyCapability"))
 );
 
@@ -313,6 +313,7 @@ const make = Effect.fnUntraced(function* () {
     );
   return RendererCapabilities.of({
     client,
+    partiesMounted: transport.partiesMounted,
     downloadsRegistered: watch.registered,
     downloadsToken: watch.token,
     startVisible,

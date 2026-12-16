@@ -77,6 +77,25 @@ for (const mode of ['cancel-first', 'cancel-middle', 'finish-first', 'prepare-fa
  assert.deepEqual(JSON.parse(JSON.stringify(trace)),fixture[mode]);
 });
 
+type AdmissionTrace = ['cap', string, number] | ['add', {input:{options:Record<string,unknown>}}];
+
+// D7 adds one field to new profile admissions. The frozen pre-Parties
+// traces still specify every other field, operation and ordering decision.
+function expectedWithSource(row:{name:string;result:{value?:{trace?:AdmissionTrace[]}}}) {
+ const instagram=row.name==='enqueueInstagramProfileDownload'||row.name==='enqueue.outer';
+ if(!instagram && row.name!=='downloadSocialMedia')return row.result;
+ const expected=structuredClone(row.result);
+ for(const step of expected.value?.trace??[]){
+  if(step[0]!=='add')continue;
+  const {options}=step[1].input;
+  assert.equal(Object.hasOwn(options,'sourceContext'),false);
+  options.sourceContext=instagram
+   ? {version:1,site:'instagram',account:'https://www.instagram.com/fixture/',listing:'posts',post:'one'}
+   : {version:1,site:'x',account:'https://x.com/fixture',listing:'tweets'};
+ }
+ return expected;
+}
+
 test('review third-round stateful per-field main oracle', {timeout:180000}, async()=>{
  const {runStateful}=await import('./review-stateful-harness.mjs');
  const modules={instagram:await import('../src/instagram-profile.ts'),social:await import('../src/social-media-service.ts'),manager:await import('../src/social-profile-manager.ts'),core:await import('../src/downloader-core.ts')};
@@ -88,7 +107,7 @@ test('review third-round stateful per-field main oracle', {timeout:180000}, asyn
   assert.equal(after.name,before.name);assert.deepEqual(after.path,before.path);
   if(before.excluded)continue;
   if(before.result.engine)assert.ok(after.result.error,`${before.name}.${before.path.join('.')} must fail`);
-  else assert.deepEqual(after.result,before.result,`${before.name}.${before.path.join('.')} index ${index}`);
+  else assert.deepEqual(after.result,expectedWithSource(before),`${before.name}.${before.path.join('.')} index ${index}`);
  }
  const browserActual=await runStateful(modules,{browserOnly:true});
  const browserExpected=JSON.parse(fs.readFileSync(new URL('./fixtures/review-stateful-browser-oracle.json',import.meta.url),'utf8'));
@@ -97,7 +116,7 @@ test('review third-round stateful per-field main oracle', {timeout:180000}, asyn
   const before=browserExpected[index],after=browserActual[index];
   assert.equal(after.name,before.name);assert.deepEqual(after.path,before.path);
   if(before.result.engine)assert.ok(after.result.error,`${before.name}.${before.path.join('.')} must fail`);
-  else assert.deepEqual(after.result,before.result,`${before.name}.${before.path.join('.')} browser index ${index}`);
+  else assert.deepEqual(after.result,expectedWithSource(before),`${before.name}.${before.path.join('.')} browser index ${index}`);
  }
 
 });

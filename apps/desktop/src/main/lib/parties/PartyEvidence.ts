@@ -1,0 +1,645 @@
+import * as Effect from "effect/Effect";
+import * as O from "effect/Option";
+import * as S from "effect/Schema";
+import * as Str from "effect/String";
+import { SourceProfile } from "../../../shared/PartySources.model.js";
+import { readPost } from "./PartyCollection.model.js";
+import { makeSocial } from "./PartySocial.js";
+import { fail, key, TextId } from "./PartyStore.js";
+import type { SourceFile, SourcePost } from "../../../shared/PartySources.model.js";
+import type { MemberReport } from "./GalleryReports.js";
+import type { SocialMetadata } from "./PartyCollection.model.js";
+import type { Store } from "./PartyStore.js";
+
+/**
+ * Decode a stored account together with its canonical alias and optional confirmed owner.
+ *
+ * **Example** (Recognize an unclaimed Instagram profile)
+ *
+ * ```ts
+ * import { Account } from "./PartyEvidence.js"
+ * import * as S from "effect/Schema"
+ * export const available = S.is(Account)({
+ *   id: "ig", site: "instagram", handle: "northline", url: "https://www.instagram.com/northline/",
+ *   canonical: null, version: 1, owner: null
+ * })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const Account = S.Struct({
+  id: S.String,
+  site: S.String,
+  handle: S.String,
+  url: S.String,
+  version: S.Int,
+  canonical: S.NullOr(S.String),
+  owner: S.NullOr(S.String),
+});
+/**
+ * A decoded account. The observed handle survives later ownership changes.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type Account = typeof Account.Type;
+/**
+ * Read original account identities and resolve claims through the canonical account when a rename has been joined.
+ *
+ * **Example** (Select one account by stable ID)
+ *
+ * ```ts
+ * import { accountQuery } from "./PartyEvidence.js"
+ * import { Account } from "./PartyEvidence.js"
+ * import type { Store } from "./PartyStore.js"
+ * export const lookup = (db: Store) => (id: string) =>
+ *   db.first(Account, accountQuery + " WHERE a.id=?", id)
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const accountQuery = `SELECT a.id,a.site,a.handle,a.url,a.version,a.canonical,c.party_id owner
+  FROM account a LEFT JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)`;
+const Location = S.Struct({
+  id: S.String,
+  itemId: S.String,
+  path: S.String,
+  stamp: S.String,
+  available: S.Int,
+  saved: S.Int,
+  sha: S.NullOr(S.String),
+  version: S.Int,
+  kind: S.String,
+});
+/**
+ * A file occurrence, its last physical version and the content identity to which it currently belongs.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type Location = typeof Location.Type;
+/**
+ * Join the file version at a path with its content and verification state. Callers choose whether to include obsolete versions.
+ *
+ * **Example** (Restrict a file lookup to the latest occurrence)
+ *
+ * ```ts
+ * import { locationQuery } from "./PartyEvidence.js"
+ * export const currentPath = locationQuery + " WHERE o.path=? AND o.current=1"
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const locationQuery = `SELECT o.id,o.item_id itemId,o.path,o.stamp,o.available,o.saved,i.sha,i.version,i.kind
+  FROM occurrence o JOIN content i ON i.id=o.item_id`;
+/**
+ * Apply the ignore and quarantine rules to a content row aliased as i. Unverified arrivals stay hidden while protected.
+ *
+ * **Example** (Count content that may appear in source review)
+ *
+ * ```ts
+ * import { visible } from "./PartyEvidence.js"
+ * import type { Store } from "./PartyStore.js"
+ * export const visibleCount = (db: Store) =>
+ *   db.number("SELECT count(*) n FROM content i WHERE " + visible)
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const visible = `(i.sha IS NOT NULL OR (NOT EXISTS(SELECT 1 FROM ignored)
+  AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=i.id)))`;
+/**
+ * Apply the same visibility rule to a projected gallery row aliased as g, including after the final ignore is cleared.
+ *
+ * **Example** (Read the visible tile count for one party)
+ *
+ * ```ts
+ * import { showTile } from "./PartyEvidence.js"
+ * import type { Store } from "./PartyStore.js"
+ * export const count = (db: Store) => (id: string) =>
+ *   db.number("SELECT count(*) n FROM gallery g WHERE g.party_id=? AND g.excluded=0 AND " + showTile, id)
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const showTile = `(g.verified=1 OR (NOT EXISTS(SELECT 1 FROM ignored)
+  AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=g.item_id)))`;
+const mediaKind = (path: string) =>
+  /\.(?:jpe?g|png|webp|gif|avif|hei[cf]|bmp|tiff?|jxl)$/i.test(path)
+    ? "image"
+    : /\.(?:m4a|mp3|aac|opus|ogg|oga|wav|flac|alac|aiff|mka|wma)$/i.test(path)
+      ? "audio"
+      : "video";
+const Item = S.Struct({ id: S.String, sha: S.NullOr(S.String), version: S.Int });
+const Pending = S.Struct({ path: S.String, stamp: S.NullOr(S.String) });
+const encodeStaged = S.encodeOption(S.fromJsonString(S.Unknown));
+const locator = (handle: string) => Str.toLowerCase(Str.trim(handle));
+/**
+ * An attributed file, its observed physical version and an optional digest verified for that version.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type ObservationInput = {
+  readonly source: SourceFile;
+  readonly stamp: string;
+  readonly digest?: string;
+  readonly social?: { readonly runId: string; readonly metadata: SocialMetadata };
+};
+
+/**
+ * Record source facts and task-bound reports separately. Publishing a digest can collapse exact copies while retaining every occurrence.
+ *
+ * **Example** (Reconcile a previously indexed path)
+ *
+ * ```ts
+ * import { makeEvidence } from "./PartyEvidence.js"
+ * import type { Store } from "./PartyStore.js"
+ * export const current = (db: Store) => (path: string) => makeEvidence(db).location(path)
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
+export const makeEvidence = (db: Store) => {
+  const social = makeSocial(db);
+  const accounts = (profile: SourceProfile) =>
+    db.rows(
+      Account,
+      `${accountQuery} WHERE a.site=? AND a.handle=? ORDER BY a.rowid LIMIT 2`,
+      profile.site,
+      locator(profile.account)
+    );
+  const ensure = Effect.fnUntraced(function* (profile: SourceProfile) {
+    const found = yield* accounts(profile);
+    const first = found[0];
+    if (first !== undefined) return { account: first, ambiguous: found.length > 1 };
+    const account: Account = {
+      id: key(),
+      site: profile.site,
+      handle: locator(profile.account),
+      url: profile.url,
+      version: 1,
+      canonical: null,
+      owner: null,
+    };
+    yield* db.exec(
+      "INSERT INTO account(id,site,handle,url) VALUES(?,?,?,?)",
+      account.id,
+      account.site,
+      account.handle,
+      account.url
+    );
+    return { account, ambiguous: false };
+  });
+  const remember = Effect.fnUntraced(function* (post: SourcePost) {
+    const { account } = yield* ensure(post.profile);
+    yield* db.exec(
+      `INSERT INTO mapped_post(id,observed_id,listing,post,url,expected,author,published)
+      VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(observed_id,listing,post) DO UPDATE SET
+      url=excluded.url,expected=coalesce(excluded.expected,mapped_post.expected),
+      author=coalesce(excluded.author,mapped_post.author),published=coalesce(excluded.published,mapped_post.published)
+      WHERE url IS NOT excluded.url OR (excluded.expected IS NOT NULL AND expected IS NOT excluded.expected)
+      OR (excluded.author IS NOT NULL AND author IS NOT excluded.author)
+      OR (excluded.published IS NOT NULL AND published IS NOT excluded.published)`,
+      key(),
+      account.id,
+      post.listing,
+      post.post,
+      post.url,
+      post.expected,
+      post.author ?? null,
+      post.publishedAt ?? null
+    );
+  });
+  const known = db.rows(SourceProfile, "SELECT site,handle account,url FROM account");
+  const linked = db.rows(
+    SourceProfile,
+    `SELECT a.site,a.handle account,a.url FROM account a
+    JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)`
+  );
+  const changed = db.number("SELECT total_changes() n");
+  const importInventory = (profiles: ReadonlyArray<SourceProfile>, posts: ReadonlyArray<SourcePost>) =>
+    db.write(
+      Effect.gen(function* () {
+        const before = yield* changed;
+        for (const profile of profiles) yield* ensure(profile);
+        for (const post of posts) yield* remember(post);
+        if ((yield* changed) !== before) yield* db.advance();
+      })
+    );
+  const location = (path: string) => db.first(Location, `${locationQuery} WHERE o.path=? AND o.current=1`, path);
+  const current = (id: string) => db.first(Location, `${locationQuery} WHERE o.id=? AND o.current=1`, id);
+  const ignored = (sha: string) => db.number("SELECT EXISTS(SELECT 1 FROM ignored WHERE sha=?) n", sha);
+  const hasIgnores = db.number("SELECT EXISTS(SELECT 1 FROM ignored) n");
+  const sameLocation = (path: string, itemId: string) =>
+    db.first(TextId, "SELECT id FROM occurrence WHERE path=? AND item_id=? ORDER BY saved DESC LIMIT 1", path, itemId);
+  const reconnect = (id: string, stamp: string, saved: number) =>
+    db.exec("UPDATE occurrence SET stamp=?,saved=max(saved,?),available=1,current=1 WHERE id=?", stamp, saved, id);
+  const newOccurrence = Effect.fnUntraced(function* (path: string, stamp: string, saved: number, digest?: string) {
+    const prev = yield* location(path);
+    if (prev?.stamp === stamp) {
+      if (prev.available !== 1) yield* db.exec("UPDATE occurrence SET available=1 WHERE id=?", prev.id);
+      return prev;
+    }
+    if (prev !== undefined) yield* db.exec("UPDATE occurrence SET current=0,available=0 WHERE id=?", prev.id);
+    const old = yield* db.first(Location, `${locationQuery} WHERE o.path=? AND o.stamp=?`, path, stamp);
+    if (old !== undefined) {
+      yield* db.exec("UPDATE occurrence SET current=1,available=1 WHERE id=?", old.id);
+      return old;
+    }
+    const copy =
+      digest === undefined
+        ? undefined
+        : yield* db.first(Item, "SELECT id,sha,version FROM content WHERE sha=?", digest);
+    if (copy !== undefined) {
+      const prior = yield* sameLocation(path, copy.id);
+      if (prior !== undefined) {
+        yield* reconnect(prior.id, stamp, saved);
+        return yield* db.one(Location, `${locationQuery} WHERE o.id=?`, prior.id);
+      }
+    }
+    const itemId = copy?.id ?? key();
+    if (copy === undefined)
+      yield* db.exec("INSERT INTO content(id,kind,sha) VALUES(?,?,?)", itemId, mediaKind(path), digest ?? null);
+    const id = key();
+    yield* db.exec(
+      "INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES(?,?,?,?,?)",
+      id,
+      itemId,
+      path,
+      stamp,
+      saved
+    );
+    return {
+      id,
+      itemId,
+      path,
+      stamp,
+      saved,
+      available: 1,
+      sha: digest ?? null,
+      version: copy?.version ?? 1,
+      kind: mediaKind(path),
+    };
+  });
+  const record = Effect.fnUntraced(function* ({ source, stamp, digest, social: supplied }: ObservationInput) {
+    const { account, ambiguous } = yield* ensure(source.profile);
+    // A recycled locator can still be routed to source review after its original
+    // account was unlinked. Retain the observed identity and never infer a claim.
+    const reviewer =
+      ambiguous && account.owner === null
+        ? yield* db.first(
+            Account,
+            `${accountQuery} WHERE a.site=? AND a.handle=? AND c.party_id IS NOT NULL
+          ORDER BY a.rowid LIMIT 1`,
+            account.site,
+            account.handle
+          )
+        : account;
+    if (reviewer === undefined || reviewer.owner === null) {
+      // This temporary preview index is tied to a task, never included in a recovery copy.
+      if ((yield* hasIgnores) === 0)
+        yield* db.exec(
+          `INSERT OR IGNORE INTO discovery(task_id,account_id,path,uncertain)
+          VALUES(?,?,?,?)`,
+          source.taskId,
+          account.id,
+          source.path,
+          source.uncertain || ambiguous ? 1 : 0
+        );
+      return;
+    }
+    if (digest !== undefined && (yield* ignored(digest)) === 1) {
+      yield* db.exec("DELETE FROM pending_member WHERE path=? AND stamp=?", source.path, stamp);
+      return;
+    }
+    if (digest === undefined && (yield* hasIgnores) === 1) {
+      const existing = yield* location(source.path);
+      if (existing?.stamp !== stamp || existing.sha === null) return;
+    }
+    const file = yield* newOccurrence(source.path, stamp, source.savedAt, digest);
+    const data = supplied?.metadata ?? (yield* social.staged(source.taskId, source.path, stamp, source.savedAt));
+    const tagged =
+      data === undefined
+        ? source.listing === "tagged" &&
+          (yield* db.number(
+            `SELECT EXISTS(SELECT 1 FROM social_source ss JOIN social_run r ON r.id=ss.run_id
+           JOIN social_member m ON m.id=ss.member_id JOIN social_post p ON p.id=m.post_id
+           WHERE r.request_id=? AND r.listing='tagged' AND m.occurrence_id=? AND p.site=? AND (p.post=? OR p.native=?)) n`,
+            `download:${source.taskId}:${source.savedAt}:${account.id}`,
+            file.id,
+            account.site,
+            source.post,
+            source.post
+          )) === 1
+        : yield* social.record(source, account, file.id, data, supplied?.runId);
+    const alreadyPublished =
+      Str.startsWith("publisher:")(source.reason) &&
+      (yield* db.number(
+        `SELECT EXISTS(SELECT 1 FROM observation WHERE occurrence_id=? AND observed_id=? AND post=?
+        AND reason='collection-publisher') n`,
+        file.id,
+        account.id,
+        source.post
+      )) === 1;
+    const previous = yield* db.first(
+      TextId,
+      `SELECT id FROM observation WHERE occurrence_id=? AND observed_id=? AND listing=? AND post=? AND member=? AND task_id=? AND reason=?`,
+      file.id,
+      account.id,
+      source.listing,
+      source.post,
+      source.member ?? "",
+      source.taskId,
+      source.reason
+    );
+    if (previous === undefined && !tagged && !alreadyPublished) {
+      yield* db.exec(
+        `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+         VALUES(?,?,?,?,?,?,?,?,?,?)`,
+        key(),
+        file.id,
+        account.id,
+        reviewer.canonical ?? reviewer.id,
+        source.listing,
+        source.post,
+        source.member ?? "",
+        source.taskId,
+        source.reason,
+        source.uncertain || ambiguous ? "uncertain" : "supported"
+      );
+      if (source.listing === "tagged" && !source.uncertain && !ambiguous)
+        yield* social.refine(file.id, account.site, source.post, source);
+    }
+    yield* db.exec(
+      `INSERT OR IGNORE INTO promoted_member(task_id,created,completed,occurrence_id)
+       SELECT task_id,created,completed,? FROM pending_member WHERE task_id=? AND path=? AND completed=? AND stamp=?`,
+      file.id,
+      source.taskId,
+      source.path,
+      source.savedAt,
+      stamp
+    );
+    yield* db.exec(
+      "DELETE FROM pending_member WHERE task_id=? AND path=? AND stamp=?",
+      source.taskId,
+      source.path,
+      stamp
+    );
+    yield* db.exec("DELETE FROM discovery WHERE task_id=? AND path=?", source.taskId, source.path);
+  });
+  const ingest = (batch: ReadonlyArray<ObservationInput>) =>
+    db.write(
+      Effect.gen(function* () {
+        const before = yield* changed;
+        for (const input of batch) yield* record(input);
+        if ((yield* changed) !== before) yield* db.advance();
+      })
+    );
+  // An edit creates a new file version. Carry acquisition evidence but never a judgment or cover.
+  const replace = (old: Location, stamp: string | null, digest?: string) =>
+    db.write(
+      Effect.gen(function* () {
+        const row = yield* current(old.id);
+        if (row === undefined || row.stamp !== old.stamp) return;
+        if (stamp === row.stamp) {
+          if (row.available === 0) {
+            yield* db.exec("UPDATE occurrence SET available=1 WHERE id=?", row.id);
+            yield* db.advance();
+          }
+          return;
+        }
+        if (
+          stamp === null ||
+          (digest !== undefined && (yield* ignored(digest)) === 1) ||
+          (digest === undefined && (yield* hasIgnores) === 1)
+        ) {
+          if (row.available === 1) {
+            yield* db.exec("UPDATE occurrence SET available=0 WHERE id=?", row.id);
+            yield* db.advance();
+          }
+          return;
+        }
+        const next = yield* newOccurrence(row.path, stamp, row.saved, digest);
+        yield* db.exec(
+          `INSERT OR IGNORE INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      SELECT lower(hex(randomblob(16))),?,observed_id,account_id,listing,post,member,task_id,reason,state
+      FROM observation WHERE occurrence_id=?`,
+          next.id,
+          row.id
+        );
+        yield* db.advance();
+      })
+    );
+  const forgetContent = Effect.fnUntraced(function* (id: string) {
+    // A different live task may already have saved new bytes at this path.
+    yield* db.exec(
+      `DELETE FROM pending_member WHERE (path,stamp) IN (SELECT path,stamp FROM occurrence WHERE item_id=?)`,
+      id
+    );
+    yield* db.exec(`DELETE FROM discovery WHERE path IN (SELECT path FROM occurrence WHERE item_id=?)`, id);
+    yield* db.exec(
+      `DELETE FROM correction WHERE id IN (SELECT m.correction_id FROM correction_member m
+      JOIN observation s ON s.id=m.observation_id JOIN occurrence o ON s.occurrence_id=o.id WHERE o.item_id=?)`,
+      id
+    );
+    yield* social.beforeForget(id);
+    yield* db.exec("DELETE FROM content WHERE id=?", id);
+    yield* social.afterForget();
+  });
+  // A reconnect can change ctime while retaining the same path and bytes.
+  // Keep the original observation IDs and correction history. Rehome any new
+  // evidence and completion receipts before removing the provisional version.
+  const mergeLocation = Effect.fnUntraced(function* (row: Location, target: string) {
+    const prior = yield* sameLocation(row.path, target);
+    const edited =
+      prior === undefined
+        ? 0
+        : yield* db.number("SELECT EXISTS(SELECT 1 FROM observation WHERE occurrence_id=? AND version>1) n", row.id);
+    if (prior === undefined || edited === 1) {
+      // Concurrent manual decisions on the provisional version must survive.
+      yield* db.exec("UPDATE occurrence SET item_id=? WHERE id=?", target, row.id);
+    } else {
+      yield* db.exec("UPDATE OR IGNORE observation SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
+      yield* db.exec("UPDATE OR IGNORE promoted_member SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
+      yield* db.exec("UPDATE OR IGNORE social_member SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
+    }
+    yield* db.exec("DELETE FROM content WHERE id=?", row.itemId);
+    if (prior !== undefined && edited === 0) yield* reconnect(prior.id, row.stamp, row.saved);
+  });
+  const publish = (file: Location, digest: string) =>
+    db.write(
+      Effect.gen(function* () {
+        const row = yield* current(file.id);
+        if (row === undefined || row.available !== 1 || row.stamp !== file.stamp) return yield* fail("changed");
+        if (row.sha !== null) {
+          if (row.sha !== digest) return yield* fail("changed");
+          return row.itemId;
+        }
+        if ((yield* ignored(digest)) === 1) {
+          yield* forgetContent(row.itemId);
+          yield* db.advance();
+          return null;
+        }
+        const target = yield* db.first(TextId, "SELECT id FROM content WHERE sha=?", digest);
+        if (target === undefined) {
+          yield* db.exec("UPDATE content SET sha=?,version=version+1 WHERE id=?", digest, row.itemId);
+          yield* db.exec("DELETE FROM quarantine WHERE item_id=?", row.itemId);
+          yield* db.exec("INSERT OR IGNORE INTO dirty VALUES(?)", row.itemId);
+        } else {
+          yield* mergeLocation(row, target.id);
+        }
+        yield* db.advance();
+        return target?.id ?? row.itemId;
+      })
+    );
+  const stage = (report: MemberReport, completed: number) =>
+    db.write(
+      Effect.gen(function* () {
+        yield* db.exec(
+          "DELETE FROM pending_member WHERE task_id=? AND (created<>? OR completed<>? OR attempt_id<>?)",
+          report.taskId,
+          report.createdAt,
+          completed,
+          report.attemptId
+        );
+        yield* db.exec("DELETE FROM pending_gap WHERE task_id=?", report.taskId);
+        let partial = report.partial === true;
+        for (const { path, stamp, metadata } of report.members) {
+          yield* db.exec(
+            `INSERT OR IGNORE INTO pending_member(task_id,attempt_id,created,completed,path,stamp)
+        VALUES(?,?,?,?,?,?)`,
+            report.taskId,
+            report.attemptId,
+            report.createdAt,
+            completed,
+            path,
+            stamp
+          );
+          // Only persist the allowlisted fields returned by the decoder.
+          // A downloader frame can also carry transient request metadata.
+          const receipt = metadata === undefined ? O.none() : readPost(metadata);
+          const normalized = O.flatMap(receipt, encodeStaged);
+          if (
+            (metadata !== undefined && O.isNone(normalized)) ||
+            (O.isSome(receipt) && receipt.value.embedding === "failed")
+          )
+            partial = true;
+          if (O.isSome(normalized))
+            yield* db.exec(
+              `INSERT OR IGNORE INTO pending_social(task_id,path,metadata)
+             SELECT task_id,path,? FROM pending_member WHERE task_id=? AND path=? AND stamp=? AND attempt_id=?`,
+              normalized.value,
+              report.taskId,
+              path,
+              stamp,
+              report.attemptId
+            );
+        }
+        if (partial)
+          yield* db.exec("INSERT INTO pending_gap VALUES(?,?,?)", report.taskId, report.createdAt, completed);
+      })
+    );
+  const pending = (taskId: string, created: number, completed: number) =>
+    db.rows(
+      Pending,
+      "SELECT path,stamp FROM pending_member WHERE task_id=? AND created=? AND completed=?",
+      taskId,
+      created,
+      completed
+    );
+  const promoted = (taskId: string, created: number, completed: number) =>
+    db.rows(
+      Location,
+      `${locationQuery} JOIN promoted_member m ON m.occurrence_id=o.id
+      WHERE m.task_id=? AND m.created=? AND m.completed=? AND o.current=1 AND o.available=1
+      ORDER BY o.id LIMIT 256`,
+      taskId,
+      created,
+      completed
+    );
+  const linkedFile = (id: string) =>
+    db.number(
+      `SELECT EXISTS(SELECT 1 FROM observation s
+    JOIN claim c ON c.account_id=s.account_id WHERE s.occurrence_id=?) n`,
+      id
+    );
+  const removeTask = (taskId: string) =>
+    db.write(
+      Effect.gen(function* () {
+        yield* db.exec("DELETE FROM pending_member WHERE task_id=?", taskId);
+        yield* db.exec("DELETE FROM pending_gap WHERE task_id=?", taskId);
+        yield* db.exec("DELETE FROM discovery WHERE task_id=?", taskId);
+        if ((yield* db.number("SELECT changes() n")) > 0) yield* db.advance();
+      })
+    );
+  const liveBatch = (after: string) =>
+    db.rows(Location, `${locationQuery} WHERE o.current=1 AND o.id>? ORDER BY o.id LIMIT 48`, after);
+  const toVerify = (after: string) =>
+    db.first(
+      Location,
+      `${locationQuery} WHERE i.sha IS NULL AND o.available=1 AND o.id>?
+    AND EXISTS(SELECT 1 FROM observation s JOIN claim c ON c.account_id=s.account_id WHERE s.occurrence_id=o.id)
+    ORDER BY o.id LIMIT 1`,
+      after
+    );
+  const copies = (itemId: string, after?: Location) =>
+    db.rows(
+      Location,
+      `${locationQuery}
+      WHERE o.item_id=? AND o.available=1 AND (? IS NULL OR o.saved<? OR (o.saved=? AND o.id>?))
+      ORDER BY o.saved DESC,o.id LIMIT 32`,
+      itemId,
+      after?.saved ?? null,
+      after?.saved ?? null,
+      after?.saved ?? null,
+      after?.id ?? ""
+    );
+  const refresh = (time: number, partial: boolean) =>
+    db.write(
+      Effect.gen(function* () {
+        const old = yield* db.metadata;
+        yield* db.exec("UPDATE library SET last_refresh=?,partial=?", time, partial ? 1 : 0);
+        if (old.partial !== (partial ? 1 : 0) || old.last_refresh === null) yield* db.advance();
+      })
+    );
+  return {
+    accounts,
+    ensure,
+    known,
+    linked,
+    importInventory,
+    remember,
+    record,
+    social,
+    ingest,
+    location,
+    current,
+    replace,
+    publish,
+    stage,
+    pending,
+    promoted,
+    linkedFile,
+    removeTask,
+    liveBatch,
+    toVerify,
+    copies,
+    refresh,
+    hasIgnores,
+    forgetContent,
+  };
+};
+/**
+ * Reads and transactional updates for source inventory, saved files and pending reports.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type Evidence = ReturnType<typeof makeEvidence>;

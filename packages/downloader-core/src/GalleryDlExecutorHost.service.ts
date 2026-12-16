@@ -18,6 +18,22 @@ export interface GalleryInspection {
   readonly invalidCount: number;
   readonly totalSize: number;
 }
+export const MAX_GALLERY_REPORT_PATHS = 256;
+export const MAX_GALLERY_REPORT_PATH_LENGTH = 4096;
+export const MAX_GALLERY_METADATA_BYTES = 64 * 1024;
+export const MAX_GALLERY_REPORT_METADATA_BYTES = 1024 * 1024;
+export interface GalleryMemberMetadata {
+  readonly metadata: string;
+  readonly path: string;
+}
+export interface GalleryMemberOffer {
+  readonly attemptId: string;
+  readonly metadata?: readonly GalleryMemberMetadata[];
+  /** Set when a path or private metadata was dropped while bounding the offer. */
+  readonly partial?: boolean;
+  readonly paths: readonly string[];
+  readonly taskId: string;
+}
 export class GalleryDlExecutorHost extends Context.Service<
   GalleryDlExecutorHost,
   {
@@ -25,6 +41,7 @@ export class GalleryDlExecutorHost extends Context.Service<
     readonly parseDate: (value: string) => number;
     readonly killGraceMs: number;
     readonly platform: () => string;
+    readonly offerMembers?: ((report: GalleryMemberOffer) => void) | undefined;
     readonly command: (context: ExecutorContext) => Effect.Effect<GalleryCommand>;
     readonly binary: Effect.Effect<string, HostFailure>;
     readonly spec: (binary: string, args: readonly string[]) => Effect.Effect<ProcessSpec>;

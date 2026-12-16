@@ -6,6 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { DownloadRuntimeSettings, InstagramProfileCategory } from '@vidbee/downloader-core'
+import { sourceContextOptions } from '@vidbee/downloader-core'
 import { resolveDownloadTaskKind } from '@vidbee/downloader-core/gallery-dl-executor'
 import { instagramInspectionId } from '@vidbee/downloader-core/instagram-profile'
 import { normalizeInstagramProfileUrl } from '@vidbee/downloader-core/instagram-url'
@@ -192,7 +193,9 @@ export const enqueueProfileSubscriptionItem = async (
   const queue = deps.queue()
   const settings = deps.settings()
   const destination = subscription.downloadDirectory?.trim() || deps.defaultDownloadDir()
-  const category = profileItemCategory(subscription.platform, item.id)
+  const platformAtAdmission = subscription.platform
+  const itemId = item.id
+  const category = profileItemCategory(platformAtAdmission, itemId)
   const batchInfo = batch ?? {
     id: `subscription_${subscription.id}_${randomUUID()}`,
     title: subscription.title
@@ -233,11 +236,19 @@ export const enqueueProfileSubscriptionItem = async (
   if (!isMappedProfilePostUrl(platform, item.url)) {
     return null
   }
+  const source = sourceContextOptions({
+    version: 1,
+    site: platform,
+    account: subscription.sourceUrl,
+    ...(category === undefined
+      ? {}
+      : { listing: mapperCategory(platform, category), post: itemId.slice(category.length + 1) })
+  })
 
   if (platform === 'x' || platform === 'tiktok') {
     const result = await downloadSocialMedia(
       queue,
-      { url: item.url, customDownloadPath: destination, settings },
+      { url: item.url, customDownloadPath: destination, settings, ...source },
       { id: batchInfo.id, title: batchInfo.title, order: 0 }
     )
     return result.ids[0] ?? null
@@ -255,6 +266,7 @@ export const enqueueProfileSubscriptionItem = async (
       title: item.title,
       ...(item.thumbnail ? { thumbnail: item.thumbnail } : {}),
       options: {
+        ...source,
         type: 'video',
         customDownloadPath: destination,
         downloadPath: destination,

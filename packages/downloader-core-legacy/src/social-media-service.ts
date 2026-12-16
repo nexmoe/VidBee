@@ -100,6 +100,7 @@ export interface SocialMediaDownloadRequest {
   options?: Partial<SocialMediaOptions>
   customDownloadPath?: string
   settings?: DownloadRuntimeSettings
+  sourceContext?: Native.SocialMediaDownloadRequest['sourceContext']
 }
 
 

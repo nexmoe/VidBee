@@ -2,7 +2,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as RpcClient from "effect/rpc/RpcClient";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
-import type { DesktopTranscriptRpcs } from "../../../shared/Desktop.rpc.js";
+import type { DesktopPartiesRpcs } from "../../../shared/Desktop.rpc.js";
 import type { DownloadEvent, DownloadsFailure, MermaidPayload, SharePayload } from "../../../shared/Downloads.model.js";
 import type { DeliveryError } from "../transport/DocumentDelivery.errors.js";
 import type { Cut, Token } from "../transport/DocumentDelivery.model.js";
@@ -48,7 +48,8 @@ export type CapabilityCallError = DownloadsFailure | DeliveryError | RpcClientEr
 export class RendererCapabilities extends Context.Service<
   RendererCapabilities,
   {
-    readonly client: RpcClient.FromGroup<typeof DesktopTranscriptRpcs, RpcClientError>;
+    readonly client: RpcClient.FromGroup<typeof DesktopPartiesRpcs, RpcClientError>;
+    readonly partiesMounted: boolean;
     readonly downloadsToken: () => Token | undefined;
     readonly downloadsRegistered: Effect.Effect<
       Token,

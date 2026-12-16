@@ -4,7 +4,7 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Scheduler from 'effect/Scheduler'
 import { TaskExecutor } from '@vidbee/task-queue/TaskExecutor.service'
 import { runLegacyPromise, runLegacySync } from '@vidbee/task-queue-legacy/runtime'
-import { GalleryDlExecutorHost } from '../../downloader-core/src/GalleryDlExecutorHost.service.js'
+import { GalleryDlExecutorHost, type GalleryMemberOffer } from '../../downloader-core/src/GalleryDlExecutorHost.service.js'
 import { layer as executorLayer } from '../../downloader-core/src/GalleryDlExecutor.layer.js'
 import { DownloadTiming } from '../../downloader-core/src/DownloadTiming.service.js'
 import { HostFailure } from '../../downloader-core/src/Downloader.errors.js'
@@ -100,6 +100,7 @@ export interface GalleryDlExecutorOptions {
   resolveFfmpegLocation?: () => string | undefined
   killGraceMs?: number
   clock?: () => number
+  offerMembers?: (report: GalleryMemberOffer) => void
 }
 
 /** Normalize the VSCO profile gallery aliases supported by gallery-dl. */
@@ -261,7 +262,7 @@ const inspectFiles = async (files: string[]) => {
 export class GalleryDlExecutor implements Executor {
   private readonly runtime: ManagedRuntime.ManagedRuntime<TaskExecutor, never>
   private readonly options: Required<
-    Omit<GalleryDlExecutorOptions, 'resolveExtraArgs' | 'resolveFfmpegLocation'>
+    Omit<GalleryDlExecutorOptions, 'resolveExtraArgs' | 'resolveFfmpegLocation' | 'offerMembers'>
   > &
     Pick<GalleryDlExecutorOptions, 'resolveExtraArgs' | 'resolveFfmpegLocation'>
 
@@ -277,6 +278,7 @@ export class GalleryDlExecutor implements Executor {
     const failure = (operation: string, cause: unknown) => new HostFailure({ operation, cause, legacyMessage: cause instanceof Error ? cause.message : String(cause) })
     const host = Layer.succeed(GalleryDlExecutorHost, {
       now: this.options.clock, parseDate: Date.parse, killGraceMs: this.options.killGraceMs, platform: () => process.platform,
+      offerMembers: options.offerMembers,
       command: ctx => Effect.sync(() => this.buildCommand(ctx)),
       binary: Effect.try({ try: this.options.resolveBinaryPath, catch: cause => failure('binary', cause) }),
       spec: (binary, args) => Effect.sync(() => {

@@ -59,7 +59,7 @@ import {
 import { Input, Output } from "../src/renderer/src/transport/ElectronRpc.model.js";
 import { DesktopRpcConnection, makeClientProtocol } from "../src/renderer/src/transport/ElectronRpcClient.layer.js";
 import { BrowserCookiesRpcs } from "../src/shared/BrowserCookies.rpc.js";
-import { DesktopTranscriptRpcs } from "../src/shared/Desktop.rpc.js";
+import { DesktopPartiesRpcs } from "../src/shared/Desktop.rpc.js";
 import {
   AppIconMenuState,
   DownloadHistoryItem,
@@ -422,7 +422,7 @@ const pair = Effect.fnUntraced(function* (
       onRequest: main.onRequest,
     }).pipe(Effect.provideContext(handlers), Effect.provideService(RpcServer.Protocol, main.protocol))
   );
-  const client = yield* renderer.makeClient(DesktopTranscriptRpcs);
+  const client = yield* renderer.makeClient(DesktopPartiesRpcs);
   const downloadsReady =
     yield* Deferred.make<import("../src/renderer/src/transport/DocumentDelivery.model.js").Token>();
   if (options.downloadsLayer !== undefined) {
@@ -465,6 +465,7 @@ const pair = Effect.fnUntraced(function* (
       )
     );
   const services = RendererCapabilities.of({
+    partiesMounted: false,
     client: {
       ...client,
       "Downloads.CancelAllDownloads": () => observeView(client["Downloads.CancelAllDownloads"]()),
@@ -3406,6 +3407,31 @@ const semanticAdmissionTrace = (trace: unknown[][]) =>
     )
   );
 
+// D7 permits one additive value in the request. Check it independently, then
+// compare every other field and event to the original supplier trace unchanged.
+const checkedProfileTrace = (trace: unknown[][], platform: "x" | "tiktok" | "vsco" | "playlist") => {
+  const copy = semanticAdmissionTrace(trace);
+  if (platform === "playlist") return copy;
+  const isObject = S.is(S.Record(S.String, S.Unknown));
+  let position = 0;
+  for (const [event, request] of copy) {
+    if (event !== "add-request" && event !== "social-request") continue;
+    assert.ok(isObject(request));
+    const input = request.input;
+    const options = event === "add-request" && isObject(input) ? input.options : request;
+    assert.ok(isObject(options));
+    assert.deepEqual(options.sourceContext, {
+      version: 1,
+      site: platform,
+      account: admissionProfile(platform).profileUrl,
+      listing: "posts",
+      post: `post-${++position}`,
+    });
+    assert.ok(Reflect.deleteProperty(options, "sourceContext"));
+  }
+  return copy;
+};
+
 it.layer(NodeServices.layer)((it) => {
   for (const platform of ["vsco", "x", "tiktok"] as const) {
     it.effect(`concrete saved admission ${platform} preserves batch order settings and count`, () =>
@@ -3436,7 +3462,7 @@ it.layer(NodeServices.layer)((it) => {
           );
           assert.deepEqual(actual, structuredClone(expected));
           assert.deepEqual(actual, { count: platform === "vsco" ? 2 : 3 });
-          assert.deepEqual(semanticAdmissionTrace(paths.trace), trace);
+          assert.deepEqual(checkedProfileTrace(paths.trace, platform), trace);
           const requests = A.filter(
             paths.trace,
             (row) => row[0] === (platform === "vsco" ? "add-request" : "social-request")
@@ -3624,7 +3650,7 @@ it.layer(NodeServices.layer)((it) => {
                   for (const row of logs) assert.equal(row[1], original);
                   assert.equal(coercions, label === "counter" ? 1 : 0);
                 }
-                assert.deepEqual(semanticAdmissionTrace(paths.trace), trace);
+                assert.deepEqual(checkedProfileTrace(paths.trace, scenario.family), trace);
                 const diagnostics = A.filter(
                   paths.trace,
                   (row) => typeof row[0] === "string" && Str.startsWith("download-facade:")(row[0])

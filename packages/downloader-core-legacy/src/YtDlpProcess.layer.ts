@@ -23,8 +23,13 @@ export const makeInjectedYtDlpProcessLayer = <R, ER>(
       emitter.on('progress', payload => emit({ _tag: 'progress', payload }))
       emitter.on('close', code => emit({ _tag: 'close', code }))
       emitter.on('error', error => emit({ _tag: 'error', error }))
-      emitter.ytDlpProcess?.stdout?.on('data', (chunk: Buffer) => emit({ _tag: 'stdout', chunk }))
-      emitter.ytDlpProcess?.stderr?.on('data', (chunk: Buffer) => emit({ _tag: 'stderr', chunk }))
+      const output = (stream: 'stdout' | 'stderr', chunk: Buffer) => {
+        if (sink.filterOutput === undefined) return emit({ _tag: stream, chunk })
+        const filtered = sink.filterOutput(stream, chunk)
+        if (filtered.length > 0) emit({ _tag: stream, chunk: filtered })
+      }
+      emitter.ytDlpProcess?.stdout?.on('data', (chunk: Buffer) => output('stdout', chunk))
+      emitter.ytDlpProcess?.stderr?.on('data', (chunk: Buffer) => output('stderr', chunk))
       const child = emitter.ytDlpProcess
       const request = (action: () => void) => Effect.try({ try: action, catch: cause => new HostFailure({ operation: 'signal', cause, legacyMessage: cause instanceof Error ? cause.message : String(cause) }) })
       return { _tag: 'Acquired' as const, run: {

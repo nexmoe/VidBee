@@ -444,7 +444,11 @@ type SubscriptionFixture = {
  * @category testing
  * @since 0.0.0
  */
-export const makeMergedTransport = Effect.fnUntraced(function* (role: Role, subscriptions?: SubscriptionFixture) {
+export const makeMergedTransport = Effect.fnUntraced(function* (
+  role: Role,
+  subscriptions?: SubscriptionFixture,
+  mounts?: Pick<Parameters<typeof runFoundationServer>[0], "subscriptions" | "transcript" | "parties">
+) {
   const session = `window-${role}/1`;
   const account = `window-${role}`;
   const trace: unknown[][] = [];
@@ -489,7 +493,13 @@ export const makeMergedTransport = Effect.fnUntraced(function* (role: Role, subs
   const ipc = Object.assign(renderer, {
     invoke: () => {
       connections++;
-      return Promise.resolve({ session, generation: 1, version: 1 });
+      return Promise.resolve({
+        session,
+        generation: 1,
+        version: 1,
+        ...(role === "visible" && mounts?.transcript !== undefined ? { transcript: true } : {}),
+        ...(role === "visible" && mounts?.parties !== undefined ? { parties: true } : {}),
+      });
     },
     send: (channel: string, raw: unknown) => {
       if (channel === channels.end) {
@@ -544,6 +554,7 @@ export const makeMergedTransport = Effect.fnUntraced(function* (role: Role, subs
                 Layer.provide(Layer.succeed(DesktopSubscriptions, subscriptions.service))
               ),
           }),
+      ...mounts,
       coalesce: () => ({ clear() {}, flush() {}, push() {}, dispose() {} }),
       ready: () => Deferred.doneUnsafe(ready, Exit.void),
     }).pipe(

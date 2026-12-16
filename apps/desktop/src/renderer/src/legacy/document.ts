@@ -1,5 +1,6 @@
 import { DesktopLogChannel } from '../../../shared/logging/DesktopLog.model'
 import { makeDesktopDocument } from '../runtime/DesktopAtomRuntime.entry'
+import { bindPartyDocument } from '../runtime/PartyClient.entry'
 
 let documentOwner: ReturnType<typeof makeDesktopDocument> | undefined
 let releaseDocument: (() => void) | undefined
@@ -11,8 +12,10 @@ export const getDesktopDocument = (): ReturnType<typeof makeDesktopDocument> => 
       sendLog: (entry) => window.electron.ipcRenderer.send(DesktopLogChannel, entry)
     })
     const owned = documentOwner
+    const releasePartyDocument = bindPartyDocument(owned)
     const depart = () => {
       window.removeEventListener('beforeunload', depart)
+      releasePartyDocument()
       if (documentOwner === owned) {
         documentOwner = undefined
         releaseDocument = undefined

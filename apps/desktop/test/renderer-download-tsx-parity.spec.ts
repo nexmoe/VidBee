@@ -316,6 +316,15 @@ const pinnedAdditions: ReadonlyArray<{
         )
         .replace(/aria-label="(download\.queueProgress:)/g, 'aria-label="download.queueTitle: $1'),
   },
+  {
+    since: "2026-12-16",
+    reason: "history removal explains retention of indexed Parties evidence",
+    apply: (markup) =>
+      markup.replace(
+        '<div data-ui-stub="DialogDescription">history.confirmDeleteSelectedDescription:{"count":2}</div></div>',
+        '<div data-ui-stub="DialogDescription">history.confirmDeleteSelectedDescription:{"count":2}</div><p class="text-muted-foreground text-sm">partyAccounts.historyNotice</p></div>'
+      ),
+  },
 ];
 
 const withPinnedAdditions = (markup: string): string =>

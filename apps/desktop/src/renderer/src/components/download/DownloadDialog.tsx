@@ -84,6 +84,8 @@ import { PlaylistDownload } from './PlaylistDownload'
 import { SingleVideoDownload, type SingleVideoState } from './SingleVideoDownload'
 
 interface DownloadDialogProps {
+  /** Only handle explicit profile launches outside Home. */
+  profilesOnly?: boolean
   onOpenSupportedSites?: () => void
   onOpenSettings?: () => void
 }
@@ -108,6 +110,7 @@ const followOnlyFansMap = (url: string, customDownloadPath?: string): void => {
 }
 
 export function DownloadDialog({
+  profilesOnly = false,
   onOpenSupportedSites,
   onOpenSettings: _onOpenSettings
 }: DownloadDialogProps) {
@@ -634,6 +637,9 @@ export function DownloadDialog({
 
   // Deep links share the manual parsers, but their deferred start is owned by this dialog.
   useEffect(() => {
+    if (profilesOnly) {
+      return
+    }
     const handleDeepLink = (data: unknown) => {
       let targetUrl = ''
       let type: 'single' | 'playlist' = 'single'
@@ -689,7 +695,13 @@ export function DownloadDialog({
     }
     ipcEvents.on('download:deeplink', handleDeepLink)
     return () => ipcEvents.removeListener('download:deeplink', handleDeepLink)
-  }, [handleParsePlaylistUrl, handleParseSingleUrl, invalidateMetadataRequests, metadataRequests])
+  }, [
+    profilesOnly,
+    handleParsePlaylistUrl,
+    handleParseSingleUrl,
+    invalidateMetadataRequests,
+    metadataRequests
+  ])
 
   const handleOneClickFromAddUrl = useCallback(
     async (trimmedUrl: string) => {
@@ -858,7 +870,7 @@ export function DownloadDialog({
   )
 
   const { dropKind, isDragging } = useHomeIngest({
-    enabled: true,
+    enabled: !profilesOnly,
     resolveFilePath: (file) => ipcEvents.getPathForFile(file),
     readClipboardPaths: () => ipcServices.fs.readClipboardFilePaths(),
     onUrls: ingestUrls,
@@ -1198,97 +1210,100 @@ export function DownloadDialog({
       <DownloadDialogLayout
         activeTab={activeTab}
         addUrlPopover={
-          <div className="flex items-center gap-2">
-            <SavedInstagramProfiles
-              loadProfiles={async () => [
-                ...(await ipcServices.download.listInstagramProfiles()).map((profile) => ({
-                  ...profile,
-                  platform: 'instagram',
-                  platformLabel: 'Instagram'
-                })),
-                ...(await ipcServices.download.listFanslyProfiles()).map((profile) => ({
-                  inspectionId: profile.profileUrl,
-                  platform: 'fansly',
-                  platformLabel: 'Fansly',
-                  mapping:
-                    profile.state === 'mapping' ? ({ state: 'running' } as const) : undefined,
-                  profile: {
-                    username: profile.username,
-                    profileUrl: profile.profileUrl
-                  },
-                  totalAssetCount: profile.items.length
-                })),
-                ...savedOnlyFansProfiles(await ipcServices.download.listOnlyFansProfiles(), (id) =>
-                  t('onlyFans.chat', { id })
-                ),
-                ...(await ipcServices.download.listSocialProfiles()).map((profile) => ({
-                  inspectionId: profile.profileUrl,
-                  platform: profile.platform,
-                  platformLabel: MAPPED_PROFILE_SITE_LABELS[profile.platform],
-                  mapping: Object.values(profile.categories).some(
-                    (category) => category.state === 'mapping'
-                  )
-                    ? ({ state: 'running' } as const)
-                    : undefined,
-                  profile: {
-                    username: profile.owner,
-                    profileUrl: profile.profileUrl
-                  },
-                  totalAssetCount: Object.values(profile.categories).reduce(
-                    (total, category) => total + category.items.length,
-                    0
-                  )
-                }))
-              ]}
-              onSelect={(profileUrl) => {
-                void handleParseProfileUrl(profileUrl)
-              }}
-            />
-            <AddUrlPopover
-              addLocalMediaLabel={t('transcript.library.addMedia')}
-              cancelLabel={t('download.cancel')}
-              confirmDisabled={!canConfirmAddUrl}
-              confirmLabel={t('download.fetch')}
-              contentRef={popoverRef}
-              description={t('download.enterUrlDescription')}
-              invalidMessage={
-                batchRequiresOneClick
-                  ? t('errors.batchRequiresOneClick')
-                  : hasAddUrlValue && !canConfirmAddUrl
-                    ? t('errors.invalidUrl')
-                    : undefined
-              }
-              moreActionsLabel={t('download.moreAddActions')}
-              onAddLocalMedia={() => {
-                void pickAndImportMedia()
-              }}
-              onCancel={() => {
-                setAddUrlPopoverOpen(false)
-              }}
-              onConfirm={() => {
-                void handleConfirmAddUrl()
-              }}
-              oneClickDownloadDescription={t('download.oneClickDownloadTooltip')}
-              oneClickDownloadEnabled={settings.oneClickDownload}
-              oneClickDownloadLabel={t('download.oneClickDownload')}
-              onOpenChange={setAddUrlPopoverOpen}
-              onOpenSupportedSites={onOpenSupportedSites}
-              onToggleOneClickDownload={() => {
-                saveSetting({ key: 'oneClickDownload', value: !settings.oneClickDownload })
-              }}
-              onTriggerClick={() => {
-                void handleOpenAddUrlPopover()
-              }}
-              onValueChange={setAddUrlValue}
-              open={addUrlPopoverOpen}
-              placeholder={t('download.urlPlaceholder')}
-              submitting={isSubmitting}
-              supportedSitesLabel={t('menu.supportedSites')}
-              title={t('download.enterUrl')}
-              triggerLabel={t('download.pasteUrlButton')}
-              value={addUrlValue}
-            />
-          </div>
+          profilesOnly ? null : (
+            <div className="flex items-center gap-2">
+              <SavedInstagramProfiles
+                loadProfiles={async () => [
+                  ...(await ipcServices.download.listInstagramProfiles()).map((profile) => ({
+                    ...profile,
+                    platform: 'instagram',
+                    platformLabel: 'Instagram'
+                  })),
+                  ...(await ipcServices.download.listFanslyProfiles()).map((profile) => ({
+                    inspectionId: profile.profileUrl,
+                    platform: 'fansly',
+                    platformLabel: 'Fansly',
+                    mapping:
+                      profile.state === 'mapping' ? ({ state: 'running' } as const) : undefined,
+                    profile: {
+                      username: profile.username,
+                      profileUrl: profile.profileUrl
+                    },
+                    totalAssetCount: profile.items.length
+                  })),
+                  ...savedOnlyFansProfiles(
+                    await ipcServices.download.listOnlyFansProfiles(),
+                    (id) => t('onlyFans.chat', { id })
+                  ),
+                  ...(await ipcServices.download.listSocialProfiles()).map((profile) => ({
+                    inspectionId: profile.profileUrl,
+                    platform: profile.platform,
+                    platformLabel: MAPPED_PROFILE_SITE_LABELS[profile.platform],
+                    mapping: Object.values(profile.categories).some(
+                      (category) => category.state === 'mapping'
+                    )
+                      ? ({ state: 'running' } as const)
+                      : undefined,
+                    profile: {
+                      username: profile.owner,
+                      profileUrl: profile.profileUrl
+                    },
+                    totalAssetCount: Object.values(profile.categories).reduce(
+                      (total, category) => total + category.items.length,
+                      0
+                    )
+                  }))
+                ]}
+                onSelect={(profileUrl) => {
+                  void handleParseProfileUrl(profileUrl)
+                }}
+              />
+              <AddUrlPopover
+                addLocalMediaLabel={t('transcript.library.addMedia')}
+                cancelLabel={t('download.cancel')}
+                confirmDisabled={!canConfirmAddUrl}
+                confirmLabel={t('download.fetch')}
+                contentRef={popoverRef}
+                description={t('download.enterUrlDescription')}
+                invalidMessage={
+                  batchRequiresOneClick
+                    ? t('errors.batchRequiresOneClick')
+                    : hasAddUrlValue && !canConfirmAddUrl
+                      ? t('errors.invalidUrl')
+                      : undefined
+                }
+                moreActionsLabel={t('download.moreAddActions')}
+                onAddLocalMedia={() => {
+                  void pickAndImportMedia()
+                }}
+                onCancel={() => {
+                  setAddUrlPopoverOpen(false)
+                }}
+                onConfirm={() => {
+                  void handleConfirmAddUrl()
+                }}
+                oneClickDownloadDescription={t('download.oneClickDownloadTooltip')}
+                oneClickDownloadEnabled={settings.oneClickDownload}
+                oneClickDownloadLabel={t('download.oneClickDownload')}
+                onOpenChange={setAddUrlPopoverOpen}
+                onOpenSupportedSites={onOpenSupportedSites}
+                onToggleOneClickDownload={() => {
+                  saveSetting({ key: 'oneClickDownload', value: !settings.oneClickDownload })
+                }}
+                onTriggerClick={() => {
+                  void handleOpenAddUrlPopover()
+                }}
+                onValueChange={setAddUrlValue}
+                open={addUrlPopoverOpen}
+                placeholder={t('download.urlPlaceholder')}
+                submitting={isSubmitting}
+                supportedSitesLabel={t('menu.supportedSites')}
+                title={t('download.enterUrl')}
+                triggerLabel={t('download.pasteUrlButton')}
+                value={addUrlValue}
+              />
+            </div>
+          )
         }
         contentRef={contentRef}
         dialogSubtitle={t('download.dialogSubtitle')}

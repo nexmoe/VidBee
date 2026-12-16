@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
+import { build as bundle } from 'esbuild'
 import { FileSystemIconLoader } from 'unplugin-icons/loaders'
 import Icons from 'unplugin-icons/vite'
 import { createRendererResolve } from './renderer-react-resolve'
@@ -112,6 +113,49 @@ export default defineConfig(({ mode }) => {
         }
       },
       plugins: [
+        {
+          // Node workers resolve their dependencies outside app.asar. Bundle each
+          // entry on its own so neither imports Electron or shared main chunks.
+          name: 'bundle-party-workers',
+          async generateBundle() {
+            for (const [name, entry] of Object.entries({
+              'party-files-worker': 'src/main/lib/parties/PartyFilesWorker.entry.ts',
+              'party-change-worker': 'src/main/lib/legacy/PartyChangeWorker.entry.ts'
+            })) {
+              const result = await bundle({
+                absWorkingDir: import.meta.dirname,
+                entryPoints: [entry],
+                bundle: true,
+                platform: 'node',
+                format: 'cjs',
+                external: [...nativeRuntimeExternals],
+                metafile: true,
+                write: false
+              })
+              for (const file of Object.keys(result.metafile.inputs)) {
+                this.addWatchFile(resolve(import.meta.dirname, file))
+              }
+              for (const output of Object.values(result.metafile.outputs)) {
+                if (
+                  output.imports.some(
+                    ({ path }) =>
+                      !(
+                        path.startsWith('node:') ||
+                        (name === 'party-change-worker' && path === 'better-sqlite3')
+                      )
+                  )
+                ) {
+                  throw new Error(`Unexpected runtime dependency in ${name}`)
+                }
+              }
+              this.emitFile({
+                type: 'asset',
+                fileName: `${name}.js`,
+                source: result.outputFiles[0].contents
+              })
+            }
+          }
+        },
         {
           name: 'externalize-native-runtime',
           enforce: 'pre',

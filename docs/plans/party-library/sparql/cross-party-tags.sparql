@@ -1,0 +1,23 @@
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+PREFIX vb: <https://vidbee.org/ns/parties#>
+
+# Join the publisher and the tagged actor to the parties that own their
+# accounts in this snapshot. Preserve identity even if two names coincide.
+SELECT DISTINCT ?publisher ?publisherName ?tagged ?taggedName ?page ?sha256
+WHERE {
+  ?tag a vb:TagObservation ;
+       vb:scope "file" ;
+       vb:superseded false ;
+       vb:actor/vb:boundAccount/vb:canonicalAccount? ?taggedAccount ;
+       vb:member ?member ;
+       vb:post ?post .
+  ?post vb:publisher/vb:boundAccount/vb:canonicalAccount? ?publisherAccount ;
+        foaf:page ?page .
+  ?publisher foaf:account ?publisherAccount ; foaf:name ?publisherName .
+  ?tagged foaf:account ?taggedAccount ; foaf:name ?taggedName .
+  FILTER (?publisher != ?tagged)
+  ?member vb:post ?post ;
+          vb:occurrence/vb:content/vb:sha256 ?sha256 .
+}
+ORDER BY ?publisher ?tagged ?page ?sha256
+LIMIT 100

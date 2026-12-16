@@ -55,6 +55,27 @@ class VidBeeInstagramAPI(InstagramAPI):
 
 
 class InstagramWebMixin:
+    def _parse_post(self, post):
+        # Keep native counts and whole-post people tags when a carousel has
+        # both post and item metadata. The Parties reader gives the latter
+        # precedence for each account. Do not promote text mentions here.
+        parsed = super()._parse_post(post)
+        # gallery-dl sets count before it filters optional music tracks.
+        # Keep that public field unchanged. A disabled soundtrack is not
+        # another photo or video missing from a Parties collection.
+        files = parsed.get("_files")
+        if files and not self.config("audio", False) and not self.config("previews", False):
+            visual = sum(not item.get("audio_url") for item in files)
+            if 0 < visual < len(files):
+                parsed["vidbee_visual_count"] = visual
+        if isinstance(post.get("comment_count"), int):
+            parsed["comment_count"] = post["comment_count"]
+        if post.get("carousel_media"):
+            tags = {}
+            self._extract_tagged_users(post, tags)
+            parsed["tagged_users_post"] = tags.get("tagged_users", [])
+        return parsed
+
     def _saved_mapping(self):
         cached = getattr(self, "_saved_mapping_cache", None)
         if cached is not None:

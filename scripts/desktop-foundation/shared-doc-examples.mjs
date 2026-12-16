@@ -10,7 +10,7 @@ try {
  const files=[]
  const visit=dir=>fs.readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?visit(path.join(dir,entry.name)):entry.name.endsWith('.ts')?[path.join(dir,entry.name)]:[])
  const foundation=JSON.parse(fs.readFileSync('apps/desktop/port-units.json','utf8')).files
-   .filter(row=>row.partition==='strict' && (row.capability==='9.1-downloads' || row.file.endsWith('/components/kernel/kernel-error-report.ts') || /^apps\/desktop\/src\/main\/(?:Settings|App|Window|Foundation|NativeFoundation|settings\.ts$|ipc\/services\/(?:app|settings|window)-service\.ts$|runtime\/LegacyEffect\.entry\.ts$)/.test(row.file) || /^apps\/desktop\/src\/renderer\/src\/runtime\/(?:Foundation|DesktopAtom|About|Preferences|PreferenceHost|Settings)/.test(row.file))).map(row=>row.file)
+   .filter(row=>row.partition==='strict' && (row.capability==='9.1-downloads' || (row.capability==='parties' && /^apps\/desktop\/src\/(?:main|renderer)\//.test(row.file)) || row.file.endsWith('/components/kernel/kernel-error-report.ts') || /^apps\/desktop\/src\/main\/(?:Settings|App|Window|Foundation|NativeFoundation|settings\.ts$|ipc\/services\/(?:app|settings|window)-service\.ts$|runtime\/LegacyEffect\.entry\.ts$)/.test(row.file) || /^apps\/desktop\/src\/renderer\/src\/runtime\/(?:Foundation|DesktopAtom|About|Preferences|PreferenceHost|Settings)/.test(row.file))).map(row=>row.file)
  for(const file of [...visit('apps/desktop/src/shared'),...foundation]){
   if(file.endsWith('/types/ipc.ts'))continue
   const source=fs.readFileSync(file,'utf8')

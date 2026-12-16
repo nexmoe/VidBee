@@ -57,7 +57,12 @@ export function createTray(): void {
   tray = new Tray(trayIconImage)
 
   tray.setToolTip('VidBeep')
-  if (process.platform === 'linux') {
+  // Electron builds a native GTK menu here. The headless Ozone backend has
+  // neither a display nor a tray host and crashes during widget creation.
+  if (
+    process.platform === 'linux' &&
+    app.commandLine.getSwitchValue('ozone-platform') !== 'headless'
+  ) {
     setLinuxTray(tray)
   }
   refreshAppIconMenus()

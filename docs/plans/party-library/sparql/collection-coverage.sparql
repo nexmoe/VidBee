@@ -1,0 +1,19 @@
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX vb: <https://vidbee.org/ns/parties#>
+
+# A terminal run can have no files, comments or list observations.
+SELECT ?site ?handle ?listing ?status ?reason ?count ?started ?finished
+WHERE {
+  ?run a vb:CollectionRun ;
+       vb:site ?site ;
+       foaf:accountName ?handle ;
+       vb:listing ?listing ;
+       vb:status ?status ;
+       vb:count ?count ;
+       prov:startedAtTime ?started .
+  OPTIONAL { ?run vb:reason ?reason }
+  OPTIONAL { ?run prov:endedAtTime ?finished }
+}
+ORDER BY DESC(?started) ?run
+LIMIT 100

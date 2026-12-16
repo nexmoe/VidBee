@@ -17,6 +17,7 @@ import { DownloadFiles } from "./DownloadFiles.service.js";
 import { DownloadHost } from "./DownloadHost.service.js";
 import { DownloadQueue } from "./DownloadQueue.service.js";
 import { DownloadTiming } from "./DownloadTiming.service.js";
+import { sourceContextOptions } from "./SourceContext.model.js";
 import { resolveSocialSource, SocialMediaOptionsSchema, socialCollectionUrl } from "./social-media.js";
 import { expandTikTokShortLink } from "./tiktok-short-link.js";
 import type { ExecutorContext, ExecutorFinishEvent } from "@vidbee/task-queue/Executor.model";
@@ -37,6 +38,7 @@ export interface SocialMediaDownloadRequest {
   customDownloadPath?: string | undefined;
   options?: Partial<SocialMediaOptions> | undefined;
   settings?: import("./types.js").DownloadRuntimeSettings | undefined;
+  sourceContext?: import("./SourceContext.model.js").SourceContextV1 | undefined;
   url: string;
 }
 
@@ -118,8 +120,21 @@ export const downloadSocialMedia = Effect.fn("SocialMedia.download")(function* (
   const groupKey = `social:${source.platform}`;
   yield* queue.setMaxPerGroup(groupKey, 1);
   const ids: string[] = [];
+  const accountCategory = source.categories[0];
   for (const [index, url] of urls.entries()) {
-    const xPost = source.platform === "x" && resolveSocialSource(url)?.kind === "post";
+    const admittedSource = resolveSocialSource(url);
+    const sourceContext =
+      request.sourceContext === undefined && accountCategory !== undefined
+        ? {
+            version: 1,
+            site: source.platform,
+            account: Str.slice(0, -(accountCategory.key.length + 1))(accountCategory.url),
+            listing: admittedSource?.category,
+          }
+        : request.sourceContext;
+    // A suppressed X admission still has its own saved profile listing. It cannot
+    // change the origin recorded by the already active task.
+    const xPost = source.platform === "x" && admittedSource?.kind === "post";
     let state = queuedXPosts.get(queue.identity);
     if (xPost && state === undefined) {
       state = { index: HashMap.empty(), pending: HashSet.empty() };
@@ -164,6 +179,7 @@ export const downloadSocialMedia = Effect.fn("SocialMedia.download")(function* (
           url,
           title: `${source.platform}: ${source.owner}`,
           options: {
+            ...sourceContextOptions(sourceContext),
             socialMedia: options,
             settings: request.settings,
             customDownloadPath: request.customDownloadPath,
@@ -171,7 +187,7 @@ export const downloadSocialMedia = Effect.fn("SocialMedia.download")(function* (
             batchId: groupId,
             batchKind: "social-media",
             batchTitle: batch?.title ?? source.owner,
-            batchCategory: resolveSocialSource(url)?.category,
+            batchCategory: admittedSource?.category,
             batchOrder: (batch?.order ?? 0) + index,
             sourceMediaKind: options.media === "images" ? "image" : options.media === "videos" ? "video" : "mixed",
           },

@@ -1,0 +1,136 @@
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import { failure } from "../transport/DocumentDelivery.errors.js";
+import type * as Rpc from "effect/rpc/Rpc";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
+import type { PartyRpcs } from "../../../shared/Parties.rpc.js";
+import type { makeDesktopDocument } from "./DesktopAtomRuntime.entry.js";
+import type { RendererCapabilities } from "./RendererCapabilities.service.js";
+
+type DesktopDocument = ReturnType<typeof makeDesktopDocument>;
+type CapabilityClient = RendererCapabilities["Service"]["client"];
+type PartyMethods = {
+  readonly [R in RpcGroup.Rpcs<typeof PartyRpcs> as R["_tag"]]: (
+    request: Rpc.PayloadConstructor<R>
+  ) => Promise<Rpc.Success<R>>;
+};
+
+type Binding = Pick<DesktopDocument, "owner" | "capabilityGraph">;
+let currentDocument: Binding | undefined;
+
+/**
+ * Binds the existing renderer document for Parties callers. The returned cleanup
+ * releases only that document's binding.
+ *
+ * **Example** (Attach to renderer document lifetime)
+ * ```ts
+ * import { bindPartyDocument } from "./PartyClient.entry.js"
+ * export const bind = bindPartyDocument
+ * ```
+ * @category runtime
+ * @since 0.0.0
+ */
+export const bindPartyDocument = (document: DesktopDocument): (() => void) => {
+  // Each layer acquisition adds a finalizer to the document scope. Share one
+  // successful acquisition across callers and allow a failed negotiation to retry.
+  const binding = {
+    owner: document.owner,
+    capabilityGraph: Effect.runSync(
+      Effect.cachedWithTTL(document.capabilityGraph, (exit) =>
+        Exit.isSuccess(exit) ? Duration.infinity : Duration.zero
+      )
+    ),
+  };
+  currentDocument = binding;
+  return () => {
+    if (currentDocument === binding) currentDocument = undefined;
+  };
+};
+
+const bindClient = (document: Binding, client: CapabilityClient): PartyMethods => {
+  const invoke =
+    <Request, A, E>(call: (request: Request) => Effect.Effect<A, E>) =>
+    (request: Request): Promise<A> =>
+      document.owner.invokePromise(Effect.suspend(() => call(request)));
+
+  return {
+    "Parties.Status": invoke(client["Parties.Status"]),
+    "Parties.Refresh": invoke(client["Parties.Refresh"]),
+    "Parties.Find": invoke(client["Parties.Find"]),
+    "Parties.Get": invoke(client["Parties.Get"]),
+    "Parties.Create": invoke(client["Parties.Create"]),
+    "Parties.Profiles": invoke(client["Parties.Profiles"]),
+    "Parties.ResolveAccounts": invoke(client["Parties.ResolveAccounts"]),
+    "Parties.PreviewAccounts": invoke(client["Parties.PreviewAccounts"]),
+    "Parties.ApplyAccounts": invoke(client["Parties.ApplyAccounts"]),
+    "Parties.Library": invoke(client["Parties.Library"]),
+    "Parties.Mapped": invoke(client["Parties.Mapped"]),
+    "Parties.Appearances": invoke(client["Parties.Appearances"]),
+    "Parties.Sources": invoke(client["Parties.Sources"]),
+    "Parties.Details": invoke(client["Parties.Details"]),
+    "Parties.OpenMedia": invoke(client["Parties.OpenMedia"]),
+    "Parties.ResolveSources": invoke(client["Parties.ResolveSources"]),
+    "Parties.Verify": invoke(client["Parties.Verify"]),
+    "Parties.Judge": invoke(client["Parties.Judge"]),
+    "Parties.SetReference": invoke(client["Parties.SetReference"]),
+    "Parties.SetExcluded": invoke(client["Parties.SetExcluded"]),
+    "Parties.Exclusions": invoke(client["Parties.Exclusions"]),
+    "Parties.Unavailable": invoke(client["Parties.Unavailable"]),
+    "Parties.PreviewForget": invoke(client["Parties.PreviewForget"]),
+    "Parties.Forget": invoke(client["Parties.Forget"]),
+    "Parties.ListIgnores": invoke(client["Parties.ListIgnores"]),
+    "Parties.ClearIgnore": invoke(client["Parties.ClearIgnore"]),
+    "Parties.Recovery": invoke(client["Parties.Recovery"]),
+    "Parties.Collect": invoke(client["Parties.Collect"]),
+    "Parties.Collections": invoke(client["Parties.Collections"]),
+    "Parties.CancelCollection": invoke(client["Parties.CancelCollection"]),
+    "Parties.SocialEvidence": invoke(client["Parties.SocialEvidence"]),
+    "Parties.ExportGraph": invoke(client["Parties.ExportGraph"]),
+  };
+};
+
+/**
+ * Acquires Promise calls backed by the current document's logical RPC client.
+ * Domain failures reject with their decoded error, including its `code`.
+ *
+ * **Example** (Acquire the client after checking the mount)
+ * ```ts
+ * import { isPartyClientAvailable, partyClient } from "./PartyClient.entry.js"
+ * export const acquire = () => isPartyClientAvailable().then(available => available ? partyClient() : undefined)
+ * ```
+ * @category runtime
+ * @since 0.0.0
+ */
+export const partyClient = (): Promise<PartyMethods> => {
+  const document = currentDocument;
+  if (document === undefined) return Promise.reject(failure("Disconnected"));
+  return document.owner.invokePromise(
+    document.capabilityGraph.pipe(
+      Effect.flatMap(({ capabilities }) =>
+        capabilities.partiesMounted
+          ? Effect.succeed(bindClient(document, capabilities.client))
+          : Effect.fail(failure("UnknownProcedure"))
+      )
+    )
+  );
+};
+
+/**
+ * Checks the current document's negotiated Parties capability before sending a request.
+ *
+ * **Example** (Decide whether to offer the Parties route)
+ * ```ts
+ * import { isPartyClientAvailable } from "./PartyClient.entry.js"
+ * export const available = isPartyClientAvailable
+ * ```
+ * @category runtime
+ * @since 0.0.0
+ */
+export const isPartyClientAvailable = (): Promise<boolean> => {
+  const document = currentDocument;
+  if (document === undefined) return Promise.resolve(false);
+  return document.owner
+    .invokePromise(Effect.map(document.capabilityGraph, ({ capabilities }) => capabilities.partiesMounted))
+    .catch(() => false);
+};

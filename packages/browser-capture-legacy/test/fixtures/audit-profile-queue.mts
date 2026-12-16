@@ -82,24 +82,27 @@ const id = (mediaId: string) => `onlyfans_example_${mediaId}_${createHash('sha25
 try {
   assert.deepEqual(await profiles.enqueue(queue, { url, itemIds: ['1', '1', '2'], customDownloadPath: destination }), { count: 2 })
   assert.equal(defaultReads, 0)
-  for (const [mediaId, kind, title, mediaPath] of [
-    ['1', 'social-media', '@creator · photos · 1', '100/example'],
-    ['2', 'video', '@creator · videos · 2', '101/example']
+  for (const [mediaId, kind, title, mediaPath, listing, post] of [
+    ['1', 'social-media', '@creator · photos · 1', '100/example', 'photos', '100'],
+    ['2', 'video', '@creator · videos · 2', '101/example', 'videos', '101']
   ]) {
     const task = queue.get(id(mediaId))
     assert.ok(task)
     assert.equal(task.id, id(mediaId)); assert.equal(task.priority, PRIORITY_USER); assert.equal(task.groupKey, 'onlyfans-browser')
     assert.deepEqual(task.input, { kind, url: `https://onlyfans.com/${mediaPath}`, title,
-      options: { onlyFansProfile: url, onlyFansMediaId: mediaId, customDownloadPath: destination, ...(mediaId === '1' ? { startedAt: 1000 } : {}) } })
+      options: { onlyFansProfile: url, onlyFansMediaId: mediaId, customDownloadPath: destination, ...(mediaId === '1' ? { startedAt: 1000 } : {}),
+        sourceContext: { version: 1, site: 'onlyfans', account: url, listing, post, member: mediaId } } })
   }
   const stored = await persist.loadAllTasks()
   assert.deepEqual(stored.map((task) => task.id).sort(), [id('1'), id('2')].sort())
+  for (const task of stored) assert.deepEqual(task.input.options?.sourceContext, queue.get(task.id)?.input.options?.sourceContext)
   assert.deepEqual(await profiles.enqueue(queue, { url, itemIds: ['2', '1'] }), { count: 0 })
   assert.equal(defaultReads, 2, 'default directory is read separately for every selected item, even skipped tasks')
   await queue.cancel(id('1'))
   assert.equal(queue.get(id('1'))?.status, 'cancelled')
   assert.deepEqual(await profiles.enqueue(queue, { url, itemIds: ['1'] }), { count: 1 })
   assert.equal(queue.get(id('1'))?.status, 'queued')
+  assert.deepEqual(queue.get(id('1'))?.input.options?.sourceContext, { version: 1, site: 'onlyfans', account: url, listing: 'photos', post: '100', member: '1' })
   await assert.rejects(profiles.enqueue(queue, { url, itemIds: ['3'] }), { message: 'Select available mapped media. Locked and DRM media cannot be downloaded.' })
   await assert.rejects(profiles.enqueue(queue, { url, itemIds: ['999'] }), { message: 'Select available mapped media. Locked and DRM media cannot be downloaded.' })
   const add = queue.add.bind(queue)

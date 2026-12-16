@@ -1,0 +1,18 @@
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX vb: <https://vidbee.org/ns/parties#>
+
+# Each row is one observation. The list name tells which side was selected.
+SELECT ?observation ?site ?listing ?follower ?fromName ?followed ?toName ?observed ?run
+WHERE {
+  ?observation a vb:FollowObservation ;
+               vb:follower ?follower ;
+               vb:followed ?followed ;
+               vb:observedAt ?observed ;
+               prov:wasGeneratedBy ?run .
+  ?run vb:site ?site ; vb:listing ?listing .
+  OPTIONAL { ?follower foaf:accountName ?fromName }
+  OPTIONAL { ?followed foaf:accountName ?toName }
+}
+ORDER BY DESC(?observed) ?observation
+LIMIT 100

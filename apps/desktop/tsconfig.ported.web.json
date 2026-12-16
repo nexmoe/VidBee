@@ -241,7 +241,12 @@
     "src/shared/Transcript.errors.ts",
     "src/shared/Transcript.model.ts",
     "src/shared/Transcript.rpc.ts",
-    "src/shared/TranscriptComposition.model.ts"
+    "src/shared/TranscriptComposition.model.ts",
+    "src/renderer/src/runtime/PartyClient.entry.ts",
+    "src/shared/Parties.model.ts",
+    "src/shared/Parties.rpc.ts",
+    "src/shared/PartySourceUrls.model.ts",
+    "src/shared/PartySources.model.ts"
   ],
   "include": [],
   "compilerOptions": {

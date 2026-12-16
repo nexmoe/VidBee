@@ -213,6 +213,56 @@ it('real foundation boot selects suppliers and role policy using its warmed oper
   }
 })
 
+it('complete boot forwards the Parties handler layer and awaits a single host stop', async () => {
+  const f = boot()
+  let startedHostStop
+  const hostStopStarted = new Promise((resolve) => {
+    startedHostStop = resolve
+  })
+  let finishHost
+  const hostStopped = new Promise((resolve) => {
+    finishHost = resolve
+  })
+  try {
+    const handlers = Layer.empty
+    f.api.startFoundationTransport(
+      () => Layer.empty,
+      () => Layer.empty,
+      {
+        handlers,
+        stop: () => {
+          f.trace.push('stopParties')
+          startedHostStop()
+          return hostStopped
+        }
+      }
+    )
+    assert.equal(f.captured.parties, handlers)
+    assert.equal(f.authority.partiesMounted, true)
+    const stopping = f.disposal()
+    assert.equal(f.api.stopFoundationTransport(), stopping)
+    let settled = false
+    const done = stopping.then(() => {
+      settled = true
+    })
+    await hostStopStarted
+    assert.equal(settled, false)
+    finishHost()
+    await done
+    assert.deepEqual(f.trace, [
+      'closeLegacyNativeAdmission',
+      'closeAdmission',
+      'interrupt',
+      'drain',
+      'drainLegacyNative',
+      'dispose',
+      'stopParties'
+    ])
+  } finally {
+    await f.owner.dispose()
+  }
+})
+
 for (const failure of ['', 'closeAdmission', 'drain', 'drainLegacyNative', 'dispose']) {
   it(`boot shutdown preserves integration-base trace and cached outcome (${failure || 'success'})`, async () => {
     const observe = async (revision) => {

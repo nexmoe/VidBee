@@ -14,6 +14,11 @@ export const layer = Layer.effect(
         return yield* process.start(spec, {
           abort: sink.abort,
           emit: Effect.fn("YtDlpProcess.emit")(function* (event) {
+            if ((event._tag === "stdout" || event._tag === "stderr") && sink.filterOutput !== undefined) {
+              const chunk = sink.filterOutput(event._tag, event.chunk);
+              if (chunk.length === 0) return;
+              event = { ...event, chunk };
+            }
             const advanced = advanceWrapper({ state, event });
             state = advanced.state;
             yield* Effect.forEach(advanced.observations, sink.emit, { concurrency: 1, discard: true });

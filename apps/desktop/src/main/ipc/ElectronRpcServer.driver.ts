@@ -19,6 +19,7 @@ export interface ApplicationAuthority {
   readonly allowsProcedure: (role: "visible" | "capture", tag: string) => boolean;
   readonly developmentRendererUrl?: string;
   readonly packagedRendererUrl: string;
+  readonly partiesMounted?: boolean;
   readonly registeredRole: (contents: WebContents) => "visible" | "capture" | undefined;
   readonly transcriptMounted?: boolean;
 }
@@ -188,6 +189,7 @@ export const makeElectronWire = ({
                     generation,
                     version: 1,
                     ...(role === "visible" && authority.transcriptMounted === true ? { transcript: true } : {}),
+                    ...(role === "visible" && authority.partiesMounted === true ? { parties: true } : {}),
                   };
                 }),
               () => ipc.removeHandler(channels.connect)

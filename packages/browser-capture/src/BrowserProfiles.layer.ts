@@ -1,3 +1,4 @@
+import { sourceContextOptions } from "@vidbee/downloader-core";
 import { DownloadProcess } from "@vidbee/downloader-core/DownloadProcess.service";
 import { parseRetryAfter } from "@vidbee/task-queue/classifier";
 import { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
@@ -821,6 +822,14 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
                   url,
                   title: `@${profile.creatorUsername ?? profile.username} · ${item.category} · ${item.id}`,
                   options: {
+                    ...sourceContextOptions({
+                      version: 1,
+                      site: adapter.key,
+                      account: profile.profileUrl,
+                      listing: profile.purchasedRoute ?? profile.chatRoute ?? item.category,
+                      post: item.postId,
+                      member: item.id,
+                    }),
                     onlyFansProfile: profile.profileUrl,
                     onlyFansMediaId: item.id,
                     customDownloadPath: directory,

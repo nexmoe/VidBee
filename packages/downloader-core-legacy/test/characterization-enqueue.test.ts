@@ -53,6 +53,21 @@ it('social invalid source/category errors precede enqueue; restore Instagram sca
   expect(cap).not.toHaveBeenCalled(); const pending = restoreInstagramProfileGroupCaps(q); expect(list).toHaveBeenCalledWith({ limit: 200, cursor: null }); await pending
 })
 
+it('X dedup keeps the first saved listing context and leaves a discovery in the second listing', async () => {
+  const q = queue()
+  const url = 'https://x.com/fixture/status/123'
+  const first = { version: 1, site: 'x', account: 'https://x.com/fixture', listing: 'tweets', post: '123' } as const
+  const second = { ...first, account: 'https://x.com/other', listing: 'media' }
+  const savedListings = [{ url, sourceContext: first }, { url, sourceContext: second }]
+  const result = await downloadSocialMedia(q, savedListings[0] ?? { url })
+  expect(result.ids).toHaveLength(1)
+  const duplicate = await downloadSocialMedia(q, savedListings[1] ?? { url })
+  expect(duplicate.ids).toEqual([])
+  expect(q.list().tasks).toHaveLength(1)
+  expect(q.get(result.ids[0] ?? '')?.input.options?.sourceContext).toEqual(first)
+  expect(savedListings[1]).toEqual({ url, sourceContext: second })
+})
+
 function savedTask(id: string, status: import('@vidbee/task-queue-legacy').Task['status'], groupKey = 'instagram-profile'): import('@vidbee/task-queue-legacy').Task {
   return { id, kind: 'instagram-profile-category', parentId: null, input: { kind: 'instagram-profile-category', url: 'https://instagram.com/p/ONE/', options: { previous: true } }, priority: 0, groupKey, status, prevStatus: null, statusReason: null, enteredStatusAt: 1, attempt: 1, maxAttempts: 3, nextRetryAt: null, progress: { percent: 0, bytesDownloaded: null, bytesTotal: null, speedBps: null, etaMs: null, ticks: 0 }, output: null, lastError: null, pid: null, pidStartedAt: null, createdAt: 1, updatedAt: 1 }
 }

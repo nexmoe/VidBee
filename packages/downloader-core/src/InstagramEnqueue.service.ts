@@ -18,6 +18,7 @@ import * as Str from "effect/String";
 import { BoundaryDecodeError, InvalidDownload } from "./Downloader.errors.js";
 import { DownloadHost } from "./DownloadHost.service.js";
 import { DownloadQueue } from "./DownloadQueue.service.js";
+import { sourceContextOptions } from "./SourceContext.model.js";
 import type { InstagramCategorySummary } from "./Download.model.js";
 import type { DownloaderError } from "./Downloader.errors.js";
 import type { InstagramProfileDownloadResult } from "./types.js";
@@ -119,6 +120,13 @@ export const enqueueInstagramProfileDownload = Effect.fn("Instagram.enqueue")(fu
       const existing = yield* queue.get(id);
       if (existing !== undefined && existing.status !== "failed" && existing.status !== "cancelled") continue;
       if (existing !== undefined) yield* queue.retryManual(id, { ...existing.input.options, settings: input.settings });
+      const member =
+        summary.items !== undefined &&
+        "assetIds" in reference &&
+        reference.assetCount === 1 &&
+        reference.assetIds?.length === 1
+          ? reference.assetIds[0]
+          : undefined;
       const result = yield* queue.add({
         id,
         input: {
@@ -127,6 +135,14 @@ export const enqueueInstagramProfileDownload = Effect.fn("Instagram.enqueue")(fu
           title: `@${cached.inspection.profile.username} · ${categoryLabel}`,
           thumbnail: cached.inspection.profile.avatarUrl,
           options: {
+            ...sourceContextOptions({
+              version: 1,
+              site: "instagram",
+              account: cached.inspection.profile.profileUrl,
+              listing: summary.category,
+              ...(reference.id === summary.category ? {} : { post: reference.id }),
+              ...(member === undefined ? {} : { member }),
+            }),
             type: "video",
             customDownloadPath: outputDirectory,
             settings: input.settings,

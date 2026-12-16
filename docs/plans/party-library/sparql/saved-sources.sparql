@@ -1,0 +1,19 @@
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+PREFIX vb: <https://vidbee.org/ns/parties#>
+
+# Each row pairs verified bytes with a source page and an acquisition.
+SELECT DISTINCT ?sha256 ?page ?embedding ?listing ?observed ?run
+WHERE {
+  ?source a vb:MemberSource ;
+          vb:member ?member ;
+          prov:wasGeneratedBy ?run ;
+          vb:observedAt ?observed .
+  ?run vb:listing ?listing .
+  ?member prov:wasDerivedFrom ?post ;
+          vb:embedding ?embedding ;
+          vb:occurrence/vb:content/vb:sha256 ?sha256 .
+  ?post foaf:page ?page .
+}
+ORDER BY DESC(?observed) ?sha256 ?run
+LIMIT 100

@@ -38,6 +38,7 @@ import {
   updateSubscriptionAtom
 } from '@renderer/runtime/SubscriptionProjection.atoms'
 import { type DownloadRecord, downloadsArrayAtom } from '@renderer/store/downloads'
+import type { Profile } from '@shared/Parties.model'
 import { UpdateSubscription } from '@shared/subscriptions/Subscription.model'
 import type { DownloadStatus, SubscriptionFeedItem } from '@shared/types'
 import { SUBSCRIPTION_DUPLICATE_FEED_ERROR } from '@shared/types'
@@ -61,6 +62,8 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { logger } from '../lib/logger'
 import { retainSelectedId } from '../runtime/SubscriptionList.model'
+import { PartyShortcutButton, PartyShortcutItem, usePartyShortcuts } from './parties/PartyShortcuts'
+import { subscriptionPartyProfile } from './parties/PartyShortcuts.model'
 
 type SubscriptionItemStatus = DownloadStatus | 'queued' | 'notQueued'
 
@@ -118,6 +121,7 @@ const isDuplicateFeedError = (error: unknown) => {
 /** Render one subscription's selector and management actions. */
 function SubscriptionTab({
   subscription,
+  partyProfile,
   onRefresh,
   onRemove,
   onSelect,
@@ -218,6 +222,7 @@ function SubscriptionTab({
           </HoverCardContent>
         </HoverCard>
         <ContextMenuContent>
+          {partyProfile && <PartyShortcutItem profile={partyProfile} />}
           <ContextMenuItem onClick={handleRefresh}>
             <RefreshCw className="h-4 w-4" />
             {t('subscriptions.actions.refresh')}
@@ -414,6 +419,16 @@ export function Subscriptions() {
     }
   }, [selectedTab, sortedSubscriptions])
 
+  const profileUrls = sortedSubscriptions.map((subscription) =>
+    subscriptionPartyProfile(subscription.sourceKind, subscription.sourceUrl)
+  )
+  const shortcuts = usePartyShortcuts(profileUrls)
+  const selectedIndex = sortedSubscriptions.findIndex(
+    (subscription) => subscription.id === selectedTab
+  )
+  const selectedUrl = profileUrls[selectedIndex]
+  const selectedProfile = selectedUrl ? shortcuts?.get(selectedUrl) : undefined
+
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col">
       {/* Channel Tabs Header */}
@@ -424,7 +439,7 @@ export function Subscriptions() {
               isActive={selectedTab === null}
               onSelect={() => setSelectedTab(null)}
             />
-            {sortedSubscriptions.map((subscription) => (
+            {sortedSubscriptions.map((subscription, index) => (
               <SubscriptionTab
                 isActive={subscription.id === selectedTab}
                 key={subscription.id}
@@ -432,12 +447,18 @@ export function Subscriptions() {
                 onRemove={() => removeSubscription(subscription.id)}
                 onSelect={() => setSelectedTab(subscription.id)}
                 onUpdate={(data) => handleUpdateSubscription(subscription.id, data)}
+                partyProfile={shortcuts?.get(profileUrls[index] ?? '')}
                 subscription={subscription}
               />
             ))}
           </div>
         </ScrollArea>
 
+        {selectedProfile && (
+          <div className="self-center">
+            <PartyShortcutButton profile={selectedProfile} />
+          </div>
+        )}
         {/* Add subscription button */}
         <Button
           className="flex h-auto w-20 shrink-0 grow-0 flex-col items-center gap-1 rounded-2xl bg-transparent px-2 py-2 transition-all hover:bg-neutral-100 hover:opacity-80"
@@ -505,6 +526,7 @@ export function Subscriptions() {
 }
 
 interface SubscriptionTabProps {
+  partyProfile?: Profile
   subscription: SubscriptionView
   isActive: boolean
   onRefresh: () => Promise<void>

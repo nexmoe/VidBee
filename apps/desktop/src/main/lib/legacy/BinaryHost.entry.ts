@@ -30,7 +30,10 @@ export const binaryHost = (overrides: Partial<typeof BinaryRuntime.Service> = {}
     galleryArgs: () => Effect.succeed([]),
     moduleSources: (directory) => JSON.stringify([directory, null]),
     sourceMetadataPostprocessors: (hook) =>
-      JSON.stringify([{ name: 'python', event: 'after', function: hook }]),
+      JSON.stringify([
+        { name: 'python', event: 'after', function: hook },
+        { name: 'python', event: 'skip', function: hook.replace(/:tag$/, ':inspect_saved') }
+      ]),
     info: (message, ...args) => scopedLoggers.engine.info(message, ...args),
     warn: (message, ...args) => scopedLoggers.engine.warn(message, ...args),
     turn: Effect.callback<void>((resume) => {

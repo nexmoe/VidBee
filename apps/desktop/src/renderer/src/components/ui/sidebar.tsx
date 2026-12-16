@@ -1,11 +1,12 @@
 import { AppSidebar, type AppSidebarItem } from '@vidbee/ui/components/ui/app-sidebar'
 import { appSidebarIcons } from '@vidbee/ui/components/ui/app-sidebar-icons'
 import { useAtomValue } from 'jotai'
+import { UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import '../../assets/title-bar.css'
 import { agentApprovalPendingAtom } from '@renderer/store/agent-tasks'
 
-type Page = 'about' | 'chat' | 'home' | 'settings' | 'subscriptions'
+type Page = 'about' | 'chat' | 'home' | 'parties' | 'settings' | 'subscriptions'
 
 interface SidebarProps {
   currentPage: Page
@@ -49,6 +50,13 @@ export function Sidebar({
       icon: appSidebarIcons.subscriptions,
       label: t('menu.rss'),
       onClick: () => onPageChange('subscriptions')
+    },
+    {
+      id: 'parties',
+      active: currentPage === 'parties',
+      icon: { active: UsersRound, inactive: UsersRound },
+      label: t('partyAccounts.nav'),
+      onClick: () => onPageChange('parties')
     },
     {
       id: 'tools',

@@ -171,6 +171,7 @@ export interface TranscriptRouteProps {
   };
   readonly useNavigation: () => {
     readonly downloadId: string;
+    readonly fromParty?: boolean;
     readonly routeTab: string | undefined;
     readonly routeThreadId: string | undefined;
     readonly goBack: () => void;
