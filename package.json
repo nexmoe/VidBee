@@ -17,6 +17,7 @@
     "build:unpack": "bun run --cwd apps/desktop build:unpack",
     "build:win": "bun run --cwd apps/desktop build:win",
     "build:ytdlp": "bun run --cwd apps/desktop build:ytdlp",
+    "packets:check": "bun scripts/packets-check.mjs",
     "check": "bun run check:shared && bun run check:transport && bun run check:services && bun run check:legacy && turbo run check --filter=@vidbee/identity --filter=@vidbee/standards --filter=vidbee-extension --filter=@vidbee/cli --filter=@vidbee/cli-legacy --filter=@vidbee/schema --filter=@vidbee/logger --filter=@vidbee/differential-kit --filter=@vidbee/i18n --filter=@vidbee/db --filter=@vidbee/task-queue --filter=@vidbee/task-queue-legacy --filter=@vidbee/downloader-core --filter=@vidbee/downloader-core-legacy --filter=@vidbee/transcription --filter=@vidbee/transcription-legacy --filter=@vidbee/subscriptions-core --filter=@vidbee/subscriptions-core-legacy --filter=@vidbee/browser-capture --filter=@vidbee/browser-capture-legacy --filter=@vidbee/ui && bun run port:check && bun run check:desktop:ported",
     "check:i18n": "bun run --cwd apps/desktop check:i18n",
     "db:generate": "bun run --cwd apps/desktop db:generate",

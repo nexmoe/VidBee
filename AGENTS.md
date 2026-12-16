@@ -24,3 +24,14 @@
     complete actual translations in every affected locale. Use English comments
     and console output. Keep code simple and accessible (KISS/YAGNI).
 11. Use Conventional Commits (`type(scope): subject`) for commits and PR titles.
+
+## Planning and decisions
+
+Keep standalone plans in `docs/plans/`. Use [explorations](explorations/README.md)
+for questions and [goals](goals/README.md) for work with acceptance criteria.
+Graduate only with a complete brief including appetite, a mapped first slice,
+no blocking questions, reasons for deferrals and Benjamin’s logged confirmation.
+A named request or logged decision can open a goal directly with a cited source.
+Use [grill-with-docs](.agents/skills/grill-with-docs/SKILL.md) to settle choices.
+Run `bun run packets:check` for the two packet roots. The checker lives in
+`scripts/` so any VidBee checkout can run it with Bun. `bun run check` checks code.
