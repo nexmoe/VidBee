@@ -7,7 +7,7 @@ date: "2026-12-16"
 
 # Local still export verification
 
-Benjamin [started implementation](../../../explorations/party-lora-curation/CAPTURE.md#implementation-request) after confirming the brief. The [goal](../SPEC.md) remains active.
+Benjamin [started implementation](../../../explorations/party-lora-curation/CAPTURE.md#implementation-request) after confirming the brief. This entry records the first implementation pass for the [goal](../SPEC.md).
 
 ## What runs locally
 
@@ -38,6 +38,8 @@ Verification used isolated fixtures only. No owner application, profile, live me
 
 ## Repository checks
 
+These are the initial results from 2026-12-16. See the [follow-up verification](2026-12-16-verification.md) for the fixes and subsequent runs.
+
 The isolated test runs used temporary home and XDG directories and the repository’s Node 22.23.4 for the renderer fixtures. The renderer harness overlays files from the Git diff. New application and test files were marked with Git intent-to-add so the fixture included the same code as the checkout. No contents were staged. Three existing party recovery test literals gained numeric separators to satisfy the existing lint rule. Their values and assertions are unchanged.
 
 | Command | Local result |
@@ -46,11 +48,11 @@ The isolated test runs used temporary home and XDG directories and the repositor
 | `bun run deps:check` | Passed. |
 | `bun run port:check` | Passed with 30 ported configurations and zero violations. |
 | `bun run packets:check` | Passed for 28 documents. |
-| `bun run test:parties` through `bun run test` | Passed 182 tests in 16 files. Python discovered 45 reader tests, with 42 passing and three skipped. |
+| `bun run test:parties` through `bun run test` | Passed 182 tests in 16 files. Python discovered 45 party-library tests, with 42 passing and three skipped. |
 | `bun run test:services` | Passed all 52 tests separately. |
 | `bun run test:foundation` | The standalone run passed 37 of 38 Node tests. The existing [containment assertion](../../../scripts/desktop-foundation/containment.node.ts) expected an exception for a write outside its scratch workspace and did not get one. The runner stopped before the remaining foundation stage. The containment rules and tests are unchanged. |
 | `git diff --check` | Passed. |
-| `bun run test` | The final run passed Parties, then stopped in transport with 4,502 of 4,504 passing. The two five-second timeouts in [bootstrap activation](../../../apps/desktop/test/bootstrap-activation-i3a.spec.mjs) both passed in a focused rerun at their original timeout. All renderer parity and documentation tests passed in the aggregate run. Later suites did not run through the aggregate command. |
+| `bun run test` | The initial run passed Parties, then stopped in transport with 4,502 of 4,504 passing. The two five-second timeouts in [bootstrap activation](../../../apps/desktop/test/bootstrap-activation-i3a.spec.mjs) both passed in a focused rerun at their original timeout. All renderer parity and documentation tests passed in the aggregate run. Later suites did not run through that command. |
 
 To reproduce the focused rerun with the installed Node version and isolated test home, run from the repository root.
 
@@ -63,4 +65,4 @@ export TMPDIR=/tmp GOMAXPROCS=4 RAYON_NUM_THREADS=4 VITEST_MAX_WORKERS=1
 bunx --bun vitest run apps/desktop/test/bootstrap-activation-i3a.spec.mjs -t 'activated cold media|compiled ipc reevaluation'
 ```
 
-Keep the goal active. The repository-wide test gate remains open and there is no merge or packaged application evidence.
+The repository test gate was open at this point. The [verification history](2026-12-16-verification.md) continues from these failures.

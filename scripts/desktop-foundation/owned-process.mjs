@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs/promises'
 import { containedLaunch } from './containment.mjs'
 export function launchOwned(work, command, inputs = [], options = {}) {
-  const child = spawn('bwrap', containedLaunch(work, [process.execPath, fileURLToPath(new URL('./supervisor.mjs', import.meta.url)), ...command], inputs),
+  const child = spawn('bwrap', containedLaunch(work, [process.execPath, fileURLToPath(new URL('./supervisor.mjs', import.meta.url)), ...command], inputs, { privateTmp: true }),
     { ...options, stdio: ['pipe', 'ignore', 'pipe'] })
   child.completed = new Promise(resolve => {child.once('error', error => resolve({ error }));child.once('close', (code, signal) => resolve({ code, signal }))})
   return child

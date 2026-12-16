@@ -66,11 +66,12 @@ it('rolls back all links and reference updates when persistence rejects an activ
   try {
     writeFileSync(path.join(root, 'Video.mp4'), 'media')
     writeFileSync(path.join(root, 'Video.vtt'), 'captions')
-    const calls: string[] = []
+    const calls: Array<{ from: string; to: string }> = []
     await assert.rejects(
       groupVideoFiles(path.join(root, 'Video.mp4'), async (from, to) => {
-        calls.push(`${from}>${to}`)
-        if (path.basename(from) === 'Video.vtt' && path.dirname(from) === root) {
+        calls.push({ from, to })
+        // Directory order varies. Reject the second move so one reference must be restored.
+        if (calls.length === 2) {
           throw new Error('active dependent task')
         }
       }),
@@ -80,6 +81,12 @@ it('rolls back all links and reference updates when persistence rejects an activ
     assert.equal(readFileSync(path.join(root, 'Video.vtt'), 'utf8'), 'captions')
     assert.equal(existsSync(path.join(root, 'Video')), false)
     assert.equal(calls.length, 3)
+    const [first, rejected, rollback] = calls
+    assert.deepEqual([first.from, rejected.from].sort(), [
+      path.join(root, 'Video.mp4'),
+      path.join(root, 'Video.vtt')
+    ])
+    assert.deepEqual(rollback, { from: first.to, to: first.from })
   } finally {
     clean()
   }

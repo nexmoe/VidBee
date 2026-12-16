@@ -14,6 +14,19 @@ const bunProbe=spawnSync('bun',['-p','process.execPath'],{encoding:'utf8'})
 if(bunProbe.status!==0)throw Error('Bun runtime discovery failed')
 const bun=fs.realpathSync(bunProbe.stdout.trim()),runtimes=[path.dirname(bun)]
 const runtimePath=[path.dirname(process.execPath),path.dirname(bun),'/usr/bin','/bin'].join(path.delimiter)
+// The host's XDG paths may be outside the namespace. Keep caches and Vitest
+// state inside this run even when the caller sets all four locations.
+const env = {
+  ...process.env,
+  PATH: runtimePath,
+  HOME: path.join(work, 'home'),
+  TMPDIR: path.join(work, 'tmp'),
+  BUN_TMPDIR: path.join(work, 'tmp'),
+  XDG_CONFIG_HOME: path.join(work, 'home', '.config'),
+  XDG_CACHE_HOME: path.join(work, 'home', '.cache'),
+  XDG_DATA_HOME: path.join(work, 'home', '.local', 'share'),
+  XDG_STATE_HOME: path.join(work, 'home', '.local', 'state')
+}
 const probe = spawnSync('bwrap', containedLaunch(work, ['/usr/bin/true']), { encoding: 'utf8' })
 const available = probe.status === 0
 const mode = sourcePolicy(available, process.env)
@@ -21,7 +34,7 @@ if (mode === 'uncontained') console.error(`UNCONTAINED DIAGNOSTIC: not containme
 try {
   for (const command of commands) {
     const result = available
-      ? spawnSync('bwrap', containedLaunch(work, command, runtimes), { stdio: 'inherit', env: { ...process.env, PATH:runtimePath, HOME: path.join(work, 'home'), TMPDIR: path.join(work, 'tmp'), BUN_TMPDIR: path.join(work, 'tmp') } })
+      ? spawnSync('bwrap', containedLaunch(work, command, runtimes), { stdio: 'inherit', env })
       : spawnSync(command[0], command.slice(1), { stdio: 'inherit' })
     if (result.status !== 0) process.exitCode = result.status ?? 1
     if (process.exitCode) break

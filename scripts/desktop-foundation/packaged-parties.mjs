@@ -77,7 +77,7 @@ async function runParent() {
   const encode = async (parameters) => {
     const result = fixtureOnly
       ? await captureOwned(encoder, parameters, { cwd: work, env: { PATH: '/usr/bin:/bin', LANG: 'C' } })
-      : await captureOwned('bwrap', containedLaunch(work, [encoder, ...parameters], [build]), {
+      : await captureOwned('bwrap', containedLaunch(work, [encoder, ...parameters], [build], { privateTmp: true }), {
         env: { PATH: '/usr/bin:/bin', LANG: 'C', TMPDIR: '/tmp' }
       })
     assert.equal(result.code, 0, result.error?.message ?? result.stderr)

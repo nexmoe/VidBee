@@ -4,7 +4,7 @@ title: From a party’s social map to a character LoRA dataset
 description: Which evidence, selection rules and trainer contracts yield a reviewable character dataset while preserving the social map?
 status: graduated
 stage: graduated
-next: "Follow implementation and acceptance evidence in goals/party-lora-still-export."
+next: "Use the completed still-export goal as the baseline for any future video or evaluation work."
 ---
 
 # From a party’s social map to a character LoRA dataset
@@ -43,7 +43,7 @@ The [confirmed brief](BRIEF.md) graduated into [party-lora-still-export](../../g
 
 The first handoff pairs AI Toolkit’s dedicated H3 Image reader with musubi’s Krea 2 Raw reader. Krea checkpoints will be compared on Turbo. Both exports use the same approved sample IDs.
 
-Benjamin [authorized implementation](CAPTURE.md#implementation-request). Track progress in the [plan](../../goals/party-lora-still-export/PLAN.md).
+Benjamin [authorized implementation](CAPTURE.md#implementation-request). The [completed plan](../../goals/party-lora-still-export/PLAN.md#closeout) links the local evidence and its limits.
 
 The first release keeps one resumable draft per party. VidBee groups duplicates and flags quality and coverage issues. The operator approves the subject, crops and captions. Review references are optional and may train with separate approval. Confirm permitted use once for the exact selection and both profiles. With only one related group, show “no independent evaluation set” in the UI and receipt. See the [Map and acceptance cases](BRIEF.md#map).
 
@@ -121,3 +121,4 @@ ec473391f285  VidBee/apps/desktop/src/shared/Parties.model.ts
 - 2026-12-16 — Benjamin confirmed the revised brief and explicitly kept the exploration open. No goal was created or launched.
 - 2026-12-16 — At [Benjamin’s request](CAPTURE.md#graduation-request), graduated the exploration and created [party-lora-still-export](../../goals/party-lora-still-export/SPEC.md). Implementation remains on hold.
 - 2026-12-16 — Benjamin [started the first goal](CAPTURE.md#implementation-request). The exploration remains graduated.
+- 2026-12-16 — The still-export goal [passed local verification](../../goals/party-lora-still-export/history/2026-12-16-verification.md). Both [pinned readers](../../goals/party-lora-still-export/history/2026-12-16-readers.md#application-export-verification) consumed the same approved synthetic examples.

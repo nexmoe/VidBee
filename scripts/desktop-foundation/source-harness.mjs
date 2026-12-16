@@ -193,7 +193,10 @@ export function sourceLoader(overrides = {}) {
         return load(resolved, true)
       }
       if (id.startsWith('@shared/')) { const base=path.join(root,'apps/desktop/src/shared',id.slice(8));return load(fs.existsSync(base+'.ts')?base+'.ts':path.join(base,'index.ts'), true) }
-      if (id.startsWith('@vidbee/') && !id.includes('-legacy') && !id.includes('/legacy')) {
+      // The frozen Overview fixture imports the queue barrel and its SQL adapter.
+      // Both use emitted .js paths for TypeScript siblings, just like the strict packages.
+      const queueSource = id === '@vidbee/task-queue-legacy' || id === '@vidbee/db/legacy'
+      if (queueSource || (id.startsWith('@vidbee/') && !id.includes('-legacy') && !id.includes('/legacy'))) {
         const resolved=nativeRequire.resolve(id)
         if (resolved.endsWith('.ts')) return load(resolved,true)
       }

@@ -6,8 +6,9 @@ Expected documents are observations of old code, not values copied from design
 prose. The report at `docs/effect-port/reports/9.0.md` maps each audit finding to
 its cases and separates source, headless package and native display proof.
 
-Run with the repository's Node 22.23.4 first on PATH, using a disk-backed TMPDIR
-inside the lane:
+Run with the repository's Node 22.23.4 first on PATH. Use a private
+temporary directory outside the checkout so the read-only checkout mount
+cannot expose the outer runner’s files to a nested fixture.
 
 ```sh
 bun run test:foundation
@@ -191,8 +192,11 @@ or immutable recording build is mutated.
 Fifth-pass boundary: `test:foundation` enters the same empty-root Bubblewrap
 allow-list as the packaged launcher when namespaces are available. Only `/usr`,
 the selected Node/Bun directories, checkout, selected build and required `/etc`
-files are readable; owned scratch is writable. Home/profile trees, `/run`, host
-`/tmp`, devices, sockets and host processes are absent. Private PID/proc, IPC,
+files are readable. The source runner points HOME, TMPDIR, BUN_TMPDIR and the
+XDG directories into writable scratch. The rest of the source runner’s
+`/tmp` is read-only. Packaged launchers request a private writable tmpfs for
+runtime sockets and generated fixtures. Host home and profile trees, `/run`,
+host `/tmp`, devices, sockets and host processes are absent. Private PID/proc, IPC,
 UTS and network namespaces apply. At an unsuccessful outer probe, source observations fail before candidate code
 executes. Only `GITHUB_ACTIONS=true` (ephemeral hosted CI) or explicit
 `VIDBEE_FOUNDATION_UNCONTAINED=1` allows an uncontained diagnostic run, which

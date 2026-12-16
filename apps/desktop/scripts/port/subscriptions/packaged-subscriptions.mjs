@@ -123,7 +123,9 @@ const command = [
   '--subset',
   'loopback-subscriptions'
 ]
-const launch = containedLaunch(work, command, build.startsWith(`${root}/`) ? [] : [build])
+const launch = containedLaunch(work, command, build.startsWith(`${root}/`) ? [] : [build], {
+  privateTmp: true
+})
 // The stock launcher needs a files-only localhost mapping, not host sockets.
 launch.splice(
   launch.indexOf('--remount-ro'),

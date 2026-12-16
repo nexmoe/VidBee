@@ -6,7 +6,7 @@ description: Sequence the manual review workflow and two trainer handoffs from t
 
 # Party LoRA still export plan
 
-**Implementation started.** Benjamin [authorized this work](../../explorations/party-lora-curation/CAPTURE.md#implementation-request) after [graduation](../../explorations/party-lora-curation/CAPTURE.md#graduation-request). Follow the [goal](SPEC.md) and the [confirmed brief](../../explorations/party-lora-curation/BRIEF.md).
+**Completed locally on 2026-12-16.** Benjamin [authorized this work](../../explorations/party-lora-curation/CAPTURE.md#implementation-request) after [graduation](../../explorations/party-lora-curation/CAPTURE.md#graduation-request). The [goal](SPEC.md) covers the still-image slice of the [confirmed brief](../../explorations/party-lora-curation/BRIEF.md).
 
 ## Steps
 
@@ -22,12 +22,14 @@ Each step belongs to the same [first vertical slice](../../explorations/party-lo
 | 6 | Build both trainer profiles from one selection and bind the permitted-use confirmation to the material and intended use. | done [evidence](history/2026-12-16-implementation.md) | Separate loader roots, configurations, captions and caches preserve the shared sample IDs. A changed crop invalidates confirmation. |
 | 7 | Stage and validate the pair, recheck sources and publish to a fresh destination. | done [evidence](history/2026-12-16-implementation.md) | Collision, interruption, stale answer and missing-caption cases fail safely. Only a valid pair has a completion receipt. |
 | 8 | Exercise both pinned readers on the controlled fixture and document the later checkpoint comparison. | done [evidence](history/2026-12-16-readers.md) | Reader commands and observed IDs, digests and captions agree with the manifest. Record unchanged graph and source evidence and the Turbo evaluation plan. |
-| 9 | Verify the [repository gates and completion conditions](../README.md) and record results and lessons. | doing [evidence](history/2026-12-16-implementation.md) | All acceptance checks have evidence, every step is resolved and all associated PRs have merged into main before closure. |
+| 9 | Verify the [repository gates and completion conditions](../README.md) and record results and lessons. | done [evidence](history/2026-12-16-verification.md) | All acceptance checks have evidence, every step is resolved and all associated PRs have merged into main before closure. |
 
-## Current blocker
+## Closeout
 
-[Local verification](history/2026-12-16-implementation.md#repository-checks) records two aggregate test timeouts that passed on focused retry and a separate failure in the existing foundation containment check. The repository gate stays open. No PR has merged.
+No blockers remain. All ten [acceptance checks](SPEC.md#acceptance) passed locally on `main`. This goal has no associated pull requests. Benjamin requested separate local commits for the Parties foundation, still export and verification fixes. Packaged desktop operation, training and checkpoint evaluation were outside the local checks.
+
+The [reader runs](history/2026-12-16-readers.md#bundled-decoder-repeat) showed that two FFmpeg builds can produce different PNG bytes from the same decoded pixels. Keep approval tied to the exact rendition and request a fresh preview when its digest changes. The [repository rerun](history/2026-12-16-verification.md) also showed why the source tests need their own writable workspace and why rollback fixtures must allow either directory order.
 
 ## Decisions and evidence
 
-Use the [existing rulings](SPEC.md#decisions) and the [review corrections](../../explorations/party-lora-curation/research/09-review.md). Record new choices in the owning exploration with the relevant step number. Add dated history entries for measurements, blockers and handoffs when work begins. A missing reader or skipped test leaves the corresponding acceptance check open.
+The [existing rulings](SPEC.md#decisions) and [review corrections](../../explorations/party-lora-curation/research/09-review.md) define the scope. The [implementation evidence](history/2026-12-16-implementation.md#controlled-evidence) covers the manual review and export. Both pinned readers ran. The [checkpoint comparison protocol](history/2026-12-16-comparison.md) records how to evaluate later training runs.

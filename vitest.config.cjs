@@ -12,8 +12,8 @@ const reactDom = dirname(requireFromDesktop.resolve("react-dom/package.json"))
 module.exports = {
   test: {
     fsModuleCache: false,
-    // Desktop integration files also spawn fixture processes. Bound their overlap on large CI hosts.
-    maxWorkers: process.env.CI === "true" ? Math.min(4, Math.max(1, availableParallelism() - 1)) : undefined,
+    // Desktop integration files also spawn fixture processes. Bound their overlap on large development and CI hosts.
+    maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
   },
   resolve: {
     dedupe: ["react", "react-dom"],

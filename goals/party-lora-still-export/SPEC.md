@@ -2,13 +2,13 @@
 type: Goal
 title: Export one reviewed party still set for H3 Image and Krea 2 Raw
 description: Curate verified appearances in a resumable draft and prove that both trainer readers consume the same approved examples.
-status: active
+status: done
 from: explorations/party-lora-curation
 ---
 
 # Party LoRA still export
 
-**Implementation started.** Benjamin [authorized this work](../../explorations/party-lora-curation/CAPTURE.md#implementation-request) after [graduation](../../explorations/party-lora-curation/CAPTURE.md#graduation-request). Follow the [plan](PLAN.md) and the [confirmed brief](../../explorations/party-lora-curation/BRIEF.md).
+**Completed locally on 2026-12-16.** Benjamin [authorized this work](../../explorations/party-lora-curation/CAPTURE.md#implementation-request) after [graduation](../../explorations/party-lora-curation/CAPTURE.md#graduation-request). Both pinned readers consumed the same approved stills with their respective captions. See the [closing note](PLAN.md#closeout), [verification results](history/2026-12-16-verification.md) and [confirmed brief](../../explorations/party-lora-curation/BRIEF.md).
 
 ## Objective
 
@@ -45,7 +45,7 @@ Use the [worked fixture](../../explorations/party-lora-curation/BRIEF.md#worked-
 - [x] **Export results and `bun run test:parties`.** Recheck generation, revision, content and answer versions, file stamps and digests. A verdict changed and restored, stale caption, missing sidecar, duplicate stem, destination collision or interrupted write must prevent a successful handoff. Preserve existing destinations, original hashes and graph facts.
 - [x] **AI Toolkit and musubi dataset reader results.** At the [recorded revisions](../../explorations/party-lora-curation/README.md#evidence-boundary), each actual reader returns exactly A and C before repetition or augmentation. Compare media digests and each profile’s loaded text to the manifest. Verify the receipt identifies both recipes. An unavailable reader leaves this check open.
 - [x] **Goal history, checkpoint comparison plan.** Document fixed seeds, prompts, strengths, base and no-trigger controls, held-out references, blinded comparison and the Turbo generation check described in [the brief](../../explorations/party-lora-curation/BRIEF.md#3-implementation-notes). Distinguish planned comparisons from measured results.
-- [ ] **Repository checks.** Record results for `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check`. Report local and packaged evidence separately.
+- [x] **Repository checks.** [Local results and coverage limits](history/2026-12-16-verification.md#local-results) cover `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check`. Packaged desktop behavior remains unverified.
 
 ## Decisions
 
