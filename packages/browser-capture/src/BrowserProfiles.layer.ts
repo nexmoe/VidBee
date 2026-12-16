@@ -37,6 +37,7 @@ import {
 import { CaptureFiles } from "./CaptureFiles.service.js";
 import { CaptureHost } from "./CaptureHost.service.js";
 import { CaptureTimers } from "./CaptureTimers.service.js";
+import { missingBundleMember, restoreBundleMember } from "./FanslyBundle.js";
 import { MediaTransport } from "./MediaTransport.service.js";
 import { Playwright } from "./Playwright.service.js";
 import { LockProvenance, nextLockProvenance, trustedLock } from "./Profile.model.js";
@@ -392,6 +393,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           const previous = Option.isSome(index) ? ordered[index.value] : undefined;
           const keep =
             mode === "refresh" &&
+            !(adapter.key === "fansly" && item.category === "photos" && item.state === "unsupported") &&
             previous !== undefined &&
             item.state !== "available" &&
             (previous.state === "available" || previous.downloaded);
@@ -985,6 +987,45 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               return;
             yield* throttledBy(candidate);
           });
+          const resolveBundle = Effect.fnUntraced(function* (post: unknown) {
+            const missing = missingBundleMember({ payload: post, item });
+            if (missing === null) return post;
+            const feed = yield* Effect.forkIn(
+              current
+                .waitForResponse(
+                  Effect.fn("BrowserProfiles.bundleFeed")(function* (candidate) {
+                    const url = yield* attempt("bundle URL", () => new URL(candidate.url()));
+                    yield* observe(candidate, url);
+                    if (seen.throttled) return true;
+                    if (
+                      url.pathname !== "/api/v1/mediaoffers/location" ||
+                      !adapter.feedResponse(url, missing.owner, profile)
+                    )
+                      return false;
+                    if (!candidate.ok()) return true;
+                    const body = yield* candidate.json;
+                    return restoreBundleMember({ post, feed: body, item }) !== null || adapter.complete(body);
+                  }),
+                  { timeout: 25000 }
+                )
+                .pipe(Effect.orElseSucceed(() => null)),
+              scope,
+              { startImmediately: true }
+            );
+            yield* current.goto(`${profile.profileUrl}/media`, { waitUntil: "domcontentloaded", timeout: 45000 });
+            // Older bundles can be several pages down. Stop scrolling as soon as the waiter settles.
+            const scroll = Effect.fnUntraced(function* () {
+              while (true) {
+                yield* profileHost.delay(1500, signal);
+                if (seen.throttled || adapter.normalize(current.url())?.username !== profile.username) return null;
+                yield* current.profileScroll(adapter.scrollMode(profile));
+              }
+            });
+            const page = yield* Effect.raceFirst(Fiber.join(feed), scroll());
+            if (seen.throttled || page?.ok() !== true) return post;
+            const body = yield* page.json;
+            return restoreBundleMember({ post, feed: body, item }) ?? post;
+          });
           for (let attemptIndex = 0; attemptIndex < 2; attemptIndex += 1) {
             const waiter = yield* Effect.forkIn(
               current
@@ -1017,6 +1058,10 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             if (response !== null && !response.ok() && response.status() === 429) yield* throttledBy(response);
             if (seen.throttled) break;
             payload = response?.ok() === true ? yield* response.json : null;
+            if (adapter.key === "fansly" && savedAvailable && response?.ok() === true) {
+              payload = yield* resolveBundle(payload);
+              if (seen.throttled) break;
+            }
             const found = yield* attempt("refreshed media", () =>
               A.some(
                 adapter.items(payload),
@@ -1024,7 +1069,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               )
             );
             // Covers are only opened for media the map already lists as available.
-            if (!found && coverable) {
+            if (!found && coverable && adapter.key !== "fansly") {
               const opened = yield* openCovered(current, item, profile, signal, observe);
               if (seen.throttled) break;
               if (opened !== null) {
@@ -1047,6 +1092,16 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               `The post request failed (HTTP ${response.status()}). Check access in the dedicated browser.`
             );
           const entries = yield* attempt("refreshed items", () => adapter.items(payload));
+          if (
+            adapter.key === "fansly" &&
+            A.some(
+              entries,
+              (entry) => entry.item.id === mediaId && entry.item.category === "photos" && entry.mediaUrl === null
+            )
+          ) {
+            yield* collect(profile, payload, "refresh");
+            return yield* mediaError("Fansly did not provide an accessible photo. Check access and remap the profile.");
+          }
           const withheld = A.every(entries, ({ mediaUrl }) => !P.isTruthy(mediaUrl));
           const listedBefore =
             savedAvailable ||

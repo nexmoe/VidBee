@@ -35,6 +35,16 @@ signed media URLs. A quiet page or time limit reports a partial map; completion
 requires an explicit end marker or empty feed response.
 
 Downloads revisit the original post in the browser to refresh expiring locations.
+Some posts list every bundle member but supply file details for only the first few.
+For a previously available member missing those details, VidBee checks the creator's
+Media feed for up to 25 seconds. Recovery requires matching creator, post, bundle
+and media IDs and explicit access. An older item may be outside that search window.
+
+For photos, VidBee chooses the largest accessible image by pixel count. A blocked
+original or a type-3 preview alone cannot produce a photo download. Remapping
+updates availability for previously saved references. It leaves existing files
+and download history intact.
+
 Available direct image/video files are streamed from validated Fansly CDN hosts
 without account cookies. Images are not substituted for video files. Locked
 previews are not substituted for accessible originals. If no supported direct

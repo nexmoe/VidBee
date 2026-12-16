@@ -34,6 +34,8 @@ export function fanslyMediaUrl(value: unknown): string | null {
   }
 }
 
+const pixels = (variant: Record<string, unknown>) => Number(variant.width || 0) * Number(variant.height || 0);
+
 /** Preserve attachment identity and never substitute a locked item's preview. */
 export function fanslyItems(payload: unknown): {
   item: OnlyFansItem;
@@ -106,6 +108,8 @@ export function fanslyItems(payload: unknown): {
       original,
       ...array(original.variants).sort((a, b) => Number(b.height || 0) - Number(a.height || 0)),
     ];
+    // Fansly can expose a type-3 placeholder even when the full photo is blocked.
+    if (category === "photos") variants.sort((a, b) => pixels(b) - pixels(a));
     const mediaUrl =
       Option.getOrUndefined(
         A.findFirst(
@@ -115,13 +119,18 @@ export function fanslyItems(payload: unknown): {
               (variant) =>
                 !P.isTruthy(variant.nsfwBlock) &&
                 (category === "photos"
-                  ? Str.startsWith("image/")(String(variant.mimetype))
+                  ? !P.isTruthy(original.nsfwBlock) &&
+                    variant.type !== 3 &&
+                    Str.startsWith("image/")(String(variant.mimetype))
                   : Str.startsWith("video/")(String(variant.mimetype)))
             ),
             (variant: Record<string, unknown>) =>
               A.map(array(variant.locations), (location) => fanslyMediaUrl(location.location))
           ),
-          (url) => url !== null && P.isTruthy(url) && /\.(?:jpe?g|png|webp|gif|mp4|mov|m4v)(?:\?|$)/i.test(url)
+          (url) =>
+            url !== null &&
+            P.isTruthy(url) &&
+            (category === "photos" ? /\.(?:jpe?g|png|webp|gif)$/i : /\.(?:mp4|mov|m4v)$/i).test(new URL(url).pathname)
         )
       ) ?? null;
     result.push({

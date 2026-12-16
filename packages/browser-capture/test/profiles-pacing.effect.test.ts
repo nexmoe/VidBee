@@ -19,6 +19,7 @@ import { BrowserProfiles, ProfileHost } from "../src/BrowserProfiles.service.js"
 import { CaptureFiles } from "../src/CaptureFiles.service.js";
 import { CaptureHost } from "../src/CaptureHost.service.js";
 import { CaptureTimers } from "../src/CaptureTimers.service.js";
+import { fanslyAdapter } from "../src/fansly-profile.js";
 import { MediaTransport } from "../src/MediaTransport.service.js";
 import { onlyFansAdapter } from "../src/onlyfans-profile.js";
 import { Playwright } from "../src/Playwright.service.js";
@@ -92,8 +93,10 @@ const task = (id: string, status: Task["status"]): Task => ({
 
 const makeFixture = (
   items: ReadonlyArray<OnlyFansItem>,
-  options: { readonly shared?: boolean; readonly lockedAt?: Record<string, number> } = {}
+  options: { readonly fansly?: boolean; readonly shared?: boolean; readonly lockedAt?: Record<string, number> } = {}
 ) => {
+  const adapter = options.fansly === true ? fanslyAdapter : onlyFansAdapter;
+  const profileUrl = `${adapter.origin}/example`;
   const files = MutableHashMap.empty<string, string>();
   const profileFile = `${storageDir}/example.json`;
   const provenanceFile = `${storageDir}/lock-provenance/example.json`;
@@ -253,7 +256,7 @@ const makeFixture = (
     Path.layer,
     options.shared === false ? Layer.empty : Pacing.layer(pacingPolicy)
   );
-  const layer = browserProfilesLayer({ storageDir, adapter: onlyFansAdapter }).pipe(Layer.provide(dependencies));
+  const layer = browserProfilesLayer({ storageDir, adapter }).pipe(Layer.provide(dependencies));
   const announced: number[] = [];
   const download = (mediaId: string) =>
     Effect.flatMap(BrowserProfiles, (profiles) =>
@@ -274,6 +277,59 @@ const makeFixture = (
   );
   return { layer, replies, mediaStatuses, delays, announced, opened, visited, download, states, savedStates };
 };
+
+describe("Fansly photo refresh", () => {
+  const fixture = makeFixture([item("8"), item("9")], { fansly: true });
+  const postResponse = (accountMedia: ReadonlyArray<unknown>) =>
+    response("https://apiv3.fansly.com/api/v1/post?ids=100", {
+      response: {
+        posts: [{ id: "100", accountId: "5", attachments: [{ contentId: "20" }] }],
+        accountMediaBundles: [{ id: "20", bundleContent: [{ accountMediaId: "8" }, { accountMediaId: "9" }] }],
+        accountMedia,
+      },
+    });
+  const photo = { mimetype: "image/jpeg", locations: [{ location: "https://cdn.fansly.com/full.jpeg" }] };
+  layer(fixture.layer)((it) => {
+    it.effect("recovers an omitted bundle member and refuses a stale saved preview", () =>
+      Effect.gen(function* () {
+        fixture.replies.push(
+          { post: postResponse([]) },
+          {
+            post: response("https://apiv3.fansly.com/api/v1/mediaoffers/location?accountId=5", {
+              response: {
+                data: [{ correlationId: "100", mediaOfferId: "8", mediaOfferBundleId: "20" }],
+                aggregationData: { accountMedia: [{ id: "8", accountId: "5", access: true, media: photo }] },
+              },
+            }),
+          },
+          {
+            post: postResponse([
+              {
+                id: "9",
+                access: true,
+                media: { ...photo, nsfwBlock: true, locations: [], variants: [{ ...photo, type: 3 }] },
+              },
+            ]),
+          }
+        );
+        yield* fixture.download("8");
+        const failure = yield* Effect.flip(fixture.download("9"));
+        expect(failure._tag).toBe("MediaUnavailable");
+        expect(fixture.visited).toEqual([
+          "https://fansly.com/post/100",
+          "https://fansly.com/example/media",
+          "https://fansly.com/post/100",
+        ]);
+        expect(fixture.opened).toEqual(["https://cdn.fansly.com/full.jpeg"]);
+        const saved = yield* fixture.savedStates;
+        expect(saved).toEqual([
+          ["8", "available", true],
+          ["9", "unsupported", false],
+        ]);
+      })
+    );
+  });
+});
 
 describe("browser profile download refresh", () => {
   {
