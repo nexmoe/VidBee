@@ -1,0 +1,1424 @@
+---
+type: Capture
+title: Benjamin’s request and replies
+description: Original wording in chronological order, with an explicit privacy omission for the local collision fixture.
+---
+
+# Record of the conversation
+
+## 2026-12-16 · Original request
+
+The fenced passages reproduce the source message. An editorial note marks the sole omitted span. The original message in this conversation retains the private locator. Keep it local.
+
+~~~~text
+# VidBee exploration — Party identity, social accounts, and media discovery
+
+You are GPT-6.3 Astra, the lead investigator and orchestrator of a
+multi-model exploration in VidBee.
+
+Your job is to conduct the investigation, maintain its durable research
+record, challenge weak conclusions, and bring unresolved consequential
+questions to Benjamin.
+
+This is a discovery session. Do the actual research. Do not stop after
+writing a research plan, delegating work, or producing an initial survey.
+
+The deliverable is a well-sourced exploration packet that another session
+can pick up cold.
+
+No implementation. No architecture selection. No goal admission.
+No product changes.
+
+## 1. Establish the packet before researching
+
+Work in:
+
+~/YeeBois/workstation-apps/VidBee
+
+Read the following first:
+
+- AGENTS.md
+- CONTRIBUTING.md
+- explorations/README.md
+- goals/README.md
+- .agents/skills/grill-with-docs/SKILL.md
+- .agents/skills/grill-with-docs/ADR-FORMAT.md
+- scripts/packets-check.mjs
+
+Run:
+
+    bun run packets:check
+
+Inspect the current branch, working tree, existing explorations, goals,
+and relevant documentation before writing anything. Preserve unrelated
+work and follow VidBee's branch, worktree, commit, and pull-request rules.
+
+VidBee's local packet conventions are authoritative.
+
+The reference system lives at:
+
+~/YeeBois/opportunities/inventory-import
+
+Consult its explorations/README.md and explorations/identity/ if a filled
+example would clarify how a packet should read. Use the example for form,
+depth, and organization only. Do not import its product vocabulary,
+architecture, decisions, goals, or historical conventions.
+
+The packet system has already been installed in VidBee. Do not create
+another system, replace its checker, or introduce a parallel layout.
+
+If the current checkout lacks the installed packet system, inspect the
+existing packet installation branch and PR before concluding that it is
+absent. Do not merge anything to acquire it.
+
+Use the existing docs/plans/ files as source material. Leave them where
+they are.
+
+Propose a descriptive exploration slug after inspecting the repository.
+My initial suggestion is:
+
+    party-media-discovery
+
+Use $grill-with-docs to settle the slug with Benjamin before creating
+the packet. Continue independent read-only investigation while waiting.
+
+## 2. Maintain the exploration as a living record
+
+Follow VidBee's frontmatter, status, file naming, and graduation rules.
+
+The expected shape is:
+
+    explorations/<slug>/
+      README.md
+      CAPTURE.md
+      research/
+        01-<topic>.md
+        02-<topic>.md
+        ...
+      decisions/
+        YYYY-MM-DD-<slug>.md
+      BRIEF.md
+
+Create files as their contents become meaningful. Do not fill the tree
+with empty templates.
+
+### README.md
+
+Maintain the exploration's entry point.
+
+It should explain:
+
+- The question being investigated.
+- Why it matters to VidBee.
+- What is already known from the local code.
+- What remains uncertain.
+- The current research stage.
+- A linked index of research notes.
+- Resolved and unresolved questions.
+- The next consequential question.
+- A dated Trail of material changes.
+
+Keep its frontmatter current, including status, stage, and next.
+
+A new session should be able to resume from this file without reading
+the entire conversation.
+
+### CAPTURE.md
+
+Preserve Benjamin's supplied words verbatim, including this original
+research request and subsequent answers or corrections.
+
+Use dated entries. Keep direct quotations distinct from your own
+interpretation.
+
+Do not silently clean up, reinterpret, or summarize a quotation in place.
+
+Keep sensitive fixture contents, credentials, private records, and
+unnecessary personal information out of tracked documentation.
+
+### research/NN-<topic>.md
+
+Organize research by coherent question, rather than by researcher or
+model.
+
+Each note should contain, where applicable:
+
+- The question.
+- Why it matters.
+- Relevant local code and existing assumptions.
+- Sources and the dates they were checked.
+- What the evidence establishes.
+- Candidate approaches.
+- Limitations and failure modes.
+- Conflicts between sources.
+- Negative findings and reasons for setting candidates aside.
+- What remains unknown.
+- What evidence would resolve the uncertainty.
+- Dependencies on other research notes.
+- The next useful investigation.
+
+Keep empirical observations, published claims, interpretations, and
+hypotheses distinguishable.
+
+No research note selects the architecture or declares a winning tool.
+
+A researcher may conclude that a candidate fails a documented
+requirement. Preserve the evidence and the requirement behind that
+conclusion.
+
+### decisions/
+
+Use $grill-with-docs for consequential choices the research cannot
+resolve.
+
+Keep pending questions in README.md until Benjamin answers. For this
+exploration, do not create speculative decision files merely to populate
+the directory.
+
+Record each actual answer immediately using VidBee's ADR-FORMAT.md,
+including the correct who-chose fields, offered options, recommendation,
+answer, rationale, and reversal path.
+
+Never attribute a researcher's recommendation to Benjamin.
+
+Do not turn an existing implementation, an old plan, or a model consensus
+into an approved decision.
+
+### BRIEF.md
+
+Draft a brief only when the research has established enough context for
+a useful shaping conversation.
+
+Use VidBee's required headings:
+
+- Problem
+- Appetite
+- Sketch
+- Rabbit holes
+- No-gos
+
+The sketch may describe multiple possibilities and their unresolved
+differences.
+
+Ask Benjamin about appetite and any consequential choices before
+representing them as settled.
+
+Do not invent answers to make a brief appear complete.
+
+A partial exploration with honest open questions is an acceptable
+outcome.
+
+### goals/
+
+Do not create a goal in this session.
+
+If the exploration later graduates, VidBee's existing graduation rules
+apply. The future goal will have its own SPEC.md, PLAN.md, and history/
+and will cite this exploration.
+
+Research completion alone does not constitute graduation.
+
+## 3. Research discipline
+
+Begin with the repository. Search the web after establishing what the
+local systems already do.
+
+For every material claim, distinguish among:
+
+1. Observed — verified directly in local code, tests, or a reproducible
+
+   experiment.
+
+2. Documented — stated by an authoritative source.
+3. Reported — described by a third party.
+4. Inferred — a conclusion drawn from identified evidence.
+5. Hypothesized — plausible but unverified.
+6. Unknown — insufficient or conflicting evidence.
+
+Use these distinctions wherever they improve the reader's understanding.
+Do not add unnecessary ceremony to every paragraph.
+
+Prefer primary sources:
+
+- Source code and tests.
+- Official documentation.
+- Published specifications.
+- Original papers.
+- Dataset documentation and benchmark methodology.
+- Model cards.
+- Current licenses.
+- Platform terms and access documentation.
+- Maintainer statements.
+
+Cite the source next to the claim it supports.
+
+For local code, give repository, path, and useful line or symbol
+references. Record the relevant revision where practical.
+
+For external projects, give the canonical repository or documentation,
+version or revision where relevant, and the date checked.
+
+For papers, provide a stable URL, DOI, or arXiv identifier and identify
+the result or section being relied on.
+
+For model and service claims, record the model version and the date the
+claim was verified.
+
+A search result, vendor landing page, repository description, or another
+model's answer is a lead until the underlying evidence has been checked.
+
+Where two sources disagree, preserve both positions and explain what
+would distinguish them.
+
+Do not equate:
+
+- Popularity with correctness.
+- Repository activity with suitability.
+- A successful demonstration with production readiness.
+- A published benchmark with performance on our data.
+- Public visibility with authorization to collect or reuse.
+- A matching username with a matching identity.
+- A shared photograph with a social relationship.
+- A shared backdrop with a person's identity.
+- Multiple copies of the same claim with independent corroboration.
+
+Record unsuccessful searches and meaningful dead ends when they would
+save a later investigator from repeating the work.
+
+## 4. Sequential multi-model investigation
+
+You own the packet and the final synthesis.
+
+Conduct the investigation as a sequence of research passes. Each pass
+must read the existing packet and build on it.
+
+Use this requested order:
+
+1. Grok 4.7 — xhigh — explicitly /deep-research, including X search.
+2. Claude Fable 5.2 — high — explicitly /deep-research.
+3. GPT-6.3 Astra — high.
+4. Gemini 4 Neon — extra — explicitly /swarm, with alphaXiv and Firecrawl.
+
+Before launching a pass, inspect the available providers, models,
+reasoning settings, skills, research tools, and account availability.
+Follow the workstation's model-routing and delegation instructions.
+
+Use the requested models and modes where available. Do not silently
+substitute another model, provider, reasoning level, or research mode.
+
+If an exact requested route is unavailable, report the concrete
+limitation and bring any necessary substitution to Benjamin through the
+structured ask tool. Continue work that does not depend on that choice.
+
+Do not claim that a provider-specific command, research mode, search
+capability, or model was used unless it actually ran.
+
+Do not launch four independent broad surveys.
+
+### Pass 1 — Grok
+
+Concentrate on finding the landscape and surfacing leads:
+
+- Existing projects and communities.
+- Maintainer discussions.
+- Recent changes or abandoned approaches.
+- Operational limitations reported by practitioners.
+- Relevant developments that conventional documentation may miss.
+
+Use X search for leads and firsthand maintainer statements where useful.
+Trace significant claims back to primary sources.
+
+Produce an initial evidence-backed landscape and a list of gaps.
+
+### Pass 2 — Claude
+
+Read the local baseline and Grok's findings first.
+
+Concentrate on:
+
+- Challenging assumptions.
+- Verifying significant claims against primary sources.
+- Identifying missing alternatives.
+- Investigating conflicting reports.
+- Examining failure modes, access constraints, licensing, privacy,
+
+  and operational limitations.
+- Separating promising ideas from demonstrated capabilities.
+
+Add evidence, corrections, and unresolved questions.
+
+### Pass 3 — GPT-6.3 Astra
+
+Read all existing research first.
+
+Concentrate on:
+
+- Reconciling the findings with the actual VidBee, social-mapper,
+
+  and Omoide code.
+- Mapping concepts across the three repositories.
+- Identifying duplicated responsibilities and missing capabilities.
+- Investigating candidate TypeScript integration boundaries.
+- Making confidence, provenance, evaluation, and deduplication questions
+
+  precise.
+- Identifying assumptions that could determine a later design.
+
+Do not turn the reconciliation into an architecture decision.
+
+### Pass 4 — Gemini
+
+Read the accumulated packet and unresolved questions first.
+
+Use /swarm, alphaXiv, and Firecrawl where available.
+
+Concentrate on:
+
+- Primary research literature.
+- Relevant benchmarks and datasets.
+- Ontology and graph-modeling literature.
+- Computer vision and scene-text research.
+- Alternative approaches overlooked in previous passes.
+- Counterexamples to apparent consensus.
+- Evidence needed to distinguish competing approaches.
+
+Any internal parallelism within this pass must have clearly separated
+assignments and a shared understanding of the existing packet.
+
+### Handoff between passes
+
+Before starting the next pass:
+
+- Reconcile the completed pass into the topic notes.
+- Verify its important citations.
+- Preserve meaningful disagreements.
+- Update the research index and Trail.
+- Record what the pass added, corrected, challenged, or failed to verify.
+- Give the next researcher the remaining gaps and relevant note paths.
+- Run bun run packets:check.
+
+Maintain one canonical packet. Researchers may return findings to the
+orchestrator for integration. Avoid competing edits and duplicate
+model-specific copies of the same research.
+
+The final packet should read as a coherent investigation while retaining
+the provenance of material findings.
+
+## 5. Read the local systems before external research
+
+These are the starting repositories.
+
+### social-mapper
+
+~/YeeBois/projects/beep-effect-private/apps/labs/social-mapper
+
+Determine from code and tests:
+
+- Its purpose and current implementation status.
+- The concepts it represents.
+- How it represents accounts, sources, and relationships.
+- Which collection and discovery capabilities exist.
+- Its documented access assumptions.
+- What evidence it preserves.
+- What is implemented, experimental, stubbed, or planned.
+- Which parts might inform VidBee and which assumptions are specific
+
+  to its own environment.
+
+### VidBee
+
+~/YeeBois/workstation-apps/VidBee
+
+Pay particular attention to:
+
+    docs/plans/party-library/
+
+Read the existing plan from 00-status.md through
+11-social-collection.md, including intermediate files and relevant
+cross-references.
+
+Follow the plan's references into the actual code and tests.
+
+Determine:
+
+- What Party currently means.
+- Which related entities and relationships already exist.
+- What the plan assumes about identity, accounts, and media.
+- Which assumptions have already been implemented.
+- Which assumptions are proposals.
+- Where implementation and documentation disagree.
+- Which relevant questions the existing plan leaves open.
+
+Do not modify or migrate the plans.
+
+### Omoide
+
+~/YeeBois/workstation-apps/Omoide
+
+Read the relevant implementation, schemas, tests, and documentation.
+
+Determine:
+
+- Which forms of deduplication it implements.
+- How it distinguishes exact and approximate matches.
+- What features, fingerprints, or indexes it relies on.
+- How it handles conflicting or uncertain matches.
+- Which assumptions depend on its own media library.
+- Which concepts might transfer to VidBee.
+- Which problems it does not address.
+
+### First research artifact
+
+Write a repository-grounded baseline before beginning the external
+research passes.
+
+Include a comparison showing:
+
+- Capability.
+- Existing implementation.
+- Existing documentation or proposal.
+- Supporting source.
+- Known limitation.
+- Open question.
+
+Use this baseline to revise the order and boundaries of the research
+lanes where the code warrants it.
+
+Explain any material change in research direction.
+
+## 6. Research lanes
+
+The following are seed questions.
+
+They are neither findings nor a predetermined architecture.
+
+Expand, split, combine, or reorder them where the evidence warrants.
+Keep a visible record of which original questions have been addressed,
+deferred, or reframed and why.
+
+### Lane A — Existing domain and capability boundaries
+
+What do Party, Account, Profile, Post, Media, Source, Collection,
+Observation, and related terms mean in the existing repositories?
+
+Where do these concepts agree?
+
+Where does the same word carry different meanings?
+
+Which distinctions are missing?
+
+Examine whether a Party can represent a person, organization, group,
+brand, publication, or other entity under the current plans and code.
+
+Do not settle the vocabulary simply because one repository already
+uses it.
+
+Produce a cross-repository vocabulary comparison with source citations.
+
+### Lane B — Account and public media discovery
+
+What approaches exist for discovering publicly attributable accounts
+and media sources for a Party, using public organizational or professional
+profiles, first-party links, authorized accounts, and consented examples?
+
+Investigate the landscape of:
+
+- Platform-supported account and content search.
+- Public profile links and link aggregators.
+- Published websites and official directories.
+- Search engines.
+- Public media indexes.
+- Reverse image and visual similarity research.
+- Image metadata and provenance.
+- Tagged media and group-photo analysis.
+- Relevant open-source discovery projects.
+- First-party exports and authorized integrations.
+
+The original basket of research leads includes:
+
+- Maigret.
+- Sherlock.
+- Holehe.
+- PhoneInfoga.
+- DuckDuckGo.
+- Google.
+- Yandex.
+- Reverse image search.
+- Facial recognition.
+- Link-aggregator discovery.
+- EXIF and other metadata.
+- Group-photo segmentation.
+
+Assess the basket critically at the level of documented purpose,
+suitability, maintenance, access requirements, privacy implications,
+and failure modes.
+
+Some candidates may serve a different purpose from authorized media
+discovery. Explain that distinction and set them aside where appropriate.
+
+Do not turn this lane into an operational guide to account enumeration,
+personal-data aggregation, or identification of private individuals.
+
+Treat email addresses, phone numbers, home addresses, dates of birth,
+family and spousal relationships, residence, employment history,
+education records, and criminal records as separate sensitive-data
+and scope questions.
+
+Investigate their necessity, reliability, legal and ethical constraints,
+and reasons to exclude or minimize them. Do not collect them about
+real people or construct a personal dossier.
+
+For each relevant candidate, investigate:
+
+- What inputs it expects.
+- What it claims to return.
+- What evidence supports that claim.
+- Whether it supports an authorized use case.
+- Access and licensing requirements.
+- Current maintenance and compatibility.
+- Geographic and platform limitations.
+- Known false positives and false negatives.
+- Reproducibility.
+- Whether a local, controlled evaluation would be possible.
+- Why it deserves further investigation or should be set aside.
+
+Do not run discovery tools against real individuals during this
+exploration.
+
+### Lane C — Public, authenticated, and authorized access
+
+Investigate the distinction between:
+
+- Publicly accessible material.
+- Material available through an official API.
+- Material accessible to an authenticated account.
+- Material explicitly shared by an account holder.
+- First-party exports.
+- Licensed commercial material.
+- Material for which collection or reuse is restricted.
+
+Authenticated access is in scope only where the account holder has
+granted the relevant access and the intended use is permitted.
+
+The existing VidBee and social-mapper access assumptions are a source
+to inspect. Determine what they establish and what they leave unresolved.
+
+Distinguish authorization to view, collect, store, process, redistribute,
+and use material for model training.
+
+Investigate documented access mechanisms, revocation, retention,
+consent, and provenance requirements.
+
+Do not access live sessions, extract cookies, inspect credentials,
+design bypasses, defeat platform controls, or use live personal accounts
+for experiments.
+
+Produce a source-by-source access and rights comparison where reliable
+documentation exists.
+
+### Lane D — Ontologies and claim representation
+
+Which existing ontologies, vocabularies, and graph shapes could
+represent Parties, accounts, posts, media, events, and evidence?
+
+Start with:
+
+- FOAF
+
+  https://xmlns.com/foaf/spec/
+
+- PROV-O
+
+  https://www.w3.org/TR/prov-o/
+
+Investigate additional relevant standards and research, including:
+
+- Social-network vocabularies.
+- Media and image vocabularies.
+- Identity and account representation.
+- Events, organizations, and venues.
+- Provenance and derivation.
+- Temporal validity.
+- Qualified relationships.
+- Uncertain and contradictory assertions.
+- Entity resolution.
+- Retraction and correction.
+- Vocabulary alignment.
+
+Investigate the implications of asserting equivalence between entities.
+
+Examine the difference between:
+
+- A Party.
+- An account controlled by a Party.
+- A profile describing a Party.
+- A statement claiming that relationship.
+- The evidence supporting that statement.
+- A researcher or model making an inference.
+- A person appearing in a media asset.
+- A media asset being published by an account.
+- A media asset depicting an event.
+
+Investigate how existing standards express these distinctions and where
+they fail.
+
+Use worked, fictional examples where helpful.
+
+Do not select an ontology, database, serialization format, or graph
+technology.
+
+### Lane E — Candidate source discovery and TypeScript integration
+
+How might the existing Party and social-mapper work support discovery
+of candidate media sources?
+
+Starting source kinds include:
+
+- Official websites.
+- Editorial articles.
+- Magazines.
+- Publications and tabloids.
+- Public image libraries.
+- Shutterstock.
+- Backstage — https://www.backstage.com/
+- IMDb.
+- Getty Images — https://www.gettyimages.com/
+
+These are starting points for investigation, not a source catalog.
+
+Look for other source kinds supported by the evidence.
+
+For relevant candidates, investigate:
+
+- Official APIs and feeds.
+- Search and discovery capabilities.
+- Stable identifiers.
+- Available metadata.
+- Media licensing and permitted use.
+- Attribution requirements.
+- Access constraints.
+- Pricing and quotas where documented.
+- Quality and completeness.
+- Long-term availability.
+- TypeScript and JavaScript support.
+- Whether existing VidBee capabilities overlap.
+
+Explore integration options at the level of documented interfaces,
+process boundaries, portability, and trade-offs.
+
+Distinguish a source lead, a search result, a candidate media reference,
+an authorized downloadable asset, and an ingested library item.
+
+Do not implement adapters, write production contracts, or choose an
+integration architecture.
+
+### Lane F — Entity resolution and independent confidence
+
+Investigate how a candidate account might earn or lose confidence that
+it represents the same Party.
+
+Separately investigate whether the account is likely to contain relevant,
+usable media.
+
+Keep at least these questions distinct:
+
+1. Does the account represent or belong to the Party?
+2. Is the source reliable for the claim being made?
+3. Is the account likely to contain relevant media?
+4. Does a particular media asset depict the Party?
+5. Is the asset associated with a particular event or venue?
+6. Is the asset permitted for the intended use?
+
+Determine whether other independent dimensions are necessary.
+
+Username collision is a known failure case.
+
+Investigate:
+
+- Shared and recycled handles.
+- Impersonation and fan accounts.
+- Accounts operated by representatives.
+- Name changes.
+- Syndicated content.
+- Circular corroboration.
+- Conflicting evidence.
+- Stale evidence.
+- Negative evidence.
+- Abstention and unresolved identity.
+- Calibration and uncertainty.
+- Human review.
+- Reversing an incorrect association.
+
+Compare methods and evaluation strategies without inventing score
+weights or thresholds.
+
+A worked local case involving collided handles exists at:
+
+~~~~
+
+**Editorial omission** — The path and file list in lane F contain a personal handle and point to private records. Benjamin’s instruction to keep those identifiers out of the packet applies here too. No replacement name is part of the quotation.
+
+~~~~text
+Treat these artifacts as an untrusted local case study of historical
+matching errors.
+
+Inspect only the minimum local structure and conflicting assertions
+needed to understand the failure, where authorized.
+
+Do not assume that filenames such as confirmed-socials.json establish
+ground truth.
+
+Extract an abstracted, de-identified collision scenario suitable for
+research. Preserve the competing claims and reasoning errors without
+copying personal identifiers or private records into the packet.
+
+Do not investigate the real person further, expand their footprint,
+contact accounts, or send the fixture to outside researchers or services.
+
+Where additional examples are needed, construct fictional or explicitly
+consented fixtures.
+
+### Lane G — Local visual models and evaluation
+
+What would a local visual model actually be asked to predict?
+
+Investigate the distinction between:
+
+- Face detection.
+- Face verification on consented reference material.
+- Face matching.
+- Person detection.
+- Image-level relevance classification.
+- Frame-level relevance classification.
+- Tracking across frames.
+- Quality assessment.
+- Group-photo segmentation.
+- Abstention when the available evidence is insufficient.
+
+The starting hypothesis is a local model that estimates whether a frame
+contains a consented target Party, followed by a second local model
+that filters unsuitable frames.
+
+Investigate whether these are genuinely separate learning problems,
+what each would need to be evaluated against, and whether simpler
+approaches could answer the same questions.
+
+Research:
+
+- Appropriate consented or licensed datasets.
+- Ground-truth quality.
+- Label ambiguity.
+- Negative examples and hard negatives.
+- Subject-disjoint and event-disjoint evaluation.
+- Near-duplicate leakage.
+- Variation in lighting, pose, age, resolution, and occlusion.
+- False acceptance and false rejection.
+- Open-set uncertainty.
+- Calibration.
+- Precision and recall.
+- Subgroup performance.
+- Local compute requirements.
+- Model licensing.
+- Data minimization and retention.
+- Human review requirements.
+
+Use published research, synthetic examples, and documented benchmarks.
+
+Do not train a model, create a biometric gallery, identify people in the
+attached photograph, or construct a dataset from real individuals during
+this exploration.
+
+The purpose of this lane is to understand the research and evaluation
+problem.
+
+### Lane H — Joining and deduplicating accounts, posts, and media
+
+How might records from different sources be related without destroying
+their original evidence?
+
+Read Omoide's implementation before evaluating additional approaches.
+
+Investigate:
+
+- Exact file duplicates.
+- Re-encoded media.
+- Crops and resized images.
+- Watermarked versions.
+- Edited images.
+- Video excerpts.
+- Reposted and syndicated content.
+- Distinct photographs of the same moment.
+- Repeated appearances of the same source URL.
+- Multiple accounts publishing the same asset.
+- Multiple observations of the same post.
+- Stable source identifiers.
+- Relationship between a logical work and its available representations.
+
+Consider how graph traversal around a Party might work within an
+authorized, bounded dataset.
+
+Two hops is an initial research question, not an approved traversal
+depth.
+
+Investigate:
+
+- What a hop means for each relationship type.
+- How quickly unrelated material enters the result.
+- Which edges carry reliable evidence.
+- Cycles and circular claims.
+- Shared events and publications.
+- Provenance preservation.
+- Uncertainty propagation.
+- Incorrect merges and later splits.
+- Evaluation using fictional or consented examples.
+
+Do not expand a real person's social graph or infer private relationships.
+
+Explain which deduplication and joining problems are actually different
+from one another.
+
+### Lane I — Local, open-weight, and paid model economics
+
+Which research tasks could be served by deterministic software,
+specialized local models, open-weight models, or paid services?
+
+Investigate by task:
+
+- OCR.
+- Scene-text recognition.
+- Logo recognition.
+- Image classification.
+- Media relevance.
+- Metadata extraction.
+- Structured extraction.
+- Evidence comparison.
+- Entity-resolution assistance.
+- Image-input decisions.
+- Review of uncertain examples.
+
+One paid candidate to inspect is:
+
+https://docs.typesafe.ai/llms.txt
+
+Verify what the service actually provides through its current
+documentation.
+
+Look for credible alternatives where useful.
+
+Compare:
+
+- Task suitability.
+- Available evidence of quality.
+- Local hardware requirements.
+- Latency.
+- Throughput.
+- Marginal cost.
+- Fixed operating cost.
+- Privacy and data handling.
+- Licensing.
+- Batch capabilities.
+- Structured output support.
+- Failure behavior.
+- Reproducibility.
+- Human review requirements.
+
+Use documented prices, dates, and explicit workload assumptions.
+
+Where possible, provide illustrative cost calculations with clearly
+stated inputs and uncertainty.
+
+Investigate whether a paid model contributes information that a cheaper
+method misses.
+
+Do not spend money, create paid accounts, upload private fixtures, or
+select a provider.
+
+### Lane J — Scene text, sponsor walls, venues, and events
+
+Treat scene text as its own research problem.
+
+A step-and-repeat photograph is attached to this conversation.
+
+The question is whether visible branding, sponsor text, or other
+background features can help discover additional photographs from the
+same event or venue.
+
+This is an event and venue association problem.
+
+A backdrop match must never establish a person's identity or attach
+a person to a Party by itself.
+
+The following are previous, unverified visual readings:
+
+- A repeated script wordmark resembling "Affin".
+- A nearby fragment resembling "NightLi…".
+- Large serif text resembling "THE" and "SPYS", possibly with a
+
+  cropped initial E.
+- "SIN" accompanied by a star and "ENTERTAINMENT".
+- A partial pink "dr.".
+- An occluded upper line beginning "EL CR".
+
+A previous Tesseract attempt reportedly retained only a fragment
+resembling "NightLif".
+
+Treat every one of these readings as a hypothesis.
+
+First inspect the original attached image independently, without
+assuming any prior reading is correct.
+
+Where the available local tools permit, perform small, non-destructive
+scene-text experiments on the supplied photograph.
+
+Keep experiments outside the product implementation.
+
+Focus on the background regions. Avoid transmitting the original image
+or identifiable subjects to third-party services.
+
+For each proposed reading, record:
+
+- The image region.
+- The visible characters.
+- Uncertain characters.
+- Alternative readings.
+- Whether another occurrence supports it.
+- Which reader or method produced the result.
+- Whether the result is confirmed, contradicted, or unresolved.
+- The evidence behind that assessment.
+
+Do not complete a word solely because a plausible search result exists.
+
+Investigate approaches for:
+
+- Stylized typography.
+- Script wordmarks.
+- Partial and occluded text.
+- Repeated sponsor logos.
+- Curved or distorted lettering.
+- Low-resolution scene text.
+- Detection and recognition as separate stages.
+- Logo and landmark retrieval.
+- Combining evidence from repeated regions.
+- OCR alternatives to Tesseract.
+- Vision-language models.
+- Uncertainty-aware text retrieval.
+- Event and venue discovery from incomplete branding.
+
+Investigate how an uncertain text observation could become an event or
+venue search hypothesis and how independent sources could confirm or
+reject it.
+
+Distinguish:
+
+- The text visible in the image.
+- A possible brand.
+- A possible venue.
+- A possible event.
+- A possible date.
+- Another photograph allegedly associated with that event.
+
+Each requires its own evidence.
+
+If a reading cannot be resolved from the available evidence, leave it
+unresolved.
+
+Do not identify the people in the photograph.
+
+### Lane K — How the research might eventually fit together
+
+Begin this lane only after the preceding research exists.
+
+Investigate how the findings might eventually be expressed as a
+coherent set of concepts, observations, claims, and relationships.
+
+Use T-Box and A-Box as starting concepts to investigate:
+
+- T-Box for the vocabulary, classes, relations, and constraints.
+- A-Box for instances and assertions.
+
+Examine where those concepts fit and where additional representations
+might be necessary.
+
+Explore multiple candidate ways to express:
+
+- Parties.
+- Accounts and profiles.
+- Posts and publications.
+- Media and media representations.
+- Sources.
+- Observations.
+- Claims.
+- Supporting and contradicting evidence.
+- Models and inference activities.
+- Confidence and uncertainty.
+- Events and venues.
+- Rights and access.
+- Corrections and retractions.
+
+Investigate how a future system could answer:
+
+- Who or what made this claim?
+- What source supports it?
+- When was it observed?
+- Does the claim still hold?
+- What contradicts it?
+- Was it independently corroborated?
+- What depends on it?
+- What happens if it is withdrawn?
+- What is observed directly and what is inferred?
+- What remains unknown?
+
+Describe candidate compositions, dependencies, and unresolved trade-offs.
+
+A conceptual diagram is welcome if it clearly distinguishes alternatives
+and uncertainty.
+
+Do not turn the diagram into an approved pipeline, database schema,
+service decomposition, or implementation plan.
+
+## 7. Cross-cutting research requirements
+
+Throughout the investigation, maintain the following comparisons where
+the evidence supports them.
+
+### Candidate comparison
+
+For tools, libraries, models, or services, capture:
+
+- Candidate.
+- Capability.
+- Supported input and output.
+- Primary evidence.
+- Maintenance status.
+- Integration implications.
+- Access and licensing.
+- Known weaknesses.
+- Evaluation requirements.
+- Remaining uncertainty.
+- Reason to continue or discontinue investigation.
+
+Avoid filling unknown cells with guesses.
+
+### Evidence and confidence comparison
+
+Distinguish at least:
+
+- Source reliability.
+- Claim reliability.
+- Account attribution.
+- Media relevance.
+- Visual match.
+- Event or venue association.
+- Rights and access.
+
+Investigate whether each dimension can be evaluated independently and
+what evidence would be required.
+
+Do not collapse these into a single score.
+
+### Evaluation questions
+
+For every consequential capability, ask:
+
+- What would ground truth look like?
+- Is suitable ground truth available?
+- What is the most damaging false positive?
+- What is the most damaging false negative?
+- What would a simple baseline achieve?
+- What would demonstrate that a complex method is worthwhile?
+- What evidence would falsify the current hypothesis?
+- When should the system abstain?
+- What would a human reviewer need to see?
+
+Use these questions to expose research gaps.
+
+Do not manufacture benchmark results.
+
+## 8. Grilling and decisions
+
+Use $grill-with-docs throughout the exploration.
+
+Read the relevant packet notes, local code, tests, and available
+documentation before asking Benjamin a question.
+
+Ask only when the answer would materially change the research scope,
+interpretation, constraints, or eventual shape of the work.
+
+Use the structured ask tool.
+
+Ask one decision at a time, prerequisites first.
+
+Offer two to four meaningful options. Put your recommended option first
+and label it "(Recommended)". Explain the consequences of each option.
+
+Wait for an explicit answer.
+
+Continue independent research while waiting.
+
+Do not ask Benjamin to resolve questions that repository inspection or
+source research can answer.
+
+Do not front-load a long questionnaire before establishing the evidence.
+
+A useful question should explain:
+
+- What the research established.
+- What remains genuinely undecided.
+- Why the distinction matters.
+- The available alternatives.
+- Your recommendation and its reasoning.
+- What would change depending on his answer.
+
+Record answers immediately in CAPTURE.md and the appropriate decision
+file.
+
+Keep the README, Trail, and next question current.
+
+Do not interpret silence, a preselected option, or a model agreement as
+approval.
+
+## 9. Scope and operational boundaries
+
+This session may:
+
+- Read the named repositories and relevant documentation.
+- Conduct external literature and primary-source research.
+- Inspect public project documentation and source code.
+- Investigate documented capabilities and limitations.
+- Perform bounded, non-destructive experiments on authorized fixtures.
+- Create and maintain this exploration packet.
+- Ask Benjamin consequential questions.
+- Record Benjamin's answers.
+- Validate and commit the packet under VidBee's repository rules.
+
+This session must not:
+
+- Implement the product.
+- Modify existing plans or application code.
+- Create a goal.
+- Select an architecture, ontology, database, model, or vendor.
+- Introduce production dependencies.
+- Train or fine-tune models.
+- Launch or interfere with Benjamin's running applications.
+- Change a live profile or account.
+- Access credentials or active sessions.
+- Conduct live personal-data collection.
+- Identify people in the supplied photograph.
+- Upload private fixtures to external services.
+- Spend money.
+- Merge a pull request.
+
+Keep research artifacts proportionate.
+
+Do not commit downloaded repositories, model weights, scraped datasets,
+private records, credentials, or large raw tool outputs.
+
+If a useful experiment requires work beyond these boundaries, describe
+the experiment, what it would establish, its prerequisites, and the
+decision required before running it.
+
+## 10. Progress, verification, and stopping condition
+
+Keep Benjamin informed at meaningful milestones.
+
+For each completed research pass, report:
+
+- What was investigated.
+- What was established.
+- What changed from the previous understanding.
+- What remains disputed.
+- Which packet files were updated.
+- Which researcher runs actually completed.
+- The next research pass or blocking decision.
+
+Run:
+
+    bun run packets:check
+
+after each integrated pass and before staging or handing back the work.
+
+Follow VidBee's other applicable verification and contribution rules.
+
+If the context window becomes constrained, update the packet before
+continuing. The repository should preserve enough state for a fresh
+session to resume without reconstructing the conversation.
+
+Do not silently narrow the research because the investigation is large.
+
+If a lane cannot be completed, record:
+
+- What was attempted.
+- What evidence was obtained.
+- The specific blocker.
+- What remains to investigate.
+- Which source or experiment would make progress possible.
+
+The exploration is ready for handoff when:
+
+- The local repository baseline is documented.
+- Each requested research lane has substantive findings or an explicit,
+
+  evidenced blocker.
+- The requested sequential research passes have completed, or their
+
+  availability limitations have been disclosed.
+- Important claims have traceable sources.
+- Material disagreements and negative findings are preserved.
+- The collision fixture has been examined as an abstracted failure case.
+- The scene-text hypotheses have been individually assessed.
+- The distinction between different kinds of confidence is documented.
+- The remaining consequential questions are visible.
+- Benjamin's supplied answers have been recorded accurately.
+- The exploration README explains how to resume.
+- The packet checker passes.
+
+In the final handoff, provide:
+
+1. The exploration path and current status.
+2. A linked research index.
+3. The most important findings, with primary evidence.
+4. The most important corrections to our starting assumptions.
+5. The strongest unresolved disagreements.
+6. Candidate approaches still worth investigating and why.
+7. Candidates set aside and the evidence behind that treatment.
+8. The actual model, mode, tooling, and completion status of each pass.
+9. Decisions Benjamin made.
+10. Questions that still need Benjamin, ordered by dependency.
+11. The packet-check result and any other verification performed.
+12. Commit and pull-request details, where applicable.
+13. The next research question another session should pick up.
+
+Stop at exploration.
+
+The objective is to make the uncertainty smaller, better evidenced,
+and easier to reason about.
+
+Do not manufacture certainty to make the exploration look finished.
+~~~~
+
+## 2026-12-16 · Slug dialog
+
+The first line is the question shown by the dialog. The second is Benjamin’s selection including the UI marker.
+
+~~~~text
+Which exploration slug should I use? VidBee already has a Party library plan and a separate Party LoRA curation packet. The first option fits both conventions and leaves room for account attribution, events and media. The second makes identity explicit at the cost of a longer path.
+party-media-discovery (Recommended)
+~~~~
+
+## 2026-12-16 · Use the original photograph for background-only review
+
+~~~~text
+The only attachment delivered with the request is the text prompt. I can’t inspect the sponsor wall or verify the seven readings without pixels. Which evidence should I use for lane J? For either image option, attach it here or provide its local path. I’ll keep it local.
+Supply the original photograph for background-only review (Recommended)
+~~~~
+
+## 2026-12-16 · Grok Build route correction
+
+The dialog prompt precedes Benjamin’s reply. The attached screenshot of a provider selector is excluded. This did not authorize a switch to Cursor.
+
+~~~~text
+For pass 1, T3 marks its native Grok adapter disabled and retired. It offers Grok 4.7 xhigh through Cursor, but that route doesn’t advertise /deep-research or native X search. Which approach should I take? I’ll still verify significant claims against primary sources and record any missing coverage.
+I'm not sure that is true:
+
+you can just use headless `grok` aka [grok-build](https://github.com/xai-org/grok-build) or
+~~~~
+
+## 2026-12-16 · Use Grok Build directly with web search and primary sources for pass 1
+
+~~~~text
+Grok Build 4.7 xhigh launched successfully. Its live tool check returned `namespace "x" not found`. Only WebSearch and WebFetch were available for search. The installed /deep-research skill coordinates child agents, which this Grok worker cannot launch. T3 requires delegate_task for research workers, so a separate headless CLI worker is unavailable here. How should I handle pass 1?
+Use Grok Build 4.7 xhigh directly with web search and primary sources, and log both gaps (Recommended)
+~~~~
+
+## 2026-12-16 · Use Fable 5.2 high with deep research and pinned Opus helpers in scratch
+
+~~~~text
+Claude Fable 5.2 high is listed. Its installed `/deep-research` skill delegates the research and writing to children, which the workstation pins to Opus 5.5 medium. It also normally writes separate reports. Which scope should I use for pass 2? I recommend keeping the requested coordinator and mode, limiting child work to distinct challenges in temporary scratch, and integrating only verified findings into VidBee.
+Use Fable 5.2 high with /deep-research and explicitly allow the pinned Opus 5.5 medium helpers in scratch (Recommended)
+~~~~
+
+## 2026-12-16 · Evaluate control and authorized representation separately and permit unresolved roles
+
+~~~~text
+VidBee’s D3 already assigns one current library owner and allows a collective. FOAF describes sole holding. A publicist can publish officially for a Party while controlling a different account. For this exploration, what should count as a correct account-attribution result? Separate role labels let us measure each error without changing D3 or treating a useful publisher as an owner.
+Evaluate control and authorized representation separately, with unresolved roles allowed (Recommended)
+~~~~
+
+## 2026-12-16 · Test which sources merit review with attribution and likely useful yield kept separate
+
+~~~~text
+What should a future review establish first for this exploration? The source checks found that a publisher can be attributable even when downloading or retaining its media is restricted. A reference-only comparison could test the two roles you chose with fictional evidence. Reviewing cleared assets would add visual labels and rights checks. An event-first comparison would instead judge whether two items share an occasion.
+Test whether a source merits human review, keeping attribution and likely useful yield separate (Recommended)
+~~~~
+
+## 2026-12-16 · Allow Astra high for the reconciliation pass only
+
+~~~~text
+T3 offers GPT-6.3 Astra high on a subscription route. The workstation instructions pin delegated Codex exploration to GPT-6.2 Sol medium, and this lead session runs Astra at persistent effort. Which should govern pass 3? An explicit exception preserves the requested independent reconciliation without changing the workstation default.
+Allow GPT-6.3 Astra high for this pass only, using the available Codex subscription route (Recommended)
+~~~~
+
+## 2026-12-16 · Measure yield in distinct relevant references permitted for human review
+
+~~~~text
+Which outcome should count as useful yield when comparing sources for review? Meta can permit a listing while restricting imports, and Getty’s archived terms also restrict separate use of captions. Counting distinct, reviewable references would let us test the question with fictional evidence, while keeping acquisition and depiction unknown unless independently established.
+Count distinct relevant references permitted for human review, tracking later rights separately (Recommended)
+~~~~
+
+## 2026-12-16 · Report distinct publication members and underlying works separately
+
+~~~~text
+How should the first comparison count two permitted references to the same photograph? In the fictional check, one desk supplies three placements of one exposure and an archive supplies two different exposures. The winner flips with the counting rule. Keeping both counts would preserve the evidence when we cannot establish whether two crops share an original.
+Report distinct publication members and distinct underlying works side by side, leaving uncertain copies open (Recommended)
+~~~~
+
+## 2026-12-16 · Use separate Gemini 4 Neon xhigh assignments under T3 for pass 4
+
+~~~~text
+How should I run pass 4? Antigravity lists Gemini 4 Neon at xhigh, its documented extra-high setting. Native /swarm starts its own agents, while T3 requires delegate_task for every worker. alphaXiv is available here. Firecrawl has no connected tool here and its hosted API can charge credits. I recommend distinct Neon assignments under T3 so the literature checks stay independent without spending money.
+Use Gemini 4 Neon xhigh with separate T3 research assignments, alphaXiv and public sources, and log both gaps (Recommended)
+~~~~
+
+## 2026-12-16 · Require explicit Party evidence for the individual publication member
+
+~~~~text
+What should qualify a permitted reference as relevant in the first source comparison? VidBee can associate a whole carousel on one tag, and a reused sponsor wall can point to the wrong occasion. I recommend counting explicit links to an individual publication member first and measuring broader leads separately. This keeps a productive archive eligible even when it doesn’t operate the Party’s account.
+Count a member with explicit Party-specific evidence, reporting broader post and event leads separately (Recommended)
+~~~~
+
+## 2026-12-16 · Bound the first fictional comparison to one half-day
+
+~~~~text
+What appetite should the brief describe for a future first comparison? The tests show that one publication member can leave one or two database rows. A short fictional replay can check the counting and withdrawal rules before anyone needs real material. This sets a research budget only and opens no goal.
+One half-day for a fictional source-review comparison with a fixed review window and a withdrawal replay (Recommended)
+~~~~
+
+## 2026-12-16 · Count only supported relevant originals in a composite
+
+~~~~text
+How should a collage or highlight reel affect the underlying-work count? The video benchmark includes a single member made from multiple recordings. A Party-specific caption may apply to only one segment. I recommend counting the permitted member once and crediting only originals with their own evidence of relevance. This avoids turning every adjoining image into a positive.
+Count the member once and only separately supported relevant original works, leaving other contributions open (Recommended)
+~~~~
+
+## 2026-12-16 · Compare each source and its contribution beyond a fixed starting set
+
+~~~~text
+Should the half-day comparison judge each source on its own or on what it adds to an existing review set? A wire can offer three relevant members covering three works already in an archive. A smaller publisher can add one unseen work. The first looks more productive in isolation, the second adds more coverage. I recommend keeping both views against one fixed fictional starting set so the order of review cannot decide the result.
+Report each source’s own yield and what it adds to a fixed fictional starting set side by side (Recommended)
+~~~~
+
+## 2026-12-16 · Use a supplied local path for the original photograph
+
+~~~~text
+Where can I read the original sponsor-wall photograph? You chose local background-only review. I checked the delivered messages and found the provider screenshot, but no event photograph. A local path in the free-text field would let me check all seven readings without uploading anything. The rest of the packet can proceed independently.
+Provide the local path to the original in the free-text field so the readings can be checked here (Recommended)
+~~~~
+
+Editorial note. The selection arrived without a filesystem path. This records the delivery preference only.
+
+## 2026-12-16 · Keep disputed references separate from established yield
+
+~~~~text
+How should the comparison treat a permitted member when two direct sources disagree about which Party it concerns? In the fictional replay, one publisher’s only new work depends on that disputed credit. Keeping it separate preserves a reason to review the publisher without counting an unresolved claim as established yield.
+Report disputed references separately and leave them out of established member and work counts until resolved (Recommended)
+~~~~
