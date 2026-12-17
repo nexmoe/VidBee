@@ -236,6 +236,7 @@ export const InstagramProfileInspectInput = S.Struct({
 export type InstagramProfileInspectInput = typeof InstagramProfileInspectInput.Type;
 
 export const InstagramProfileDownloadInput = S.Struct({
+  newOnly: S.Boolean.pipe(S.optional, S.mutableKey),
   inspectionId: S.String.pipe(S.mutableKey),
   itemIds: S.Array(S.String).pipe(S.mutable, S.optional, S.mutableKey),
   categories: S.Array(InstagramProfileCategory).pipe(S.mutable, S.mutableKey),

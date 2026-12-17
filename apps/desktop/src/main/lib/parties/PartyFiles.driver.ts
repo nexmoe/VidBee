@@ -3,7 +3,7 @@ import { Worker } from 'node:worker_threads'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { PartyFailure } from '../../../shared/Parties.model.js'
-import { isPhysicalPath, namedStamp } from './PartyFilesNode.js'
+import { deviceFromStamp, isPhysicalPath, namedStamp, probePhysicalFile } from './PartyFilesNode.js'
 import { type Chunk, type Command, Reply } from './PartyFilesWorker.model.js'
 
 const maxJobs = 32
@@ -213,6 +213,12 @@ export const makePartyFilesWithWorker = (spawn: () => Worker) => {
   return {
     inspect: (path: string) =>
       Effect.promise(() => (stopped ? Promise.resolve(null) : inspectPath(path))),
+    probe: (path: string, stamp: string) =>
+      Effect.promise(() =>
+        stopped
+          ? Promise.resolve({ state: 'unavailable' } as const)
+          : probePhysicalFile(path, deviceFromStamp(stamp))
+      ),
     verify,
     stop
   }

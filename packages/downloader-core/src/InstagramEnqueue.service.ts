@@ -28,6 +28,7 @@ export class InstagramInspectionLookup extends Context.Service<
   InstagramInspectionLookup,
   {
     readonly get: (id: string) => Effect.Effect<InspectionCacheEntry | null, DownloaderError>;
+    readonly missingDownload?: (url: string, category: string, assetCount: number) => boolean;
   }
 >()("@vidbee/downloader-core/InstagramEnqueue.service/InstagramInspectionLookup") {}
 const labels = { posts: "Posts", reels: "Reels", stories: "Stories", highlights: "Highlights", tagged: "Tagged" };
@@ -101,7 +102,7 @@ export const enqueueInstagramProfileDownload = Effect.fn("Instagram.enqueue")(fu
     for (const reference of references) {
       const hasItemIds = Boolean(input.itemIds);
       if (
-        reference.downloaded === true ||
+        (reference.downloaded === true && (input.newOnly === true || queue.restoreMissing === undefined)) ||
         (hasItemIds && input.itemIds !== undefined && !input.itemIds.includes(reference.id))
       )
         continue;
@@ -118,6 +119,27 @@ export const enqueueInstagramProfileDownload = Effect.fn("Instagram.enqueue")(fu
       );
       const id = `instagram_item_${sha256(encoded)}`;
       const existing = yield* queue.get(id);
+      if (existing?.status === "completed" && input.newOnly !== true && queue.restoreMissing !== undefined) {
+        const restored = yield* queue.restoreMissing(existing, {
+          settings: input.settings,
+          batchId: groupId,
+          batchTitle: batch?.title ?? `@${cached.inspection.profile.username}`,
+        });
+        if (restored !== undefined) {
+          tasks.push({
+            downloadId: restored,
+            category: summary.category,
+            sourceCount: 1,
+            assetCount: reference.assetCount,
+          });
+        }
+        continue;
+      }
+      if (
+        reference.downloaded === true &&
+        inspector.missingDownload?.(reference.url, summary.category, reference.assetCount) !== true
+      )
+        continue;
       if (existing !== undefined && existing.status !== "failed" && existing.status !== "cancelled") continue;
       if (existing !== undefined) yield* queue.retryManual(id, { ...existing.input.options, settings: input.settings });
       const member =

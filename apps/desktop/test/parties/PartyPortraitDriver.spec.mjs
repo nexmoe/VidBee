@@ -1,0 +1,104 @@
+import { lstatSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from '@effect/vitest'
+import * as Effect from 'effect/Effect'
+import { vi } from 'vitest'
+import { makePartyPortraits } from '../../src/main/lib/legacy/PartyPortrait.driver.js'
+import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
+
+const native = vi.hoisted(() => ({
+  showOpenDialog: vi.fn(),
+  createFromBuffer: vi.fn()
+}))
+vi.mock('electron', () => ({
+  BrowserWindow: { getFocusedWindow: () => null },
+  dialog: { showOpenDialog: native.showOpenDialog },
+  nativeImage: { createFromBuffer: native.createFromBuffer }
+}))
+const partyPortraits = makePartyPortraits(
+  vi.fn().mockRejectedValue(new Error('Unexpected FFmpeg request'))
+)
+
+it.live('reads a confirmed file and normalizes its centered square into a small JPEG', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const root = mkdtempSync(join(tmpdir(), 'vidbee-party-portrait-'))
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => rmSync(root, { force: true, recursive: true }))
+      )
+      const path = join(root, 'image.png')
+      const bytes = Buffer.from('fixture photo')
+      writeFileSync(path, bytes)
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9])
+      const toJPEG = vi.fn(() => jpeg)
+      const resize = vi.fn(() => ({ toJPEG }))
+      const crop = vi.fn(() => ({ resize }))
+      native.createFromBuffer.mockReturnValue({
+        isEmpty: () => false,
+        getSize: () => ({ width: 640, height: 480 }),
+        crop
+      })
+      native.showOpenDialog
+        .mockResolvedValueOnce({ canceled: true, filePaths: [] })
+        .mockResolvedValueOnce({ canceled: false, filePaths: [path] })
+      expect(yield* partyPortraits.pick).toBeNull()
+      expect(yield* partyPortraits.pick).toBe(path)
+      const stamp = physicalStamp(lstatSync(path, { bigint: true }))
+      expect(yield* partyPortraits.read(path, stamp)).toBe(
+        `data:image/jpeg;base64,${jpeg.toString('base64')}`
+      )
+      expect(native.createFromBuffer).toHaveBeenCalledWith(bytes)
+      expect(crop).toHaveBeenCalledWith({ x: 80, y: 0, width: 480, height: 480 })
+      expect(resize).toHaveBeenCalledWith({ width: 192, height: 192, quality: 'best' })
+      expect(toJPEG).toHaveBeenCalledWith(80)
+    })
+  )
+)
+
+it.live('rejects changed, oversized, missing, and unsupported files', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      native.createFromBuffer.mockReset()
+      const root = mkdtempSync(join(tmpdir(), 'vidbee-party-portrait-'))
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => rmSync(root, { force: true, recursive: true }))
+      )
+      const path = join(root, 'image.png')
+      writeFileSync(path, 'original')
+      const before = physicalStamp(lstatSync(path, { bigint: true }))
+      writeFileSync(path, 'new file contents')
+      expect(yield* Effect.flip(partyPortraits.read(path, before))).toMatchObject({
+        code: 'changed'
+      })
+      truncateSync(path, 20 * 1024 * 1024 + 1)
+      expect(yield* Effect.flip(partyPortraits.read(path))).toMatchObject({ code: 'oversize' })
+      expect(native.createFromBuffer).not.toHaveBeenCalled()
+      writeFileSync(path, 'not an image')
+      native.createFromBuffer.mockReturnValueOnce({ isEmpty: () => true })
+      expect(yield* Effect.flip(partyPortraits.read(path))).toMatchObject({ code: 'invalid' })
+      rmSync(path)
+      expect(yield* Effect.flip(partyPortraits.read(path))).toMatchObject({ code: 'missing' })
+    })
+  )
+)
+
+it.live('decodes a WebP photo through the existing FFmpeg binary', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const root = mkdtempSync(join(tmpdir(), 'vidbee-party-portrait-'))
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => rmSync(root, { force: true, recursive: true }))
+      )
+      const path = join(root, 'photo.webp')
+      writeFileSync(
+        path,
+        'UklGRk4AAABXRUJQVlA4IEIAAABQAwCdASooABQAPpFGnkslo6KhpWgAsBIJZwDO3oAAK/fDcAD+7tPf/2LOWwLx//7nA/7nA/7nA/jbB+29aoAAAAA=',
+        'base64'
+      )
+      const adapter = makePartyPortraits(async () => 'ffmpeg')
+      const picture = yield* adapter.read(path)
+      expect(picture).toMatch(/^data:image\/jpeg;base64,\/9j\//)
+    })
+  )
+)

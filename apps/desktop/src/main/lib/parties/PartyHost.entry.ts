@@ -1,3 +1,4 @@
+import { isDownloadTaskKind } from "@vidbee/task-queue/types";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -8,6 +9,7 @@ import { curate, curationSource, previewCuration } from "./PartyCuration.js";
 import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
 import { fail } from "./PartyStore.js";
+import type { Task } from "@vidbee/task-queue/Task.model";
 import type { PartyFailure, Request, Status } from "../../../shared/Parties.model.js";
 import type { MemberReport } from "./GalleryReports.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
@@ -34,11 +36,24 @@ export interface PartyDesktop {
     readonly layer: Layer.Layer<CurationDraft | CurationReview | TrainingExport>;
     readonly reconcile: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
+  readonly destinations?: {
+    readonly move: (
+      db: PartyServices["db"],
+      input: Request<"MoveMedia">
+    ) => Effect.Effect<{ moved: number; cancelled: boolean; incomplete?: number }, PartyFailure>;
+    readonly nameImages: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
+  };
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
   readonly observeReports: (listener: (report: MemberReport) => void) => () => void;
+  readonly portraits?: Parameters<PartyServices["media"]["portrait"]>[1];
   readonly queue: PartyQueue & {
     readonly observe: (onComplete: () => void, onRemoved: (taskId: string) => void) => () => void;
   };
+  readonly reconcileDownloads?: Effect.Effect<void>;
+  readonly recoverDownload?: (
+    task: Readonly<Task>,
+    paths: ReadonlyArray<{ readonly path: string; readonly stamp: string | null }>
+  ) => Effect.Effect<boolean, PartyFailure>;
   readonly storage: StorageOwner;
   readonly userData: string;
 }
@@ -68,6 +83,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   let unsubscribe: (() => void) | undefined;
   let scan: Fiber.Fiber<void, PartyFailure> | undefined;
   let requested = false;
+  let reconciliation: Fiber.Fiber<void> | undefined;
   let maintaining = false;
   let incomplete = false;
   let reader: Fiber.Fiber<boolean, PartyFailure> | undefined;
@@ -113,6 +129,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       // covered by this scan. Only later events require another pass.
       requested = false;
       yield* scanLibrary({ userData, files, queue, services: app });
+      if (desktop.destinations !== undefined) yield* desktop.destinations.nameImages(app.db);
     }).pipe(Effect.catchDefect(() => fail("unavailable")));
     const fiber = Effect.runFork(job);
     scan = fiber;
@@ -354,9 +371,41 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       })
     );
   });
+  const reconciliationPaths = (task: Readonly<Task>) =>
+    gate.withPermit(
+      Effect.suspend(() =>
+        services === undefined
+          ? Effect.succeed([])
+          : services.evidence.reconciliationPaths(task.id, task.createdAt, task.enteredStatusAt, task.output?.filePath)
+      )
+    );
   const ready = () => {
     if (stopped || queue !== undefined) return;
     queue = desktop.queue;
+    const reconcileDownloads = desktop.reconcileDownloads;
+    if (reconcileDownloads !== undefined) {
+      let after = "";
+      reconciliation = Effect.gen(function* () {
+        yield* Effect.sleep("5 seconds");
+        yield* reconcileDownloads;
+        yield* gate.withPermit(
+          Effect.gen(function* () {
+            const app = services;
+            if (app === undefined || maintaining || stopped) return;
+            const rows = yield* app.evidence.liveBatch(after, 8);
+            for (const row of rows) {
+              after = row.id;
+              yield* app.media.reconcile(row).pipe(Effect.ignore);
+            }
+            if (rows.length < 8) after = "";
+          })
+        );
+      }).pipe(
+        Effect.catchCause((cause) => Effect.logWarning("File reconciliation pass failed", cause)),
+        Effect.forever,
+        Effect.runFork
+      );
+    }
     unsubscribe = desktop.queue.observe(
       () => {
         if (services !== undefined || storage.initialized()) schedule();
@@ -372,6 +421,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     stopped = true;
     detach();
     unsubscribe?.();
+    if (reconciliation !== undefined) yield* Fiber.interrupt(reconciliation);
     yield* cancelScan;
     yield* stopReader;
     yield* files.close;
@@ -384,13 +434,40 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   });
   return {
     read,
+    reconciliationPaths,
     schedule,
     status,
     recovery,
+    recoverPost: (input: Request<"RecoverPost">) =>
+      read((app) =>
+        Effect.gen(function* () {
+          const recover = desktop.recoverDownload;
+          if (recover === undefined || queue === undefined) return yield* fail("unavailable");
+          const tasks = yield* app.evidence.missingTasks(input);
+          let count = 0;
+          for (const row of tasks) {
+            const task = queue.get(row.id);
+            if (task?.status !== "completed" || task.enteredStatusAt !== row.saved) continue;
+            if (!isDownloadTaskKind(task.kind) || task.kind === "subtitles" || task.kind === "playlist") continue;
+            // Reuse this read permit. Taking another permit here can deadlock a queued recovery writer.
+            const paths = yield* app.evidence.reconciliationPaths(
+              task.id,
+              task.createdAt,
+              task.enteredStatusAt,
+              task.output?.filePath
+            );
+            if (yield* recover(task, paths)) count++;
+          }
+          return count;
+        })
+      ),
+    moveMedia: (input: Request<"MoveMedia">) =>
+      maintain(Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable"))),
     previewAccounts,
     applyAccounts,
     forget,
     clearIgnore,
+    setPortrait: (input: Request<"SetPortrait">) => read((app) => app.media.portrait(input, desktop.portraits)),
     collect,
     cancelCollection,
     curate: (input: Request<"Curate">) => edits.withPermit(curation(curate(input))),

@@ -1,3 +1,4 @@
+import { recoverSavedDownload } from './legacy/DownloadReconciliation.entry'
 /**
  * needs oracle — observe.mjs loads `downloadEngine`; mutations target guarded regions.
  *
@@ -957,6 +958,7 @@ class DownloadFacade extends EventEmitter {
         ...input,
         settings
       },
+      restoreMissing: recoverSavedDownload,
       defaultDownloadDir: resolveDesktopDownloadDir()
     })
   }

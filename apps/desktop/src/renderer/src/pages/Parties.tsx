@@ -28,6 +28,7 @@ import {
   PartyUnavailable
 } from './parties/PartyMaintenance'
 import { PartyMapped } from './parties/PartyMapped'
+import { PartyPortrait } from './parties/PartyPortrait'
 import { failureCode, usePartyPages, usePartyQuery, usePartyStatus } from './parties/PartyQueries'
 import { PartySocial } from './parties/PartySocial'
 import {
@@ -258,7 +259,7 @@ function Directory({
               search={link ? { link } : {}}
               to="/parties/$partyId"
             >
-              <PartyCover cover={party.cover} name={party.name} />
+              <PartyCover cover={party.cover} name={party.name} portrait={party.portrait} />
               <span className="party-grow">
                 <strong>{party.name}</strong>
                 <small>
@@ -529,7 +530,12 @@ function PartyDetail({
     }
   }, [fallback, selected])
 
+  const [toMove, setToMove] = useState<Pick<Tile, 'id' | 'version'>[]>([])
+  const [moving, setMoving] = useState(false)
+  const [moveError, setMoveError] = useState<FailureCode>()
   const changeFilters = (delta: Partial<ViewFilters>) => {
+    setToMove([])
+    setMoveError(undefined)
     restore.current = undefined
     setSelected(undefined)
     setSkipAutoSelect(false)
@@ -567,6 +573,35 @@ function PartyDetail({
     media.retry()
     counts.retry()
   }
+  const moveFiles = async (account: boolean) => {
+    if (moving) {
+      return
+    }
+    setMoving(true)
+    setMoveError(undefined)
+    setNotice('')
+    try {
+      const result = await (await partyClient())['Parties.MoveMedia']({
+        partyId,
+        scope: account ? { accountId } : { items: toMove }
+      })
+      if (!result.cancelled) {
+        setSelected(undefined)
+        setToMove([])
+        setNotice(t('parties.moveDone', { count: result.moved }))
+        if (result.incomplete) {
+          setNotice(
+            (message) => `${message} ${t('parties.moveIncomplete', { count: result.incomplete })}`
+          )
+        }
+      }
+    } catch (error) {
+      setMoveError(failureCode(error))
+    } finally {
+      refreshParty()
+      setMoving(false)
+    }
+  }
   const data = party.data
 
   return (
@@ -582,7 +617,11 @@ function PartyDetail({
       {data && (
         <>
           <header className="party-heading">
-            <PartyCover cover={data.cover} name={data.name} />
+            <PartyPortrait
+              onRevision={index.acceptRevision}
+              party={data}
+              revision={index.revision}
+            />
             <div className="party-grow">
               <h1>{data.name}</h1>
               <p className="party-muted">
@@ -763,6 +802,7 @@ function PartyDetail({
           {view === 'mapped' ? (
             <PartyMapped
               accountId={accountId}
+              key={JSON.stringify([partyId, accountId])}
               partyId={partyId}
               profiles={accounts}
               revision={index.revision}
@@ -841,6 +881,36 @@ function PartyDetail({
                   </span>
                 )}
               </div>
+              {view === 'library' && (
+                <>
+                  <div className="party-row">
+                    {accountId && (
+                      <Button
+                        disabled={moving}
+                        onClick={() => void moveFiles(true)}
+                        size="sm"
+                        variant="outline"
+                      >
+                        {t('parties.moveAccount')}
+                      </Button>
+                    )}
+                    <Button
+                      disabled={moving || !toMove.length}
+                      onClick={() => void moveFiles(false)}
+                      size="sm"
+                      variant="outline"
+                    >
+                      {moving
+                        ? t('parties.moving')
+                        : t('parties.moveSelected', { count: toMove.length })}
+                    </Button>
+                    {(accountId || toMove.length > 0) && (
+                      <span className="party-muted">{t('parties.moveHint')}</span>
+                    )}
+                  </div>
+                  <PartyError code={moveError} />
+                </>
+              )}
               {media.data?.rows.length === 0 && (
                 <EmptyPartyView
                   action={
@@ -887,6 +957,27 @@ function PartyDetail({
               <ul className={shown ? 'party-gallery party-gallery-compact' : 'party-gallery'}>
                 {tiles?.map((item) => (
                   <li key={item.id}>
+                    {view === 'library' && (
+                      <input
+                        aria-label={t('parties.selectMove', {
+                          name: item.path.split(/[\\/]/).pop()
+                        })}
+                        checked={toMove.some((row) => row.id === item.id)}
+                        disabled={
+                          moving ||
+                          (toMove.length >= 500 && !toMove.some((row) => row.id === item.id))
+                        }
+                        onChange={(event) => {
+                          const checked = event.target.checked
+                          setToMove((rows) =>
+                            checked
+                              ? [...rows, { id: item.id, version: item.version }]
+                              : rows.filter((row) => row.id !== item.id)
+                          )
+                        }}
+                        type="checkbox"
+                      />
+                    )}
                     <button
                       aria-pressed={shown?.id === item.id}
                       className="party-tile"

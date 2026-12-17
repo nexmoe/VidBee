@@ -39,6 +39,8 @@ interface Props {
   cancelJob?: (category: string) => Promise<unknown>
   /** Extra mapping controls, shown under the Map buttons. */
   mapOptions?: ReactNode
+  onMapAll?: (directory?: string) => void
+  batchMapping?: boolean
   /** Subscribe to this account; receives the profile URL and the open category. */
   onSubscribe?: (profileUrl: string, category: string) => void
   subscribed?: boolean
@@ -70,7 +72,9 @@ export function SocialProfileDialog({
   subscribed = false,
   jobs,
   cancelJob,
-  mapOptions
+  mapOptions,
+  onMapAll,
+  batchMapping
 }: Props) {
   const { t } = useTranslation()
   const inputId = useId()
@@ -115,7 +119,7 @@ export function SocialProfileDialog({
     }
   }, [t, url])
 
-  const act = async (action: 'open' | 'map' | 'map-all' | 'cancel' | 'stop') => {
+  const act = async (action: 'open' | 'map' | 'cancel' | 'stop') => {
     setBusy(true)
     setError('')
     setNotice('')
@@ -124,12 +128,6 @@ export function SocialProfileDialog({
         await openLogin?.(url)
       } else if (action === 'map') {
         setProfile(await mapProfile(url, category, directory.trim() || undefined))
-      } else if (action === 'map-all') {
-        for (const entry of source?.categories ?? []) {
-          if (!jobs?.has(entry.key)) {
-            setProfile(await mapProfile(url, entry.key, directory.trim() || undefined))
-          }
-        }
       } else if (action === 'cancel') {
         await cancelJob?.(category)
         setProfile(await getProfileRef.current(url))
@@ -180,7 +178,7 @@ export function SocialProfileDialog({
         </DialogHeader>
         {signIn ? (
           <TikTokSignInSelect
-            disabled={busy || profileBusy}
+            disabled={busy || profileBusy || batchMapping}
             onSavingChange={setBusy}
             preference={signIn}
           />
@@ -194,7 +192,7 @@ export function SocialProfileDialog({
         <div className="flex flex-wrap gap-2">
           {usesDedicatedSession && (
             <Button
-              disabled={busy || profileBusy}
+              disabled={busy || profileBusy || batchMapping}
               onClick={() => void act('open')}
               variant="outline"
             >
@@ -204,7 +202,7 @@ export function SocialProfileDialog({
           {queueAware ? (
             <>
               <Button
-                disabled={busy}
+                disabled={busy || batchMapping}
                 onClick={() => void act(job ? 'cancel' : mapping ? 'stop' : 'map')}
                 variant="outline"
               >
@@ -216,12 +214,10 @@ export function SocialProfileDialog({
                       : 'instagramResume.map'
                 )}
               </Button>
-              {(source?.categories.length ?? 0) > 1 && (
+              {onMapAll && (
                 <Button
-                  disabled={
-                    busy || (source?.categories.every((entry) => jobs?.has(entry.key)) ?? true)
-                  }
-                  onClick={() => void act('map-all')}
+                  disabled={busy || batchMapping || profileBusy}
+                  onClick={() => onMapAll(directory.trim() || undefined)}
                   variant="outline"
                 >
                   {t('instagramResume.mapAll')}

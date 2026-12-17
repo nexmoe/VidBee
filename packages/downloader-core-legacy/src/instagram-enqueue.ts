@@ -20,9 +20,18 @@ export const enqueueInstagramProfileWithQueue = (
     Effect.provideContext(context),
     Effect.mapError(error => argumentError(Cause.fail(error)))
   ))
-export const enqueueInstagramProfileDownload = ({queue,inspector,input,defaultDownloadDir,batch,priority}:EnqueueInstagramProfileOptions) => runLegacyPromise(argumentsRuntime,
+export const enqueueInstagramProfileDownload = ({queue,inspector,input,defaultDownloadDir,batch,priority,restoreMissing}:EnqueueInstagramProfileOptions) => runLegacyPromise(argumentsRuntime,
   enqueue({input,defaultDownloadDir,batch,priority}).pipe(
-    Effect.provideService(DownloadQueue,queueAdapter(queue)),
-    Effect.provideService(InstagramInspectionLookup,{get:id=>Effect.try({try:()=>inspector.get(id),catch:cause=>HostFailure.make({operation:'instagram.get',legacyMessage:cause instanceof Error ? cause.message : String(cause),cause})})}),
+    Effect.provideService(DownloadQueue, restoreMissing === undefined ? queueAdapter(queue) : {
+      ...queueAdapter(queue),
+      restoreMissing: (task, options) => Effect.tryPromise({
+        try: () => restoreMissing(task, options),
+        catch: cause => HostFailure.make({operation:'instagram.restoreMissing',legacyMessage:cause instanceof Error ? cause.message : String(cause),cause})
+      })
+    }),
+    Effect.provideService(InstagramInspectionLookup,{
+      get:id=>Effect.try({try:()=>inspector.get(id),catch:cause=>HostFailure.make({operation:'instagram.get',legacyMessage:cause instanceof Error ? cause.message : String(cause),cause})}),
+      missingDownload: (url, category, count) => inspector.missingDownload(url, category, count),
+    }),
   ),argumentError)
 export const restoreInstagramProfileGroupCaps = (queue:TaskQueueAPI):Promise<void> => runLegacyPromise(argumentsRuntime,restore().pipe(Effect.provideService(DownloadQueue,queueAdapter(queue))),argumentError)

@@ -14,6 +14,7 @@ import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
 
 const summaryColumns = `p.id,p.name,p.kind,
+  (SELECT picture FROM party_portrait WHERE party_id=p.id) portrait,
   (SELECT count(*) FROM claim c WHERE c.party_id=p.id) accounts,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND ${showTile}) items,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND g.verdict='appears') confirmed,

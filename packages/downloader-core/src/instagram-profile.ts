@@ -57,6 +57,7 @@ export interface InstagramProfileInspectorOptions {
   readonly clock: () => number;
   readonly completedDownloads?: (() => { url: string; category: string; assetCount: number }[]) | undefined;
   readonly maxCacheEntries?: number | undefined;
+  readonly missingDownload?: (url: string, category: string, assetCount: number) => boolean;
   readonly resolveBinaryPath: () => string;
   readonly resolveExtraArgs?: ((settings?: DownloadRuntimeSettings) => readonly string[]) | undefined;
   readonly storageDir?: string | undefined;
@@ -268,6 +269,12 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
           if (Option.isSome(entry)) yield* save(entry.value);
         }
         const snapshot = structuredClone(inspection);
+        if (options.missingDownload !== undefined) {
+          for (const category of snapshot.categories)
+            for (const item of category.items ?? [])
+              if (item.downloaded === true && options.missingDownload(item.url, category.category, item.assetCount))
+                item.downloaded = false;
+        }
         snapshot.mapping = undefined;
         for (const state of controllers) {
           if (state.controller.signal.aborted || state.url !== inspection.profile.profileUrl) continue;

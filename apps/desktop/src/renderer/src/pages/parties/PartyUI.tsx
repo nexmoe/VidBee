@@ -106,8 +106,17 @@ export function SourceReason({ reason }: { reason: string }) {
   return <>{labels.join(' · ') || t('parties.section_sources')}</>
 }
 
-export function PartyCover({ name, cover }: { name: string; cover: string | null }) {
-  const [failed, setFailed] = useState<string>()
+export function PartyCover({
+  name,
+  cover,
+  portrait
+}: {
+  name: string
+  cover: string | null
+  portrait?: string | null | undefined
+}) {
+  const [failedPortrait, setFailedPortrait] = useState<string>()
+  const [failedCover, setFailedCover] = useState<string>()
   const initials = name
     .trim()
     .split(/\s+/)
@@ -117,8 +126,10 @@ export function PartyCover({ name, cover }: { name: string; cover: string | null
     .toLocaleUpperCase()
   return (
     <span aria-hidden="true" className="party-cover">
-      {cover && failed !== cover ? (
-        <img alt="" onError={() => setFailed(cover)} src={toLocalFileSrc(cover)} />
+      {portrait && failedPortrait !== portrait ? (
+        <img alt="" decoding="async" onError={() => setFailedPortrait(portrait)} src={portrait} />
+      ) : cover && failedCover !== cover ? (
+        <img alt="" onError={() => setFailedCover(cover)} src={toLocalFileSrc(cover)} />
       ) : (
         initials
       )}

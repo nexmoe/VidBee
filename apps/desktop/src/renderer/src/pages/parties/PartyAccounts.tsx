@@ -27,6 +27,7 @@ import {
 } from './PartyAccounts.model'
 import { PartyAccountsSources } from './PartyAccountsSources'
 import { openPartyProfile } from './PartyLauncher'
+import { PartyMapAccounts } from './PartyMapAccounts'
 import { failureCode, usePartyPages, usePartyQuery } from './PartyQueries'
 import { partyProfileLink } from './PartyShortcuts.model'
 
@@ -382,6 +383,7 @@ function AccountDialog({
           {!draft && section === 'linked' && !correction && (
             <>
               {readMessage(linked)}
+              <PartyMapAccounts disabled={busy || linkedRows.length === 0} partyId={partyId} />
               {linkedRows.length === 0 && !linked.loading && !linked.error && (
                 <p className="text-muted-foreground text-sm">{t('partyAccounts.noLinked')}</p>
               )}

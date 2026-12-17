@@ -56,10 +56,13 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
 
   return {
     "Parties.Status": invoke(client["Parties.Status"]),
+    "Parties.RecoverPost": invoke(client["Parties.RecoverPost"]),
+    "Parties.MoveMedia": invoke(client["Parties.MoveMedia"]),
     "Parties.Refresh": invoke(client["Parties.Refresh"]),
     "Parties.Find": invoke(client["Parties.Find"]),
     "Parties.Get": invoke(client["Parties.Get"]),
     "Parties.Create": invoke(client["Parties.Create"]),
+    "Parties.SetPortrait": invoke(client["Parties.SetPortrait"]),
     "Parties.Profiles": invoke(client["Parties.Profiles"]),
     "Parties.ResolveAccounts": invoke(client["Parties.ResolveAccounts"]),
     "Parties.PreviewAccounts": invoke(client["Parties.PreviewAccounts"]),

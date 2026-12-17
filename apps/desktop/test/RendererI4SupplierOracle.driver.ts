@@ -290,7 +290,14 @@ export const makeQueueSupplierOracle = Effect.fnUntraced(function* ({
       return project(task);
     },
   };
+  const recovery = {
+    recoverSavedDownload: () => {
+      throw new Error("Unexpected recovery during queue projection");
+    },
+  };
   const external = {
+    "./legacy/DownloadReconciliation.entry": recovery,
+    "./DownloadReconciliation.entry": recovery,
     "@vidbee/downloader-core-legacy": {},
     "@vidbee/downloader-core-legacy/fansly-profile": {},
     "@vidbee/downloader-core-legacy/social-media": {},

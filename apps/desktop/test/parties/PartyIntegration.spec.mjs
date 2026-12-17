@@ -41,6 +41,7 @@ import {
   DesktopTranscriptRpcs,
   TranscriptCapabilityRpcs
 } from '../../src/shared/Desktop.rpc.js'
+import { PartyFailure } from '../../src/shared/Parties.model.js'
 import { PartyRpcs } from '../../src/shared/Parties.rpc.js'
 import { parsePartyProfile } from '../../src/shared/PartySourceUrls.model.js'
 import { SubscriptionRpcs } from '../../src/shared/subscriptions/Subscription.rpc.js'
@@ -107,7 +108,7 @@ beforeAll(async () => {
   workerSource = result.outputFiles[0].text
 })
 
-const fixture = Effect.fnUntraced(function* (reader) {
+const fixture = Effect.fnUntraced(function* (reader, portraits, recoverDownload) {
   const root = mkdtempSync(join(tmpdir(), 'vidbee-party-integration-'))
   yield* Effect.addFinalizer(() =>
     fromPromise(async () => {
@@ -131,6 +132,8 @@ const fixture = Effect.fnUntraced(function* (reader) {
     startPartyHost({
       userData: root,
       storage: makePartyStorage(root),
+      portraits,
+      recoverDownload,
       ...(reader && {
         collection: {
           read: reader,
@@ -524,6 +527,80 @@ it.effect(
         })
       })
     )
+)
+
+it.effect('stores a library photo or picked file as a party profile picture across restart', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fromLibrary = 'data:image/jpeg;base64,YQ=='
+      const fromDisk = 'data:image/jpeg;base64,Yg=='
+      let picked = null
+      const read = vi.fn((path, stamp) => {
+        if (path === picked && !stamp) {
+          return Effect.succeed(fromDisk)
+        }
+        return Effect.succeed(fromLibrary)
+      })
+      const f = yield* fixture(undefined, { pick: Effect.sync(() => picked), read })
+      const { a, b, task } = instagramFixture(f)
+      const selectedFile = f.media('portrait.png', 'portrait input')
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const { id: other } = await create(call, 'Other', 'person')
+        f.complete(task)
+        f.report(task, [a, b])
+        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]), { timeout: 5000 })
+        await refresh(call)
+        await link(call, partyId, [instagram])
+        const photos = await call('Library', { partyId, kind: 'image' })
+        const photo = byPath(photos, a)
+        await call('SetReference', { ...request(partyId, byPath(photos, b)), action: 'cover' })
+        const identity = request(partyId, photo)
+        const libraryPicture = { ...identity, action: 'library' }
+        await expect(
+          call('SetPortrait', { ...libraryPicture, partyId: other })
+        ).rejects.toMatchObject(failure('missing'))
+        await expect(
+          call('SetPortrait', { ...libraryPicture, version: photo.version + 1 })
+        ).rejects.toMatchObject(failure('changed'))
+        expect(read).not.toHaveBeenCalled()
+
+        const changed = await call('SetPortrait', libraryPicture)
+        expect(changed.revision).toBeGreaterThan(photos.revision)
+        expect(read).toHaveBeenCalledWith(a, physicalStamp(lstatSync(a, { bigint: true })))
+        const pictureFile = { partyId, action: 'file' }
+        expect(await call('SetPortrait', pictureFile)).toBeNull()
+        rmSync(a)
+        await f.restart()
+        expect(await call('Get', { partyId })).toMatchObject({ portrait: fromLibrary, cover: b })
+        expect((await call('Find')).rows).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: partyId, portrait: fromLibrary }),
+            expect.objectContaining({ id: other, portrait: null })
+          ])
+        )
+
+        picked = selectedFile
+        read.mockReturnValueOnce(Effect.fail(PartyFailure.make({ code: 'invalid' })))
+        await expect(call('SetPortrait', pictureFile)).rejects.toMatchObject(failure('invalid'))
+        expect((await call('Get', { partyId })).portrait).toBe(fromLibrary)
+        await call('SetPortrait', pictureFile)
+        rmSync(selectedFile)
+        await f.restart()
+        expect((await call('Get', { partyId })).portrait).toBe(fromDisk)
+        await call('Recovery', { action: 'backup' })
+        const remove = { partyId, action: 'remove' }
+        const removed = await call('SetPortrait', remove)
+        expect(await call('SetPortrait', remove)).toEqual(removed)
+        expect(await call('Get', { partyId })).toMatchObject({ portrait: null, cover: b })
+        await call('Recovery', { action: 'restore' })
+        expect(await call('Get', { partyId })).toMatchObject({ portrait: fromDisk, cover: b })
+      })
+    })
+  )
 )
 
 it.effect(
@@ -1168,4 +1245,40 @@ it.effect(
         })
       })
     )
+)
+
+it.effect('recovers a deleted saved post only for its owning party without mapping again', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const recover = vi.fn(() => Effect.succeed(true))
+      const f = yield* fixture(undefined, undefined, recover)
+      const { a, b, task } = instagramFixture(f)
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const { id: other } = await create(call, 'Other', 'person')
+        f.complete(task)
+        f.report(task, [a, b])
+        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]), { timeout: 5000 })
+        await refresh(call)
+        await link(call, partyId, [instagram])
+        const mapped = await call('Mapped', { partyId })
+        const mappedId = mapped.rows.find((post) => post.post === 'StageSet').id
+        expect(await call('RecoverPost', { partyId, mappedId })).toBe(0)
+        const receipts = [a, b].map((path) => ({
+          path,
+          stamp: physicalStamp(lstatSync(path, { bigint: true }))
+        }))
+        rmSync(a)
+        rmSync(b)
+        await refresh(call)
+        expect(await call('RecoverPost', { partyId: other, mappedId })).toBe(0)
+        expect(await call('RecoverPost', { partyId, mappedId })).toBe(1)
+        expect(recover).toHaveBeenCalledTimes(1)
+        expect(recover).toHaveBeenCalledWith(task, receipts)
+      })
+    })
+  )
 )

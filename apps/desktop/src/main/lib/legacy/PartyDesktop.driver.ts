@@ -15,10 +15,17 @@ import { makePartyFiles } from '../parties/PartyFiles.driver'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { getDesktopTaskQueueRef } from '../queue-ref'
 import { ytdlpManager } from '../ytdlp-manager'
+import { reconcileSavedDownloads, recoverSavedDownload } from './DownloadReconciliation.entry'
 import { makePartyChanges } from './PartyChanges.driver'
 import { readCollection } from './PartyCollection.driver'
 import { makeCuration } from './PartyCuration.driver'
+import {
+  makeMediaDestinations,
+  profileDestination,
+  QueueRollbackFailure
+} from './PartyDestinations.driver'
 import { exportPartyGraph } from './PartyExport.driver'
+import { makePartyPortraits } from './PartyPortrait.driver'
 import { makePartyStorage } from './PartyStorage.driver'
 
 const urls = S.decodeUnknownSync(S.Array(S.Struct({ url: S.String })))
@@ -29,12 +36,39 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
   const storage = makePartyStorage(userData)
   return {
     userData,
+    portraits: makePartyPortraits(() => ffmpegManager.ensureInitialized()),
     curation: makeCuration(
       userData,
       () => ffmpegManager.ensureInitialized(),
       async () => {
         const choice = await dialog.showSaveDialog({ defaultPath: 'LoRA-stills' })
         return choice.canceled ? undefined : choice.filePath
+      }
+    ),
+    destinations: makeMediaDestinations(
+      userData,
+      async () => {
+        const result = await dialog.showOpenDialog({
+          properties: ['openDirectory', 'createDirectory']
+        })
+        return result.canceled ? undefined : result.filePaths[0]
+      },
+      (id) => getDesktopTaskQueueRef().get(id),
+      async (from, to) => {
+        const queue = getDesktopTaskQueueRef()
+        await queue.relocateFileReferences(from, to)
+        try {
+          getDatabaseConnection()
+            .sqlite.prepare('UPDATE transcripts SET source_file_path=? WHERE source_file_path=?')
+            .run(to, from)
+        } catch (error) {
+          try {
+            await queue.relocateFileReferences(to, from)
+          } catch (cause) {
+            throw new QueueRollbackFailure('Queue still references the staged copy', { cause })
+          }
+          throw error
+        }
       }
     ),
     storage,
@@ -60,10 +94,9 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
               'party-collection',
               'collect.py'
             ),
-            destination: join(
-              settings.downloadPath?.trim() || app.getPath('downloads'),
-              'VidBeep Parties'
-            ),
+            destination:
+              profileDestination(userData, job.url) ??
+              join(settings.downloadPath?.trim() || app.getPath('downloads'), 'VidBeep Parties'),
             ...(job.listing === 'reels'
               ? { video: ytdlpManager.getPath() }
               : job.listing === 'comments'
@@ -88,7 +121,18 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
       })
     },
     changes: makePartyChanges(userData),
-    files: { inspect: files.inspect, verify: files.verify, close: Effect.promise(files.stop) },
+    recoverDownload: (task, paths) =>
+      Effect.tryPromise({
+        try: async () => (await recoverSavedDownload(task, undefined, paths)) !== undefined,
+        catch: () => PartyFailure.make({ code: 'unavailable' })
+      }),
+    reconcileDownloads: reconcileSavedDownloads,
+    files: {
+      inspect: files.inspect,
+      probe: files.probe,
+      verify: files.verify,
+      close: Effect.promise(files.stop)
+    },
     observeReports: installGalleryReports,
     queue: {
       get: (id) => getDesktopTaskQueueRef().get(id),

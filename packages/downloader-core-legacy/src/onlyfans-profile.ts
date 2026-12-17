@@ -50,6 +50,7 @@ export const OnlyFansCommandSchema = z.object({
 })
 
 export const OnlyFansDownloadSchema = z.object({
+  newOnly: z.boolean().optional(),
   url: z.string().url(),
   itemIds: z.array(z.string().regex(/^\d+$/)).min(1).max(10_000),
   customDownloadPath: z.string().optional()

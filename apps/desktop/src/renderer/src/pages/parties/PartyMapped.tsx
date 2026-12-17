@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/button'
 import { useMapAutoDownload } from '../../lib/map-auto-download'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { openPartyProfile } from './PartyLauncher'
-import { usePartyPages } from './PartyQueries'
+import { failureCode, usePartyPages } from './PartyQueries'
 import { EmptyPartyView, OriginLabel, PartyError, PartyPageFooter } from './PartyUI'
 
 export function PartyMapped({
@@ -23,6 +23,26 @@ export function PartyMapped({
 }) {
   const { t } = useTranslation()
   const [missing, setMissing] = useState(false)
+  const [recovering, setRecovering] = useState<string>()
+  const [queued, setQueued] = useState<number>()
+  const [error, setError] = useState<ReturnType<typeof failureCode>>()
+  const recover = async (mappedId: string) => {
+    setRecovering(mappedId)
+    setQueued(undefined)
+    setError(undefined)
+    try {
+      const count = await (await partyClient())['Parties.RecoverPost']({
+        partyId,
+        mappedId,
+        ...(accountId ? { accountId } : {})
+      })
+      setQueued(count)
+    } catch (reason) {
+      setError(failureCode(reason))
+    } finally {
+      setRecovering(undefined)
+    }
+  }
   const autoDownload = useMapAutoDownload()
   const posts = usePartyPages(
     JSON.stringify([partyId, accountId, missing]),
@@ -61,6 +81,8 @@ export function PartyMapped({
           {t('parties.missingOnly')}
         </label>
       </div>
+      <PartyError code={error} />
+      {queued !== undefined && <p role="status">{t('onlyFans.queued', { count: queued })}</p>}
       <PartyError code={posts.error} retry={posts.retry} />
       {posts.data?.rows.length === 0 && (
         <EmptyPartyView
@@ -122,6 +144,16 @@ export function PartyMapped({
                       : t(`parties.coverage_${post.coverage}`)}
                   </span>
                   <span className="party-muted">
+                    {(post.coverage === 'unavailable' || post.coverage === 'partial') && (
+                      <Button
+                        disabled={recovering !== undefined}
+                        onClick={() => void recover(post.id)}
+                        size="sm"
+                        variant="outline"
+                      >
+                        {t('download.downloadBtn')}
+                      </Button>
+                    )}
                     {post.expected === null
                       ? t('parties.savedFiles', { count: post.saved })
                       : t('parties.postFiles', { saved: post.saved, expected: post.expected })}

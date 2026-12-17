@@ -132,6 +132,7 @@ export const TaskOutput = S.Struct({
     visibility: SubtitleVisibility.pipe(S.optional, S.mutableKey),
   }).pipe(S.optional, S.mutableKey),
   filePath: S.mutableKey(S.String),
+  memberPaths: S.Array(S.String).pipe(S.mutable, S.optional, S.mutableKey),
   size: S.mutableKey(S.Finite),
   durationMs: S.Union([S.Finite, S.Null]).pipe(S.mutableKey),
   sha256: S.Union([S.String, S.Null]).pipe(S.mutableKey),

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { PartyFailure } from "../../../shared/Parties.model.js";
+import { probePartyLocation } from "./PartyMedia.js";
 import { fail } from "./PartyStore.js";
 import type { Request } from "../../../shared/Parties.model.js";
 import type { Evidence } from "./PartyEvidence.js";
@@ -94,7 +95,9 @@ export const makeRecovery = ({
     let copies = yield* evidence.copies(input.itemId);
     while (copies.length > 0) {
       for (const copy of copies) {
-        if ((yield* files.inspect(copy.path)) !== copy.stamp) {
+        const result = yield* probePartyLocation({ files, file: copy });
+        if (result.state === "unavailable") return yield* fail("unavailable");
+        if (result.state !== "present" || result.stamp !== copy.stamp) {
           yield* evidence.replace(copy, null);
           return yield* fail("stalePreview");
         }
