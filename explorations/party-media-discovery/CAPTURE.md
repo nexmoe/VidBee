@@ -2027,3 +2027,55 @@ About how many seconds did you spend checking the recording numbers for this ban
 ~~~~
 
 Editorial context. Benjamin marked the third opening as already owned. The separate question mark gives no duration. This exhausts the three publishers and closes the human review. The response stands as submitted. No score was shown before closure.
+
+## 2026-12-16 · Early recording clues set 1
+
+~~~~text
+Early recording clues · set 1 of 2. For each band, reserve up to two publisher openings to find recordings you don’t own. Each publisher has one release. A release can contain more than one recording, and a band may have nothing new. Give up to two letters per band, in the order you’d open them. Use “stop” for zero openings.
+
+Copper Bend · own #14 and #32
+A archive · B sessions · C tour news
+
+Fern Signal · own #22 and #38
+A sessions · B tour news · C archive
+
+Willow Meter · own #16 and #25
+A tour news · B archive · C sessions
+
+Reply with three groups in band order, one per line or separated by commas.
+BC, AB, CA
+
+Optional. Roughly how many seconds did you spend reading and choosing for these three bands? Exclude pauses and typing. Enter seconds or ? if you can’t tell.
+?
+~~~~
+
+Editorial context. Benjamin had said “continue” after the second-look report. The reserved openings are BC, AB and CA. No duration.
+
+## 2026-12-16 · Early recording clues set 2
+
+~~~~text
+Early recording clues · set 2 of 2. For each band, reserve up to two publisher openings in order. Use “stop” for zero. A verified number is the entire release. An edition or excerpt clue is incomplete and can leave other recordings unlisted. A missing clue gives no number.
+
+Pear Cart · own #18 and #27
+A tour news · excerpt clue #18
+B sessions · verified #27
+C archive · no number
+
+Slate Orchard · own #34 and #49
+A archive · no number
+B tour news · verified #61
+C sessions · edition clue #49
+
+Salt Lantern · own #62 and #73
+A sessions · edition clue #62
+B archive · no number
+C tour news · verified #62
+
+Reply with three groups in band order, one per line or separated by commas.
+How many of these damn questions are you going to ask me & how is this a productive use of time.
+
+Optional. Roughly how many seconds did you spend reading and choosing for these three bands? Exclude pauses and typing. Enter seconds or ? if you can’t tell.
+?
+~~~~
+
+Editorial context. No choices for the second set. The questionnaire ended here. Benjamin then said “continue” twice. The first produced the [fixed-case replay](research/20-early-recording-clues.md#paired-replay). The second produced the [code reading](research/21-identifiers-before-opening.md), with no further questions about fictional cases.
