@@ -1,12 +1,12 @@
 ---
 type: Brief
 title: Which source is worth a reviewer’s time?
-description: A fictional review separated recognizing account roles, choosing a promising source and tracing the effect of a correction or withdrawal.
+description: Two fictional studies tested which publisher to inspect, which recordings count, and how the evidence changes after a correction or withdrawal.
 ---
 
 # Which source is worth a reviewer’s time?
 
-**Discussion draft.** Benjamin settled the research question, counting rules and appetite linked below. The first fictional review is complete. The further comparisons below are proposals. There is no brief confirmation, goal, implementation slice or authority to use live material.
+**Discussion draft.** Benjamin settled the research question, counting rules and appetite linked below. The two fictional studies are complete. The next comparison remains a proposal. There is no brief confirmation, goal, implementation slice or authority to use live material.
 
 ## Problem
 
@@ -24,7 +24,11 @@ VidBee can associate an entire post with a Party and still require an independen
 
 **What remains worth comparing.** One version of each inventory used publisher captions and another displayed the scope of each credit. Both contained the same underlying evidence. Model controls reconstructed both, and the reader saw a different version for each band. This exercise cannot isolate a presentation advantage. The [missing-origin comparison](research/15-review-evidence.md#what-if-two-origins-are-missing) does establish a limit. When the source of a credit is unknown, its survival after correction can remain uncertain even if the initial credit is valid. [Note 13](research/13-reconstructing-claims.md) examines how source reports, disputed claims and activities describe the difference.
 
-[The next proposed test](research/14-timed-review.md#what-to-test-next) would use fresh cases where only one publisher supplies an unseen work. Compare a role description alone with a permitted clue about what the publisher has released. Include misleading clues and an option to abstain. Count valid additions, unsupported claims and the time it takes to check the clue.
+**Which publisher first?** In [nine further choices](research/16-publisher-choice.md#the-nine-human-choices), the reader abstained in all three role-only cases and chose the session producer in the six others. Four of those picks found a new recording. The reader’s three listings never ruled out the producer. Adding a listing to the same band descriptions in [18 model controls](research/17-publisher-choice-evidence.md#control-record) improved first-choice hits from 20/54 to 32/54. All 12 net gains came from the nine fully numbered bands shown twice. Partial and missing numbers had opposing results. A simple rule that removed proven duplicates and then preferred sessions, news and archives in that order found 21 of 27 recordings. Which duplicate was labeled affected that result. [Checking every subset of numbers](research/17-publisher-choice-evidence.md#how-many-numbers-settle-the-choice) shows that one verified unfamiliar number or two familiar numbers could settle the choice under these assumptions.
+
+**Review time remains open.** The reader’s choices project to 15 publisher inspections across nine bands, compared with 18 for random order. If each opening took 30 seconds, 90 extra seconds spent deciding or checking the clues would consume the entire expected saving. [The calculation](research/16-publisher-choice.md#how-much-review-effort-could-change) uses a random fallback after a miss or abstention. The reader supplied no durations and did not actually inspect any publisher.
+
+**Next comparison.** [Will a reader follow a permitted recording number when it rules out the first choice?](research/16-publisher-choice.md#what-to-test-next) Record a choice before revealing the clue. Use fresh cases that rule out the preferred publisher, rule out a different one or simply allow a second look. Check for both avoided duplicates and lost correct choices. Measure active time separately for deciding, checking the clue and finding the work.
 
 Before member review, record what the available, authorized information suggests about [control and representation](decisions/2026-12-16-account-evaluation-roles.md), each for its own period, with an unresolved option. Record separately which sources look likely to repay [human review](decisions/2026-12-16-review-question.md) and why. Keep the later answer key hidden. If the reader has seen the published example, use a fresh fictional equivalent or describe the exercise as a rehearsal. A second reading of identical examples confounds learning with the value of more evidence.
 
@@ -60,3 +64,4 @@ This is an evidence map for discussion. A goal slug and first implementation sli
 | What does a source actually assert and permit? | [02](research/02-attribution-and-collisions.md), [04](research/04-access-and-rights.md), [05](research/05-source-landscape.md), [06](research/06-provenance-and-minimization.md) and [07](research/07-claims-and-vocabularies.md). |
 | Which copies, events and visual tasks can wait? | [03](research/03-media-equivalence.md), [08](research/08-model-economics.md), [09](research/09-scene-text-and-events.md) and [10](research/10-visual-evaluation.md). They require other labels, permissions or costs. |
 | Can a reader explain the difference under a clock? | [12](research/12-review-and-withdrawal.md) and [13](research/13-reconstructing-claims.md) supply worked controls. [14](research/14-timed-review.md) reports the untimed human responses and model controls. [15](research/15-review-evidence.md) gives the key and the alternative histories. A timed comparison with fresh cases and independent readers remains **NET-NEW**. |
+| Which evidence helps select a publisher? | [16](research/16-publisher-choice.md) compares choices, abstentions and expected inspections. [17](research/17-publisher-choice-evidence.md) provides the inventories and all responses. Human performance under contradictory clues and measured time remain **NET-NEW**. |

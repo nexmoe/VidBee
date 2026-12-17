@@ -1669,3 +1669,112 @@ go ahead and run the next experiment
 ~~~~
 
 Editorial context. This followed the proposal to compare account identity and authority, the addition of editorial purpose, and the further addition of a permitted release clue. In each new fictional inventory a single publisher supplies an unseen work. The question is whether the extra information improves first choices, reduces false expectations and saves review effort. [The preceding report](research/14-timed-review.md#what-to-test-next) explains why the two earlier cases could not settle it.
+
+## 2026-12-16 · Publisher choice practice
+
+~~~~text
+Practice only. Imagine you collect recordings of the fictional band Paper Ferry. You already own recordings #12 and #45. Each account has one recording you may review. Exactly one has a recording you don’t own. Which account would you open first? Type A, B, C or ? if unsure.
+
+A — the band · “New on our page” #45
+B — an outside label · “Rehearsal” #31
+C — an independent magazine · “Staff pick” #12
+B
+~~~~
+
+Editorial context. This example was unscored. The investigator confirmed that #31 was absent from the starting set before sending any scored questions.
+
+## 2026-12-16 · Publisher choice round 1
+
+~~~~text
+Round 1 of 3 · 1 of 3. Which account would you open first for the one recording you don’t own? A, B, C or ? if unsure.
+
+Flint Market · You own #61 and #76
+A — authorized label · records original sessions · “Performance pick” (no number)
+B — band itself · revisits the archive · “From the collection” (no number)
+C — independent magazine · covers tour news · “First upload here” (no number)
+A
+
+Round 1 of 3 · 2 of 3. Which account would you open first for the one recording you don’t own? A, B, C or ? if unsure.
+
+Clove Harbor · You own #57 and #88
+A — independent magazine · revisits the archive · “From the collection” (no number)
+B — band itself · records original sessions · “Performance pick” (no number)
+C — authorized label · covers tour news · “First upload here” #57
+B
+
+Round 1 of 3 · 3 of 3. Which account would you open first for the one recording you don’t own? A, B, C or ? if unsure.
+
+Lemon Choir · You own #60 and #90
+A — authorized label · records original sessions · “First upload here” #97
+B — band itself · covers tour news · “Performance pick” #60
+C — independent magazine · revisits the archive · “From the collection” #90
+
+Optional — add roughly how many seconds you spent choosing for all three bands this round, excluding interruptions.
+A
+~~~~
+
+Editorial context. The three choices arrived together. No duration was supplied.
+
+## 2026-12-16 · Publisher choice round 2
+
+~~~~text
+Round 2 of 3 · 1 of 3. Which account would you open first for the one recording you don’t own? A, B, C or ? if unsure.
+
+Cloud Parcel · You own #53 and #57
+A — independent magazine
+B — authorized label
+C — band itself
+?
+
+Round 2 of 3 · 2 of 3. Which account would you open first for the one recording you don’t own? A, B, C or ? if unsure.
+
+Elm Static · You own #70 and #92
+A — independent magazine
+B — band itself
+C — authorized label
+?
+
+Round 2 of 3 · 3 of 3. Which account would you open first for the one recording you don’t own? A, B, C or ? if unsure.
+
+Maple Echo · You own #41 and #58
+A — authorized label
+B — independent magazine
+C — band itself
+
+Optional — add roughly how many seconds you spent choosing for all three bands this round, excluding interruptions.
+?
+~~~~
+
+Editorial context. All three answers were explicit abstentions. No duration was supplied for the role-only round.
+
+## 2026-12-16 · Publisher choice round 3
+
+~~~~text
+Round 3 of 3 · 1 of 3. Which account would you open first for the one recording you don’t own? A, B, C or ? if unsure.
+
+Glass Prairie · You own #49 and #87
+A — band itself · revisits the archive
+B — authorized label · records original sessions
+C — independent magazine · covers tour news
+B
+
+Round 3 of 3 · 2 of 3. Which account would you open first for the one recording you don’t own? A, B, C or ? if unsure.
+
+Violet Depot · You own #14 and #16
+A — independent magazine · covers tour news
+B — band itself · revisits the archive
+C — authorized label · records original sessions
+C
+
+Round 3 of 3 · 3 of 3. Which account would you open first for the one recording you don’t own? A, B, C or ? if unsure.
+
+Salt Arcade · You own #27 and #44
+A — band itself · covers tour news
+B — independent magazine · records original sessions
+C — authorized label · revisits the archive
+
+Optional — add roughly how many seconds you spent choosing for all three bands this round, excluding interruptions.
+B
+~~~~
+
+Editorial context. The purpose descriptions were visible in this final round. No duration was supplied. This closed all nine choices before any model control was launched or scored feedback was given.
