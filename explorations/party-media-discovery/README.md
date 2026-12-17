@@ -4,7 +4,7 @@ title: Party identity, social accounts and media discovery
 description: How can VidBee recognize a source worth reviewing while keeping attribution, relevance, event evidence and permission separate?
 status: parked
 stage: shape
-next: "Parked by Benjamin. To resume, reproduce the same-count substitution gap with synthetic rows or name one permitted real listing."
+next: "Parked by Benjamin. The same-count substitution gap is reproduced at the store. To resume, decide whether mapped posts should carry member identifiers, or name one permitted real listing."
 ---
 
 # Party identity, social accounts and media discovery
@@ -99,7 +99,7 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 
 ## Open questions and dependencies
 
-1. **Parked.** [Benjamin parked this line](decisions/2026-12-16-park-exploration.md). [The code reading](research/21-identifiers-before-opening.md#what-this-settles-and-what-it-leaves) closes the acquisition question within one account and shows that no early identifier exists across accounts. Two candidates remain untested: the same-count substitution gap, and a cross-account identifier from a named, permitted real listing.
+1. **Parked.** [Benjamin parked this line](decisions/2026-12-16-park-exploration.md). [The code reading](research/21-identifiers-before-opening.md#what-this-settles-and-what-it-leaves) closes the acquisition question within one account and shows that no early identifier exists across accounts. The same-count substitution gap was later [reproduced with synthetic rows](research/21-identifiers-before-opening.md#reproduced-with-synthetic-rows). A cross-account identifier from a named, permitted real listing remains untested.
 2. **Event attribution is still open.** Benjamin [supplied the photograph](CAPTURE.md#2026-12-16--photograph-received) for [local background review](decisions/2026-12-16-photograph-scope.md). [All seven readings were checked](research/09-scene-text-and-events.md#what-the-supplied-photograph-supports). The repeated script and the upper graphic give brand leads. [Two listings repeat a promoter’s wording](research/09-scene-text-and-events.md#which-event-would-a-text-search-find), while a later rename explains the two venue labels. A dated record linking this exact design to a particular event and independently sourced evidence of occurrence are missing. The photo supplies no Party attribution or human-review labels. No further input is needed for this handoff.
 3. **Before any real-source comparison.** Identify a provider, operation, applicable terms, purpose, subject permissions and deletion obligations. Four vendors’ archived terms, Meta’s login-specific coverage and the completeness of current listings need fresh evidence. No rights determination here. Practitioner coverage is also limited by the missing X search.
 4. **Before expanding the scope.** First establish which cost or error matters when greater coverage brings more review time or false associations. Only then consider a named, separately authorized source and intended use. Any visual study needs its own consent, target definition, evaluation and retention decisions. These future choices are deferred because the present exercise measures none of their real trade-offs. There is no request to graduate.
@@ -192,3 +192,4 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 - 2026-12-16 — Fixed the [early-clue protocol](research/20-early-recording-clues.md) and collected one set. [Benjamin questioned the value of further prompts](CAPTURE.md#2026-12-16--early-recording-clues-set-2) and the questionnaire ended. Completed the comparison as a fixed-case replay.
 - 2026-12-16 — [Read the listing and coverage code](research/21-identifiers-before-opening.md) at `654932a5`. The post identifier comes free with a listing inside one account. No cross-account work identifier exists before download. Count-based coverage would pass a same-count asset swap. No code changed and nothing was run against a profile.
 - 2026-12-16 — [Benjamin parked the exploration](decisions/2026-12-16-park-exploration.md). No brief confirmation, goal or code change.
+- 2026-12-17 — Benjamin asked to test the swap gap. [Reproduced it with synthetic rows](research/21-identifiers-before-opening.md#reproduced-with-synthetic-rows) at `12706dfc`: a same-count swap leaves the page `saved`, and a withdrawn member keeps counting. Temporary test case removed. The exploration stays parked.
