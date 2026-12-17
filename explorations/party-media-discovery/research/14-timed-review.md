@@ -21,7 +21,9 @@ The design and expected support links were frozen in private scratch before deli
 
 ### Checks before scoring
 
-The lead tested the temporary form with dummy entries through completion, expiry during slot review and expiry during replay. All three flows returned the expected partial or complete receipt. The five-minute limit uses the local monotonic clock, sampled during the review and on lock. The clock includes interruptions while the form runs. It cannot measure attention or prove who typed the answers.
+The lead tested the temporary form with dummy entries through completion, expiry during slot review and expiry during replay. All three flows returned the expected partial or complete receipt. The five-minute limit uses the local monotonic clock, sampled during the review and on lock. The clock includes interruptions while the form runs. It cannot measure attention or prove who typed the answers. Only the initial lock and the combined time for the two changes can be recovered. It cannot separate time spent on permission, attribution or disputes.
+
+The form produces a [single receipt](../decisions/2026-12-16-review-receipt.md). It neither transmits answers nor stores them between page loads. Benjamin [asked to keep the key hidden while finishing](../decisions/2026-12-16-review-disclosure.md). The form withholds feedback. Whether the reader saw anything outside it, including separate model completions in the client, cannot be established from the receipt.
 
 Before showing the cards, the investigator fixed a separate forecast context, two fresh readings per case and view, and one reading per case with missing origins. None receives a score before submission. The sparse readings probe what a shorter description can leave uncertain. An additional sensitivity check was defined after the first two sparse responses. It repeats both prompts, then adds an explicit standard for treating uncertainty. Report those four observations separately.
 

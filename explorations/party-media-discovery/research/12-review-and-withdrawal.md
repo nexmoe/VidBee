@@ -9,7 +9,7 @@ tags: [evaluation, relevance, provenance, uncertainty]
 
 An official channel can repeat what the reviewer has already seen. An unfamiliar publisher can add the only independent work. What would let a reviewer tell them apart within a fixed window?
 
-**What was done.** On 2026-12-16 the lead enumerated sets and review orders in temporary Python using invented labels only. This checks counting logic. Nobody was timed, no source was searched and no ranking algorithm, trained model, review session or estimate of real-world yield is represented here. The [half-day human comparison](../decisions/2026-12-16-review-appetite.md) remains a possible future exercise. The catalog and route choices below are the investigator’s test conditions.
+**What was done.** On 2026-12-16 the lead enumerated sets and review orders in temporary Python using invented labels only. This checks counting logic. Nobody was timed, no source was searched and no ranking algorithm, trained model, review session or estimate of real-world yield is represented here. The catalog and route choices below are the investigator’s test conditions. The later [timed experiment](14-timed-review.md) uses two new cases within the [half-day appetite](../decisions/2026-12-16-review-appetite.md).
 
 ## Four answers per source
 

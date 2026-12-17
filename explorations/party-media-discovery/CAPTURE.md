@@ -1470,3 +1470,12 @@ I’ll paste the receipt in free text (Recommended)
 ~~~~
 
 Editorial context. This selection confirms how Benjamin intends to return his measurements. It contains no trial answers.
+
+## 2026-12-16 · Keep the review open
+
+~~~~text
+Please paste the VB2 receipt itself into the free-text field when ready. The earlier selection sent only your delivery preference. If you don’t have a receipt, which fallback fits? I can keep the key hidden while you finish, or switch to text if the form is unavailable.
+Keep the key hidden while I finish the review (Recommended)
+~~~~
+
+Editorial context. Benjamin asked to finish the current review with the key still hidden. This answer does not establish that either clock has started or stopped.

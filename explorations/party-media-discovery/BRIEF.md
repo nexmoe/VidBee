@@ -16,7 +16,7 @@ VidBee can associate an entire post with a Party and still require an independen
 
 ## Appetite
 
-[One half-day for a future fictional comparison](decisions/2026-12-16-review-appetite.md), including a fixed review window and a withdrawal replay. Use a closed invented inventory and a common starting set. Include the time needed to interpret permission and disagreements. Record unfinished items when time runs out. The exercise tests whether the distinctions are usable. It cannot establish real-world accuracy, demand, cost-effectiveness or a product threshold.
+[Benjamin set aside one half-day](decisions/2026-12-16-review-appetite.md) for a fictional comparison. [The first experiment](research/14-timed-review.md) allows five minutes per case, including the time to interpret permissions, disagreements and two changes. Each case has a fixed inventory and starting set across presentations. Keep unfinished items visible. A short trial can expose misunderstandings. It cannot establish real-world accuracy, demand, cost-effectiveness or a product threshold.
 
 ## Sketch
 
@@ -24,7 +24,7 @@ Compare two ways of reading the **same permitted evidence**. A simple review cou
 
 Before member review, record what the available, authorized information suggests about [control and representation](decisions/2026-12-16-account-evaluation-roles.md), each for its own period, with an unresolved option. Record separately which sources look likely to repay [human review](decisions/2026-12-16-review-question.md) and why. Keep the later answer key hidden. If the reader has seen the published example, use a fresh fictional equivalent or describe the exercise as a rehearsal. A second reading of identical examples confounds learning with the value of more evidence.
 
-After review, compare the following results with the independently supplied key.
+After review, compare the following results with a key fixed before any responses.
 
 | Question | What the comparison should distinguish |
 | --- | --- |
@@ -55,4 +55,4 @@ This is an evidence map for discussion. A goal slug and first implementation sli
 | Which local observations can be recovered? | [01](research/01-local-baseline.md) and [11](research/11-source-review-boundaries.md), especially [PartySocial](../../apps/desktop/src/main/lib/parties/PartySocial.ts), [PartyEvidence](../../apps/desktop/src/main/lib/parties/PartyEvidence.ts) and [the social tests](../../apps/desktop/test/parties/PartySocial.spec.mjs). |
 | What does a source actually assert and permit? | [02](research/02-attribution-and-collisions.md), [04](research/04-access-and-rights.md), [05](research/05-source-landscape.md), [06](research/06-provenance-and-minimization.md) and [07](research/07-claims-and-vocabularies.md). |
 | Which copies, events and visual tasks can wait? | [03](research/03-media-equivalence.md), [08](research/08-model-economics.md), [09](research/09-scene-text-and-events.md) and [10](research/10-visual-evaluation.md). They require other labels, permissions or costs. |
-| Can a reader explain the difference under a clock? | [12](research/12-review-and-withdrawal.md) and [13](research/13-reconstructing-claims.md) supply worked controls. **NET-NEW** evidence would be the timed human comparison with unseen fictional cases. It has not run. |
+| Can a reader explain the difference under a clock? | [12](research/12-review-and-withdrawal.md) and [13](research/13-reconstructing-claims.md) supply worked controls. [14](research/14-timed-review.md) separates the human review of two fresh cases from the model controls. A comparison across independent human readers remains **NET-NEW**. |

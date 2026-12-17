@@ -4,7 +4,7 @@ title: Party identity, social accounts and media discovery
 description: How can VidBee recognize a source worth reviewing while keeping attribution, relevance, event evidence and permission separate?
 status: active
 stage: shape
-next: "Score the two locked human reviews and the separate model controls against the frozen evidence."
+next: "Await the single VB2 receipt. Keep the key hidden through both reviews and score actual answers separately from model controls."
 ---
 
 # Party identity, social accounts and media discovery
@@ -15,7 +15,7 @@ Start with the [discussion brief](BRIEF.md), then [the fictional answer key](res
 
 ## Resume here
 
-The [two-case experiment](research/14-timed-review.md) is running. The instrument and key were separated before the first forecast. The independent controls have returned. Do not expose their answers to a participant still reviewing.
+The [two-case experiment](research/14-timed-review.md) is running. The instrument and key were separated before the first forecast. The independent controls have returned. Benjamin [chose a single receipt](decisions/2026-12-16-review-receipt.md) and [asked to finish with the key hidden](decisions/2026-12-16-review-disclosure.md). The outstanding evidence is the VB2 receipt. Neither selection supplied answers or times. Keep the results private through both reviews.
 
 **Can a reviewer tell which work survived when the totals match?** In the [fictional comparison](research/12-review-and-withdrawal.md#when-two-permitted-sources-disagree), the same seven sources and fixed inventory give two different explanations. The figures are set arithmetic, with no measured human or model performance.
 
@@ -40,7 +40,8 @@ Try explaining **why** the result changes. [All eight combinations of the three 
 | [Review a source first](decisions/2026-12-16-review-question.md) and [separate control from representation](decisions/2026-12-16-account-evaluation-roles.md) | Either role may be unresolved. Keep the forecast of likely useful yield separate from attribution. D3 stays as written. |
 | [Count permitted relevant references](decisions/2026-12-16-review-yield.md) with [explicit member-level evidence](decisions/2026-12-16-reference-relevance.md) | Broader post or event leads remain visible. A reference does not establish depiction, download, retention, redistribution or training rights. |
 | [Measure members and underlying works](decisions/2026-12-16-review-counts.md) with [component-specific support](decisions/2026-12-16-composite-works.md) | Count a montage once. Credit only established relevant originals. Leave possible copies unresolved. [Report disputed references separately](decisions/2026-12-16-disputed-references.md). |
-| [One fixed fictional start](decisions/2026-12-16-starting-set.md) and [one half-day](decisions/2026-12-16-review-appetite.md) | Compare standalone and additional yield side by side within one window. Include a withdrawal replay. The appetite applies to a future research exercise. |
+| [One fixed fictional start](decisions/2026-12-16-starting-set.md) and [one half-day](decisions/2026-12-16-review-appetite.md) | Compare standalone and additional yield side by side within one window. Include a withdrawal replay. |
+| [Two human reviews with separate model controls](decisions/2026-12-16-review-participants.md) and [a single receipt](decisions/2026-12-16-review-receipt.md) | Only a returned human answer can establish what the reader found in the available time. |
 
 ## Research index
 
@@ -145,3 +146,4 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 - 2026-12-16 — Fixed the [two review cases](research/14-timed-review.md), view allocation, five-minute windows and scoring before the first response.
 - 2026-12-16 — Benjamin [chose a single review receipt](decisions/2026-12-16-review-receipt.md). Delivery preference and measured results remain separate.
 - 2026-12-16 — The 11 planned model contexts and four exploratory follow-ups returned. The [protocol](research/14-timed-review.md) distinguishes their evidence from the human receipt. The isolated full test command passed.
+- 2026-12-16 — Benjamin [kept the review open with the key hidden](decisions/2026-12-16-review-disclosure.md). Reconstructed all 15 task texts and checked the form against the fixed cases without giving feedback.
