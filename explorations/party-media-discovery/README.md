@@ -4,7 +4,7 @@ title: Party identity, social accounts and media discovery
 description: How can VidBee recognize a source worth reviewing while keeping attribution, relevance, event evidence and permission separate?
 status: active
 stage: shape
-next: "Await the single VB2 receipt. Keep the key hidden through both reviews and score actual answers separately from model controls."
+next: "Collect the reader’s own judgments one step at a time. Keep the key hidden and distinguish chat answers from timed form data."
 ---
 
 # Party identity, social accounts and media discovery
@@ -15,7 +15,7 @@ Start with the [discussion brief](BRIEF.md), then [the fictional answer key](res
 
 ## Resume here
 
-The [two-case experiment](research/14-timed-review.md) is running. The instrument and key were separated before the first forecast. The independent controls have returned. Benjamin [chose a single receipt](decisions/2026-12-16-review-receipt.md) and [asked to finish with the key hidden](decisions/2026-12-16-review-disclosure.md). The outstanding evidence is the VB2 receipt. Neither selection supplied answers or times. Keep the results private through both reviews.
+The [two-case experiment](research/14-timed-review.md) is open. The model controls are complete. Benjamin [chose a single receipt](decisions/2026-12-16-review-receipt.md) and [asked to finish with the key hidden](decisions/2026-12-16-review-disclosure.md). The request to paste a form result was [unclear to the reader](CAPTURE.md#2026-12-16--clarifying-the-task). [The first direct question in chat received an answer](CAPTURE.md#2026-12-16--first-publisher-choice-for-moss-bell). Keep chat observations separate from the timed form. No human response time can be inferred from message timestamps.
 
 **Can a reviewer tell which work survived when the totals match?** In the [fictional comparison](research/12-review-and-withdrawal.md#when-two-permitted-sources-disagree), the same seven sources and fixed inventory give two different explanations. The figures are set arithmetic, with no measured human or model performance.
 
@@ -93,6 +93,8 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 
 **Verification boundary.** [01](research/01-local-baseline.md#reproducible-local-checks) records the two focused test runs and SQLite cases. [11](research/11-source-review-boundaries.md) documents the nine independent service checks repeated on the committed base. At `654932a5`, `bun run deps:check`, `bun run port:check` and `bun run check` passed with existing diagnostics in the latter. `bun run test` first failed in a PartyStore timeout and PartyIntegration’s scan-settling assertion. An unchanged full rerun passed, including 181 Party tests. The separate Python Party suite reported 45 tests with three skips. Three subsequent paired-file runs recorded 54/55 (another scan-settling assertion), 55/55 and 55/55. Cause unproven. No timeouts, code or plans changed. No application launch or profile access. Run `bun run packets:check` from the worktree root after packet edits. The [photograph checks](research/09-scene-text-and-events.md#reproducing-the-readings) used only local CPU inference and temporary files. Their public text and artwork references were checked separately. The supplied file and the model weights are outside this packet.
 
+**Experiment verification.** During the [two-case study](research/14-timed-review.md), the isolated checkout passed `bun run check` with existing diagnostics, `bun run deps:check`, `bun run port:check` and `bun run test`. The full run included 31 successful Turbo tasks, 15 cached. Follow-up runs with ExifTool on the path and cached Python dependencies in a temporary environment covered all 181 Party tests and all 45 Python tests. Two browser audit cases and three browser unit cases remained skipped because this host had Chromium 159 and the fixtures require 157. No installed version or test expectation changed. These checks exercise the checkout and do not measure a reader’s performance.
+
 ## Trail
 
 - 2026-12-16 — Benjamin chose the packet name. Opened research on an isolated branch of the existing packet installation. The original checkout and plans remain untouched.
@@ -147,3 +149,6 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 - 2026-12-16 — Benjamin [chose a single review receipt](decisions/2026-12-16-review-receipt.md). Delivery preference and measured results remain separate.
 - 2026-12-16 — The 11 planned model contexts and four exploratory follow-ups returned. The [protocol](research/14-timed-review.md) distinguishes their evidence from the human receipt. The isolated full test command passed.
 - 2026-12-16 — Benjamin [kept the review open with the key hidden](decisions/2026-12-16-review-disclosure.md). Reconstructed all 15 task texts and checked the form against the fixed cases without giving feedback.
+- 2026-12-16 — [Resumed after an interruption](CAPTURE.md#2026-12-16--resume-after-the-interruption). Verified the original controls and frozen materials, explained the final copy step and showed the same review again. No control was rerun.
+- 2026-12-16 — [Benjamin reported that the request was unclear](CAPTURE.md#2026-12-16--clarifying-the-task). Offered a direct first choice. After a restart, [recovered the control records and verified the original checksums](research/14-timed-review.md#recovery-after-a-restart).
+- 2026-12-16 — Recorded [the first untimed forecast](CAPTURE.md#2026-12-16--first-publisher-choice-for-moss-bell). Preserved the difference between abstaining and missing an answer.

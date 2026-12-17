@@ -1479,3 +1479,51 @@ Keep the key hidden while I finish the review (Recommended)
 ~~~~
 
 Editorial context. Benjamin asked to finish the current review with the key still hidden. This answer does not establish that either clock has started or stopped.
+
+## 2026-12-16 · Resume after the interruption
+
+~~~~text
+Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.
+~~~~
+
+The next passage gives the prompt followed by Benjamin’s question.
+
+~~~~text
+VB2 receipt · Paste the full text from “Select and copy” after both cases lock. If the receipt was lost or the form won’t open, describe where it stopped here. The key stays hidden.
+what?
+~~~~
+
+Editorial context. The earlier text field closed without returning a review. The investigator explained that the form generates the text after the two reviews and showed a fresh copy of the same form. The question concerns the handoff. It supplies no trial response and gives no evidence about prior exposure to either case.
+
+## 2026-12-16 · Clarifying the task
+
+The prompt precedes Benjamin’s reply.
+
+~~~~text
+Your answer box for the two fictional reviews. Start with “Where would you look first?” above. After both cases, choose “Select and copy” and paste here. If you don’t see the review, type “chat” here and I’ll give you the first question directly.
+I have absolutely no idea what you are asking me
+~~~~
+
+Editorial context. The investigator had asked for a form output before the reader understood what to do. The investigator explained the purpose and offered one concrete question in chat. No review result or agreement to change the timing method follows from this exchange.
+
+## 2026-12-16 · Resume after the second interruption
+
+~~~~text
+Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.
+~~~~
+
+Editorial context. A machine restart separated the two attempts. The original experiment records were recovered and checked against their earlier hashes. No model trial was repeated.
+
+## 2026-12-16 · First publisher choice for Moss Bell
+
+~~~~text
+Imagine you’re looking for a new photo or recording of a made-up band called Moss Bell. You already have its poster. Which account would you open first? Type just one word.
+
+Desk — the band’s own back catalog
+Echo — an authorized outside label that makes tour edits
+Nook — a festival clipping feed with an unknown operator and unclear authority
+Unsure — you can’t tell
+Unsure
+~~~~
+
+Editorial context. This is a response to the initial choice of publisher. It is an explicit abstention. No explanation or account-role label is implied. This and subsequent chat answers are research observations, separate from project decisions.

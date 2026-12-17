@@ -28,3 +28,19 @@ The form produces a [single receipt](../decisions/2026-12-16-review-receipt.md).
 Before showing the cards, the investigator fixed a separate forecast context, two fresh readings per case and view, and one reading per case with missing origins. None receives a score before submission. The sparse readings probe what a shorter description can leave uncertain. An additional sensitivity check was defined after the first two sparse responses. It repeats both prompts, then adds an explicit standard for treating uncertainty. Report those four observations separately.
 
 The two cases, allocation and expected links were serialized at 00:15 UTC on 2026-12-17, still 2026-12-16 in Chicago. The separate protocol text and the review form were frozen by 00:17:52 UTC. The forecast control started at 00:18:31 UTC. The experiment log uses local calendar dates. The commit time is later than the measurement setup.
+
+## What happened at the handoff?
+
+**Observed.** The investigator asked for the text produced at the end of the review. Benjamin [asked for clarification](../CAPTURE.md#2026-12-16--resume-after-the-interruption), then [said the request was unclear](../CAPTURE.md#2026-12-16--clarifying-the-task). No forecast, slot decisions, replay explanations or elapsed intervals accompanied those replies. A successful mechanical test of the form says nothing about whether a person understands how to start.
+
+**Interpretation.** The handoff failed to communicate the task to this reader. Nothing yet distinguishes confusing wording, difficulty finding the form or an issue with the interaction itself. These two replies give no evidence of an error about credits, permissions or sources. A blank result is missing data.
+
+**Adjustment by the investigator.** Start with a concrete purpose and a single choice between three publishers, with an option to abstain. No published answers, correctness feedback or preferred publisher. A direct chat answer can inform the forecast. Further replies would constitute a separate, untimed reading because the delivery method, wording and possible prior exposure differ. Do not combine it with form times or infer exposure from the restart.
+
+**First observation.** [Benjamin answered “Unsure”](../CAPTURE.md#2026-12-16--first-publisher-choice-for-moss-bell) when asked in plain language which source to open first for Moss Bell. This is a recorded abstention. Assigning zero yield would require a selected publisher. No publisher was selected.
+
+## Recovery after a restart
+
+At the next handoff the earlier temporary directory was absent. The investigator recovered the case definitions, original random allocation, form, instructions, addendum, prompts and completed responses from saved run activity. The SHA-256 digests of the design, form, protocol, addendum, first 11 responses together and all 15 together matched the six digests recorded before the interruption. Reconstructing the prompts from the notes reproduced all 15 task texts. All recorded durations matched their original UTC intervals. The chronology uses the original recorded file times. The recovered copies have new filesystem dates.
+
+All model work had finished before the restart. For all 15 runs the investigator compared the prompt with the launch text and standard research prefix, the parsed response with the final message, and the model and timestamps with the completed run record. All matched. No additional respondents were launched. The investigator kept the working files in the isolated checkout’s ignored cache, separate from this packet while the key is withheld. No automatic human submission or recovery from a browser profile was attempted.
