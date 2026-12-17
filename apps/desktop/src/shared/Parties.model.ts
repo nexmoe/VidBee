@@ -40,6 +40,14 @@ const verdicts = LiteralKit(["appears", "absent", "unjudged"]).pipe(
 /**
  * Bounded JPEG snapshot stored with a party and rendered by directory cards.
  *
+ * **Example** (Validate a stored JPEG before display)
+ *
+ * ```ts
+ * import { Portrait } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isPortrait = S.is(Portrait)
+ * ```
+ *
  * @category schemas
  * @since 0.0.0
  */

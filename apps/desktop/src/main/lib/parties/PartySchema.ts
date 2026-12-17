@@ -494,6 +494,13 @@ export const sixthSchema: ReadonlyArray<string> = [projectPublisher, "PRAGMA use
 /**
  * Store normalized profile pictures with the party so they travel with backups.
  *
+ * **Example** (Confirm the portrait migration advances the version)
+ *
+ * ```ts
+ * import { seventhSchema } from "./PartySchema.js"
+ * export const advancesVersion = seventhSchema.at(-1) === "PRAGMA user_version=7"
+ * ```
+ *
  * @category migrations
  * @since 0.0.0
  */

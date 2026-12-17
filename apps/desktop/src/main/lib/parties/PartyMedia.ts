@@ -24,7 +24,19 @@ export interface PartyFiles {
   readonly verify: (path: string, stamp: string, priority: boolean) => Effect.Effect<string, M.PartyFailure>;
 }
 
-/** Check an indexed version without treating an inaccessible volume as a deleted file. */
+/**
+ * Check an indexed version without treating an inaccessible volume as a deleted file.
+ *
+ * **Example** (Check the volume before offering recovery)
+ *
+ * ```ts
+ * import { probePartyLocation } from "./PartyMedia.js"
+ * export const checkLocation = (input: Parameters<typeof probePartyLocation>[0]) => probePartyLocation(input)
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
 export const probePartyLocation = ({ files, file }: { readonly files: PartyFiles; readonly file: Location }) =>
   files.probe?.(file.path, file.stamp) ??
   files
