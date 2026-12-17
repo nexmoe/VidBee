@@ -4,16 +4,18 @@ title: Party identity, social accounts and media discovery
 description: How can VidBee recognize a source worth reviewing while keeping attribution, relevance, event evidence and permission separate?
 status: active
 stage: shape
-next: "Within a fixed review window, can a reader explain which work survives and predict what a withdrawal would change, even when the counts match?"
+next: "Score the two locked human reviews and the separate model controls against the frozen evidence."
 ---
 
 # Party identity, social accounts and media discovery
 
 **Which sources merit a human look, and what would each add?** An official channel may repeat familiar photographs. A publisher with no mandate to represent the Party may offer the only new recording. Either may lack permission for the review itself.
 
-Start with the [discussion brief](BRIEF.md), then [the fictional answer key](research/12-review-and-withdrawal.md) and [the reasons behind it](research/13-reconstructing-claims.md). [Benjamin’s request and replies](CAPTURE.md) define the scope. [The slug](decisions/2026-12-16-packet-name.md) is settled. All four passes returned under the conditions below. **Active, shaping.** No brief confirmation, goal, implementation, architecture or provider selection. The half-day human comparison has not run.
+Start with the [discussion brief](BRIEF.md), then [the fictional answer key](research/12-review-and-withdrawal.md) and [the reasons behind it](research/13-reconstructing-claims.md). [Benjamin’s request and replies](CAPTURE.md) define the scope. [The slug](decisions/2026-12-16-packet-name.md) is settled. All four passes returned under the conditions below. **Active, shaping.** No brief confirmation, goal, implementation, architecture or provider selection. Benjamin [requested the fictional comparison](CAPTURE.md#2026-12-16--source-review-experiment). The earlier examples serve as worked controls. Benjamin [will review two cases](decisions/2026-12-16-review-participants.md) alongside independent model controls. Keep the answer key hidden through both reviews.
 
 ## Resume here
+
+The [two-case experiment](research/14-timed-review.md) is running. The instrument and key were separated before the first forecast. The independent controls have returned. Do not expose their answers to a participant still reviewing.
 
 **Can a reviewer tell which work survived when the totals match?** In the [fictional comparison](research/12-review-and-withdrawal.md#when-two-permitted-sources-disagree), the same seven sources and fixed inventory give two different explanations. The figures are set arithmetic, with no measured human or model performance.
 
@@ -57,6 +59,7 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 11. [Evidence loss and TypeScript boundaries](research/11-source-review-boundaries.md) · A/E/F/H, nine service tests of what counts, survives and can be undone.
 12. [Fixed inventory and withdrawal replay](research/12-review-and-withdrawal.md) · F/H, seven fictional sources, four measures, graph expansion, a correction and a permission change.
 13. [Reconstructing claims](research/13-reconstructing-claims.md) · K, three accounts of the same evidence and a test for independent support.
+14. [Timed review and withdrawal experiment](research/14-timed-review.md) · New fictional cases and separate human and model evidence.
 
 ## Which comparisons are still useful?
 
@@ -137,3 +140,8 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 - 2026-12-16 — Compared the [current California text with the prospective edition](research/06-provenance-and-minimization.md#jurisdiction-and-the-authority-to-declare-a-use) and checked the purpose-change example. [Applied the three claim descriptions to a venue rename](research/13-reconstructing-claims.md#what-a-corrected-venue-label-would-change) without using the photograph as a review label.
 - 2026-12-16 — Repeated all nine service checks and reconstructed the source tables, eight change cases and [four support alternatives](research/13-reconstructing-claims.md#why-did-the-count-change) from the written examples. Reviewed the completed task records and clarified which settings were verifiable.
 - 2026-12-16 — Final review of the local copy checked 13 topic notes, 16 answers, quotation boundaries, internal links and tables. Packet checker passed with 61 documents across both roots. The code, dependency and port checks passed again, with existing diagnostics in the code check. No product or goal changes.
+- 2026-12-16 — [Benjamin requested the experiment](CAPTURE.md#2026-12-16--source-review-experiment). Reproduced the eight earlier states. Totals distinguish five, member and work sets six, and surviving supports eight. At that point the reviewer was still open.
+- 2026-12-16 — [Benjamin chose two short human reviews and separate model controls](decisions/2026-12-16-review-participants.md). The key stays hidden during the review.
+- 2026-12-16 — Fixed the [two review cases](research/14-timed-review.md), view allocation, five-minute windows and scoring before the first response.
+- 2026-12-16 — Benjamin [chose a single review receipt](decisions/2026-12-16-review-receipt.md). Delivery preference and measured results remain separate.
+- 2026-12-16 — The 11 planned model contexts and four exploratory follow-ups returned. The [protocol](research/14-timed-review.md) distinguishes their evidence from the human receipt. The isolated full test command passed.

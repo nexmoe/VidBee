@@ -1440,3 +1440,33 @@ found it
 ~~~~
 
 Editorial note. Benjamin attached the photograph with a readable local path. The attachment, identifying filename and path are excluded from the packet. This fulfilled the evidence request under the [background-only scope](decisions/2026-12-16-photograph-scope.md). The supplied filename is outside the pixel evidence.
+
+## 2026-12-16 · Source-review experiment
+
+~~~~text
+what next?
+~~~~
+
+~~~~text
+go ahead and run the experiment
+~~~~
+
+Editorial context. The second message followed a proposal for a fresh fictional inventory, two review approaches, a timed assessment and a withdrawal replay within the [existing half-day appetite](decisions/2026-12-16-review-appetite.md). No real sources or implementation were requested.
+
+## 2026-12-16 · Participants in the source review
+
+The dialog prompt precedes Benjamin’s answer.
+
+~~~~text
+Who should review the new fictional cases? The brief asks about human performance. Only a human response can measure that, and I won’t contact anyone else. I recommend two short reviews here, with the answers hidden until both are done. I can run separate blinded model controls while preparing the material.
+I’ll review two short cases here alongside the model controls (Recommended)
+~~~~
+
+## 2026-12-16 · Review receipt
+
+~~~~text
+When you finish both cases, could you paste the single VB2 receipt into the free-text field? That’s the only way the answers reach me. If the controls don’t work, I can present the cases directly in chat without revealing the key.
+I’ll paste the receipt in free text (Recommended)
+~~~~
+
+Editorial context. This selection confirms how Benjamin intends to return his measurements. It contains no trial answers.
