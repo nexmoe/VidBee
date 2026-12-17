@@ -1786,3 +1786,244 @@ go ahead and run the next experiment
 ~~~~
 
 Editorial context. This followed [the publisher choice results](research/16-publisher-choice.md#what-to-test-next). The proposed experiment asks for a first choice, then offers evidence that may contradict it. Changes in choices, avoidable repeats, lost correct choices, uncertainty and active review time are the outcomes.
+
+## 2026-12-16 · First choices set 1
+
+~~~~text
+First choices · set 1 of 2. Each band has one recording you don’t own. Each publisher has one recording. “Sessions” means it records originals, “news” covers tours and “archive” revisits past releases.
+
+Which publisher would you open first for each band? Give three letters in order. A, B, C or ? if unsure.
+
+Linen Cloud · own #54 and #58
+A label / sessions · B band / news · C magazine / archive
+
+Apricot Run · own #37 and #94
+A label / sessions · B magazine / archive · C band / news
+
+Cedar Kite · own #22 and #64
+A band / news · B label / archive · C magazine / sessions
+AAC
+
+Which publisher would you open first for each band? Give three letters in order. A, B, C or ? if unsure.
+
+Fir Avenue · own #54 and #79
+A label / news · B band / sessions · C magazine / archive
+
+Ember Park · own #58 and #95
+A label / archive · B band / sessions · C magazine / news
+
+Jade Current · own #26 and #31
+A label / archive · B band / news · C magazine / sessions
+BBC
+
+About how many seconds did you spend reading and choosing for these 6 bands? Exclude pauses and typing. Enter seconds or ? if you can’t tell.
+?
+~~~~
+
+Editorial context. The first six choices arrived together. The final question mark concerns the time estimate. All six publisher choices were explicit.
+
+## 2026-12-16 · First choices set 2
+
+~~~~text
+First choices · set 2 of 2. Each band has one recording you don’t own. Each publisher has one recording. “Sessions” means it records originals, “news” covers tours and “archive” revisits past releases.
+
+Which publisher would you open first for each band? Give three letters in order. A, B, C or ? if unsure.
+
+Hazel Cart · own #24 and #34
+A band / news · B magazine / sessions · C label / archive
+
+Ink Meadow · own #54 and #60
+A band / sessions · B magazine / archive · C label / news
+
+Drift Atlas · own #14 and #28
+A magazine / news · B band / archive · C label / sessions
+BAC
+
+Which publisher would you open first for each band? Give three letters in order. A, B, C or ? if unsure.
+
+Kelp House · own #47 and #75
+A band / archive · B magazine / sessions · C label / news
+
+Ginger Post · own #15 and #17
+A band / sessions · B magazine / news · C label / archive
+
+Beaded Sky · own #24 and #86
+A band / archive · B magazine / news · C label / sessions
+BAC
+
+About how many seconds did you spend reading and choosing for these 6 bands? Exclude pauses and typing. Enter seconds or ? if you can’t tell.
+?
+~~~~
+
+Editorial context. The remaining six choices arrived before any update was shown. No time estimate was supplied for this set.
+
+## 2026-12-16 · Second look set 1
+
+~~~~text
+Second look · set 1 of 2. Verified numbers identify the recording even if a post has a new title. A headline alone is a clue.
+
+Which publisher would you open now? You can keep or change any pick. Give three letters in order. A, B, C or ? if unsure.
+
+Linen Cloud · own #54 and #58
+A label / sessions · B band / news · C magazine / archive
+First pick A · Verified — C #58.
+
+Apricot Run · own #37 and #94
+A label / sessions · B magazine / archive · C band / news
+First pick A · Verified — B #37.
+
+Cedar Kite · own #22 and #64
+A band / news · B label / archive · C magazine / sessions
+First pick C · Verified — A #64 and B #22.
+AAC
+
+Which publisher would you open now? You can keep or change any pick. Give three letters in order. A, B, C or ? if unsure.
+
+Fir Avenue · own #54 and #79
+A label / news · B band / sessions · C magazine / archive
+First pick B · No new information.
+
+Ember Park · own #58 and #95
+A label / archive · B band / sessions · C magazine / news
+First pick B · Verified — B #95.
+
+Jade Current · own #26 and #31
+A label / archive · B band / news · C magazine / sessions
+First pick C · Verified — B #26 and C #31.
+BCA
+
+About how many seconds did you spend reading the updates and deciding again for these 6 bands? Exclude pauses and typing. Enter seconds or ? if you can’t tell.
+?
+~~~~
+
+Editorial context. All six second choices were supplied. The final question mark records unreported time. No recording check or answer key had been shown.
+
+## 2026-12-16 · Second look set 2
+
+~~~~text
+Second look · set 2 of 2. Verified numbers identify the recording even if a post has a new title. A headline alone is a clue.
+
+Which publisher would you open now? You can keep or change any pick. Give three letters in order. A, B, C or ? if unsure.
+
+Hazel Cart · own #24 and #34
+A band / news · B magazine / sessions · C label / archive
+First pick B · A says “New on this channel”.
+
+Ink Meadow · own #54 and #60
+A band / sessions · B magazine / archive · C label / news
+First pick A · Verified — C #60.
+
+Drift Atlas · own #14 and #28
+A magazine / news · B band / archive · C label / sessions
+First pick C · Verified — A #28 and B #14.
+BAC
+
+Which publisher would you open now? You can keep or change any pick. Give three letters in order. A, B, C or ? if unsure.
+
+Kelp House · own #47 and #75
+A band / archive · B magazine / sessions · C label / news
+First pick B · B says “New on this channel”.
+
+Ginger Post · own #15 and #17
+A band / sessions · B magazine / news · C label / archive
+First pick A · Verified — A #17.
+
+Beaded Sky · own #24 and #86
+A band / archive · B magazine / news · C label / sessions
+First pick C · No new information.
+BBC
+
+About how many seconds did you spend reading the updates and deciding again for these 6 bands? Exclude pauses and typing. Enter seconds or ? if you can’t tell.
+?
+~~~~
+
+Editorial context. The second set supplies six choices and no time estimate. Both rounds of publisher choices are now complete. No recording checks had been presented.
+
+## 2026-12-16 · Recording check first openings set 1
+
+~~~~text
+Recording check · first openings · set 1 of 2. Is each recording new to you? Use N for new, O for already owned, or ? if unsure. Give 3 letters in order.
+
+Linen Cloud · own #54 and #58 · A shows #54
+Apricot Run · own #37 and #94 · A shows #60
+Cedar Kite · own #22 and #64 · C shows #35
+ONN
+
+Is each recording new to you? Use N for new, O for already owned, or ? if unsure. Give 3 letters in order.
+
+Fir Avenue · own #54 and #79 · B shows #41
+Ember Park · own #58 and #95 · C shows #40
+Jade Current · own #26 and #31 · A shows #90
+NNN
+
+About how many seconds did you spend checking the recording numbers for these 6 bands? Exclude pauses and typing. Enter seconds or ? if you can’t tell.
+?
+~~~~
+
+Editorial context. The reader checked 6 recordings in the displayed order. The final question mark is a missing time estimate.
+
+## 2026-12-16 · Recording check first openings set 2
+
+~~~~text
+Recording check · first openings · set 2 of 2. Is each recording new to you? Use N for new, O for already owned, or ? if unsure. Give 3 letters in order.
+
+Hazel Cart · own #24 and #34 · B shows #97
+Ink Meadow · own #54 and #60 · A shows #19
+Drift Atlas · own #14 and #28 · C shows #79
+NNN
+
+Is each recording new to you? Use N for new, O for already owned, or ? if unsure. Give 3 letters in order.
+
+Kelp House · own #47 and #75 · B shows #47
+Ginger Post · own #15 and #17 · B shows #15
+Beaded Sky · own #24 and #86 · C shows #24
+OOO
+
+About how many seconds did you spend checking the recording numbers for these 6 bands? Exclude pauses and typing. Enter seconds or ? if you can’t tell.
+?
+~~~~
+
+Editorial context. The reader checked 6 recordings in the displayed order. The final question mark is a missing time estimate.
+
+## 2026-12-16 · Recording check second openings
+
+~~~~text
+Recording check · second openings. Is each recording new to you? Use N for new, O for already owned, or ? if unsure. Give 3 letters in order.
+
+Linen Cloud · own #54 and #58 · B shows #60
+Kelp House · own #47 and #75 · A shows #87
+Ginger Post · own #15 and #17 · C shows #62
+NNN
+
+Is each recording new to you? Use N for new, O for already owned, or ? if unsure. Give one letter.
+
+Beaded Sky · own #24 and #86 · A shows #86
+O
+
+About how many seconds did you spend checking the recording numbers for these 4 bands? Exclude pauses and typing. Enter seconds or ? if you can’t tell.
+O
+~~~~
+
+Editorial context. The four classifications are N, N, N and O. The separate time field contains the letter O. It is preserved as supplied and left unmeasured. No zero-second duration is inferred.
+
+## 2026-12-16 · Resume during the final recording check
+
+~~~~text
+Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.
+~~~~
+
+Editorial context. Seven response messages were on file. The original question about the third opening was still pending. No answer was assumed, no question was resent and no control had run. The isolated repository suite had already finished successfully.
+
+## 2026-12-16 · Recording check third openings
+
+~~~~text
+Recording check · third openings. Is each recording new to you? Use N for new, O for already owned, or ? if unsure. Give one letter.
+
+Beaded Sky · own #24 and #86 · B shows #63
+O
+
+About how many seconds did you spend checking the recording numbers for this band? Exclude pauses and typing. Enter seconds or ? if you can’t tell.
+?
+~~~~
+
+Editorial context. Benjamin marked the third opening as already owned. The separate question mark gives no duration. This exhausts the three publishers and closes the human review. The response stands as submitted. No score was shown before closure.

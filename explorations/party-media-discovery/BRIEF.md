@@ -1,12 +1,12 @@
 ---
 type: Brief
 title: Which source is worth a reviewer’s time?
-description: Two fictional studies tested which publisher to inspect, which recordings count, and how the evidence changes after a correction or withdrawal.
+description: Three fictional studies tested which publisher to inspect, which recordings count, and how the evidence changes after a correction or withdrawal.
 ---
 
 # Which source is worth a reviewer’s time?
 
-**Discussion draft.** Benjamin settled the research question, counting rules and appetite linked below. The two fictional studies are complete. The next comparison remains a proposal. There is no brief confirmation, goal, implementation slice or authority to use live material.
+**Discussion draft.** Benjamin settled the research question, counting rules and appetite linked below. Three fictional studies are complete. The next comparison remains a proposal. There is no brief confirmation, goal, implementation slice or authority to use live material.
 
 ## Problem
 
@@ -28,7 +28,9 @@ VidBee can associate an entire post with a Party and still require an independen
 
 **Review time remains open.** The reader’s choices project to 15 publisher inspections across nine bands, compared with 18 for random order. If each opening took 30 seconds, 90 extra seconds spent deciding or checking the clues would consume the entire expected saving. [The calculation](research/16-publisher-choice.md#how-much-review-effort-could-change) uses a random fallback after a miss or abstention. The reader supplied no durations and did not actually inspect any publisher.
 
-**Next comparison.** [Will a reader follow a permitted recording number when it rules out the first choice?](research/16-publisher-choice.md#what-to-test-next) Record a choice before revealing the clue. Use fresh cases that rule out the preferred publisher, rule out a different one or simply allow a second look. Check for both avoided duplicates and lost correct choices. Measure active time separately for deciding, checking the clue and finding the work.
+**Second look.** The reader improved from six to eight first-choice hits across 12 fictional bands and recognized 11 works in 17 actual chat checks. A single number that ruled out the initial publisher caused two switches, one to the missing recording and one to a different duplicate. Both numbers resolved the possible source in the closed inventory. All ten model controls completed. The model abstained in all 12 presentations where a single number ruled out the provisional pick. It chose correctly in 22 of 24 presentations with both familiar numbers. [Second-look study](research/18-second-look.md) · [Case and run records](research/19-second-look-evidence.md)
+
+**Next comparison.** Test whether acquiring and verifying an early work identifier repays its cost when the clue can be missing or uncertain. Measure acquisition, deliberation and inspection under a shared budget. Include new works incorrectly skipped and compare against keeping feasible picks while skipping only proven duplicates. [Proposed test](research/18-second-look.md#what-to-test-next)
 
 Before member review, record what the available, authorized information suggests about [control and representation](decisions/2026-12-16-account-evaluation-roles.md), each for its own period, with an unresolved option. Record separately which sources look likely to repay [human review](decisions/2026-12-16-review-question.md) and why. Keep the later answer key hidden. If the reader has seen the published example, use a fresh fictional equivalent or describe the exercise as a rehearsal. A second reading of identical examples confounds learning with the value of more evidence.
 
@@ -64,4 +66,4 @@ This is an evidence map for discussion. A goal slug and first implementation sli
 | What does a source actually assert and permit? | [02](research/02-attribution-and-collisions.md), [04](research/04-access-and-rights.md), [05](research/05-source-landscape.md), [06](research/06-provenance-and-minimization.md) and [07](research/07-claims-and-vocabularies.md). |
 | Which copies, events and visual tasks can wait? | [03](research/03-media-equivalence.md), [08](research/08-model-economics.md), [09](research/09-scene-text-and-events.md) and [10](research/10-visual-evaluation.md). They require other labels, permissions or costs. |
 | Can a reader explain the difference under a clock? | [12](research/12-review-and-withdrawal.md) and [13](research/13-reconstructing-claims.md) supply worked controls. [14](research/14-timed-review.md) reports the untimed human responses and model controls. [15](research/15-review-evidence.md) gives the key and the alternative histories. A timed comparison with fresh cases and independent readers remains **NET-NEW**. |
-| Which evidence helps select a publisher? | [16](research/16-publisher-choice.md) compares choices, abstentions and expected inspections. [17](research/17-publisher-choice-evidence.md) provides the inventories and all responses. Human performance under contradictory clues and measured time remain **NET-NEW**. |
+| Which evidence helps select a publisher? | [16](research/16-publisher-choice.md) compares choices, abstentions and expected inspections. [17](research/17-publisher-choice-evidence.md) provides the inventories and all responses. [18](research/18-second-look.md) reports the human response to contradictory clues and [19](research/19-second-look-evidence.md) records the evidence. Timed review with uncertain identifiers remains **NET-NEW**. |

@@ -4,24 +4,22 @@ title: Party identity, social accounts and media discovery
 description: How can VidBee recognize a source worth reviewing while keeping attribution, relevance, event evidence and permission separate?
 status: active
 stage: shape
-next: "Collect first and second choices, then check the selected recordings and run the matched controls. Keep the answer key hidden until the human review closes."
+next: "Test whether early work identifiers repay the effort to obtain and check them when coverage and certainty vary."
 ---
 
 # Party identity, social accounts and media discovery
 
 **Which sources merit a human look, and what would each add?** An official channel may repeat familiar photographs. A publisher with no mandate to represent the Party may offer the only new recording. Either may lack permission for the review itself.
 
-**Active, shaping.** Start with the [publisher-choice findings](research/16-publisher-choice.md), [inventories and answers](research/17-publisher-choice-evidence.md) and [discussion brief](BRIEF.md). [Benjamin’s request and replies](CAPTURE.md) define the scope. [The slug](decisions/2026-12-16-packet-name.md) is settled. All four research passes and both fictional reviews are complete. No brief confirmation, goal, product change, architecture or provider selection.
+**Active, shaping.** Start with the [publisher-choice findings](research/16-publisher-choice.md), [inventories and answers](research/17-publisher-choice-evidence.md) and [discussion brief](BRIEF.md). [Benjamin’s request and replies](CAPTURE.md) define the scope. [The slug](decisions/2026-12-16-packet-name.md) is settled. All four research passes and three fictional studies are complete. No brief confirmation, goal, product change, architecture or provider selection.
 
 ## Resume here
 
-**In progress.** Benjamin [requested the second look experiment](CAPTURE.md#2026-12-16--second-look-experiment). The [protocol](research/18-second-look.md) fixes the fictional inventory and the method of choosing a truthful update before any participant answers. The earlier findings below explain why this question remains open.
+The second-look study is complete. After seeing updates, Benjamin went from six to eight correct first picks across 12 bands. One familiar number moved him away from the initial duplicate in two cases. One switch found the new recording and the other opened a different duplicate. He kept all six initially correct picks. In 17 fictional openings, he identified 11 of the 12 new recordings. [Second-look results](research/18-second-look.md) · [Inventories, exact responses and model runs](research/19-second-look-evidence.md)
 
-**Which publisher would be worth opening first?** In the [latest experiment](research/16-publisher-choice.md#the-nine-human-choices), Benjamin declined to guess in all three cases with only account roles. When editorial purpose was visible he chose the session producer six times. Four choices found a new recording and two repeated an old one. None of his three listings required a choice between trusting the description and ruling out an identified duplicate.
+Across ten matched model runs, a number ruling out the provisional publisher drew 12 abstentions in 12 presentations. Showing both familiar numbers produced 22 correct picks in 24 presentations. The two other responses came from one run that abstained throughout. Projected inspection effort fell from 21 to 17 openings, assuming correct recognition and random fallback. Active time and actual savings are unknown.
 
-[The model controls](research/16-publisher-choice.md#where-the-extra-hits-came-from) tested all 27 fictional bands in each view, twice. With complete recording numbers the model went from 6 to 18 first-choice hits in 18 presentations. With one or no numbers the combined result stayed at 14 of 36. The complete listings explain all 12 net gains. [An additional check](research/17-publisher-choice-evidence.md#how-many-numbers-settle-the-choice) shows that a single verified unfamiliar number or two familiar numbers suffice under the stated rules. Under the [assumed search costs](research/16-publisher-choice.md#how-much-review-effort-could-change), Benjamin’s choices imply three fewer publisher inspections than a random order across nine bands. Active time was unmeasured.
-
-**Next question.** [Will a reviewer act on a number that rules out the preferred publisher?](research/16-publisher-choice.md#what-to-test-next) Compare those cases with ones that rule out a different account or add no information. A [separate calculation](research/16-publisher-choice.md#what-a-simple-rule-could-do) found that which duplicate number was shown changed the result of a simple rule.
+**Next question.** Under a fixed review budget, when does checking an early work identifier help if it can be missing, uncertain, or apply to only one part of a publication? Compare useful works found and incorrectly skipped. [Proposed comparison](research/18-second-look.md#what-to-test-next)
 
 ## Earlier evidence on corrections and withdrawal
 
@@ -80,6 +78,8 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 17. [Publisher inventories and control answers](research/17-publisher-choice-evidence.md) · All 27 bands, the key, 18 model runs, order changes and instructions for checking the results.
 18. [Reconsidering the first choice](research/18-second-look.md) · F/I, a paired review with new evidence, a second look without new information and a check of the chosen recordings.
 
+19. [Second-look inventories and responses](research/19-second-look-evidence.md) · Twelve inventories, all chat responses, fallback paths, model prompts and answers.
+
 ## Which comparisons are still useful?
 
 | Test worth keeping | What would change the conclusion? |
@@ -93,7 +93,7 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 
 ## Open questions and dependencies
 
-1. **Next investigation.** [Can a contradicting number prevent a duplicate at an acceptable review cost?](research/16-publisher-choice.md#what-to-test-next) Test a new set of fictional cases. The single reader’s existing listing cases all left the original producer plausible. Time spent deliberating or obtaining the clue could absorb the projected savings.
+1. **Next investigation.** [Do early identifiers repay the effort when coverage and certainty vary?](research/18-second-look.md#what-to-test-next) Compare under a fixed review budget and measure the risk of skipping a new work.
 2. **Event attribution is still open.** Benjamin [supplied the photograph](CAPTURE.md#2026-12-16--photograph-received) for [local background review](decisions/2026-12-16-photograph-scope.md). [All seven readings were checked](research/09-scene-text-and-events.md#what-the-supplied-photograph-supports). The repeated script and the upper graphic give brand leads. [Two listings repeat a promoter’s wording](research/09-scene-text-and-events.md#which-event-would-a-text-search-find), while a later rename explains the two venue labels. A dated record linking this exact design to a particular event and independently sourced evidence of occurrence are missing. The photo supplies no Party attribution or human-review labels. No further input is needed for this handoff.
 3. **Before any real-source comparison.** Identify a provider, operation, applicable terms, purpose, subject permissions and deletion obligations. Four vendors’ archived terms, Meta’s login-specific coverage and the completeness of current listings need fresh evidence. No rights determination here. Practitioner coverage is also limited by the missing X search.
 4. **Before expanding the scope.** First establish which cost or error matters when greater coverage brings more review time or false associations. Only then consider a named, separately authorized source and intended use. Any visual study needs its own consent, target definition, evaluation and retention decisions. These future choices are deferred because the present exercise measures none of their real trade-offs. There is no request to graduate.
@@ -181,3 +181,5 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 - 2026-12-16 — After [practice](CAPTURE.md#2026-12-16--publisher-choice-practice), Benjamin answered three rounds in chat. The [last reply](CAPTURE.md#2026-12-16--publisher-choice-round-3) closed the human review before the first model run. The nine answers include three abstentions and no durations.
 - 2026-12-16 — All [18 controls](research/17-publisher-choice-evidence.md#control-record) returned. Compared the same inventories under three views and two orders. Checked all 512 ways of showing one familiar number per partial listing and all 216 subsets of visible numbers across the 27 cases. Updated the [brief](BRIEF.md#sketch) with the limit of the human comparison and the next question.
 - 2026-12-16 — [Benjamin requested the follow-up](CAPTURE.md#2026-12-16--second-look-experiment). Fixed the [second look protocol](research/18-second-look.md), 12 new inventories, adaptive disclosures and ten control prompts before collecting choices.
+
+- 2026-12-16 — Completed the [second-look study](research/18-second-look.md). Reconstructed eight chat responses, 17 openings and 108 answers from ten model runs. Isolated code, dependency, port and full test checks passed, with five real-browser cases skipped because the host uses Chromium 159 and the fixtures require 157. All 31 Turbo tasks ran uncached.
