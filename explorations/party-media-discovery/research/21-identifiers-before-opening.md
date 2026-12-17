@@ -39,13 +39,29 @@ Completeness is decided two ways.
 - The Instagram inventory compares sorted asset identifiers. A post whose assets changed loses its downloaded mark even when the count is unchanged ([merge](../../../packages/downloader-core/src/instagram-profile.ts#L136)).
 - The Party projection compares counts. The other mapped sites supply only `images + videos` as the expected number ([driver](../../../apps/desktop/src/main/lib/parties/PartySources.driver.ts#L222)), and `coverage` becomes `saved` once the saved count reaches it.
 
-Read from the SQL, a post that replaces one asset and keeps its count would stay `saved` in the Party view while one current member was never fetched. This is the “verified” clue failing in the same direction as the Pear Cart excerpt, at a smaller scale. It was read from the code and was not reproduced in a test. How often publishers swap an asset in place is unknown.
+Read from the SQL, a post that replaces one asset and keeps its count would stay `saved` in the Party view while one current member was never fetched. This is the “verified” clue failing in the same direction as the Pear Cart excerpt, at a smaller scale. How often publishers swap an asset in place is unknown.
+
+### Reproduced with synthetic rows
+
+On 2026-12-17 a temporary case in `apps/desktop/test/parties/PartyStore.spec.mjs` exercised the store at `12706dfc` through its own fixture: a fictional post `stage` with two expected members, A and B, both saved. Each step re-imported the listing or ingested one synthetic file, then read the mapped page and the missing-post view. The case was removed after the run and no test or application code changed.
+
+| Step | Saved | Expected | Coverage | In the missing-post view |
+| --- | ---: | ---: | --- | --- |
+| A and B saved | 2 | 2 | `saved` | no |
+| Listing re-imported after B was swapped for D, count unchanged | 2 | 2 | `saved` | no |
+| D ingested as well | 3 | 2 | `saved` | no |
+| Listing now expects 3 | 3 | 3 | `saved` | no |
+| Listing now expects 4 | 3 | 4 | `partial` | yes |
+
+The gap is real at the store. After the swap, the page stays `saved` with D never fetched. The store cannot tell, because [`SourcePost`](../../../apps/desktop/src/shared/PartySources.model.ts#L72) carries a count and no member identifiers. Two further effects follow from the same cause. A withdrawn member keeps counting, so the saved total can exceed the expected one. That surplus then hides a later addition: at the fourth step the listing has three members, the store holds three files, and one of the three is the withdrawn B.
+
+The steps are synthetic rows through the store interface. They show what the Party view reports for these inputs. They do not show that any site’s mapper emits such a listing, and the Instagram download inventory, which compares asset identifiers, was not part of the run.
 
 ## What this settles and what it leaves
 
 - Within one account, an early identifier costs nothing extra and the existing missing-post view is the conservative one. Collection does not use it to skip anything. No further fictional review is needed to justify it.
 - Across accounts and sites, no early work identifier exists. Whether one could be obtained cheaply (a thumbnail digest from the listing, a shared upstream identifier, a caption fingerprint) is a question about real listings. It needs a named source, its terms and Benjamin’s permission, which this exploration’s [no-gos](../BRIEF.md#no-gos) exclude.
-- The same-count substitution gap is a candidate code question. It can be tested with synthetic rows against the existing service checks in [11](11-source-review-boundaries.md).
+- The same-count substitution gap is [reproduced at the store](#reproduced-with-synthetic-rows). Closing it would mean carrying member identifiers into the mapped post, which is a product decision outside this parked exploration.
 
 ## Limits
 
