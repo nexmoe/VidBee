@@ -2,6 +2,7 @@
 //                                  --sha256 <app.asar hash> --scratch <lane scratch>
 // Fixture-only: node packaged-parties.mjs --fixture-only --scratch <lane scratch>
 // Add --curation for the two-launch synthetic still review and native export.
+// Add --pilot to exercise isolated folder intake, review, restart and reporting.
 // Add --measure for the 100,000-item rendering fixture. --measure --soak
 // extends the original 240 visits to 1,000 with history held fixed after 60.
 import assert from 'node:assert/strict'
@@ -35,7 +36,7 @@ const ownNamespaces = async (pid) =>
 async function runWorker() {
   const owned = await verifyWorker({ run: option('--run'), identity: option('--identity') })
   const variant = option('--journey')
-  assert(['index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart'].includes(variant))
+  assert(['index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
   const root = path.join(path.dirname(owned.run), variant === 'negative' ? 'negative' : 'main')
   const fixture = JSON.parse(await fs.readFile(path.join(root, 'fixture.json'), 'utf8'))
   assert.equal(fixture.root, root)
@@ -85,7 +86,25 @@ async function runParent() {
   }
   const main = await createFixture(work, 'main', encode)
   const curation = args.includes('--curation')
-  if (curation) assert(!['--measure', '--social', '--localized'].some(flag => args.includes(flag)))
+  const pilot = args.includes('--pilot')
+  if (curation || pilot) {
+    assert(!(curation && pilot) && !['--measure', '--social', '--localized'].some(flag => args.includes(flag)))
+  }
+  const runPilot = async (action, ...parameters) => {
+    const result = await captureOwned('bwrap', containedLaunch(work, [
+      process.execPath, '--import', 'tsx', 'scripts/desktop-foundation/packaged-parties-pilot.mjs',
+      action, work, ...parameters
+    ], [], { privateTmp: true }), { env: { PATH: '/usr/bin:/bin', LANG: 'C', TMPDIR: work } })
+    assert.equal(result.code, 0, result.error?.message ?? result.stderr)
+    return result.stdout.trim()
+  }
+  let pilotDirectory
+  if (pilot) {
+    const { createReviewStills } = await import('./packaged-parties-curation-fixture.mjs')
+    await createReviewStills(work, main, encode, ['D', 'E', 'X'])
+    pilotDirectory = await runPilot('seed')
+    assert.match(pilotDirectory, /^vidbee-curation-pilot-[a-zA-Z0-9]{6}$/)
+  }
   const reviewSeed = curation
     ? await (await import('./packaged-parties-curation-fixture.mjs')).createCurationSeed(work, main, encode)
     : undefined
@@ -124,7 +143,9 @@ async function runParent() {
   assert(!args.includes('--soak') || args.includes('--measure'), 'Use --soak with --measure')
   assert(!args.includes('--heaps') || args.includes('--soak'), 'Use --heaps with --measure --soak')
   await io.writeFile(path.join(work, 'synthetic-gallery'), offlineGallery, {mode:0o700})
-  const journeys = curation
+  const journeys = pilot
+    ? [['pilot', main, ''], ['pilot-restart', main, '']]
+    : curation
     ? [['curation', main, reviewSeed], ['curation-restart', main, '']]
     : args.includes('--measure')
     ? [['measure', main, main.seed]] : args.includes('--social') ? [social] :
@@ -140,15 +161,17 @@ async function runParent() {
     for (const [variant, fixture, seed] of journeys) {
       await verify()
       const run = path.join(work, variant === 'negative' ? 'incomplete' : variant)
+      const prior = variant === 'pilot' ? pilotDirectory :
+        variant === 'pilot-restart' ? 'pilot' : variant === 'curation-restart' ? 'curation' : null
       const setup = path.join(work, `${variant}-setup.sh`)
       await io.writeFile(setup, `mount -o remount,bind,ro "$(readlink -f /etc/resolv.conf)"
 mount -o remount,bind,ro /etc/nsswitch.conf
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 TZ=UTC
 cd ${quote(run)}
-${variant === 'curation-restart' ? `# Move the closed profile within this private mount. Copying would simulate a restore.
-test -d ../curation/userdata && test ! -L ../curation/userdata || exit 1
+${prior ? `# Move the closed profile within this private mount. Copying would simulate a restore.
+test -d ../${prior}/userdata && test ! -L ../${prior}/userdata || exit 1
 rmdir userdata
-mv -T ../curation/userdata userdata` : ''}
+mv -T ../${prior}/userdata userdata` : ''}
 ${variant === 'social' ? 'export GALLERY_DL_PATH=' + quote(path.join(work, 'synthetic-gallery')) : ''}
 ${variant === 'measure' ? quote(process.execPath) + ' ' + quote(path.join(checkout, 'scripts/desktop-foundation/packaged-parties-measure.mjs')) + ' --synthetic --schema-current' : ''}
 Xvfb -displayfd 1 -screen 0 2400x1080x24 -nolisten tcp > display-number 2> display.log &
@@ -211,6 +234,7 @@ export DISPLAY=":$(cat display-number)"
       await verifyOriginals(fixture, io.readFile)
       await verify()
     }
+    if (pilot) await runPilot('verify', pilotDirectory)
     await io.writeFile(path.join(work, 'passed.json'), JSON.stringify({
       sha256, build, node: process.version, timezone: 'UTC', journeys: journeys.map(([name]) => name)
     }, null, 2))

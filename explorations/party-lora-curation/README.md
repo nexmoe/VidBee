@@ -4,7 +4,7 @@ title: From a party’s social map to a character LoRA dataset
 description: Which evidence, selection rules and trainer contracts yield a reviewable character dataset while preserving the social map?
 status: graduated
 stage: graduated
-next: "Use the completed still-export goal as the baseline for any future video or evaluation work."
+next: "When Benjamin supplies the authorized sample, prepare unjudged stills and measure the isolated review with the batch worksheet."
 ---
 
 # From a party’s social map to a character LoRA dataset
@@ -36,6 +36,9 @@ The [confirmed brief](BRIEF.md) graduated into [party-lora-still-export](../../g
 - [Resume one saved draft per party in a separate local store](decisions/2026-12-16-draft-lifetime.md).
 - [Confirm permitted use once for the exact selection and both profiles](decisions/2026-12-16-permitted-use.md).
 - [Benjamin confirmed the scope of the first goal](decisions/2026-12-16-brief-confirmation.md).
+- [Use a separate folder and judge appearances before the pilot](decisions/2026-12-16-pilot-input.md).
+- [Record effort and caption corrections on a local worksheet per batch](decisions/2026-12-16-pilot-effort.md).
+- [Provide a private empty folder for the pilot](decisions/2026-12-16-pilot-handoff.md).
 
 ## Review and stopping point
 
@@ -122,3 +125,6 @@ ec473391f285  VidBee/apps/desktop/src/shared/Parties.model.ts
 - 2026-12-16 — At [Benjamin’s request](CAPTURE.md#graduation-request), graduated the exploration and created [party-lora-still-export](../../goals/party-lora-still-export/SPEC.md). Implementation remains on hold.
 - 2026-12-16 — Benjamin [started the first goal](CAPTURE.md#implementation-request). The exploration remains graduated.
 - 2026-12-16 — The still-export goal [passed local verification](../../goals/party-lora-still-export/history/2026-12-16-verification.md). Both [pinned readers](../../goals/party-lora-still-export/history/2026-12-16-readers.md#application-export-verification) consumed the same approved synthetic examples.
+- 2026-12-16 — Benjamin opened [the curation pilot](../../goals/party-lora-curation-pilot/SPEC.md) after [packaged acceptance](../../goals/party-lora-packaged-acceptance/SPEC.md) and chose a [separate folder for one person](decisions/2026-12-16-pilot-input.md).
+- 2026-12-16 — Benjamin chose a [local batch worksheet](decisions/2026-12-16-pilot-effort.md) for review effort, skips and corrections.
+- 2026-12-16 — The packaged folder rehearsal passed both launches. Benjamin chose an [empty private intake folder](decisions/2026-12-16-pilot-handoff.md) for the later real sample.

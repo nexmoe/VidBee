@@ -28,17 +28,7 @@ export function graphDigest(db) {
     db.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all())))
 }
 
-export async function createCurationSeed(work, main, encode) {
-  const { tsImport } = await import('tsx/esm/api')
-  const schema = await tsImport('../../apps/desktop/src/main/lib/parties/PartySchema.ts', import.meta.url)
-  const { physicalStamp } = await tsImport('../../apps/desktop/src/main/lib/parties/PartyFilesNode.ts', import.meta.url)
-  const seed = path.join(work, 'curation-seed')
-  // The general fixture has saved profiles that would discover additional
-  // accounts on startup. This journey owns the entire input graph.
-  await fs.mkdir(seed, { mode: 0o700 })
-  for (const name of ['config.json', 'ai.json']) {
-    await fs.copyFile(path.join(main.seed, name), path.join(seed, name), fs.constants.COPYFILE_EXCL)
-  }
+export async function createReviewStills(work, main, encode, smallIds) {
   const media = path.join(work, 'stills')
   await fs.mkdir(media, { mode: 0o700 })
   const file = id => path.join(media, id + '.png')
@@ -56,10 +46,25 @@ export async function createCurationSeed(work, main, encode) {
   await fs.writeFile(file('B'), a, { flag: 'wx' })
   await fs.writeFile(file('G'), copyWithComment(a, 'repost'), { flag: 'wx' })
   const small = await fs.readFile(path.join(main.media, 'Z-unrelated.png'))
-  const other = ['D', 'E', 'excluded', 'other']
-  for (const id of [...extras, ...other]) {
+  for (const id of smallIds) {
     await fs.writeFile(file(id), copyWithComment(small, id), { flag: 'wx' })
   }
+  return file
+}
+
+export async function createCurationSeed(work, main, encode) {
+  const { tsImport } = await import('tsx/esm/api')
+  const schema = await tsImport('../../apps/desktop/src/main/lib/parties/PartySchema.ts', import.meta.url)
+  const { physicalStamp } = await tsImport('../../apps/desktop/src/main/lib/parties/PartyFilesNode.ts', import.meta.url)
+  const seed = path.join(work, 'curation-seed')
+  // The general fixture has saved profiles that would discover additional
+  // accounts on startup. This journey owns the entire input graph.
+  await fs.mkdir(seed, { mode: 0o700 })
+  for (const name of ['config.json', 'ai.json']) {
+    await fs.copyFile(path.join(main.seed, name), path.join(seed, name), fs.constants.COPYFILE_EXCL)
+  }
+  const other = ['D', 'E', 'excluded', 'other']
+  const file = await createReviewStills(work, main, encode, [...extras, ...other])
   const db = new DatabaseSync(path.join(seed, 'parties.db'))
   try {
     db.exec('PRAGMA foreign_keys=ON; BEGIN')

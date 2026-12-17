@@ -83,15 +83,30 @@ async function checkExport(target, draft) {
 
 export async function curationJourney(u, observer, owned, { readDb, party, queue, until, locale, variant }) {
   const c = locale.curation
-  const restart = variant === 'curation-restart'
+  const pilot = variant === 'pilot' || variant === 'pilot-restart'
+  const restart = variant.endsWith('-restart')
+  // The folder pilot names copied files in order and allocates one item per distinct hash.
+  const pilotItems = { A: 'item-1', C: 'item-2', F: 'item-5', G: 'item-6', X: 'item-7' }
+  const item = id => pilot ? pilotItems[id] : id
+  const filename = id => pilot ? 'still-000' + ('ABCDEFGX'.indexOf(id) + 1) + '.png' : id + '.png'
+  const expected = pilot ? Object.values(pilotItems) : candidates
+  const skipped = pilot ? 'X' : lastCandidate
+  const checkEvidence = async () => {
+    if (!pilot) return checkGraph(owned, readDb)
+    // The closed-profile report checks the graph seal and all file hashes after restart.
+    const graph = readDb(owned, 'parties.db', db => graphDigest(db))
+    assert.equal(graph, initialGraph)
+    return { graph }
+  }
+  const initialGraph = pilot ? readDb(owned, 'parties.db', db => graphDigest(db)) : undefined
   const root = path.join(owned.run, 'userdata')
-  const draft = () => read(path.join(root, 'party-curation', digest('P') + '.json'))
+  const draft = () => read(path.join(root, 'party-curation', digest(pilot ? 'pilot' : 'P') + '.json'))
   const originalQueue = queue(owned)
-  const stats = { variant, candidates: candidates.length, previews: [] }
+  const stats = { variant, candidates: expected.length, previews: [] }
   const heap = async () => (await u.cdp.send('Runtime.getHeapUsage')).usedSize
-  await party(u, subject)
+  await party(u, pilot ? 'Pilot subject' : subject)
   await u.first('.party-gallery .party-tile')
-  await checkGraph(owned, readDb)
+  await checkEvidence()
   stats.heapBefore = await heap()
   await u.evaluate(() => {
     const state = { frames: 0, maxGap: 0 }
@@ -111,21 +126,21 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
     frame()
   })
   const click = label => u.click(label, { scope: dialog })
-  const ready = async id => until('decoded preview for ' + id, () => u.evaluate(id => {
+  const ready = async id => until('decoded preview for ' + id, () => u.evaluate(name => {
     const img = document.querySelector('.party-review-image img')
-    return img?.alt === id + '.png' && img.complete && img.naturalWidth > 0
-  }, id))
+    return img?.alt === name && img.complete && img.naturalWidth > 0
+  }, filename(id)))
   const openAt = performance.now()
   await u.click(c.title, { scope: '.party-page' })
   await u.first(picker)
   await ready('A')
   stats.openToFirstPreviewMs = performance.now() - openAt
-  assert.deepEqual(await u.evaluate(sel => Array.from(document.querySelector(sel).options, o => o.value), picker), candidates)
-  await u.expectText(dialog, '/A.png')
-  await u.expectText(dialog, '/B.png')
+  assert.deepEqual(await u.evaluate(sel => Array.from(document.querySelector(sel).options, o => o.value), picker), expected)
+  await u.expectText(dialog, '/' + filename('A'))
+  await u.expectText(dialog, '/' + filename('B'))
   const select = async id => {
     const start = performance.now()
-    await u.select(picker, id)
+    await u.select(picker, item(id))
     await ready(id)
     stats.previews.push({ id, ms: performance.now() - start })
   }
@@ -134,7 +149,7 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
     await until(id + ' saved as ' + action, () => u.evaluate((selector, id, label) => {
       const e = document.querySelector(selector)
       return e && !e.matches(':disabled') && e.value === id && e.selectedOptions[0].textContent.includes(label)
-    }, picker, id, c[action]))
+    }, picker, item(id), c[action]))
     await ready(id)
   }
   const fillTraining = async id => {
@@ -166,9 +181,9 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
     assert(box.left >= 0 && box.right <= width && box.overflow <= 1, JSON.stringify(box))
   }
   if (!restart) {
-    await select(lastCandidate)
+    await select(skipped)
     await u.expectText(dialog, c.quality)
-    await save(lastCandidate, 'skip')
+    await save(skipped, 'skip')
     await select('A')
     await fillTraining('A')
     await u.expectText(dialog, c.warning)
@@ -178,9 +193,13 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
     await select('F')
     await save('F', 'evaluate')
     await select('C')
-    await u.expectText(dialog, c.group)
-    await u.select('.party-review-grid section:first-child select', 'A')
-    await u.first('img.party-review-reference[alt="A.png"]')
+    if (pilot) {
+      assert(!(await u.text(dialog)).includes(c.group))
+    } else {
+      await u.expectText(dialog, c.group)
+      await u.select('.party-review-grid section:first-child select', 'A')
+      await u.first('img.party-review-reference[alt="A.png"]')
+    }
     await u.expectText(dialog, '2048 × 1024')
     await u.field(right, '50')
     await u.expectText(dialog, '1024 × 1024')
@@ -195,11 +214,11 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
     assert.deepEqual(saved.receipts, [])
     await record(path.join(owned.run, 'saved.json'), saved)
   } else {
-    const saved = await read(path.join(owned.run, '../curation/saved.json'))
+    const saved = await read(path.join(owned.run, '..', pilot ? 'pilot' : 'curation', 'saved.json'))
     assert.deepEqual(await draft(), saved, 'Restart lost the saved reviews')
-    for (const [id, action] of [['A', 'train'], ['C', 'train'], ['F', 'evaluate'], ['G', 'review'], [lastCandidate, 'skip']]) {
+    for (const [id, action] of [['A', 'train'], ['C', 'train'], ['F', 'evaluate'], ['G', 'review'], [skipped, 'skip']]) {
       assert(await u.evaluate((selector, id, label) => Array.from(document.querySelector(selector).options)
-        .some(o => o.value === id && o.textContent.includes(label)), picker, id, c[action]))
+        .some(o => o.value === id && o.textContent.includes(label)), picker, item(id), c[action]))
     }
     await select('C')
     assert.equal(await u.evaluate(sel => document.querySelector(sel).value, right), '50')
@@ -207,15 +226,23 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
     await u.expectText(dialog, '1024 × 1024')
     await u.expectText(dialog, c.confirm)
     assert.equal(await u.count(dialog, 'button:disabled', c.export), 1)
-    const target = path.join(owned.run, 'home', 'still-pair')
-    await u.click(null, { selector: dialog + ' input[type=checkbox]' })
-    await u.screenshot('confirmation')
-    await click(c.export)
-    await saveDialog(owned, until, target)
-    await u.expectText(dialog, target)
-    await checkExport(target, await draft())
-    await u.evaluate(selector => document.querySelector(selector).lastElementChild.scrollIntoView({ block: 'end' }), dialog + ' > fieldset')
-    await u.screenshot('receipt')
+    if (pilot) {
+      await u.expectText(dialog, c.train + ' · 2 / 5')
+      assert(!(await u.text(dialog)).includes(c.warning))
+      assert.equal(await u.evaluate(selector => document.querySelector(selector).checked,
+        dialog + ' input[type=checkbox]'), false)
+      await u.screenshot('resumed')
+    } else {
+      const target = path.join(owned.run, 'home', 'still-pair')
+      await u.click(null, { selector: dialog + ' input[type=checkbox]' })
+      await u.screenshot('confirmation')
+      await click(c.export)
+      await saveDialog(owned, until, target)
+      await u.expectText(dialog, target)
+      await checkExport(target, await draft())
+      await u.evaluate(selector => document.querySelector(selector).lastElementChild.scrollIntoView({ block: 'end' }), dialog + ' > fieldset')
+      await u.screenshot('receipt')
+    }
   }
   stats.heapAfter = await heap()
   stats.frames = await u.view('window.finishCurationTiming()')
@@ -223,5 +250,5 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
   const audit = await observer.read()
   observer.check(audit)
   for (const method of ['Parties.Curate', 'Parties.PreviewCrop']) assert(audit.methods.includes(method), method)
-  await record(path.join(owned.run, 'curation.json'), { ...stats, ...await checkGraph(owned, readDb) })
+  await record(path.join(owned.run, 'curation.json'), { ...stats, ...await checkEvidence() })
 }

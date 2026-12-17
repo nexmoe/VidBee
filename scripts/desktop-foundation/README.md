@@ -352,6 +352,32 @@ test -f "$WORK/passed.json" &&
     "$WORK/curation-restart/home/still-pair"
 ```
 
+### Folder pilot
+
+Use the same pinned Node version, candidate and private lane as the still
+curation check above. The pilot journey always generates its own eight PNGs.
+There is no option to point the automated runner at an operator's library.
+
+```bash
+node "$runner" --pilot --fixture-only --scratch "$LANE"
+node "$runner" --pilot "${candidate[@]}"
+```
+
+The fixture-only command exercises intake and seeds explicit synthetic
+verdicts. The full run moves the same disposable profile through two offline
+desktop processes. It checks the picker, saves the decisions, verifies them
+after restart and quits with permission unchecked. The last step moves the
+closed profile back to the original pilot workspace, checks source hashes and
+the graph, then compares the report with the expected decisions. It checks
+both an empty worksheet and a synthetic tally. Require exit code zero,
+`passed.json` listing `pilot` and `pilot-restart`, and `pilot-report.json`.
+No trainer export is part of this rehearsal.
+
+The [operator protocol](../../goals/party-lora-curation-pilot/history/2026-12-16-intake.md)
+keeps a real sample and its manual worksheet separate. Never substitute real
+photographs in the scripted journey. It records screenshots and sets fixture
+verdicts automatically.
+
 ### Foundation comparisons and scale
 
 The foundation comparison with `--parties` requires exactly 27 insertions of
