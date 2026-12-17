@@ -93,7 +93,8 @@ describe('Desktop social MCP boundaries', () => {
       'https://www.redgifs.com/users/test',
       'https://www.threads.net/@test',
       'https://www.pinterest.com/test',
-      'https://www.snapchat.com/add/test'
+      'https://www.snapchat.com/add/test',
+      'https://www.linkedin.com/in/test-member/'
     ]) {
       await invoke('map_social_profile', { url, category: 'posts' })
       expect(engine.mapSocialProfile).toHaveBeenLastCalledWith(url, 'posts')

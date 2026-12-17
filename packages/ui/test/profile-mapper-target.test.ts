@@ -66,3 +66,20 @@ test('Pinterest created feeds open the shared profile mapper', () => {
     null
   )
 })
+
+test('LinkedIn members open the mapper; a post names no member', () => {
+  for (const url of [
+    'https://de.linkedin.com/in/Fixture-Member/',
+    'https://www.linkedin.com/in/fixture-member/recent-activity/all/',
+    'https://www.linkedin.com/in/fixture-member/overlay/photo/'
+  ]) {
+    assert.deepEqual(resolveProfileMapperTarget(url), {
+      profileUrl: 'https://www.linkedin.com/in/fixture-member/',
+      siteLabel: 'LinkedIn'
+    })
+  }
+  assert.equal(
+    resolveProfileMapperTarget('https://www.linkedin.com/feed/update/urn:li:activity:7533587363357245440/'),
+    null
+  )
+})

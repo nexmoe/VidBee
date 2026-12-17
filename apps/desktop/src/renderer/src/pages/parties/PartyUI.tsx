@@ -62,6 +62,7 @@ export function OriginLabel({ origin }: { origin: Origin }) {
     tiktok: 'TikTok',
     threads: 'Threads',
     snapchat: 'Snapchat',
+    linkedin: 'LinkedIn',
     vsco: 'VSCO',
     pinterest: 'Pinterest',
     facebook: 'Facebook',

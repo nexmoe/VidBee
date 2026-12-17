@@ -96,6 +96,7 @@ const socialHosts = [
   ["tiktok", "www.tiktok.com"],
   ["threads", "www.threads.com"],
   ["snapchat", "www.snapchat.com"],
+  ["linkedin", "www.linkedin.com"],
   ["vsco", "vsco.co"],
   ["pinterest", "www.pinterest.com"],
   ["facebook", "www.facebook.com"],

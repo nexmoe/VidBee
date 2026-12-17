@@ -24,6 +24,7 @@
     "./audio-format-preferences": "./src/audio-format-preferences.ts",
     "./subtitle-languages": "./src/subtitle-languages.ts",
     "./snapchat": "./src/snapchat.ts",
+    "./linkedin": "./src/linkedin.ts",
     "./threads": "./src/threads.ts",
     "./tiktok-photo": "./src/tiktok-photo.ts",
     "./tiktok-short-link": "./src/tiktok-short-link.ts",

@@ -187,6 +187,18 @@ export const galleryDlUrlMetadata = (line: string): Record<string, unknown> | nu
   return Option.getOrNull(S.decodeUnknownOption(S.Record(S.String, S.Unknown))(metadata));
 };
 
+/**
+ * A `[6, url, metadata]` line: a URL the extractor queued for another
+ * extractor. `-j` reports it without following it.
+ */
+export const galleryDlQueueEntry = (line: string): { url: string; metadata: Record<string, unknown> } | null => {
+  const message = S.decodeResult(json)(line);
+  if (Result.isFailure(message) || !A.isArray(message.success) || message.success[0] !== 6) return null;
+  const url: unknown = message.success[1];
+  const metadata = Option.getOrNull(S.decodeUnknownOption(S.Record(S.String, S.Unknown))(message.success[2]));
+  return typeof url === "string" && metadata !== null ? { url, metadata } : null;
+};
+
 const ExtractorFailure = S.Struct({ error: S.optionalKey(S.String), message: S.optionalKey(S.String) });
 /**
  * With `-j` gallery-dl reports an aborted extraction as a `[-1, {error, message}]`

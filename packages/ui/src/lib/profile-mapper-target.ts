@@ -1,4 +1,5 @@
 import { fanslyProfile } from '@vidbee/downloader-core/fansly-profile'
+import { normalizeLinkedInUrl } from '@vidbee/downloader-core/linkedin'
 import { resolveMappedProfileSource } from '@vidbee/downloader-core/mapped-profile-source'
 import { onlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
@@ -61,6 +62,12 @@ export const resolveProfileMapperTarget = (sourceUrl?: string): ProfileMapperTar
   const threads = normalizeThreadsUrl(sourceUrl)
   if (threads) {
     const profileUrl = `https://www.threads.com/@${threads.username}/media`
+    return { profileUrl, siteLabel: label(profileUrl) }
+  }
+  // A LinkedIn photo or banner names its member; a post does not.
+  const linkedIn = normalizeLinkedInUrl(sourceUrl)
+  if (linkedIn?.username) {
+    const profileUrl = `https://www.linkedin.com/in/${linkedIn.username}/`
     return { profileUrl, siteLabel: label(profileUrl) }
   }
   const creator = creatorProfileUrl(sourceUrl)

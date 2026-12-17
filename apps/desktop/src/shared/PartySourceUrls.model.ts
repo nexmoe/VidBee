@@ -1,5 +1,6 @@
 import { fanslyProfile } from "@vidbee/downloader-core/fansly-profile";
 import { normalizeInstagramProfileUrl } from "@vidbee/downloader-core/instagram-url";
+import { normalizeLinkedInUrl } from "@vidbee/downloader-core/linkedin";
 import { resolveMappedProfileSource } from "@vidbee/downloader-core/mapped-profile-source";
 import { onlyFansProfile } from "@vidbee/downloader-core/onlyfans-profile";
 import { normalizePinterestUrl } from "@vidbee/downloader-core/pinterest";
@@ -71,6 +72,7 @@ const profileTemplates: Readonly<Record<string, string>> = {
   tiktok: "https://www.tiktok.com/@{account}",
   threads: "https://www.threads.com/@{account}",
   snapchat: "https://www.snapchat.com/@{account}",
+  linkedin: "https://www.linkedin.com/in/{account}/",
   vsco: "https://vsco.co/{account}/gallery",
   pinterest: "https://www.pinterest.com/{account}/",
   facebook: "https://www.facebook.com/{account}",
@@ -224,6 +226,18 @@ export const parsePartyPost = (value: string): PostUrl | null => {
   if ((snap?.kind === "story-snap" || snap?.kind === "spotlight") && snap.id !== undefined) {
     const post = snap.kind === "story-snap" ? `story:${snap.username}:${snap.id}` : `spotlight:${snap.id}`;
     return { site: "snapchat", post, url: snap.url, author: snap.username };
+  }
+  const linkedIn = normalizeLinkedInUrl(href);
+  if (linkedIn?.kind === "post" && linkedIn.id !== undefined) {
+    return { site: "linkedin", post: linkedIn.id, url: linkedIn.url };
+  }
+  if (linkedIn?.kind === "photo" || linkedIn?.kind === "background") {
+    return {
+      site: "linkedin",
+      post: `${linkedIn.kind}:${linkedIn.username}`,
+      url: linkedIn.url,
+      author: linkedIn.username,
+    };
   }
   const vsco = normalizeVscoUrl(href);
   if (vsco?.kind === "media" || vsco?.kind === "video") {

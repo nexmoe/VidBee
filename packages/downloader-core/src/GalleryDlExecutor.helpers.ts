@@ -2,6 +2,7 @@ import * as A from "effect/Array";
 import { dual } from "effect/Function";
 import * as Str from "effect/String";
 import { normalizeFacebookGalleryUrl } from "./facebook-gallery.js";
+import { normalizeLinkedInUrl } from "./linkedin.js";
 import { normalizePinterestUrl } from "./pinterest.js";
 import { normalizeSnapchatUrl } from "./snapchat.js";
 import { resolveSocialSource } from "./social-media.js";
@@ -66,6 +67,9 @@ const resolveDownloadTaskKindDataFirst = (url: string, requestedType: typeof Dow
   if (normalizeSnapchatUrl(url) !== null) {
     return "snapchat-media";
   }
+  if (normalizeLinkedInUrl(url) !== null) {
+    return "linkedin-media";
+  }
   if (normalizeFacebookGalleryUrl(url) !== null) {
     return "facebook-gallery";
   }
@@ -87,6 +91,10 @@ export const resolveDefaultGalleryDlFilenameTemplate = (url: string): string => 
   if (normalizeThreadsUrl(url) !== null || normalizePinterestUrl(url) !== null) {
     return "{id}_{num:>02}.{extension}";
   }
+  if (normalizeLinkedInUrl(url) !== null) {
+    // The VidBee module names each asset: `<activity>_<num>`, `photo_<ms>`, `background_<ms>`.
+    return "{id}.{extension}";
+  }
   if (normalizeTikTokPhotoUrl(url) !== null) {
     // Images enumerate from 1; the slideshow sound is num 0.
     return "{id}_{num:>02}.{extension}";
@@ -102,7 +110,8 @@ const resolveGalleryDlFilenameTemplateDataFirst = (url: string, options: Gallery
     normalizeFacebookGalleryUrl(url) !== null ||
     normalizeTikTokPhotoUrl(url) !== null ||
     normalizeThreadsUrl(url) !== null ||
-    normalizeSnapchatUrl(url) !== null
+    normalizeSnapchatUrl(url) !== null ||
+    normalizeLinkedInUrl(url) !== null
   ) {
     return resolveDefaultGalleryDlFilenameTemplate(url);
   }
@@ -150,7 +159,8 @@ export const shouldUseGalleryDl = (url: string): boolean => {
     normalizeFacebookGalleryUrl(url) !== null ||
     normalizeTikTokPhotoUrl(url) !== null ||
     normalizeThreadsUrl(url) !== null ||
-    normalizeSnapchatUrl(url) !== null
+    normalizeSnapchatUrl(url) !== null ||
+    normalizeLinkedInUrl(url) !== null
   ) {
     return true;
   }

@@ -1,5 +1,6 @@
 import type { SourceAdmission } from '@vidbee/task-queue-legacy/source-admission'
 import { mapFacebookProfile } from './facebook-profile-map'
+import { mapLinkedInProfile } from './linkedin-profile-map'
 import type { GalleryDlExecutorOptions } from './gallery-dl-executor'
 import type { GalleryDlProfileMapRuntime } from './gallery-dl-json-run'
 import type { MappedProfilePlatform } from './mapped-profile-source'
@@ -76,6 +77,16 @@ function runtimeFor(options: SocialProfileManagerOptions) {
       return mapSnapchatProfile(
         owner,
         category === 'spotlight' ? 'spotlight' : 'stories',
+        runtime,
+        settings,
+        signal,
+        onItem
+      )
+    }
+    if (platform === 'linkedin') {
+      return mapLinkedInProfile(
+        owner,
+        category === 'photos' ? 'photos' : 'posts',
         runtime,
         settings,
         signal,
