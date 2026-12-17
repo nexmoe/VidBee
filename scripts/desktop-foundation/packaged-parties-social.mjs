@@ -48,14 +48,14 @@ else:
 
 // This worker has already entered the attested, isolated mount, process,
 // and network namespaces. Only address the Xvfb display it started.
-async function saveDialog(owned, until, target) {
+export async function saveDialog(owned, until, target) {
   const display = (await fs.readFile(path.join(owned.run, 'display-number'), 'utf8')).trim()
   assert.match(display, /^\d+$/)
   const xdo = async (...args) => (await execute('/usr/bin/xdotool', args, {
     env: { DISPLAY: ':' + display, PATH: '/usr/bin:/bin', HOME: path.join(owned.run,'home') },
     timeout: 4000
   })).stdout.trim()
-  const window = await until('native JSON-LD save dialog', async () => {
+  const window = await until('native save dialog', async () => {
     const ids = await xdo('search', '--onlyvisible', '--name', 'Save').catch(() => '')
     return ids.split('\n').find(id => /^\d+$/.test(id))
   })

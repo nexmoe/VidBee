@@ -318,6 +318,42 @@ review, recovery, history clearing, playback after restart, incomplete
 evidence and a damaged library. Use `--localized` or `--social` to run one of
 the first two in isolation.
 
+### LoRA still curation
+
+Run the two-launch journey separately with the same admitted Linux package.
+The native dialog automation uses xdotool on the private Xvfb display. Keep the
+[reader environment](../../goals/party-lora-still-export/history/2026-12-16-readers.md#reproduce)
+outside the application. The fixture-only command seeds the current schema
+without opening Electron.
+
+```bash
+node "$runner" --curation --fixture-only --scratch "$LANE"
+node "$runner" --curation "${candidate[@]}"
+```
+
+Use the printed evidence directory as `WORK`. Require a successful exit and
+`passed.json` listing both `curation` and `curation-restart`. The first process
+reviews A and C, reserves F, checks the similar image G and skips the last
+small image in the 204-item picker. The second process reopens the same
+database and draft after shutdown. The launcher moves the owned profile
+inside its private mount so the database retains its filesystem identity.
+Copying the file exercises managed restore and invalidates the draft.
+
+Each run records screenshots and `curation.json` with renderer heap samples,
+frame intervals, preview timings, graph digest and the count of source files
+checked. The restart also checks the private receipt against the approved
+edits, recipe hashes and actual exported files. Run the following separate
+CPU check only on this controlled pair. Both pinned readers must report
+`READER PASS`. The desktop pass alone does not establish reader compatibility.
+
+```bash
+test -f "$WORK/passed.json" &&
+  OMP_NUM_THREADS=1 "$reader_env/bin/python" -I -B scripts/party-library/check_still_readers.py \
+    "$WORK/curation-restart/home/still-pair"
+```
+
+### Foundation comparisons and scale
+
 The foundation comparison with `--parties` requires exactly 27 insertions of
 the new rail label across the existing screens and kernel races. It checks
 the rest of the frozen observations unchanged. Keep the separate binding

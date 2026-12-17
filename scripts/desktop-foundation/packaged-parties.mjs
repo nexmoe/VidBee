@@ -1,6 +1,7 @@
 // Usage: node packaged-parties.mjs --build <linux-unpacked> --manifest <candidate.json>
 //                                  --sha256 <app.asar hash> --scratch <lane scratch>
 // Fixture-only: node packaged-parties.mjs --fixture-only --scratch <lane scratch>
+// Add --curation for the two-launch synthetic still review and native export.
 // Add --measure for the 100,000-item rendering fixture. --measure --soak
 // extends the original 240 visits to 1,000 with history held fixed after 60.
 import assert from 'node:assert/strict'
@@ -34,7 +35,7 @@ const ownNamespaces = async (pid) =>
 async function runWorker() {
   const owned = await verifyWorker({ run: option('--run'), identity: option('--identity') })
   const variant = option('--journey')
-  assert(['index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social'].includes(variant))
+  assert(['index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart'].includes(variant))
   const root = path.join(path.dirname(owned.run), variant === 'negative' ? 'negative' : 'main')
   const fixture = JSON.parse(await fs.readFile(path.join(root, 'fixture.json'), 'utf8'))
   assert.equal(fixture.root, root)
@@ -83,6 +84,11 @@ async function runParent() {
     assert.equal(result.code, 0, result.error?.message ?? result.stderr)
   }
   const main = await createFixture(work, 'main', encode)
+  const curation = args.includes('--curation')
+  if (curation) assert(!['--measure', '--social', '--localized'].some(flag => args.includes(flag)))
+  const reviewSeed = curation
+    ? await (await import('./packaged-parties-curation-fixture.mjs')).createCurationSeed(work, main, encode)
+    : undefined
   const negative = await createFixture(work, 'negative', encode)
   const unavailable = path.join(work, 'unavailable-seed')
   await fs.cp(main.seed, unavailable, { recursive: true, errorOnExist: true, force: false })
@@ -118,7 +124,9 @@ async function runParent() {
   assert(!args.includes('--soak') || args.includes('--measure'), 'Use --soak with --measure')
   assert(!args.includes('--heaps') || args.includes('--soak'), 'Use --heaps with --measure --soak')
   await io.writeFile(path.join(work, 'synthetic-gallery'), offlineGallery, {mode:0o700})
-  const journeys = args.includes('--measure')
+  const journeys = curation
+    ? [['curation', main, reviewSeed], ['curation-restart', main, '']]
+    : args.includes('--measure')
     ? [['measure', main, main.seed]] : args.includes('--social') ? [social] :
     args.includes('--localized') ? [['localized', main, localized]] : [
       ['localized', main, localized],
@@ -137,6 +145,10 @@ async function runParent() {
 mount -o remount,bind,ro /etc/nsswitch.conf
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 TZ=UTC
 cd ${quote(run)}
+${variant === 'curation-restart' ? `# Move the closed profile within this private mount. Copying would simulate a restore.
+test -d ../curation/userdata && test ! -L ../curation/userdata || exit 1
+rmdir userdata
+mv -T ../curation/userdata userdata` : ''}
 ${variant === 'social' ? 'export GALLERY_DL_PATH=' + quote(path.join(work, 'synthetic-gallery')) : ''}
 ${variant === 'measure' ? quote(process.execPath) + ' ' + quote(path.join(checkout, 'scripts/desktop-foundation/packaged-parties-measure.mjs')) + ' --synthetic --schema-current' : ''}
 Xvfb -displayfd 1 -screen 0 2400x1080x24 -nolisten tcp > display-number 2> display.log &

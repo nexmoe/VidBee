@@ -1017,7 +1017,10 @@ export async function runJourney(owned, variant, fixture, { soak = false, heaps 
     u = ui(await connect(target), owned.run)
     await u.first('[data-slot="sidebar-nav-group"]')
     const observer = await observe(run, owned)
-    if (variant === 'index') await indexJourney(u, run, observer, owned, fixture)
+    if (variant === 'curation' || variant === 'curation-restart') {
+      const { curationJourney } = await import('./packaged-parties-curation.mjs')
+      await curationJourney(u, observer, owned, { readDb, party, queue, until, locale: l, variant })
+    } else if (variant === 'index') await indexJourney(u, run, observer, owned, fixture)
     else if (variant === 'restart') await restartJourney(u, observer, owned, fixture)
     else if (variant === 'unavailable') await unavailableJourney(u, observer, owned)
     else if (variant === 'localized') await localizedJourney(u, observer, owned)
