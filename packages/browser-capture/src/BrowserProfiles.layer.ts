@@ -842,7 +842,9 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
                       post: item.postId,
                       member: item.id,
                     }),
-                    ...(profile.creatorUsername === undefined ? {} : { profileCreator: profile.creatorUsername }),
+                    ...(profile.chatId === undefined || profile.creatorUsername === undefined
+                      ? {}
+                      : { profileCreator: profile.creatorUsername }),
                     onlyFansProfile: profile.profileUrl,
                     onlyFansMediaId: item.id,
                     customDownloadPath: directory,
