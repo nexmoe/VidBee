@@ -6,7 +6,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
-const now = 1_800_000_000_000
+// The manifest receives a new file during the index journey. Its synthetic
+// completion must fall after the desktop session starts to exercise image naming.
+const now = Date.now() + 60 * 60 * 1000
 export const accounts = {
   x: 'https://x.com/northline',
   instagram: 'https://www.instagram.com/northline/'

@@ -473,12 +473,16 @@ async function forgetting(u, other, owned, fixture) {
   await u.expectText(dialog, p.reference)
   await u.screenshot('forget-impact')
 
-  const extra = await addPreviewCopy(fixture)
+  const arriving = await addPreviewCopy(fixture)
+  const original = path.join(fixture.media, names.a)
+  const extra = path.join(fixture.media, fixture.originals[original].sha256 + '.png')
   // The second window refreshes the owner while the first window holds its old token.
   await refresh(other)
   await u.cdp.send('Page.bringToFront')
   await until('new manifest occurrence indexed', () => readDb(owned, 'parties.db', (db) =>
     db.prepare('SELECT 1 FROM occurrence WHERE path=? AND current=1').get(extra)))
+  assert.deepEqual(await fs.readFile(extra), await fs.readFile(original))
+  await assert.rejects(fs.stat(arriving), { code: 'ENOENT' })
   await u.expectText(dialog, p.error_stalePreview)
   assert(await u.count(dialog, 'button:disabled', p.confirmForget), 'Stale preview can still commit')
   assert.equal(await u.count(dialog, '.party-detail-list'), 0, 'Stale details still visible')
@@ -519,7 +523,7 @@ async function forgetting(u, other, owned, fixture) {
   })
   assert(tiles.includes(names.b) && tiles.includes(names.video))
   const rediscovered = tiles.find((name) => name !== names.b && name !== names.video)
-  assert([names.a, names.recap, names.extra].includes(rediscovered))
+  assert([names.a, names.recap, path.basename(extra)].includes(rediscovered))
   assertJudgments(owned, names.a, [])
   await galleryNames(other, [])
   assert.equal(readDb(owned, 'parties.db', (db) => db.prepare(`
@@ -788,7 +792,7 @@ async function negativeJourney(u, observer, owned) {
   await galleryNames(u, [names.a])
   await u.expectText(page, p.partial)
   await tab(u, p.mapped)
-  await mappedRows(u, [['Stage42', p.coverage_partial, saved(1, 2)]])
+  await mappedRows(u, [['Stage42', p.coverage_partial, l.download.downloadBtn + saved(1, 2)]])
   await u.screenshot('incomplete-map')
   assert.deepEqual(queue(owned), prior)
   observer.check(await observer.read())

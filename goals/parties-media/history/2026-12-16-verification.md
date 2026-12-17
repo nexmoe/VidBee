@@ -25,3 +25,15 @@ The root test command stopped in transport. The remaining stages were run separa
 All 232 Parties tests passed, including independent moves after a missing file and preservation of a copy still referenced after rollback failure. Incomplete moves are counted separately. The browser worker now finishes cleanup before returning a terminal state. The profile picker uses a private seekable snapshot for HEIF grids and FFmpeg for JPEGs with EXIF data. The HEIF and orientation branches have not been verified with real camera files.
 
 The latest code passed the compiler, dependency, localization, packet and port checks. The download parity suite passed 5,921 tests after its fixture verified the new recovery callback separately from historical arguments. The desktop suite passed 906 of 907 tests in the combined run. All 42 download harness tests passed separately using the pinned runtime, including the one that failed in the combined run.
+
+## Local closeout
+
+[PR #39](https://github.com/kriegcloud/VidBee/pull/39) merged at f5a90b9372f71fdb320458ebd9b93f247acd2a5b. The primary clone fast-forwarded to that revision with the existing work preserved. The Linux package was built from a clean checkout. The installation receipt is in ~/.local/opt/VidBee/workstation-install-parties-media-f5a90b93.json. It records package hashes, test evidence, the local test patch and previous launcher targets.
+
+All six packaged scenarios passed with synthetic data after adjusting two test expectations locally. The incoming image must be found at its SHA-256 path and retain identical bytes. A partially saved post now shows a Download button beside the file count. Keep those expectations in future packaged checks. The application archive was unchanged. The active desktop session was left alone. No live account or user library was tested.
+
+## Portrait and packaged test follow-up
+
+Benjamin authorized one follow-up PR on 2026-12-16 to deliver the tiled HEIC fix, the packaged test corrections and a rebuilt installation. FFmpeg assembles HEIF tiles with a complex filter graph. A separate crop pass on a bounded lossless frame preserves both halves of the test image. Synthetic regression images cover a two-tile HEIC and a JPEG with EXIF orientation 6. Pixel checks passed with the workstation and bundled FFmpeg binaries.
+
+The packaged scenarios now check the content hash, file bytes and previous path of a newly arrived image. Partial coverage includes the Download action. All six scenarios passed against the installed PR #39 package with the corrected tests. The Parties suite passed 234 tests. One startup test exceeded its five-second limit in the root test run and passed on an isolated rerun.
