@@ -19,7 +19,7 @@ The second-look study is complete. After seeing updates, Benjamin went from six 
 
 Across ten matched model runs, a number ruling out the provisional publisher drew 12 abstentions in 12 presentations. Showing both familiar numbers produced 22 correct picks in 24 presentations. The two other responses came from one run that abstained throughout. Projected inspection effort fell from 21 to 17 openings, assuming correct recognition and random fallback. Active time and actual savings are unknown.
 
-**Next question.** Under a fixed review budget, when does checking an early work identifier help if it can be missing, uncertain, or apply to only one part of a publication? Compare useful works found and incorrectly skipped. [Proposed comparison](research/18-second-look.md#what-to-test-next)
+The early-clue replay found all five new recordings with 12 openings in both views. Verified clues moved two new-bearing releases to the first opening. Treating uncertain matches as duplicates reduced openings to eight and missed one new recording. The questionnaire ended after the first set, leaving time and human performance with clues unmeasured. [Early-clue results](research/20-early-recording-clues.md#paired-replay)
 
 ## Earlier evidence on corrections and withdrawal
 
@@ -80,6 +80,8 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 
 19. [Second-look inventories and responses](research/19-second-look-evidence.md) · Twelve inventories, all chat responses, fallback paths, model prompts and answers.
 
+20. [Early recording clues](research/20-early-recording-clues.md) · Partial human record and a paired replay covering verified, uncertain and missing clues.
+
 ## Which comparisons are still useful?
 
 | Test worth keeping | What would change the conclusion? |
@@ -93,7 +95,7 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 
 ## Open questions and dependencies
 
-1. **Next investigation.** [Do early identifiers repay the effort when coverage and certainty vary?](research/18-second-look.md#what-to-test-next) Compare under a fixed review budget and measure the risk of skipping a new work.
+1. **Next investigation.** [Do early identifiers repay the effort when coverage and certainty vary?](research/18-second-look.md#what-to-test-next) The fixed-case replay exposed the risk of skipping a new work based on an uncertain match. Real clue availability and acquisition effort remain open.
 2. **Event attribution is still open.** Benjamin [supplied the photograph](CAPTURE.md#2026-12-16--photograph-received) for [local background review](decisions/2026-12-16-photograph-scope.md). [All seven readings were checked](research/09-scene-text-and-events.md#what-the-supplied-photograph-supports). The repeated script and the upper graphic give brand leads. [Two listings repeat a promoter’s wording](research/09-scene-text-and-events.md#which-event-would-a-text-search-find), while a later rename explains the two venue labels. A dated record linking this exact design to a particular event and independently sourced evidence of occurrence are missing. The photo supplies no Party attribution or human-review labels. No further input is needed for this handoff.
 3. **Before any real-source comparison.** Identify a provider, operation, applicable terms, purpose, subject permissions and deletion obligations. Four vendors’ archived terms, Meta’s login-specific coverage and the completeness of current listings need fresh evidence. No rights determination here. Practitioner coverage is also limited by the missing X search.
 4. **Before expanding the scope.** First establish which cost or error matters when greater coverage brings more review time or false associations. Only then consider a named, separately authorized source and intended use. Any visual study needs its own consent, target definition, evaluation and retention decisions. These future choices are deferred because the present exercise measures none of their real trade-offs. There is no request to graduate.
