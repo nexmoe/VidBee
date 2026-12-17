@@ -1267,13 +1267,17 @@ it.effect('recovers a deleted saved post only for its owning party without mappi
         const mapped = await call('Mapped', { partyId })
         const mappedId = mapped.rows.find((post) => post.post === 'StageSet').id
         expect(await call('RecoverPost', { partyId, mappedId })).toBe(0)
+        const receipts = [a, b].map((path) => ({
+          path,
+          stamp: physicalStamp(lstatSync(path, { bigint: true }))
+        }))
         rmSync(a)
         rmSync(b)
         await refresh(call)
         expect(await call('RecoverPost', { partyId: other, mappedId })).toBe(0)
         expect(await call('RecoverPost', { partyId, mappedId })).toBe(1)
         expect(recover).toHaveBeenCalledTimes(1)
-        expect(recover).toHaveBeenCalledWith(task)
+        expect(recover).toHaveBeenCalledWith(task, receipts)
       })
     })
   )

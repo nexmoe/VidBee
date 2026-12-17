@@ -4,7 +4,11 @@ import * as Effect from 'effect/Effect'
 import { app } from 'electron'
 import { withPartyHost } from '../parties/PartyHost.entry'
 import { getDesktopTaskQueueRef, peekDesktopTaskQueueRef } from '../queue-ref'
-import { downloadReconciliation, type IndexedPath, restoreMissingDownload } from './DownloadReconciliation.driver'
+import {
+  downloadReconciliation,
+  type IndexedPath,
+  restoreMissingDownload
+} from './DownloadReconciliation.driver'
 
 const localDownloads = (): string => {
   const home = app.getPath('home')
@@ -39,9 +43,12 @@ export const recoverSavedDownload = (
     getDesktopTaskQueueRef(),
     task,
     async (completion) => {
-      const paths = knownPaths === undefined
-        ? await indexedPaths(completion)
-        : completion.id === task.id ? knownPaths : []
+      const paths =
+        knownPaths === undefined
+          ? await indexedPaths(completion)
+          : completion.id === task.id
+            ? knownPaths
+            : []
       return downloadReconciliation.inspect(completion, localDownloads(), undefined, paths)
     },
     options
