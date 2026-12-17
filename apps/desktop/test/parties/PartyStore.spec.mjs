@@ -1335,3 +1335,58 @@ it.effect(
       expect((yield* mapped).rows.find((row) => row.post === 'soundcheck')?.coverage).toBe('saved')
     })
 )
+
+it.effect('T11 a withdrawn member stops counting once the listing names its members', () =>
+  Effect.gen(function* () {
+    const { app, band, igId, paths, posts, observations } = yield* fixture()
+    const stage = Effect.fnUntraced(function* () {
+      const all = yield* app.library.mapped(1, { partyId: band, accountId: igId })
+      const missing = yield* app.library.mapped(1, {
+        partyId: band,
+        accountId: igId,
+        missing: true
+      })
+      const { saved, expected, coverage } = all.rows.find((row) => row.post === 'stage')
+      return {
+        saved,
+        expected,
+        coverage,
+        missing: missing.rows.some((row) => row.post === 'stage')
+      }
+    })
+    const list = (members, expected = members.length) =>
+      app.evidence.importInventory([], [{ ...posts[0], expected, members }])
+    // A count-only listing keeps the earlier behavior.
+    expect(yield* stage()).toEqual({ saved: 2, expected: 2, coverage: 'saved', missing: false })
+    yield* list(['A', 'B'])
+    expect(yield* stage()).toEqual({ saved: 2, expected: 2, coverage: 'saved', missing: false })
+    // B is replaced by D and the count is unchanged.
+    yield* list(['A', 'D'])
+    expect(yield* stage()).toEqual({ saved: 1, expected: 2, coverage: 'partial', missing: true })
+    // An identical listing changes nothing, and a count-only listing keeps the named members.
+    const revision = (yield* app.db.metadata).revision
+    yield* list(['D', 'A'])
+    yield* app.evidence.importInventory([], [posts[0]])
+    expect((yield* app.db.metadata).revision).toBe(revision)
+    expect((yield* stage()).coverage).toBe('partial')
+    const d = join(paths.A, '..', 'stage-3.jpg')
+    writeFileSync(d, 'D')
+    const source = { ...observations[1].source, path: d, member: 'D', taskId: 'swap' }
+    yield* app.evidence.ingest([{ source, stamp: hash(readFileSync(d)) }])
+    yield* app.media.verifyLocation(yield* app.evidence.location(d), false)
+    expect(yield* stage()).toEqual({ saved: 2, expected: 2, coverage: 'saved', missing: false })
+    // The withdrawn file no longer hides a later addition.
+    yield* list(['A', 'D', 'E'])
+    expect(yield* stage()).toEqual({ saved: 2, expected: 3, coverage: 'partial', missing: true })
+    // A file with no member key may be any member and still counts.
+    const e = join(paths.A, '..', 'stage-4.jpg')
+    writeFileSync(e, 'E')
+    const { member: _member, ...unkeyed } = { ...source, path: e, taskId: 'unkeyed' }
+    yield* app.evidence.ingest([{ source: unkeyed, stamp: hash(readFileSync(e)) }])
+    yield* app.media.verifyLocation(yield* app.evidence.location(e), false)
+    expect(yield* stage()).toEqual({ saved: 3, expected: 3, coverage: 'saved', missing: false })
+    // A member the listing names again counts again.
+    yield* list(['A', 'B', 'D'])
+    expect(yield* stage()).toEqual({ saved: 4, expected: 3, coverage: 'saved', missing: false })
+  })
+)

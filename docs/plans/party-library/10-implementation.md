@@ -94,6 +94,16 @@ coverage. A later receipt for the same file version and post member can fill
 in a missing carousel position or a failed source check. The member keeps
 its original ID and every acquisition remains traceable. Subsequent partial
 receipts preserve the verified evidence.
+
+A listing that names every current member of a post records those member
+keys with the mapped post. Instagram does so for a finished category whose
+assets were all identified, and the browser inventories do so for their
+items. When a later listing drops a key, the file saved for it stops
+counting toward Mapped coverage, so a replaced member shows as partial
+instead of saved. A file with no member key, or with a key no listing has
+named, counts as before. Sites that report only a count keep count-based
+coverage. A member replaced before its keys were first recorded is not
+detected.
 The [metadata tests](../../../scripts/party-library/tests/test_party_metadata.py)
 compare final bytes, read back source fields, reject temporary media
 addresses and check packet hashes through a remux.

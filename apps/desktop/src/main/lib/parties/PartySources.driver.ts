@@ -123,12 +123,17 @@ const rememberPost = (index: PartySourceIndex, entry: IndexedPost, native?: stri
   const { observation, members } = entry;
   const key = observationKey(observation);
   const previous = at(index.observations, key);
+  const kept =
+    previous === undefined || (previous.observation.expected ?? 0) < (observation.expected ?? 0)
+      ? observation
+      : previous.observation;
+  // Two saved inventories of one listing name the members of both.
+  const named = A.dedupe([...(previous?.observation.members ?? []), ...(observation.members ?? [])]);
   const merged =
     previous === undefined
       ? entry
       : {
-          observation:
-            (previous.observation.expected ?? 0) >= (observation.expected ?? 0) ? previous.observation : observation,
+          observation: named.length === 0 ? kept : { ...kept, members: named },
           members: A.dedupe([...previous.members, ...members]),
         };
   M.set(index.observations, key, merged);
@@ -177,6 +182,10 @@ const readInstagram = Effect.fnUntraced(function* (index: PartySourceIndex, text
         index.issues.push({ kind: "inventory", reference });
         continue;
       }
+      const members = A.dedupe(item.assetIds ?? []);
+      // Name the members only when a finished category identified every asset.
+      // A partial list would withdraw members that are still published.
+      const named = category.state === "ready" && members.length > 0 && members.length === item.assetCount;
       rememberPost(index, {
         observation: {
           profile,
@@ -185,6 +194,7 @@ const readInstagram = Effect.fnUntraced(function* (index: PartySourceIndex, text
           url: source.url,
           expected: item.assetCount,
           ...(source.author === undefined ? {} : { author: source.author }),
+          ...(named ? { members } : {}),
         },
         members: item.assetIds ?? [],
       });
@@ -273,7 +283,7 @@ const rememberBrowserPosts = (
   }
   for (const group of M.values(postGroups)) {
     const members = A.dedupe(group.members);
-    const entry = { observation: { ...group.observation, expected: members.length }, members };
+    const entry = { observation: { ...group.observation, expected: members.length, members }, members };
     rememberPost(index, entry);
     for (const member of members) {
       add(index.byBrowserMember, `${site}\0${route.profileUrl}\0${member}`, { entry, member });

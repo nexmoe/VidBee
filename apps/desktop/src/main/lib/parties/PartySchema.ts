@@ -13,7 +13,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 7;
+export const schemaVersion = 8;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -209,23 +209,7 @@ export const secondSchema: ReadonlyArray<string> = [
 // Project the resolved accounts separately from the immutable observed locator.
 // Two members of one carousel can move to different accounts. A mapped post
 // without supported members has no owner while its locator remains ambiguous.
-/**
- * Refresh only affected mapped posts. A split can distribute members between accounts while leaving unsupported posts unresolved.
- *
- * **Example** (Apply the mapping statements inside a write transaction)
- *
- * ```ts
- * import { rebuildMapped } from "./PartySchema.js"
- * import * as Effect from "effect/Effect"
- * import type { Store } from "./PartyStore.js"
- * export const refresh = (db: Store) =>
- *   db.write(Effect.forEach(rebuildMapped, statement => db.exec(statement), { discard: true, concurrency: 1 }))
- * ```
- *
- * @category queries
- * @since 0.0.0
- */
-export const rebuildMapped = [
+const mappedOwners = [
   "DELETE FROM mapped_page WHERE mapped_id IN (SELECT id FROM dirty_map)",
   "DELETE FROM mapped_account WHERE mapped_id IN (SELECT id FROM dirty_map)",
   `INSERT OR IGNORE INTO mapped_account(mapped_id,account_id)
@@ -239,6 +223,15 @@ export const rebuildMapped = [
     WHERE NOT EXISTS(SELECT 1 FROM mapped_account WHERE mapped_id=m.id)
       AND NOT EXISTS(SELECT 1 FROM account other WHERE other.site=a.site AND other.handle=a.handle
         AND coalesce(other.canonical,other.id)<>coalesce(a.canonical,a.id))`,
+];
+const pageCoverage = `INSERT INTO mapped_page(party_id,account_id,mapped_id,saved,coverage)
+    SELECT party_id,scope_id,id,saved,CASE
+      WHEN saved=0 AND offline THEN 'unavailable' WHEN saved=0 THEN 'missing'
+      WHEN expected IS NULL THEN 'unknown' WHEN saved<expected THEN 'partial' ELSE 'saved' END
+    FROM counts`;
+// Migration 3 runs before mapped_member exists, so it keeps the count-only projection it shipped with.
+const countedPages = [
+  ...mappedOwners,
   // The empty account scope combines all of a party's accounts. Count each
   // occurrence once even when a split or two reports give it several sources.
   `WITH counts AS (
@@ -254,11 +247,53 @@ export const rebuildMapped = [
       LEFT JOIN occurrence o ON o.id=s.occurrence_id LEFT JOIN quarantine q ON q.item_id=o.item_id
     GROUP BY c.party_id,scope_id,d.id
   )
-  INSERT INTO mapped_page(party_id,account_id,mapped_id,saved,coverage)
-    SELECT party_id,scope_id,id,saved,CASE
-      WHEN saved=0 AND offline THEN 'unavailable' WHEN saved=0 THEN 'missing'
-      WHEN expected IS NULL THEN 'unknown' WHEN saved<expected THEN 'partial' ELSE 'saved' END
-    FROM counts`,
+  ${pageCoverage}`,
+  "DELETE FROM dirty_map",
+];
+
+// A file whose member key the listing has since dropped no longer stands for a
+// current member. A file with no key, or with a key no listing has named, may
+// be any member and counts as before. Two files of one listed member count once.
+/**
+ * Refresh only affected mapped posts. A split can distribute members between accounts while leaving unsupported posts unresolved. Files of a withdrawn member do not count toward coverage.
+ *
+ * **Example** (Apply the mapping statements inside a write transaction)
+ *
+ * ```ts
+ * import { rebuildMapped } from "./PartySchema.js"
+ * import * as Effect from "effect/Effect"
+ * import type { Store } from "./PartyStore.js"
+ * export const refresh = (db: Store) =>
+ *   db.write(Effect.forEach(rebuildMapped, statement => db.exec(statement), { discard: true, concurrency: 1 }))
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const rebuildMapped = [
+  ...mappedOwners,
+  `WITH held AS (
+    SELECT c.party_id,CASE WHEN scope.all_accounts THEN '' ELSE r.account_id END AS scope_id,
+      d.id,m.expected,o.id occurrence_id,o.available=1 AND q.item_id IS NULL live,
+      o.available=0 AND q.item_id IS NULL offline,max(l.listed) listed,
+      min(CASE WHEN l.listed=1 THEN s.member END) member
+    FROM dirty_map d CROSS JOIN mapped_post m ON m.id=d.id
+      CROSS JOIN mapped_account r ON r.mapped_id=d.id
+      CROSS JOIN claim c ON c.account_id=r.account_id
+      CROSS JOIN (SELECT 0 all_accounts UNION ALL SELECT 1) scope
+      LEFT JOIN observation s INDEXED BY observed_locator ON s.observed_id=m.observed_id
+        AND s.listing=m.listing AND s.post=m.post AND s.account_id=r.account_id AND s.state IN ('supported','attached')
+      LEFT JOIN occurrence o ON o.id=s.occurrence_id LEFT JOIN quarantine q ON q.item_id=o.item_id
+      LEFT JOIN mapped_member l ON l.mapped_id=d.id AND l.member=s.member
+    GROUP BY c.party_id,scope_id,d.id,o.id
+  ), counts AS (
+    SELECT party_id,scope_id,id,expected,
+      count(DISTINCT CASE WHEN live AND listed=1 THEN member END)
+        +count(CASE WHEN live AND listed IS NULL THEN 1 END) saved,
+      max(offline AND listed IS NOT 0) offline
+    FROM held GROUP BY party_id,scope_id,id
+  )
+  ${pageCoverage}`,
   "DELETE FROM dirty_map",
 ];
 
@@ -336,7 +371,7 @@ export const thirdSchema: ReadonlyArray<string> = [
     ];
   }),
   "INSERT INTO dirty_map SELECT id FROM mapped_post",
-  ...rebuildMapped,
+  ...countedPages,
   "PRAGMA user_version=3",
 ];
 
@@ -510,6 +545,33 @@ export const seventhSchema: ReadonlyArray<string> = [
     picture TEXT NOT NULL
   ) STRICT`,
   "PRAGMA user_version=7",
+];
+
+/**
+ * Record which member keys a listing names for a mapped post. A key the listing later drops stays as a withdrawn row, so its saved file stops counting toward coverage.
+ *
+ * **Example** (Check the terminal version of migration 8)
+ *
+ * ```ts
+ * import { eighthSchema } from "./PartySchema.js"
+ * export const advancesVersion = eighthSchema.at(-1) === "PRAGMA user_version=8"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const eighthSchema: ReadonlyArray<string> = [
+  `CREATE TABLE mapped_member(
+    mapped_id TEXT NOT NULL REFERENCES mapped_post ON DELETE CASCADE,
+    member TEXT NOT NULL, listed INTEGER NOT NULL CHECK(listed IN (0,1)),
+    PRIMARY KEY(mapped_id,member)
+  ) STRICT, WITHOUT ROWID`,
+  // An upsert overrides OR IGNORE inside its triggers, so name the conflict rule.
+  `CREATE TRIGGER map_member_INSERT AFTER INSERT ON mapped_member BEGIN
+    INSERT INTO dirty_map VALUES(NEW.mapped_id) ON CONFLICT DO NOTHING; END`,
+  `CREATE TRIGGER map_member_UPDATE AFTER UPDATE OF listed ON mapped_member WHEN OLD.listed<>NEW.listed BEGIN
+    INSERT INTO dirty_map VALUES(NEW.mapped_id) ON CONFLICT DO NOTHING; END`,
+  "PRAGMA user_version=8",
 ];
 
 /**

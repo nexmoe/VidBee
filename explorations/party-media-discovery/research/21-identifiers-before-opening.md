@@ -61,7 +61,7 @@ The steps are synthetic rows through the store interface. They show what the Par
 
 - Within one account, an early identifier costs nothing extra and the existing missing-post view is the conservative one. Collection does not use it to skip anything. No further fictional review is needed to justify it.
 - Across accounts and sites, no early work identifier exists. Whether one could be obtained cheaply (a thumbnail digest from the listing, a shared upstream identifier, a caption fingerprint) is a question about real listings. It needs a named source, its terms and Benjamin’s permission, which this exploration’s [no-gos](../BRIEF.md#no-gos) exclude.
-- The same-count substitution gap is [reproduced at the store](#reproduced-with-synthetic-rows). Closing it would mean carrying member identifiers into the mapped post, which is a product decision outside this parked exploration.
+- The same-count substitution gap is [reproduced at the store](#reproduced-with-synthetic-rows). Benjamin then asked for member identifiers to be carried into the mapped post. Where a listing names its members, a withdrawn member’s file no longer counts ([implementation note](../../../docs/plans/party-library/10-implementation.md)). Count-only sites keep the gap.
 
 ## Limits
 

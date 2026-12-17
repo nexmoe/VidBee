@@ -4,7 +4,7 @@ title: Party identity, social accounts and media discovery
 description: How can VidBee recognize a source worth reviewing while keeping attribution, relevance, event evidence and permission separate?
 status: parked
 stage: shape
-next: "Parked by Benjamin. The same-count substitution gap is reproduced at the store. To resume, decide whether mapped posts should carry member identifiers, or name one permitted real listing."
+next: "Parked by Benjamin. The same-count substitution gap is closed where a listing names its members. To resume, name one permitted real listing."
 ---
 
 # Party identity, social accounts and media discovery
@@ -193,3 +193,4 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 - 2026-12-16 — [Read the listing and coverage code](research/21-identifiers-before-opening.md) at `654932a5`. The post identifier comes free with a listing inside one account. No cross-account work identifier exists before download. Count-based coverage would pass a same-count asset swap. No code changed and nothing was run against a profile.
 - 2026-12-16 — [Benjamin parked the exploration](decisions/2026-12-16-park-exploration.md). No brief confirmation, goal or code change.
 - 2026-12-17 — Benjamin asked to test the swap gap. [Reproduced it with synthetic rows](research/21-identifiers-before-opening.md#reproduced-with-synthetic-rows) at `12706dfc`: a same-count swap leaves the page `saved`, and a withdrawn member keeps counting. Temporary test case removed. The exploration stays parked.
+- 2026-12-17 — Benjamin asked to carry member identifiers into the mapped post. Listings that name their members now withdraw a dropped member from Mapped coverage. Count-only sites are unchanged. The exploration stays parked.
