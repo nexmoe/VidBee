@@ -1,12 +1,12 @@
 ---
 type: Brief
 title: Which source is worth a reviewer’s time?
-description: Discussion draft for a half-day fictional comparison of source attribution, reviewable references, new works and withdrawals.
+description: A fictional review separated recognizing account roles, choosing a promising source and tracing the effect of a correction or withdrawal.
 ---
 
 # Which source is worth a reviewer’s time?
 
-**Discussion draft.** Benjamin settled the research question, counting rules and appetite linked below. The examples and comparisons are the investigator’s proposals. There is no brief confirmation, goal, implementation slice or authority to use live material.
+**Discussion draft.** Benjamin settled the research question, counting rules and appetite linked below. The first fictional review is complete. The further comparisons below are proposals. There is no brief confirmation, goal, implementation slice or authority to use live material.
 
 ## Problem
 
@@ -16,11 +16,15 @@ VidBee can associate an entire post with a Party and still require an independen
 
 ## Appetite
 
-[Benjamin set aside one half-day](decisions/2026-12-16-review-appetite.md) for a fictional comparison. [The first experiment](research/14-timed-review.md) allows five minutes per case, including the time to interpret permissions, disagreements and two changes. Each case has a fixed inventory and starting set across presentations. Keep unfinished items visible. A short trial can expose misunderstandings. It cannot establish real-world accuracy, demand, cost-effectiveness or a product threshold.
+[Benjamin set aside one half-day](decisions/2026-12-16-review-appetite.md) for the first fictional comparison. The investigator proposed five minutes per case for the initial decisions, correction and withdrawal. The [request to return the timed answers was unclear](CAPTURE.md#2026-12-16--clarifying-the-task). Benjamin completed both reviews in guided chat. The five-minute question remains unanswered. A later timed study would need a clear start, a tested submission step and fresh material.
 
 ## Sketch
 
-Compare two ways of reading the **same permitted evidence**. A simple review could begin with the publisher and explicit member captions. Another could also expose the claim’s origin, contribution-level evidence, independent challenges and changes over time. A third question is whether beginning with source reports, disputed claims or activities changes what the reviewer can explain. [Note 13](research/13-reconstructing-claims.md) gives each a fair test. These possibilities can be compared on paper.
+**What we learned.** In [two fictional cases](research/14-timed-review.md), one reader correctly identified all six account roles and all 16 item decisions. The reader also traced which credits and placements survived four changes. When choosing a publisher beforehand, the reader abstained once and chose a band account whose only eligible item was already known. These observations separate the value of a source from its authority. They give no success rate for a real library.
+
+**What remains worth comparing.** One version of each inventory used publisher captions and another displayed the scope of each credit. Both contained the same underlying evidence. Model controls reconstructed both, and the reader saw a different version for each band. This exercise cannot isolate a presentation advantage. The [missing-origin comparison](research/15-review-evidence.md#what-if-two-origins-are-missing) does establish a limit. When the source of a credit is unknown, its survival after correction can remain uncertain even if the initial credit is valid. [Note 13](research/13-reconstructing-claims.md) examines how source reports, disputed claims and activities describe the difference.
+
+[The next proposed test](research/14-timed-review.md#what-to-test-next) would use fresh cases where only one publisher supplies an unseen work. Compare a role description alone with a permitted clue about what the publisher has released. Include misleading clues and an option to abstain. Count valid additions, unsupported claims and the time it takes to check the clue.
 
 Before member review, record what the available, authorized information suggests about [control and representation](decisions/2026-12-16-account-evaluation-roles.md), each for its own period, with an unresolved option. Record separately which sources look likely to repay [human review](decisions/2026-12-16-review-question.md) and why. Keep the later answer key hidden. If the reader has seen the published example, use a fresh fictional equivalent or describe the exercise as a rehearsal. A second reading of identical examples confounds learning with the value of more evidence.
 
@@ -33,7 +37,7 @@ After review, compare the following results with a key fixed before any response
 | How much did the source offer? | [Distinct publication members and underlying works](decisions/2026-12-16-review-counts.md), both [on their own and beyond one fixed fictional start](decisions/2026-12-16-starting-set.md). Report unresolved copies. [One composite counts once](decisions/2026-12-16-composite-works.md). Credit each original only with support for both contribution and relevance. |
 | What did the reviewer miss or overstate? | Incorrect roles, unsupported relevance, false merges and splits, undiscovered references, unexamined cases, extra time, abstentions and each reason for withholding a result. No composite score. |
 
-**The decisive counterexample.** In [the invented replay](research/12-review-and-withdrawal.md#when-two-permitted-sources-disagree), contesting one credit and separately replaying a correction plus a permission withdrawal both give the same four counts. One leaves recording C as new, the other leaves D. Ask the reviewer to name the surviving work, its exact support and why the montage still qualifies as a member. For a harder check, give the reader [two versions with the same members and works](research/12-review-and-withdrawal.md#can-the-right-members-and-works-still-have-the-wrong-explanation). Ask what would happen if Wire’s grant ended next. Then change one purportedly independent source into a quotation. A method that only reproduces the totals has missed the point of the comparison.
+**An earlier worked counterexample.** In [the invented replay](research/12-review-and-withdrawal.md#when-two-permitted-sources-disagree), contesting one credit and separately replaying a correction plus a permission withdrawal both give the same four counts. One leaves recording C as new, the other leaves D. Ask the reviewer to name the surviving work, its exact support and why the montage still qualifies as a member. For a harder check, give the reader [two versions with the same members and works](research/12-review-and-withdrawal.md#can-the-right-members-and-works-still-have-the-wrong-explanation). Ask what would happen if Wire’s grant ended next. Then change one purportedly independent source into a quotation. A method that only reproduces the totals has missed the point of the comparison.
 
 ## Rabbit holes
 
@@ -55,4 +59,4 @@ This is an evidence map for discussion. A goal slug and first implementation sli
 | Which local observations can be recovered? | [01](research/01-local-baseline.md) and [11](research/11-source-review-boundaries.md), especially [PartySocial](../../apps/desktop/src/main/lib/parties/PartySocial.ts), [PartyEvidence](../../apps/desktop/src/main/lib/parties/PartyEvidence.ts) and [the social tests](../../apps/desktop/test/parties/PartySocial.spec.mjs). |
 | What does a source actually assert and permit? | [02](research/02-attribution-and-collisions.md), [04](research/04-access-and-rights.md), [05](research/05-source-landscape.md), [06](research/06-provenance-and-minimization.md) and [07](research/07-claims-and-vocabularies.md). |
 | Which copies, events and visual tasks can wait? | [03](research/03-media-equivalence.md), [08](research/08-model-economics.md), [09](research/09-scene-text-and-events.md) and [10](research/10-visual-evaluation.md). They require other labels, permissions or costs. |
-| Can a reader explain the difference under a clock? | [12](research/12-review-and-withdrawal.md) and [13](research/13-reconstructing-claims.md) supply worked controls. [14](research/14-timed-review.md) separates the human review of two fresh cases from the model controls. A comparison across independent human readers remains **NET-NEW**. |
+| Can a reader explain the difference under a clock? | [12](research/12-review-and-withdrawal.md) and [13](research/13-reconstructing-claims.md) supply worked controls. [14](research/14-timed-review.md) reports the untimed human responses and model controls. [15](research/15-review-evidence.md) gives the key and the alternative histories. A timed comparison with fresh cases and independent readers remains **NET-NEW**. |

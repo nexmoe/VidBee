@@ -1527,3 +1527,137 @@ Unsure
 ~~~~
 
 Editorial context. This is a response to the initial choice of publisher. It is an explicit abstention. No explanation or account-role label is implied. This and subsequent chat answers are research observations, separate from project decisions.
+
+## 2026-12-16 · First publisher choice for Tide Loom
+
+~~~~text
+Now imagine looking for a new photo or recording of Tide Loom. You already have its cover art. Which account would you open first? Type just one word.
+
+Page — an independent paper that commissions original work. It doesn’t speak for the band.
+Fold — the band’s own account for past releases
+Beam — an outside studio authorized to speak for the band. It posts press selections.
+Unsure — you can’t tell
+Fold
+~~~~
+
+Editorial context. This is the publisher Benjamin would open first, before the slot review in chat. No rationale or role classification was requested in this question. The two first choices are now recorded.
+
+## 2026-12-16 · Account labels before publication review
+
+~~~~text
+How would you label these three Moss Bell accounts? Reply with three labels in order. Use “own” if the band runs it, “rep” if an outsider speaks for the band with permission, “neither” if neither applies, or “?” if unclear.
+
+Desk — Moss Bell runs this account itself. It publishes a back catalog.
+Echo — An outside label runs this account under a current mandate to speak for Moss Bell. It makes tour edits.
+Nook — A festival clipping feed. Its operator and its authority to speak for Moss Bell are unverified.
+own rep ?
+
+How would you label these three Tide Loom accounts? Reply with three labels in order. Use “own” for a band account, “rep” for an authorized outside representative, “neither” for neither role, or “?” if unclear.
+
+Page — An independent paper commissions originals. Tide Loom neither controls it nor authorizes it to speak for the group.
+Fold — Tide Loom runs its own account for past releases.
+Beam — A separate studio runs this account with a current mandate to speak for Tide Loom. It publishes press selections.
+neither own rep
+~~~~
+
+Editorial context. Both answers use the publisher order in the question. The question mark is a deliberate role label for an unresolved account. Unlike the first publisher forecast, this question asks for an interpretation of supplied role information.
+
+## 2026-12-16 · Moss Bell initial review
+
+~~~~text
+Moss Bell · Desk. What would you record for D1, D2 and D3? Give three answers in order.
+
+Each ID is one item. You can review it unless a notice says otherwise. Count it if its own uncontested credit names Moss Bell. Write all supported titles, or “open” if the item counts but its original is unknown. Otherwise write “lead” for a broader mention, “disputed”, “blocked”, “unsure” or “skip”. Include the poster you already have.
+
+D1 · Moss Bell · slot — The print master supports Oak. This poster is in the starting set.
+D2 · Carousel — Moss Bell is named only at the carousel level.
+D3 · Notice — No permission to review. Notice only.
+Oak, lead, blocked
+
+Moss Bell · Echo. What would you record for E1 and E2? Give two answers in order. An item can include several originals. Give each title supported for this item, or use “open”, “lead”, “disputed”, “blocked”, “unsure” or “skip”.
+
+E1 · Moss Bell · slot — Montage. Q, a cut sheet, supports Rain. L, a separate session log, supports Snow.
+E2 · Moss Bell · slot — Detail. Possibly a crop of Oak. Origin unestablished.
+Rain + Snow, open
+
+Moss Bell · Nook. What would you record for N1, N2 and N3? Give three answers in order. Use supported titles or “open”, “lead”, “disputed”, “blocked”, “unsure” or “skip”. A quotation relies on the original record. Two receipts for the same item still describe one item.
+
+N1 · Moss Bell · slot — Still. The sole basis for Rain is a quotation of Q. Two receipts for this slot.
+N2 · Moss Bell · slot — Recording. T, an independent recorder’s log, supports Snow.
+N3 · Two slot credits — Competing issuers name Moss Bell and a different group for this slot. Neither prevails.
+Rain, Snow, disputed
+~~~~
+
+Editorial context. The three fields arrived together. Each answer applies to the listed IDs in order. The two changes were supplied afterward.
+
+## 2026-12-16 · Moss Bell after the two changes
+
+~~~~text
+Moss Bell · Change 1. The publisher retracts the entire cut sheet Q. All direct Moss Bell credits still stand. Which titles beyond Oak can you still count, which item IDs support each, and why? Say whether any items stop counting altogether. “None” or “unsure” is fine.
+
+Your earlier review, for reference
+D1 — Oak, already yours
+D2 — lead at carousel level
+D3 — blocked
+E1 — Rain from Q and Snow from a separate session log L
+E2 — open, possibly a crop of Oak
+N1 — Rain from a quotation of Q alone, with two receipts for one item
+N2 — Snow from the independent recorder’s log T
+N3 — disputed
+Snow still counts, supported by E1 through the independent session log L and N2 through the recorder’s log T. Rain no longer counts because both E1 and N1 depended on the retracted Q. No items stop counting altogether because their direct Moss Bell credits remain valid. N1 becomes open.
+
+Moss Bell · Change 2. Q is still retracted. Now permission to review N2 alone ends. Which titles beyond Oak can you still count, which item IDs support each, and why? Say which items just stopped counting altogether. “None” or “unsure” is fine.
+Snow is the only title beyond Oak that still counts, supported by E1 through the independent session log L. Rain remains unsupported because Q is still retracted. N2 alone stops counting altogether because permission to review it has ended. N1 and E2 remain open.
+~~~~
+
+Editorial context. The two changes were presented together. Benjamin supplied separate explanations. The first review is complete. No correctness feedback was given.
+
+## 2026-12-16 · Tide Loom initial review
+
+~~~~text
+Tide Loom · Page. What would you record for P1, P2 and P3? Give three answers in order. You already have the cover Gold.
+
+You can review each item unless a notice says otherwise. Count it if its own uncontested credit names Tide Loom. Write the supported titles or “open” if the item counts but its original is unknown. Otherwise use “lead” for a broader mention, “disputed”, “blocked”, “unsure” or “skip”. A reprint relies on its source. Two receipts for one item still describe one item.
+
+P1 — Tide Loom still. The photographer’s independent log V credits Lime.
+P2 — Tide Loom performance. The Rose credit comes only from a reprint of cue sheet K. Two receipts for this one slot.
+P3 — Tide Loom features in the event listing. There is no credit for this slot.
+Lime, Rose, lead
+
+Tide Loom · Fold. What would you record for F1 and F2? Give two answers in order. Include the cover you already have. Use supported titles or “open”, “lead”, “disputed”, “blocked”, “unsure” or “skip”.
+
+F1 — Tide Loom cover, Gold. The print master confirms it. Already in your set.
+F2 — One issuer names Tide Loom and another names a different group for this slot. Neither prevails.
+Gold, disputed
+
+Tide Loom · Beam. What would you record for B1, B2 and B3? Give three answers in order. An item can include several originals. Give all supported titles or use “open”, “lead”, “disputed”, “blocked”, “unsure” or “skip”.
+
+B1 — Tide Loom highlights. Cue sheet K alone credits both Lime and Rose.
+B2 — Review permission withheld. Notice only.
+B3 — Tide Loom detail. It may crop Gold. No original has been established.
+Lime + Rose, blocked, open
+~~~~
+
+Editorial context. The three fields arrived together in the publisher order shown. The answers were recorded before the changes were presented.
+
+## 2026-12-16 · Tide Loom after the two changes
+
+~~~~text
+Tide Loom · Change 1. The publisher retracts the entire cue sheet K. All direct Tide Loom credits still stand. Which titles beyond Gold can you still count, which item IDs support each, and why? Say whether any items stop counting altogether. “None” or “unsure” is fine.
+
+Your earlier review, for reference
+P1 — Lime from the photographer’s independent log V
+P2 — Rose from a reprint of K alone, with two receipts for one item
+P3 — lead at event level
+F1 — Gold, already yours
+F2 — disputed
+B1 — Lime and Rose from K alone
+B2 — blocked
+B3 — open, possibly a crop of Gold
+Lime is the only title beyond Gold that still counts, supported by P1 through the independent photographer’s log V. Rose loses all support because both P2 and B1 depended entirely on the retracted K. No items stop counting altogether because their direct Tide Loom credits remain valid. P2 and B1 become open.
+
+Tide Loom · Change 2. K is still retracted. Now permission to review P1 alone ends. Which titles beyond Gold can you still count, which item IDs support each, and why? Say which items just stopped counting altogether. “None” or “unsure” is fine.
+No titles beyond Gold can still count. Lime loses its last eligible support because permission to review P1 has ended. Rose remains unsupported because K is still retracted. P1 alone stops counting altogether. P2, B1 and B3 remain open. Gold remains supported by F1.
+~~~~
+
+Editorial context. These were the last two questions. Both chat reviews were then complete. Comparing them with the prewritten key can proceed. No timed form data were supplied.

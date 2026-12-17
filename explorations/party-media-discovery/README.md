@@ -4,28 +4,32 @@ title: Party identity, social accounts and media discovery
 description: How can VidBee recognize a source worth reviewing while keeping attribution, relevance, event evidence and permission separate?
 status: active
 stage: shape
-next: "Collect the reader’s own judgments one step at a time. Keep the key hidden and distinguish chat answers from timed form data."
+next: "Which clue available before review helps someone choose a publisher that adds a new work, and how much time does checking it take?"
 ---
 
 # Party identity, social accounts and media discovery
 
 **Which sources merit a human look, and what would each add?** An official channel may repeat familiar photographs. A publisher with no mandate to represent the Party may offer the only new recording. Either may lack permission for the review itself.
 
-Start with the [discussion brief](BRIEF.md), then [the fictional answer key](research/12-review-and-withdrawal.md) and [the reasons behind it](research/13-reconstructing-claims.md). [Benjamin’s request and replies](CAPTURE.md) define the scope. [The slug](decisions/2026-12-16-packet-name.md) is settled. All four passes returned under the conditions below. **Active, shaping.** No brief confirmation, goal, implementation, architecture or provider selection. Benjamin [requested the fictional comparison](CAPTURE.md#2026-12-16--source-review-experiment). The earlier examples serve as worked controls. Benjamin [will review two cases](decisions/2026-12-16-review-participants.md) alongside independent model controls. Keep the answer key hidden through both reviews.
+**Active, shaping.** Start with the [two-case results](research/14-timed-review.md), the [evidence and key](research/15-review-evidence.md) and the [discussion brief](BRIEF.md). [Benjamin’s request and replies](CAPTURE.md) define the scope. [The slug](decisions/2026-12-16-packet-name.md) is settled. All four research passes returned under the conditions below. No brief confirmation, goal, product change, architecture or provider selection.
 
 ## Resume here
 
-The [two-case experiment](research/14-timed-review.md) is open. The model controls are complete. Benjamin [chose a single receipt](decisions/2026-12-16-review-receipt.md) and [asked to finish with the key hidden](decisions/2026-12-16-review-disclosure.md). The request to paste a form result was [unclear to the reader](CAPTURE.md#2026-12-16--clarifying-the-task). [The first direct question in chat received an answer](CAPTURE.md#2026-12-16--first-publisher-choice-for-moss-bell). Keep chat observations separate from the timed form. No human response time can be inferred from message timestamps.
+**The reader could trace a work through two changes. Choosing a useful publisher in advance remains open.** Benjamin completed both fictional reviews in chat. He matched all six role labels, all 16 initial item decisions and all four explanations of what changed. He [withheld a first choice for Moss Bell](CAPTURE.md#2026-12-16--first-publisher-choice-for-moss-bell) and [chose Fold for Tide Loom](CAPTURE.md#2026-12-16--first-publisher-choice-for-tide-loom). Fold was the band’s own account. Its only eligible item was already in the starting set. An independent paper and an authorized studio each offered two new works. The answer key includes the whole fictional inventory, including the publishers he did not choose.
 
-**Can a reviewer tell which work survived when the totals match?** In the [fictional comparison](research/12-review-and-withdrawal.md#when-two-permitted-sources-disagree), the same seven sources and fixed inventory give two different explanations. The figures are set arithmetic, with no measured human or model performance.
+| Evidence available | Moss Bell beyond its poster | Tide Loom beyond its cover | Eligible placements per group |
+| --- | --- | --- | ---: |
+| Initial review | Rain and Snow | Lime and Rose | 5 |
+| Shared record retracted | Snow on E1 and N2 | Lime on P1 | 5 |
+| Then one permission ends | Snow on E1 | None established | 4 |
 
-| Independent version of the same example | Eligible members | Established works | Added members | Added works | Which works remain? |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Before changes | 7 | 4 | 5 | 2 | A, B, C, D |
-| Archive retracts a cue and Wire’s review permission ends for member 13 | 6 | 3 | 4 | 1 | A, B, D. The montage still qualifies. |
-| Instead, two sources disagree about the Party credited on member 12 | 6 | 3 | 4 | 1 | A, B, C. The credit on 12 is disputed. |
+The equal counts after the correction conceal a difference in support. [Benjamin traced Snow to a surviving session log](CAPTURE.md#2026-12-16--moss-bell-after-the-two-changes) and [explained why Lime lost its last eligible support](CAPTURE.md#2026-12-16--tide-loom-after-the-two-changes). The placement with a direct credit can remain even when no original is established.
 
-Try explaining **why** the result changes. [All eight combinations of the three changes](research/12-review-and-withdrawal.md#can-the-right-members-and-works-still-have-the-wrong-explanation) give just five different sets of totals. Two versions can even have the same members and works but differ on whether C survives the next withdrawal. Then compare [what happens when Wire copied Archive’s cue](research/13-reconstructing-claims.md#why-did-the-count-change). The [sponsor-wall check](research/09-scene-text-and-events.md) illustrates the same problem. Two readable repetitions and two matching event listings each come with reasons to question their independence. The paid and visual options do not establish a missing mandate, independent origin or grant. A new reader can check the example without any external account or private file. A later blinded exercise needs unseen fictional cases.
+[The model controls](research/14-timed-review.md#blinded-model-controls) matched all 64 initial decisions and 16 changes across eight complete readings. When two credit origins were missing, the same model twice [carried forward unproven credits](research/14-timed-review.md#can-text-alone-recover-missing-evidence) on the Tide Loom example. An explicit instruction separated certain from possible support in two follow-ups. The [four compatible histories](research/15-review-evidence.md#what-if-two-origins-are-missing) show why no wording can restore the missing facts.
+
+**Limits.** The [timed handoff](research/14-timed-review.md#what-happened-to-the-timed-review) was unclear to the reader. The completed chat review was untimed and used guided questions. No claim of five-minute completion, verified blindness, superior presentation or general ranking accuracy follows. The examples and answers are now public within this packet. Use fresh cases for a later blind test.
+
+The earlier [seven-source inventory](research/12-review-and-withdrawal.md#when-two-permitted-sources-disagree) and [quotation variant](research/13-reconstructing-claims.md#why-did-the-count-change) remain worked examples. [Eight combinations of changes](research/12-review-and-withdrawal.md#can-the-right-members-and-works-still-have-the-wrong-explanation) gave just five distinct totals. The [sponsor-wall checks](research/09-scene-text-and-events.md) likewise show why a repeated assertion need not be independent.
 
 ## What changed after reading the code
 
@@ -41,7 +45,7 @@ Try explaining **why** the result changes. [All eight combinations of the three 
 | [Count permitted relevant references](decisions/2026-12-16-review-yield.md) with [explicit member-level evidence](decisions/2026-12-16-reference-relevance.md) | Broader post or event leads remain visible. A reference does not establish depiction, download, retention, redistribution or training rights. |
 | [Measure members and underlying works](decisions/2026-12-16-review-counts.md) with [component-specific support](decisions/2026-12-16-composite-works.md) | Count a montage once. Credit only established relevant originals. Leave possible copies unresolved. [Report disputed references separately](decisions/2026-12-16-disputed-references.md). |
 | [One fixed fictional start](decisions/2026-12-16-starting-set.md) and [one half-day](decisions/2026-12-16-review-appetite.md) | Compare standalone and additional yield side by side within one window. Include a withdrawal replay. |
-| [Two human reviews with separate model controls](decisions/2026-12-16-review-participants.md) and [a single receipt](decisions/2026-12-16-review-receipt.md) | Only a returned human answer can establish what the reader found in the available time. |
+| [Two human reviews with separate model controls](decisions/2026-12-16-review-participants.md), [a single receipt](decisions/2026-12-16-review-receipt.md) and [no early disclosure](decisions/2026-12-16-review-disclosure.md) | Feedback was held through both cases. The planned receipt was never supplied. Actual human evidence came from seven chat responses. |
 
 ## Research index
 
@@ -60,7 +64,8 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 11. [Evidence loss and TypeScript boundaries](research/11-source-review-boundaries.md) · A/E/F/H, nine service tests of what counts, survives and can be undone.
 12. [Fixed inventory and withdrawal replay](research/12-review-and-withdrawal.md) · F/H, seven fictional sources, four measures, graph expansion, a correction and a permission change.
 13. [Reconstructing claims](research/13-reconstructing-claims.md) · K, three accounts of the same evidence and a test for independent support.
-14. [Timed review and withdrawal experiment](research/14-timed-review.md) · New fictional cases and separate human and model evidence.
+14. [Source review and withdrawal results](research/14-timed-review.md) · F/H, one untimed human review of two cases, 15 model controls and the failed timed handoff.
+15. [Fictional evidence, answer key and replication instructions](research/15-review-evidence.md) · Two presentations, six publishers, support before and after each change, missing origins and exact model prompt templates.
 
 ## Which comparisons are still useful?
 
@@ -75,10 +80,10 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 
 ## Open questions and dependencies
 
-1. **Next investigation.** Can a reviewer reconstruct the equal-count cases above and predict the next withdrawal within the same window, without using the key to select sources? What evidence prevents a missed correction or an unsupported transfer? The arithmetic is reproducible. Human time, accuracy and benefit remain unknown.
+1. **Next investigation.** [Which permitted clue available before review improves the first choice?](research/14-timed-review.md#what-to-test-next) The two most productive publishers tied in each case. Try new cases where only one adds a work. Compare role descriptions alone with a concrete publishing clue. Measure the cost of checking it and the benefit in valid new works, and allow abstention.
 2. **Event attribution is still open.** Benjamin [supplied the photograph](CAPTURE.md#2026-12-16--photograph-received) for [local background review](decisions/2026-12-16-photograph-scope.md). [All seven readings were checked](research/09-scene-text-and-events.md#what-the-supplied-photograph-supports). The repeated script and the upper graphic give brand leads. [Two listings repeat a promoter’s wording](research/09-scene-text-and-events.md#which-event-would-a-text-search-find), while a later rename explains the two venue labels. A dated record linking this exact design to a particular event and independently sourced evidence of occurrence are missing. The photo supplies no Party attribution or human-review labels. No further input is needed for this handoff.
 3. **Before any real-source comparison.** Identify a provider, operation, applicable terms, purpose, subject permissions and deletion obligations. Four vendors’ archived terms, Meta’s login-specific coverage and the completeness of current listings need fresh evidence. No rights determination here. Practitioner coverage is also limited by the missing X search.
-4. **Only after the fictional exercise, if Benjamin wants to expand.** First establish which cost or error matters when greater coverage brings more review time or false associations. Only then consider a named, separately authorized source and intended use. Any visual study needs its own consent, target definition, evaluation and retention decisions. These future choices are deferred because the present exercise measures none of their real trade-offs. There is no request to graduate.
+4. **Before expanding the scope.** First establish which cost or error matters when greater coverage brings more review time or false associations. Only then consider a named, separately authorized source and intended use. Any visual study needs its own consent, target definition, evaluation and retention decisions. These future choices are deferred because the present exercise measures none of their real trade-offs. There is no request to graduate.
 
 ## Research passes and verification
 
@@ -152,3 +157,8 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 - 2026-12-16 — [Resumed after an interruption](CAPTURE.md#2026-12-16--resume-after-the-interruption). Verified the original controls and frozen materials, explained the final copy step and showed the same review again. No control was rerun.
 - 2026-12-16 — [Benjamin reported that the request was unclear](CAPTURE.md#2026-12-16--clarifying-the-task). Offered a direct first choice. After a restart, [recovered the control records and verified the original checksums](research/14-timed-review.md#recovery-after-a-restart).
 - 2026-12-16 — Recorded [the first untimed forecast](CAPTURE.md#2026-12-16--first-publisher-choice-for-moss-bell). Preserved the difference between abstaining and missing an answer.
+- 2026-12-16 — Collected [the second untimed forecast](CAPTURE.md#2026-12-16--first-publisher-choice-for-tide-loom) before the account labels. No explanation was required.
+- 2026-12-16 — Recorded [six separate account labels](CAPTURE.md#2026-12-16--account-labels-before-publication-review) before presenting publication evidence in chat.
+- 2026-12-16 — Benjamin completed [Moss Bell](CAPTURE.md#2026-12-16--moss-bell-initial-review) and [Tide Loom](CAPTURE.md#2026-12-16--tide-loom-initial-review) in chat. All four changes were explained. The form supplied no usable timing.
+- 2026-12-16 — Compared the seven human response messages and 15 model records with the [fixed evidence](research/15-review-evidence.md). Checked the [different outcomes under missing origins](research/14-timed-review.md#can-text-alone-recover-missing-evidence). Updated the brief. The next question concerns selecting a source before inspecting its items.
+- 2026-12-16 — Verified all seven chat messages verbatim, all 15 model prompts and response intervals, the six case stages and all 16 outcomes in the alternative histories. The packet check passed with 66 documents. No product or goal changes.
