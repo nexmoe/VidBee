@@ -24,6 +24,7 @@ export class ProfileHost extends Context.Service<
 >()("@vidbee/browser-capture/BrowserProfiles.service/ProfileHost") {}
 export interface ProfileOptions {
   readonly adapter: BrowserProfileAdapter;
+  readonly missingDownload?: (profileUrl: string, mediaId: string) => boolean;
   readonly storageDir: string;
 }
 export interface TransferSink {

@@ -40,6 +40,7 @@ import {
   startDesktopTaskQueue
 } from '../task-queue-host'
 import { fetchVideoInfo } from '../yt-dlp-info'
+import { recoverSavedDownload } from './DownloadReconciliation.entry'
 import { continueStart, runHydration } from './DownloadsCleanup.entry'
 import { downloadEngine } from './download-facade.js'
 
@@ -216,7 +217,8 @@ export const facadeHostLayer = Layer.succeed(
         queue: getDesktopTaskQueue(),
         inspector: getDesktopInstagramProfileInspector(),
         input,
-        defaultDownloadDir: resolveDesktopDownloadDir()
+        defaultDownloadDir: resolveDesktopDownloadDir(),
+        restoreMissing: recoverSavedDownload
       })
   } satisfies FacadeHost)
 )

@@ -1,3 +1,5 @@
+import { browserDownloadKey, instagramDownloadKey } from './legacy/DownloadReconciliation.driver'
+import { recoverSavedDownload, savedDownloadIsMissing } from './legacy/DownloadReconciliation.entry'
 import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
 import { stopRemoteCaptionLifetime } from './legacy/RemoteCaptionLifetime.entry'
 /**
@@ -72,6 +74,7 @@ import { galleryDlManager } from './gallery-dl-manager'
 import { DesktopAsrModelExecutor } from './legacy/AsrModelExecutor.entry'
 import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
 import { prepareVideoPublication } from './legacy/PartyCollection.driver'
+import { routePartyTask } from './legacy/PartyDestinations.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
 import {
   detachGalleryReports,
@@ -95,7 +98,14 @@ import { ytdlpManager } from './ytdlp-manager'
 
 const LEGACY_TASK_QUEUE_DB_NAME = 'task-queue.db'
 
-const observeDesktopGallery = observeGalleryDispatches({
+const observeDesktopGallery = (executor: Executor): Executor => {
+  const observed = observeGallery(executor)
+  return {
+    run: (context, events) => observed.run(routePartyTask(app.getPath('userData'), context), events)
+  }
+}
+
+const observeGallery = observeGalleryDispatches({
   queue: () => getDesktopTaskQueue(),
   expire: (expire) => {
     const timer = setTimeout(expire, 30_000)
@@ -200,10 +210,17 @@ const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
 }
 
 let fanslyProfiles: FanslyProfiles | null = null
+const browserRecovery = {
+  missing: (url: string, mediaId: string) =>
+    savedDownloadIsMissing(browserDownloadKey(url, mediaId)),
+  restore: recoverSavedDownload
+}
+
 export const getDesktopFanslyProfiles = (): FanslyProfiles => {
   fanslyProfiles ??= new FanslyProfiles(
     path.join(app.getPath('userData'), 'fansly-profiles'),
-    resolveDesktopDownloadDir
+    resolveDesktopDownloadDir,
+    browserRecovery
   )
   return fanslyProfiles
 }
@@ -212,7 +229,9 @@ let onlyFansProfiles: OnlyFansProfiles | null = null
 export const getDesktopOnlyFansProfiles = (): OnlyFansProfiles => {
   onlyFansProfiles ??= new OnlyFansProfiles(
     path.join(app.getPath('userData'), 'onlyfans-profiles'),
-    resolveDesktopDownloadDir
+    resolveDesktopDownloadDir,
+    undefined,
+    browserRecovery
   )
   return onlyFansProfiles
 }
@@ -228,6 +247,8 @@ export const stopDesktopInstagramProfileMappings = async (): Promise<void> => {
 export const getDesktopInstagramProfileInspector = (): InstagramProfileInspector => {
   if (!instagramProfileInspector) {
     instagramProfileInspector = new InstagramProfileInspector({
+      missingDownload: (url, category, count) =>
+        savedDownloadIsMissing(instagramDownloadKey(url, category, count)),
       completedDownloads: () => {
         const completed: { url: string; category: string; assetCount: number }[] = []
         let cursor: string | null = null

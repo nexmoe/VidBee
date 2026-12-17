@@ -49,6 +49,7 @@ function mount(props) {
           url,
           getProfile: async () => profile,
           openLogin: vi.fn(),
+          onMapAll: vi.fn(),
           onClose: vi.fn(),
           jobs: jobsByCategory([], () => true),
           cancelJob: vi.fn(),

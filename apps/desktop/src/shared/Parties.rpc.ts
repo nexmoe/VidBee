@@ -40,10 +40,13 @@ const operation = <K extends keyof typeof M.requests, A extends S.Top>(name: K, 
  */
 export const PartyRpcs = RpcGroup.make(
   operation("Status", M.Status),
+  operation("RecoverPost", S.Int),
+  operation("MoveMedia", S.Struct({ moved: S.Int, cancelled: S.Boolean })),
   operation("Refresh", M.Status),
   operation("Find", M.page(M.Summary)),
   operation("Get", M.Party),
   operation("Create", M.Party),
+  operation("SetPortrait", S.NullOr(M.Delta)),
   operation("Profiles", M.page(M.Profile)),
   operation("ResolveAccounts", S.Array(M.Profile).check(S.isMaxLength(100))),
   operation("PreviewAccounts", M.AccountPreview),

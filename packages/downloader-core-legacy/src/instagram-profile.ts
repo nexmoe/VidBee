@@ -22,6 +22,7 @@ export { INSTAGRAM_PROFILE_CATEGORIES, normalizeInstagramProfileUrl, instagramIn
 export { enqueueInstagramProfileDownload, enqueueInstagramProfileWithQueue, restoreInstagramProfileGroupCaps } from './instagram-enqueue.js'
 export interface InstagramProfileInspectorOptions {
   admission?: SourceAdmission
+  missingDownload?: (url: string, category: string, assetCount: number) => boolean
   completedDownloads?: () => { url: string; category: string; assetCount: number }[]
   storageDir?: string
   resolveBinaryPath: () => string
@@ -35,6 +36,10 @@ export interface EnqueueInstagramProfileOptions {
   inspector: InstagramProfileInspector
   input: InstagramProfileDownloadInput
   defaultDownloadDir: string
+  restoreMissing?: (
+    task: Readonly<import('@vidbee/task-queue-legacy').Task>,
+    options?: import('@vidbee/task-queue-legacy').Task['input']['options']
+  ) => Promise<string | undefined>
   /** Join an existing queue batch (one subscription check) instead of a new one. */
   batch?: { id: string; title: string }
   /** Defaults to `PRIORITY_USER`. */
@@ -57,7 +62,10 @@ export const buildGalleryDlRuntimeArgs = (settings?: DownloadRuntimeSettings): r
 export class InstagramProfileInspector {
   private readonly runtime: ReturnType<typeof runtimeFor>
   private readonly pending = new Map<string, Promise<InstagramProfileInspection>>()
-  constructor(options: InstagramProfileInspectorOptions) { this.runtime = runtimeFor(options) }
+  constructor(private readonly options: InstagramProfileInspectorOptions) { this.runtime = runtimeFor(options) }
+  missingDownload(url: string, category: string, assetCount: number): boolean {
+    return this.options.missingDownload?.(url, category, assetCount) === true
+  }
   /** Borrow the existing inspector service without allocating another profile owner. */
   nativeService(): NativeInspector['Service'] { return runLegacySync(this.runtime, NativeInspector, argumentError) }
   get(id: string): InspectionCacheEntry | null { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.get(id)), argumentError) }

@@ -21,25 +21,32 @@ export const onlyFansChatMediaResponse=(url:URL,chatId:string,route?:OnlyFansCha
 export const onlyFansPurchasedResponse=(url:URL,userId:string):boolean=>Pure.onlyFansPurchasedResponse(url,userId)
 export type { ChatVideoAttachment, BrowserProfileAdapter } from '@vidbee/browser-capture/onlyfans-profile'
 const queueFailure=(cause:unknown)=>DownloadHostFailure.make({operation:'profile queue',cause,legacyMessage:cause instanceof Error?cause.message:String(cause)})
-const queueBridge=(queue:TaskQueueAPI):DownloadQueueOperations=>({
+export interface SavedProfileRecovery {
+  readonly missing: (url: string, mediaId: string) => boolean
+  readonly restore: (task: Readonly<import('@vidbee/task-queue-legacy').Task>) => Promise<string | undefined>
+}
+const queueBridge=(queue:TaskQueueAPI, recovery?: SavedProfileRecovery):DownloadQueueOperations=>({
   identity:queue,
   get:id=>Effect.sync(()=>queue.get(id)),
   list:options=>Effect.sync(()=>queue.list(options)),
   add:input=>Effect.tryPromise({try:()=>queue.add(input),catch:queueFailure}),
+  ...(recovery === undefined ? {} : {
+    restoreMissing: (task) => Effect.tryPromise({try: () => recovery.restore(task), catch: queueFailure})
+  }),
   retryManual:(id,options)=>Effect.tryPromise({try:()=>queue.retryManual(id,options),catch:queueFailure}),
   setMaxPerGroup:(group,maximum)=>Effect.tryPromise({try:()=>queue.setMaxPerGroup(group,maximum),catch:queueFailure}),
 })
 export class OnlyFansProfiles {
   readonly adapter:BrowserProfileAdapter
   private readonly runtime:ManagedRuntime.ManagedRuntime<BrowserProfiles,never>
-  constructor(storageDir:string,defaultDownloadDir:()=>string,adapter:BrowserProfileAdapter=onlyFansAdapter) {
+  constructor(storageDir:string,defaultDownloadDir:()=>string,adapter:BrowserProfileAdapter=onlyFansAdapter, private readonly recovery?: SavedProfileRecovery) {
     this.adapter=adapter
-    this.runtime=makeProfileRuntime(storageDir,defaultDownloadDir,adapter)
+    this.runtime=makeProfileRuntime(storageDir,defaultDownloadDir,adapter,recovery?.missing)
   }
   get(url:string):OnlyFansProfile { return runLegacySync(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.get(url)),captureError) }
   list():OnlyFansProfile[] { return runLegacySync(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.list),captureError) }
   command(input:OnlyFansCommand):Promise<OnlyFansProfile> {return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.command(input)),captureError)}
-  enqueue(queue:TaskQueueAPI,input:OnlyFansDownload):Promise<{count:number}> {return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.enqueue(queueBridge(queue),input)),captureError)}
+  enqueue(queue:TaskQueueAPI,input:OnlyFansDownload):Promise<{count:number}> {return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.enqueue(queueBridge(queue,this.recovery),input)),captureError)}
   download(profileUrl:string,mediaId:string,destination:string,signal:AbortSignal,progress:(bytes:number,total:number)=>void):Promise<{filePath:string,size:number}> {
     const waiting=waitingOf(progress)
     return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.download(profileUrl,mediaId,destination,signal,{emit:(bytes,total)=>Effect.sync(()=>progress(bytes,total)),waiting:waiting===undefined?undefined:(ms,line)=>Effect.sync(()=>waiting(ms,line))})),captureError)

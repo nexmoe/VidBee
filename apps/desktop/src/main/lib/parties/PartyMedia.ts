@@ -15,10 +15,26 @@ import type { Store } from "./PartyStore.js";
  */
 export interface PartyFiles {
   readonly inspect: (path: string) => Effect.Effect<string | null>;
+  readonly probe?: (
+    path: string,
+    stamp: string
+  ) => Effect.Effect<
+    { readonly state: "present"; readonly stamp: string } | { readonly state: "missing" | "unavailable" }
+  >;
   readonly verify: (path: string, stamp: string, priority: boolean) => Effect.Effect<string, M.PartyFailure>;
 }
 
+/** Check an indexed version without treating an inaccessible volume as a deleted file. */
+export const probePartyLocation = ({ files, file }: { readonly files: PartyFiles; readonly file: Location }) =>
+  files.probe?.(file.path, file.stamp) ??
+  files
+    .inspect(file.path)
+    .pipe(
+      Effect.map((stamp) => (stamp === null ? ({ state: "missing" } as const) : ({ state: "present", stamp } as const)))
+    );
+
 const Answer = S.Struct({ verdict: M.Tile.fields.verdict, version: S.Int });
+const PortraitRow = S.Struct({ picture: M.Portrait });
 const TaskLink = S.Struct({ taskId: S.String });
 const AnswerIdentity = S.Struct({ partyId: S.String, itemId: S.String, version: S.Int });
 type Identity = typeof AnswerIdentity.Type;
@@ -53,7 +69,9 @@ export const makeMedia = ({
   readonly liveTask: (id: string, path: string) => boolean;
 }) => {
   const reconcile = Effect.fnUntraced(function* (file: Location) {
-    const stamp = yield* files.inspect(file.path);
+    const current = yield* probePartyLocation({ files, file });
+    if (current.state === "unavailable") return yield* fail("unavailable");
+    const stamp = current.state === "present" ? current.stamp : null;
     if (stamp === file.stamp && file.available === 1) return true;
     if (stamp !== null && stamp !== file.stamp && (yield* evidence.hasIgnores) === 1) {
       yield* evidence.replace(file, null);
@@ -83,11 +101,17 @@ export const makeMedia = ({
     yield* library.eligible(input);
     let after: Location | undefined;
     let changed = false;
+    let unavailable = false;
     while (true) {
       const batch = yield* evidence.copies(input.itemId, after);
       for (const file of batch) {
         after = file;
-        const stamp = yield* files.inspect(file.path);
+        const probeResult = yield* probePartyLocation({ files, file });
+        if (probeResult.state === "unavailable") {
+          unavailable = true;
+          continue;
+        }
+        const stamp = probeResult.state === "present" ? probeResult.stamp : null;
         if (stamp === file.stamp) {
           const current = yield* evidence.current(file.id);
           if (current?.itemId !== input.itemId || current.available !== 1) return yield* fail("changed");
@@ -97,7 +121,7 @@ export const makeMedia = ({
         changed = changed || stamp !== null;
         yield* evidence.replace(file, stamp);
       }
-      if (batch.length < 32) return yield* fail(changed ? "changed" : "missing");
+      if (batch.length < 32) return yield* fail(changed ? "changed" : unavailable ? "unavailable" : "missing");
     }
   });
   const open = Effect.fnUntraced(function* (original: M.Request<"OpenMedia">) {
@@ -118,6 +142,52 @@ export const makeMedia = ({
       }
     }
     return { ...tile, path: file.path, taskId };
+  });
+  const portrait = Effect.fnUntraced(function* (
+    input: M.Request<"SetPortrait">,
+    source?: {
+      readonly pick: Effect.Effect<string | null, M.PartyFailure>;
+      readonly read: (path: string, expectedStamp?: string) => Effect.Effect<M.Portrait, M.PartyFailure>;
+    }
+  ) {
+    yield* db.one(M.PartyLabel, "SELECT id,name,kind FROM party WHERE id=?", input.partyId);
+    let picture: M.Portrait | null = null;
+    let selection: Identity | undefined;
+    if (input.action !== "remove") {
+      if (source === undefined) return yield* fail("unavailable");
+      if (input.action === "file") {
+        const path = yield* source.pick;
+        if (path === null) return null;
+        picture = yield* source.read(path);
+      } else {
+        selection = yield* resolved(input);
+        const item = yield* library.eligible(selection);
+        if (item.kind !== "image") return yield* fail("invalid");
+        const file = yield* check(selection);
+        picture = yield* source.read(file.path, file.stamp);
+      }
+    }
+    return yield* db.write(
+      Effect.gen(function* () {
+        if (selection !== undefined) yield* library.eligible(selection);
+        const current = yield* db.first(
+          PortraitRow,
+          "SELECT picture FROM party_portrait WHERE party_id=?",
+          input.partyId
+        );
+        if ((current?.picture ?? null) === picture) return { revision: (yield* db.metadata).revision };
+        if (picture === null) yield* db.exec("DELETE FROM party_portrait WHERE party_id=?", input.partyId);
+        else {
+          yield* db.exec(
+            `INSERT INTO party_portrait(party_id,picture) VALUES(?,?)
+            ON CONFLICT(party_id) DO UPDATE SET picture=excluded.picture`,
+            input.partyId,
+            picture
+          );
+        }
+        return yield* db.advance();
+      })
+    );
   });
   const verify = Effect.fnUntraced(function* (original: M.Request<"Verify">) {
     const input = yield* resolved(original);
@@ -211,7 +281,7 @@ export const makeMedia = ({
       })
     );
   });
-  return { reconcile, verifyLocation, open, verify, judge, reference, exclude };
+  return { reconcile, verifyLocation, open, portrait, verify, judge, reference, exclude };
 };
 /**
  * Media resolution, verification, appearance judgments, reference choices and local exclusions.

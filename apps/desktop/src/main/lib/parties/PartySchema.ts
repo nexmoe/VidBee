@@ -13,7 +13,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 6;
+export const schemaVersion = 7;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -490,6 +490,20 @@ export const projectPublisher = `INSERT OR IGNORE INTO observation(
  * @since 0.0.0
  */
 export const sixthSchema: ReadonlyArray<string> = [projectPublisher, "PRAGMA user_version=6"];
+
+/**
+ * Store normalized profile pictures with the party so they travel with backups.
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const seventhSchema: ReadonlyArray<string> = [
+  `CREATE TABLE party_portrait (
+    party_id TEXT PRIMARY KEY REFERENCES party(id) ON DELETE CASCADE,
+    picture TEXT NOT NULL
+  ) STRICT`,
+  "PRAGMA user_version=7",
+];
 
 /**
  * Project a supported origin even when another copy is the only available file.

@@ -328,6 +328,7 @@ export interface InstagramProfileInspection {
 }
 
 export interface InstagramProfileDownloadInput {
+  newOnly?: boolean
   inspectionId: string
   itemIds?: string[]
   categories: InstagramProfileCategory[]

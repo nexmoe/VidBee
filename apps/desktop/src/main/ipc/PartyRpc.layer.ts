@@ -25,11 +25,14 @@ const library = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>)
 export const partyHandlers = PartyRpcs.toLayer(
   PartyRpcs.of({
     "Parties.Status": () => withPartyHost((host) => host.read(host.status)),
+    "Parties.RecoverPost": (input) => withPartyHost((host) => host.recoverPost(input)),
+    "Parties.MoveMedia": (input) => withPartyHost((host) => host.moveMedia(input)),
     "Parties.Refresh": () =>
       withPartyHost((host) => host.read((app) => Effect.sync(host.schedule).pipe(Effect.andThen(host.status(app))))),
     "Parties.Find": (input, { client }) => library((app) => app.directory.find(client.id, input)),
     "Parties.Get": (input) => library((app) => app.directory.get(input.partyId)),
     "Parties.Create": (input) => library((app) => app.directory.create(input)),
+    "Parties.SetPortrait": (input) => withPartyHost((host) => host.setPortrait(input)),
     "Parties.Profiles": (input, { client }) => library((app) => app.directory.profiles(client.id, input)),
     "Parties.ResolveAccounts": (input) => library((app) => app.db.read(app.directory.resolve(input.urls))),
     "Parties.PreviewAccounts": (input, { client }) => withPartyHost((host) => host.previewAccounts(client.id, input)),

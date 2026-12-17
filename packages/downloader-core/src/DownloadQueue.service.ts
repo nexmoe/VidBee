@@ -11,6 +11,10 @@ export interface DownloadQueueOperations {
     readonly limit: number;
     readonly cursor: string | null;
   }) => Effect.Effect<{ readonly tasks: ReadonlyArray<Readonly<Task>>; readonly nextCursor: string | null }>;
+  readonly restoreMissing?: (
+    task: Readonly<Task>,
+    options?: Task["input"]["options"]
+  ) => Effect.Effect<string | undefined, HostFailure>;
   readonly retryManual: (id: string, options?: Task["input"]["options"]) => Effect.Effect<void, HostFailure>;
   readonly setMaxPerGroup: (group: string, maximum: number | null) => Effect.Effect<void, HostFailure>;
 }

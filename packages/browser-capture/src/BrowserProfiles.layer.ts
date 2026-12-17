@@ -182,7 +182,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         yield* files.write(`${file}.tmp`, text, { mode: 0o600, sync: true });
         yield* files.rename(`${file}.tmp`, file, { sync: true });
       });
-      const get = Effect.fn("BrowserProfiles.get")(function* (url: string) {
+      const get = Effect.fn("BrowserProfiles.get")(function* (url: string, projectPresence?: boolean) {
         const normalized = yield* attempt("normalize profile", () => adapter.normalize(url));
         if (normalized === null || !P.isTruthy(normalized))
           return yield* unavailable(`Enter a ${adapter.name} profile URL.`);
@@ -220,7 +220,11 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           }
           MutableHashMap.set(profiles, key, profile);
         }
-        return structuredClone(profile);
+        const snapshot = structuredClone(profile);
+        if (projectPresence !== false && options.missingDownload !== undefined)
+          for (const item of snapshot.items)
+            if (item.downloaded && options.missingDownload(snapshot.profileUrl, item.id)) item.downloaded = false;
+        return snapshot;
       });
       const list = Effect.fn("BrowserProfiles.list")(function* () {
         if (!(yield* files.exists(storageDir))) return [];
@@ -770,7 +774,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
       ) {
         if (active !== null) return yield* busy(`Finish or stop ${adapter.name} mapping before downloading.`);
         const input = yield* codec.download(raw);
-        const profile = yield* get(input.url);
+        const profile = yield* get(input.url, input.newOnly !== true);
         const wanted = HashSet.fromIterable(input.itemIds);
         const taskIdOf = Effect.fnUntraced(function* (item: OnlyFans.OnlyFansItem) {
           const directory = path.resolve(
@@ -806,7 +810,15 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           .pipe(Effect.mapError((error) => failure("queue group", error.cause)));
         let count = 0;
         for (const { item, directory, taskId } of selected) {
+          if (input.newOnly === true && item.downloaded) continue;
           const existing = yield* queue.get(taskId);
+          if (existing?.status === "completed" && input.newOnly !== true && queue.restoreMissing !== undefined) {
+            const restored = yield* queue
+              .restoreMissing(existing)
+              .pipe(Effect.mapError((error) => failure("queue recovery", error.cause)));
+            if (restored !== undefined) count += 1;
+            continue;
+          }
           if (existing !== undefined && !A.contains(["failed", "cancelled"], existing.status)) continue;
           if (existing !== undefined)
             yield* queue.retryManual(taskId).pipe(Effect.mapError((error) => failure("queue retry", error.cause)));

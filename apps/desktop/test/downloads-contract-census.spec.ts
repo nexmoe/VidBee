@@ -1160,6 +1160,26 @@ const shiftTikTokSignInSite = shiftSite([
   [mappingDialogSite, 249, 1774, 6],
   [`${rendererRoot}pages/SettingsScreen.tsx`, 121, 133, 7],
 ]);
+// Party batches share the two browser command adapters and add their own mapping calls.
+const batchSite = `${rendererRoot}lib/batch-profile-mapping.ts`;
+const browserCommandSite = `${rendererRoot}lib/browser-profile-command.ts`;
+const shiftBatchDialog = shiftSite([
+  [mappingDialogSite, 98, 98, 5],
+  [mappingDialogSite, 255, 462, -2],
+  [mappingDialogSite, 546, 772, 1],
+  [mappingDialogSite, 837, 1432, 4],
+  [mappingDialogSite, 1711, 1746, 13],
+  [mappingDialogSite, 1761, 1763, 14],
+  [mappingDialogSite, 1768, 1768, 19],
+  [mappingDialogSite, 1778, 1780, 22],
+]);
+const batchConsumer = (site: CensusAnchor) => {
+  if (site.path === mappingDialogSite) {
+    if (site.line === 104 || site.line === 105) return anchor(browserCommandSite, site.line - 96, site.kind);
+    if (site.line === 110 || site.line === 111) return anchor(browserCommandSite, site.line - 97, site.kind);
+  }
+  return shiftBatchDialog(site);
+};
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1189,24 +1209,34 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 183, "invoke"),
+    anchor(batchSite, 35, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 185, "invoke"),
   ]),
-  mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
+  mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165, [
+    anchor(batchSite, 58, "invoke"),
+    anchor(batchSite, 86, "invoke"),
+  ]),
 ];
 const imageDetailSite = `${rendererRoot}pages/ImageDetail.tsx`;
 const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
 // Mapping one Instagram category now also inspects through the queue callback.
 const mapFollowSite = `${rendererRoot}lib/map-auto-download.ts`;
 const mappingQueueRendererSites = [
+  { procedure: "Downloads.InspectInstagramProfile", site: anchor(batchSite, 45, "invoke") },
+  { procedure: "Downloads.MapSocialProfile", site: anchor(batchSite, 74, "invoke") },
+  { procedure: "Downloads.GetSocialProfile", site: anchor(batchSite, 81, "invoke") },
+  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(batchSite, 155, "invoke") },
+  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(batchSite, 184, "invoke") },
+
   { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 537, "invoke") },
   // 2026-12-06 (feat/map-autodownload): a finished map queues its downloads through existing
   // procedures; no procedure is added.
-  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 134, "invoke") },
-  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 198, "invoke") },
+  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 135, "invoke") },
+  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 200, "invoke") },
   // It skips posts the download list already holds.
-  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 150, "invoke") },
-  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 151, "invoke") },
-  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 203, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
+  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 152, "invoke") },
+  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 153, "invoke") },
+  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 205, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
   // file procedures; no procedure is added.
   // 2026-12-06 (feat/image-editor): the editor import, icon and state move these down.
   { procedure: "Files.CopyFileToClipboard", site: anchor(imageDetailSite, 87, "invoke") },
@@ -1578,7 +1608,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftTikTokSignInSite(shiftPartySite(site))
+                  batchConsumer(shiftTikTokSignInSite(shiftPartySite(site)))
                 )
               ),
             };

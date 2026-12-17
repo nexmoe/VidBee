@@ -38,6 +38,25 @@ const verdicts = LiteralKit(["appears", "absent", "unjudged"]).pipe(
 );
 
 /**
+ * Bounded JPEG snapshot stored with a party and rendered by directory cards.
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const Portrait = S.String.check(
+  S.isMaxLength(48 * 1024),
+  S.isPattern(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/)
+).pipe($I.annoteSchema("Portrait", { description: "A normalized party profile picture." }));
+
+/**
+ * Normalized JPEG snapshot accepted by {@link Portrait}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type Portrait = typeof Portrait.Type;
+
+/**
  * Closed choice used when creating a directory entry.
  *
  * **Example** (Validate the kind selected on the create form)
@@ -207,6 +226,7 @@ export const Summary = S.Struct({
   accounts: Count,
   items: Count,
   cover: S.NullOr(S.String),
+  portrait: Portrait.pipe(S.NullOr, S.optionalKey),
   confirmed: Count,
 }).pipe(
   $I.annoteSchema("Summary", { description: "A directory entry with library counts and an optional cover path." })
@@ -1167,10 +1187,23 @@ export type SocialRecord = typeof SocialRecord.Type;
  */
 export const requests = {
   Status: S.Struct(optionalParty),
+  RecoverPost: S.Struct({ ...party, mappedId: Id, accountId: S.optionalKey(Id) }),
+  MoveMedia: S.Struct({
+    ...party,
+    scope: S.Union([
+      S.Struct({ accountId: Id }),
+      S.Struct({ items: S.Array(S.Struct({ id: Id, version: Count })).check(S.isMinLength(1), S.isMaxLength(500)) }),
+    ]),
+  }),
   Refresh: S.Struct(optionalParty),
   Find: S.Struct({ ...paging, search: S.optionalKey(Search) }),
   Get: S.Struct(party),
   Create: S.Struct({ name: S.Trim.check(S.isMinLength(1), S.isMaxLength(160)), kind: PartyKind, requestId: Id }),
+  SetPortrait: S.Union([
+    S.Struct({ ...version, action: S.Literal("library") }),
+    S.Struct({ ...party, action: S.Literal("file") }),
+    S.Struct({ ...party, action: S.Literal("remove") }),
+  ]),
   Profiles: S.Struct({ ...paging, ...optionalParty, search: S.optionalKey(Search) }),
   ResolveAccounts: S.Struct({ urls: S.Array(Locator).check(S.isMaxLength(100)) }),
   PreviewAccounts: AccountDraft,

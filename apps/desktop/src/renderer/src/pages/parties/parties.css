@@ -146,6 +146,27 @@
   block-size: 100%;
   object-fit: cover;
 }
+.party-portrait-button {
+  position: relative;
+  flex: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.party-portrait-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.party-portrait-camera {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border-radius: 5px;
+  background: var(--party-raised);
+  color: var(--party-ink);
+}
 .party-heading {
   display: flex;
   align-items: center;

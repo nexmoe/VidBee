@@ -27,7 +27,7 @@ const listeners = new Set<() => void>()
 /** The choice for this window; storage only carries it to the next one. */
 let preference: boolean | undefined
 
-const readPreference = (): boolean => {
+export const readMapAutoDownload = (): boolean => {
   if (preference === undefined) {
     try {
       preference = globalThis.localStorage?.getItem(PREFERENCE_KEY) !== 'off'
@@ -58,7 +58,8 @@ const subscribe = (listener: () => void): (() => void) => {
 }
 
 /** On unless the person turned it off in a profile dialog. */
-export const useMapAutoDownload = (): boolean => useSyncExternalStore(subscribe, readPreference)
+export const useMapAutoDownload = (): boolean =>
+  useSyncExternalStore(subscribe, readMapAutoDownload)
 
 const following = new Set<string>()
 
@@ -81,7 +82,7 @@ const follow = (
   pending: () => Promise<boolean>,
   settle: () => Promise<void>
 ): void => {
-  if (!readPreference() || following.has(key)) {
+  if (!readMapAutoDownload() || following.has(key)) {
     return
   }
   following.add(key)
@@ -95,7 +96,7 @@ const follow = (
         await wait(POLL_MS)
       }
       // The choice is read again here: turning it off mid-map cancels the download.
-      if (readPreference()) {
+      if (readMapAutoDownload()) {
         await settle()
       }
     } catch (error) {
@@ -115,7 +116,7 @@ export const downloadInstagramWhenMapped = (
   category: InstagramProfileCategory,
   customDownloadPath?: string
 ): void => {
-  if (!readPreference()) {
+  if (!readMapAutoDownload()) {
     return
   }
   const since = Date.now()
@@ -127,12 +128,13 @@ export const downloadInstagramWhenMapped = (
       return
     }
     const input = instagramAutoDownload(inspection, category, since)
-    if (!(input && readPreference())) {
+    if (!(input && readMapAutoDownload())) {
       return
     }
     try {
       const result = await ipcServices.download.startInstagramProfileDownload({
         ...input,
+        newOnly: true,
         customDownloadPath
       })
       if (result.tasks.length > 0) {
@@ -145,7 +147,7 @@ export const downloadInstagramWhenMapped = (
 }
 
 /** Post URLs the download list already holds as saved, waiting or running. */
-const knownDownloadUrls = async (): Promise<Set<string>> => {
+export const knownDownloadUrls = async (): Promise<Set<string>> => {
   const [history, active] = await Promise.all([
     ipcServices.history.getHistory(),
     ipcServices.download.getActiveDownloads()
@@ -225,6 +227,7 @@ export const downloadBrowserProfileWhenMapped = (
   download: (input: {
     url: string
     itemIds: string[]
+    newOnly?: boolean
     customDownloadPath?: string
   }) => Promise<{ count: number }>
 ): void => {
@@ -232,7 +235,7 @@ export const downloadBrowserProfileWhenMapped = (
   const send = async (itemIds: string[]): Promise<number> => {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return (await download({ url, itemIds, customDownloadPath })).count
+        return (await download({ url, itemIds, customDownloadPath, newOnly: true })).count
       } catch (error) {
         const releasing = error instanceof Error && STILL_MAPPING.test(error.message)
         if (!releasing || attempt >= RELEASE_TRIES) {

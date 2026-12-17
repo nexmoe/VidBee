@@ -870,7 +870,10 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       const page = yield* store.list({ limit: Number.MAX_SAFE_INTEGER });
       const affected = A.filter(
         page.tasks,
-        (task) => task.output?.filePath === from || task.input.options?.sourceFilePath === from
+        (task) =>
+          task.output?.filePath === from ||
+          (task.output?.memberPaths?.includes(from) ?? false) ||
+          task.input.options?.sourceFilePath === from
       );
       if (A.some(affected, (task) => !HashSet.has(TERMINAL_STATUSES, task.status)))
         return yield* Errors.FileInUse.make({
@@ -899,7 +902,16 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
               task.input.options?.sourceFilePath === from
                 ? { ...task.input, options: { ...task.input.options, sourceFilePath: to } }
                 : task.input,
-            output: task.output?.filePath === from ? { ...task.output, filePath: to } : task.output,
+            output:
+              task.output === null
+                ? null
+                : {
+                    ...task.output,
+                    filePath: task.output.filePath === from ? to : task.output.filePath,
+                    ...(task.output.memberPaths === undefined
+                      ? {}
+                      : { memberPaths: A.map(task.output.memberPaths, (path) => (path === from ? to : path)) }),
+                  },
             updatedAt: yield* timers.now,
           };
           updated.push(next);

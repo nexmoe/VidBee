@@ -13,6 +13,7 @@ import {
   rebuildMapped,
   schemaVersion,
   secondSchema,
+  seventhSchema,
   sixthSchema,
   thirdSchema,
 } from "./PartySchema.js";
@@ -164,7 +165,8 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 3 ? thirdSchema : []),
         ...(current < 4 ? fourthSchema : []),
         ...(current < 5 ? fifthSchema : []),
-        ...sixthSchema,
+        ...(current < 6 ? sixthSchema : []),
+        ...seventhSchema,
       ];
       yield* write(
         Effect.gen(function* () {

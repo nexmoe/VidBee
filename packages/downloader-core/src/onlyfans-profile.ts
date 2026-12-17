@@ -89,6 +89,7 @@ export const OnlyFansCommandSchema = S.Struct({
   category: OnlyFansScanSchema.pipe(S.withDecodingDefault(Effect.succeed("media")), S.mutableKey),
 });
 export const OnlyFansDownloadSchema = S.Struct({
+  newOnly: S.Boolean.pipe(S.optional, S.mutableKey),
   url: ProfileUrl.pipe(S.mutableKey),
   itemIds: S.Array(NumericId).check(S.isMinLength(1), S.isMaxLength(10_000)).pipe(S.mutable, S.mutableKey),
   customDownloadPath: S.String.pipe(S.optional, S.mutableKey),

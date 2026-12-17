@@ -22,6 +22,8 @@ interface Props {
   download: (input: OnlyFansDownload) => Promise<{ count: number }>
   /** Extra mapping controls, shown under the Map buttons. */
   mapOptions?: ReactNode
+  onMapAll?: (directory?: string) => void
+  batchMapping?: boolean
   /** Called once a map has started, with the folder chosen in the dialog. */
   onMapStarted?: (url: string, customDownloadPath?: string) => void
 }
@@ -34,6 +36,8 @@ export function OnlyFansProfileDialog({
   command,
   download,
   mapOptions,
+  onMapAll,
+  batchMapping,
   onMapStarted
 }: Props) {
   const { t } = useTranslation()
@@ -199,7 +203,7 @@ export function OnlyFansProfileDialog({
         )}
         <div className="flex flex-wrap gap-2">
           <Button
-            disabled={busy || mapping}
+            disabled={batchMapping || busy || mapping}
             onClick={() => {
               void act('open')
             }}
@@ -226,7 +230,7 @@ export function OnlyFansProfileDialog({
             </Button>
           ))}
           <Button
-            disabled={busy}
+            disabled={batchMapping || busy}
             onClick={() => {
               void act(mapping ? 'stop' : 'map')
             }}
@@ -234,6 +238,15 @@ export function OnlyFansProfileDialog({
           >
             {t(mapping ? 'instagramResume.stop' : 'instagramResume.map')}
           </Button>
+          {onMapAll && (
+            <Button
+              disabled={batchMapping || busy || mapping}
+              onClick={() => onMapAll(directory.trim() || undefined)}
+              variant="outline"
+            >
+              {t('instagramResume.mapAll')}
+            </Button>
+          )}
         </div>
         {mapOptions}
         <p aria-live="polite" className="text-muted-foreground text-sm" role="status">

@@ -564,6 +564,40 @@ export const makeEvidence = (db: Store) => {
       created,
       completed
     );
+  const missingTasks = (input: { readonly partyId: string; readonly mappedId: string; readonly accountId?: string }) =>
+    db.rows(
+      S.Struct({ id: S.String, saved: S.Int }),
+      `SELECT DISTINCT b.task_id id,o.saved FROM mapped_post m
+      JOIN observation b ON b.observed_id=m.observed_id AND b.listing=m.listing AND b.post=m.post
+      JOIN occurrence o ON o.id=b.occurrence_id JOIN claim c ON c.account_id=b.account_id
+      WHERE m.id=? AND c.party_id=? AND (? IS NULL OR b.account_id=?)
+        AND b.state IN ('supported','attached') AND o.available=0 AND o.current=1 AND b.task_id<>''
+        AND NOT EXISTS (SELECT 1 FROM quarantine WHERE item_id=o.item_id)
+        AND NOT EXISTS (SELECT 1 FROM occurrence v WHERE v.item_id=o.item_id AND v.available=1)`,
+      input.mappedId,
+      input.partyId,
+      input.accountId ?? null,
+      input.accountId ?? null
+    );
+  const reconciliationPaths = (taskId: string, created: number, completed: number, primary?: string) =>
+    db.rows(
+      S.Struct({ path: S.String, stamp: S.NullOr(S.String) }),
+      `SELECT path,stamp FROM pending_member WHERE task_id=? AND created=? AND completed=?
+      UNION SELECT o.path,o.stamp FROM promoted_member m JOIN occurrence o ON o.id=m.occurrence_id
+      WHERE m.task_id=? AND m.created=? AND m.completed=? AND o.current=1
+      UNION SELECT o.path,o.stamp FROM observation b JOIN occurrence o ON o.id=b.occurrence_id
+      WHERE b.task_id=? AND o.saved=? AND o.path=? AND o.current=1
+      ORDER BY path LIMIT 256`,
+      taskId,
+      created,
+      completed,
+      taskId,
+      created,
+      completed,
+      taskId,
+      completed,
+      primary ?? null
+    );
   const linkedFile = (id: string) =>
     db.number(
       `SELECT EXISTS(SELECT 1 FROM observation s
@@ -579,8 +613,8 @@ export const makeEvidence = (db: Store) => {
         if ((yield* db.number("SELECT changes() n")) > 0) yield* db.advance();
       })
     );
-  const liveBatch = (after: string) =>
-    db.rows(Location, `${locationQuery} WHERE o.current=1 AND o.id>? ORDER BY o.id LIMIT 48`, after);
+  const liveBatch = (after: string, limit = 48) =>
+    db.rows(Location, `${locationQuery} WHERE o.current=1 AND o.id>? ORDER BY o.id LIMIT ?`, after, limit);
   const toVerify = (after: string) =>
     db.first(
       Location,
@@ -626,6 +660,8 @@ export const makeEvidence = (db: Store) => {
     stage,
     pending,
     promoted,
+    missingTasks,
+    reconciliationPaths,
     linkedFile,
     removeTask,
     liveBatch,

@@ -59,6 +59,7 @@ interface InstagramProfilePreviewProps {
   onCancelCategory?: (category: InstagramProfileCategory) => void
   /** Queue every category that has no job yet. */
   onMapAll?: () => void
+  batchMapping?: boolean
   /** Extra mapping controls, shown above the category list. */
   mapOptions?: ReactNode
   onStopMapping?: () => void
@@ -90,6 +91,7 @@ export const InstagramProfilePreview = ({
   categoryJobs,
   onCancelCategory,
   onMapAll,
+  batchMapping,
   mapOptions,
   onStopMapping,
   stopping,
@@ -194,7 +196,7 @@ export const InstagramProfilePreview = ({
         {onMapAll && (
           <Button
             className="shrink-0"
-            disabled={inspection.categories.every((summary) => categoryJobs?.has(summary.category))}
+            disabled={batchMapping || loading || Boolean(categoryJobs?.size)}
             onClick={onMapAll}
             size="sm"
             variant="outline"
@@ -307,7 +309,7 @@ export const InstagramProfilePreview = ({
                 ) : (
                   onMapCategory && (
                     <Button
-                      disabled={categoryJobs ? false : loading}
+                      disabled={batchMapping || (!categoryJobs && loading)}
                       onClick={() => onMapCategory(summary.category)}
                       size="sm"
                       variant="outline"

@@ -213,7 +213,8 @@ export const layer = Layer.effect(
               ...(metadata.length === 0 ? {} : { metadata }),
               ...(partial ? { partial: true } : {}),
             });
-          }).pipe(Effect.catchDefect(() => Effect.void));
+            return admitted;
+          }).pipe(Effect.catchDefect(() => Effect.undefined));
         const finishOnce = Effect.fn("GalleryDlExecutor.finishOnce")(function* (event: ExecutorFinishEvent) {
           if (settled) return;
           settled = true;
@@ -412,14 +413,17 @@ export const layer = Layer.effect(
               );
               return;
             }
-            if (host.offerMembers !== undefined && socialAssets.length <= summary.downloaded + summary.existing)
-              yield* offerMembers(Iterable.map(socialAssets, (asset) => asset.path));
+            const memberPaths =
+              host.offerMembers !== undefined && socialAssets.length <= summary.downloaded + summary.existing
+                ? yield* offerMembers(Iterable.map(socialAssets, (asset) => asset.path))
+                : undefined;
             yield* finishOnce({
               ...identity,
               result: {
                 type: "success",
                 output: {
                   filePath: selectPrimarySocialFile(socialAssets) ?? manifest.manifest,
+                  ...(memberPaths === undefined ? {} : { memberPaths }),
                   size: summary.totalSize,
                   durationMs: null,
                   sha256: null,
@@ -481,7 +485,10 @@ export const layer = Layer.effect(
               failedCount: command.profileCategory ? failedCount : undefined,
               totalSize: command.profileCategory ? inspected.totalSize : undefined,
             };
-            if (host.offerMembers !== undefined) yield* offerMembers(paths);
+            if (host.offerMembers !== undefined) {
+              const memberPaths = yield* offerMembers(paths);
+              if (memberPaths !== undefined && memberPaths.length > 1) output.memberPaths = memberPaths;
+            }
             yield* finishOnce({
               ...identity,
               result: { type: "success", output },

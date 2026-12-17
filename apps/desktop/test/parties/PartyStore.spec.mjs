@@ -37,7 +37,7 @@ const checkFailure = Effect.fnUntraced(function* (action, code) {
   const failure = yield* Effect.flip(action)
   expect(failure.code).toBe(code)
 })
-const fixture = Effect.fnUntraced(function* () {
+const fixture = Effect.fnUntraced(function* (probe) {
   const root = mkdtempSync(join(tmpdir(), 'vidbee-party-store-'))
   const storage = makePartyStorage(root)
   yield* Effect.addFinalizer(() =>
@@ -49,6 +49,7 @@ const fixture = Effect.fnUntraced(function* () {
   const stamp = (path) => (existsSync(path) ? hash(readFileSync(path)) : null)
   const files = {
     inspect: (path) => Effect.sync(() => stamp(path)),
+    ...(probe === undefined ? {} : { probe }),
     verify: (path) => Effect.sync(() => stamp(path))
   }
   const taskPaths = {}
@@ -1219,6 +1220,10 @@ it.effect(
       expect(yield* app.evidence.pending('later', 4321, time)).toEqual([
         { path: paths.B, stamp: nextStamp }
       ])
+      expect(yield* app.evidence.reconciliationPaths('later', 4321, time)).toEqual([
+        { path: paths.B, stamp: nextStamp }
+      ])
+      expect(yield* app.evidence.reconciliationPaths('later', 4321, time + 1)).toEqual([])
       yield* app.evidence.ingest([
         {
           source: { ...observations[1].source, taskId: 'later', savedAt: time },
@@ -1233,6 +1238,10 @@ it.effect(
       expect(
         yield* app.db.number('SELECT count(*) n FROM promoted_member WHERE task_id=?', 'later')
       ).toBe(1)
+      yield* app.evidence.replace(current, null)
+      expect(yield* app.evidence.reconciliationPaths('later', 4321, time)).toEqual([
+        { path: paths.B, stamp: nextStamp }
+      ])
       expect(readFileSync(paths.B, 'utf8')).toBe('new content')
     })
 )
@@ -1292,5 +1301,37 @@ it.effect(
         verified: true
       })
       expect(yield* restored.db.number('SELECT count(*) n FROM quarantine')).toBe(0)
+    })
+)
+
+it.effect(
+  'retains coverage and judgments through an inaccessible disk and marks confirmed deletion',
+  () =>
+    Effect.gen(function* () {
+      let state = 'present'
+      const { app, answer, band, ids, igId, paths, rei, stamp } = yield* fixture((path) =>
+        Effect.sync(() => (state === 'present' ? { state, stamp: stamp(path) } : { state }))
+      )
+      yield* answer('C', rei)
+      const original = yield* app.evidence.location(paths.C)
+      const selected = identity(band, yield* app.library.tile(band, ids.C))
+      const mapped = app.library.mapped(1, { partyId: band, accountId: igId })
+      const preview = yield* app.library.previewForget(1, selected)
+      state = 'unavailable'
+      yield* checkFailure(app.media.reconcile(original), 'unavailable')
+      yield* checkFailure(app.media.open(selected), 'unavailable')
+      yield* checkFailure(app.recovery.forget(1, preview.token), 'unavailable')
+      expect((yield* mapped).rows.find((row) => row.post === 'soundcheck')?.coverage).toBe('saved')
+      state = 'missing'
+      expect(yield* app.media.reconcile(original)).toBe(false)
+      expect((yield* mapped).rows.find((row) => row.post === 'soundcheck')?.coverage).toBe(
+        'unavailable'
+      )
+      expect((yield* app.library.gallery(1, { partyId: rei }, 'unavailable')).rows).toMatchObject([
+        { id: ids.C, verdict: 'appears' }
+      ])
+      state = 'present'
+      expect(yield* app.media.reconcile(yield* app.evidence.location(paths.C))).toBe(true)
+      expect((yield* mapped).rows.find((row) => row.post === 'soundcheck')?.coverage).toBe('saved')
     })
 )

@@ -57,6 +57,12 @@ export function downloadIdentity(input: TaskInput): string | null {
       return null;
     }
     const options = input.options ?? {};
+    if (typeof options.recoveryOf === "string") {
+      return identityJson(["saved-output-recovery", options.recoveryOf]);
+    }
+    if (typeof options.onlyFansProfile === "string" && typeof options.onlyFansMediaId === "string") {
+      return identityJson([options.onlyFansProfile, options.onlyFansMediaId, options.customDownloadPath ?? ""]);
+    }
     if (input.kind === "subtitles") {
       return identityJson([
         mediaUrlIdentity(input.url),

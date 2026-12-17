@@ -12,7 +12,6 @@ import {
 } from '@shared/utils/format-preferences'
 import { buildVideoInfoDownloadMetadata } from '@shared/utils/video-info-metadata'
 import type { InstagramProfileCategory, InstagramProfileInspection } from '@vidbee/downloader-core'
-import { fanslyProfile } from '@vidbee/downloader-core/fansly-profile'
 import {
   ONE_CLICK_CONTAINER_OPTIONS,
   type OneClickContainerOption,
@@ -27,7 +26,6 @@ import {
   resolveMappedProfileSource
 } from '@vidbee/downloader-core/mapped-profile-source'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
-import { FanslyCommandSchema } from '@vidbee/downloader-core-legacy/fansly-profile'
 import { DownloadContainerSelect } from '@vidbee/ui/components/ui/download-container-select'
 import { useDownloadTransfer } from '@vidbee/ui/components/ui/download-transfer'
 import { IngestDropOverlay } from '@vidbee/ui/components/ui/ingest-drop-overlay'
@@ -59,6 +57,12 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useImportLocalMedia } from '../../hooks/use-import-local-media'
 import { cancelMappingJob, refreshMappingJobs, useMappingJobs } from '../../hooks/use-mapping-jobs'
+import {
+  mapAllProfileSources,
+  profileMapBusy,
+  useProfileMapQueue
+} from '../../lib/batch-profile-mapping'
+import { browserProfileCommand, browserProfileDownload } from '../../lib/browser-profile-command'
 import { resolveDownloadTargetUrl } from '../../lib/download-url'
 import { ipcEvents, ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
@@ -86,6 +90,7 @@ import {
 import { useProfileSubscribe } from '../subscription/useProfileSubscribe'
 import { MapAutoDownloadToggle } from './MapAutoDownloadToggle'
 import { PlaylistDownload } from './PlaylistDownload'
+import { ProfileMapBatchStatus } from './ProfileMapBatchStatus'
 import { SingleVideoDownload, type SingleVideoState } from './SingleVideoDownload'
 
 interface DownloadDialogProps {
@@ -97,21 +102,14 @@ interface DownloadDialogProps {
 
 const resolveShortLink = (url: string): Promise<string> => ipcServices.download.resolveUrl(url)
 
-const onlyFansCommand = (
-  input: import('@vidbee/downloader-core/onlyfans-profile').OnlyFansCommand
-) =>
-  fanslyProfile(input.url)
-    ? ipcServices.download.fanslyProfileCommand(FanslyCommandSchema.parse(input))
-    : ipcServices.download.onlyFansProfileCommand(input)
-const onlyFansDownload = (
-  input: import('@vidbee/downloader-core/onlyfans-profile').OnlyFansDownload
-) =>
-  fanslyProfile(input.url)
-    ? ipcServices.download.downloadFanslyProfile(input)
-    : ipcServices.download.downloadOnlyFansProfile(input)
 /** A finished browser-profile map hands its new media to the downloader. */
 const followOnlyFansMap = (url: string, customDownloadPath?: string): void => {
-  downloadBrowserProfileWhenMapped(url, customDownloadPath, onlyFansCommand, onlyFansDownload)
+  downloadBrowserProfileWhenMapped(
+    url,
+    customDownloadPath,
+    browserProfileCommand,
+    browserProfileDownload
+  )
 }
 
 export function DownloadDialog({
@@ -502,6 +500,9 @@ export function DownloadDialog({
   )
 
   const mappingJobs = useMappingJobs()
+  const profileBatch = useProfileMapQueue()
+  const batchMapping = profileMapBusy(profileBatch)
+  const instagramBatchPhase = profileBatch?.scope === profileUrl ? profileBatch.phase : undefined
   const inspectedProfileUrl = profileInspection?.profile.profileUrl
   const profileCategoryJobs = useMemo(
     () =>
@@ -779,20 +780,19 @@ export function DownloadDialog({
   }
 
   useEffect(() => {
-    if (
-      !open ||
-      activeTab !== 'profile' ||
-      !(
-        profileInspectionLoading ||
-        profileInspection?.mapping?.state ||
-        profileCategoryJobs.size > 0
-      )
-    ) {
+    const mapping =
+      profileInspectionLoading ||
+      Boolean(profileInspection?.mapping?.state) ||
+      profileCategoryJobs.size > 0 ||
+      (instagramBatchPhase !== undefined &&
+        instagramBatchPhase !== 'finished' &&
+        instagramBatchPhase !== 'cancelled')
+    if (!open || activeTab !== 'profile' || !(mapping || inspectedProfileUrl)) {
       return
     }
     let disposed = false
     let polling = false
-    const timer = setInterval(async () => {
+    const refresh = async () => {
       if (polling) {
         return
       }
@@ -811,7 +811,9 @@ export function DownloadDialog({
       } finally {
         polling = false
       }
-    }, 1000)
+    }
+    void refresh()
+    const timer = setInterval(() => void refresh(), mapping ? 1000 : 5000)
     return () => {
       disposed = true
       clearInterval(timer)
@@ -822,7 +824,9 @@ export function DownloadDialog({
     profileUrl,
     profileInspection?.mapping?.state,
     profileInspectionLoading,
+    inspectedProfileUrl,
     profileCategoryJobs.size,
+    instagramBatchPhase,
     t
   ])
 
@@ -1567,6 +1571,7 @@ export function DownloadDialog({
         playlistTabLabel={t('download.metadata.playlist')}
         profileTabContent={
           <InstagramProfilePreview
+            batchMapping={batchMapping}
             categoryJobs={profileQueueKnown ? profileCategoryJobs : undefined}
             error={profileError}
             inspection={profileInspection}
@@ -1574,7 +1579,12 @@ export function DownloadDialog({
               profileInspectionLoading ||
               (!profileQueueKnown && Boolean(profileInspection?.mapping))
             }
-            mapOptions={<MapAutoDownloadToggle />}
+            mapOptions={
+              <>
+                <MapAutoDownloadToggle />
+                <ProfileMapBatchStatus scope={profileUrl} />
+              </>
+            }
             mappingCategory={
               profileQueueKnown
                 ? mappingCategory
@@ -1590,13 +1600,9 @@ export function DownloadDialog({
                 })
               }
             }}
-            onMapAll={() => {
-              for (const summary of profileInspection?.categories ?? []) {
-                if (!profileCategoryJobs.has(summary.category)) {
-                  void queueInstagramCategory(profileUrl, summary.category)
-                }
-              }
-            }}
+            onMapAll={() =>
+              mapAllProfileSources(profileUrl, profileUrl, profileDownloadPathRef.current)
+            }
             onMapCategory={(category) => {
               void (profileQueueKnown ? queueInstagramCategory : inspectInstagramProfile)(
                 profileUrl,
@@ -1691,12 +1697,19 @@ export function DownloadDialog({
       />
       {onlyFansUrl && (
         <OnlyFansProfileDialog
-          command={onlyFansCommand}
+          batchMapping={batchMapping}
+          command={browserProfileCommand}
           destination={settings.downloadPath}
-          download={onlyFansDownload}
+          download={browserProfileDownload}
           key={onlyFansUrl}
-          mapOptions={<MapAutoDownloadToggle />}
+          mapOptions={
+            <>
+              <MapAutoDownloadToggle />
+              <ProfileMapBatchStatus scope={onlyFansUrl} />
+            </>
+          }
           onClose={() => setOnlyFansUrl(null)}
+          onMapAll={(directory) => mapAllProfileSources(onlyFansUrl, onlyFansUrl, directory)}
           onMapStarted={followOnlyFansMap}
           url={onlyFansUrl}
         />
@@ -1750,6 +1763,7 @@ export function DownloadDialog({
       )}
       {socialProfileUrl && (
         <SocialProfileDialog
+          batchMapping={batchMapping}
           cancelJob={async (category) => {
             const job = socialProfileJobs.get(category)?.job
             if (job) {
@@ -1763,7 +1777,12 @@ export function DownloadDialog({
           getProfile={(profileUrl) => ipcServices.download.getSocialProfile(profileUrl)}
           jobs={socialProfileJobs}
           key={socialProfileUrl}
-          mapOptions={<MapAutoDownloadToggle />}
+          mapOptions={
+            <>
+              <MapAutoDownloadToggle />
+              <ProfileMapBatchStatus scope={socialProfileUrl} />
+            </>
+          }
           mapProfile={async (profileUrl, category, directory) => {
             const profile = await ipcServices.download.mapSocialProfile(profileUrl, category)
             downloadSocialWhenMapped(profileUrl, category, profile, directory)
@@ -1774,6 +1793,9 @@ export function DownloadDialog({
             setSocialProfileUrl(null)
             setSocialProfileDestination('')
           }}
+          onMapAll={(directory) =>
+            mapAllProfileSources(socialProfileUrl, socialProfileUrl, directory)
+          }
           onSubscribe={(profileUrl) => profileSubscribe.openSubscribe(profileUrl)}
           openLogin={(profileUrl) => ipcServices.download.openSocialProfileLogin(profileUrl)}
           stopProfile={async (profileUrl) => {
