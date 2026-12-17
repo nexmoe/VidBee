@@ -1,4 +1,6 @@
+import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as H from "effect/HashSet";
 import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
@@ -137,6 +139,7 @@ const mediaKind = (path: string) =>
       : "video";
 const Item = S.Struct({ id: S.String, sha: S.NullOr(S.String), version: S.Int });
 const Pending = S.Struct({ path: S.String, stamp: S.NullOr(S.String) });
+const MappedMember = S.Struct({ member: S.String, listed: S.Int });
 const encodeStaged = S.encodeOption(S.fromJsonString(S.Unknown));
 const locator = (handle: string) => Str.toLowerCase(Str.trim(handle));
 /**
@@ -216,6 +219,32 @@ export const makeEvidence = (db: Store) => {
       post.author ?? null,
       post.publishedAt ?? null
     );
+    // A listing that names its members replaces the current set. Keys it no
+    // longer names stay as withdrawn rows so their files stop counting.
+    const members = A.filter(post.members ?? [], (member) => member !== "");
+    if (members.length === 0) return;
+    const mapped = yield* db.first(
+      TextId,
+      "SELECT id FROM mapped_post WHERE observed_id=? AND listing=? AND post=?",
+      account.id,
+      post.listing,
+      post.post
+    );
+    if (mapped === undefined) return;
+    const current = H.fromIterable(members);
+    const prior = yield* db.rows(MappedMember, "SELECT member,listed FROM mapped_member WHERE mapped_id=?", mapped.id);
+    for (const row of prior) {
+      if (row.listed === 1 && !H.has(current, row.member))
+        yield* db.exec("UPDATE mapped_member SET listed=0 WHERE mapped_id=? AND member=?", mapped.id, row.member);
+    }
+    for (const member of current) {
+      yield* db.exec(
+        `INSERT INTO mapped_member(mapped_id,member,listed) VALUES(?,?,1)
+        ON CONFLICT(mapped_id,member) DO UPDATE SET listed=1 WHERE listed=0`,
+        mapped.id,
+        member
+      );
+    }
   });
   const known = db.rows(SourceProfile, "SELECT site,handle account,url FROM account");
   const linked = db.rows(

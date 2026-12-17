@@ -77,9 +77,13 @@ export const SourcePost = S.Struct({
   expected: S.NullOr(Count),
   author: S.optionalKey(Key),
   publishedAt: S.optionalKey(S.Finite),
+  // Present only when the listing names every current member. A count alone
+  // cannot tell a replaced member from the one that replaced it.
+  members: Key.pipe(S.Array, S.optionalKey),
 }).pipe(
   $I.annoteSchema("SourcePost", {
-    description: "A listing occurrence with a site-scoped post key and optional author evidence.",
+    description:
+      "A listing occurrence with a site-scoped post key, optional author evidence and the current member keys when the listing names all of them.",
   })
 );
 /**

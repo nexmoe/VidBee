@@ -593,6 +593,41 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       expect(scan.files).toMatchObject([{ path: a, post: "photo:321", reason: "source-context:task-output" }]);
     })
   );
+  it.effect("names a post's members only when a finished listing identified every asset", () =>
+    Effect.gen(function* () {
+      const { userData, json } = yield* fixture();
+      const post = "https://www.instagram.com/p/Recap/";
+      const members = Effect.fnUntraced(function* () {
+        const index = yield* loadPartySourceIndex({ userData });
+        return A.map(partySourceInventory({ index }).posts, (entry) => entry.members);
+      });
+      const inventory = instagram(post);
+      yield* json("instagram-profiles", "atlas.json", inventory);
+      const ready = yield* members();
+      expect(ready).toEqual([["101", "102"]]);
+      const [category] = inventory.categories;
+      if (category === undefined) return;
+      yield* json("instagram-profiles", "atlas.json", {
+        ...inventory,
+        categories: [{ ...category, state: "cancelled" }],
+      });
+      const cancelled = yield* members();
+      expect(cancelled).toEqual([undefined]);
+      const [item] = category.items;
+      if (item === undefined) return;
+      yield* json("instagram-profiles", "atlas.json", {
+        ...inventory,
+        categories: [{ ...category, items: [{ ...item, assetIds: ["101"] }] }],
+      });
+      const unidentified = yield* members();
+      expect(unidentified).toEqual([undefined]);
+      yield* json("instagram-profiles", "atlas.json", {});
+      yield* json("onlyfans-profiles", "atlas.json", browser("https://onlyfans.com/atlas"));
+      const browserMembers = yield* members();
+      expect(browserMembers).toEqual([["42"]]);
+    })
+  );
+
   it.effect("scopes browser media IDs and checks the one-file browser JSON summary", () =>
     Effect.gen(function* () {
       const { userData, paths, media, json } = yield* fixture();
