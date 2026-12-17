@@ -1778,3 +1778,11 @@ B
 ~~~~
 
 Editorial context. The purpose descriptions were visible in this final round. No duration was supplied. This closed all nine choices before any model control was launched or scored feedback was given.
+
+## 2026-12-16 · Second look experiment
+
+~~~~text
+go ahead and run the next experiment
+~~~~
+
+Editorial context. This followed [the publisher choice results](research/16-publisher-choice.md#what-to-test-next). The proposed experiment asks for a first choice, then offers evidence that may contradict it. Changes in choices, avoidable repeats, lost correct choices, uncertainty and active review time are the outcomes.

@@ -4,7 +4,7 @@ title: Party identity, social accounts and media discovery
 description: How can VidBee recognize a source worth reviewing while keeping attribution, relevance, event evidence and permission separate?
 status: active
 stage: shape
-next: "Test whether a reviewer changes the first choice when a familiar recording number rules out the most promising publisher. Measure active time and errors on fresh fictional cases."
+next: "Collect first and second choices, then check the selected recordings and run the matched controls. Keep the answer key hidden until the human review closes."
 ---
 
 # Party identity, social accounts and media discovery
@@ -14,6 +14,8 @@ next: "Test whether a reviewer changes the first choice when a familiar recordin
 **Active, shaping.** Start with the [publisher-choice findings](research/16-publisher-choice.md), [inventories and answers](research/17-publisher-choice-evidence.md) and [discussion brief](BRIEF.md). [Benjamin’s request and replies](CAPTURE.md) define the scope. [The slug](decisions/2026-12-16-packet-name.md) is settled. All four research passes and both fictional reviews are complete. No brief confirmation, goal, product change, architecture or provider selection.
 
 ## Resume here
+
+**In progress.** Benjamin [requested the second look experiment](CAPTURE.md#2026-12-16--second-look-experiment). The [protocol](research/18-second-look.md) fixes the fictional inventory and the method of choosing a truthful update before any participant answers. The earlier findings below explain why this question remains open.
 
 **Which publisher would be worth opening first?** In the [latest experiment](research/16-publisher-choice.md#the-nine-human-choices), Benjamin declined to guess in all three cases with only account roles. When editorial purpose was visible he chose the session producer six times. Four choices found a new recording and two repeated an old one. None of his three listings required a choice between trusting the description and ruling out an identified duplicate.
 
@@ -76,6 +78,7 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 15. [Fictional evidence, answer key and replication instructions](research/15-review-evidence.md) · Two presentations, six publishers, support before and after each change, missing origins and exact model prompt templates.
 16. [Choosing which publisher to open first](research/16-publisher-choice.md) · F/I, nine human choices, matched model controls, duplicate risk and the cost of an extra inspection.
 17. [Publisher inventories and control answers](research/17-publisher-choice-evidence.md) · All 27 bands, the key, 18 model runs, order changes and instructions for checking the results.
+18. [Reconsidering the first choice](research/18-second-look.md) · F/I, a paired review with new evidence, a second look without new information and a check of the chosen recordings.
 
 ## Which comparisons are still useful?
 
@@ -177,3 +180,4 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 - 2026-12-16 — [Benjamin requested the next experiment](CAPTURE.md#2026-12-16--publisher-choice-experiment). Fixed 27 fictional inventories, three presentations, the human allocation and 18 model prompts before the practice response. Recorded the protocol in `a430c174`.
 - 2026-12-16 — After [practice](CAPTURE.md#2026-12-16--publisher-choice-practice), Benjamin answered three rounds in chat. The [last reply](CAPTURE.md#2026-12-16--publisher-choice-round-3) closed the human review before the first model run. The nine answers include three abstentions and no durations.
 - 2026-12-16 — All [18 controls](research/17-publisher-choice-evidence.md#control-record) returned. Compared the same inventories under three views and two orders. Checked all 512 ways of showing one familiar number per partial listing and all 216 subsets of visible numbers across the 27 cases. Updated the [brief](BRIEF.md#sketch) with the limit of the human comparison and the next question.
+- 2026-12-16 — [Benjamin requested the follow-up](CAPTURE.md#2026-12-16--second-look-experiment). Fixed the [second look protocol](research/18-second-look.md), 12 new inventories, adaptive disclosures and ten control prompts before collecting choices.
