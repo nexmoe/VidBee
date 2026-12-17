@@ -31,13 +31,25 @@ const pick = Effect.tryPromise({
   catch: () => PartyFailure.make({ code: 'unavailable' })
 })
 
-async function decodeOtherImage(
+async function convertImage(
   executable: string,
-  bytes: Buffer,
-  signal: AbortSignal,
-  input = 'pipe:0'
+  source: Buffer | string,
+  signal: AbortSignal
 ): Promise<Buffer> {
+  // FFmpeg joins HEIF tiles with its own complex filter graph. Crop the resulting
+  // lossless frame in a separate pass so the two filter graphs cannot conflict.
+  const assemble = typeof source === 'string'
   const crop = 'min(iw\\,ih)'
+  const transform = assemble
+    ? ['-c:v', 'png']
+    : [
+        '-vf',
+        `crop=${crop}:${crop},scale=${portraitSize}:${portraitSize}:flags=lanczos,setsar=1`,
+        '-c:v',
+        'mjpeg',
+        '-q:v',
+        '5'
+      ]
   const result = execute(
     executable,
     [
@@ -52,36 +64,39 @@ async function decodeOtherImage(
       '-threads',
       '1',
       '-protocol_whitelist',
-      input === 'pipe:0' ? 'pipe' : 'file,pipe',
+      assemble ? 'file,pipe' : 'pipe',
       '-format_whitelist',
-      'image2pipe,jpeg_pipe,png_pipe,webp_pipe,webp_anim,gif,gif_pipe,bmp_pipe,tiff_pipe,jpegxl_pipe,jpegxl_anim,mov',
+      assemble
+        ? 'mov'
+        : 'image2pipe,jpeg_pipe,png_pipe,webp_pipe,webp_anim,gif,gif_pipe,bmp_pipe,tiff_pipe,jpegxl_pipe,jpegxl_anim',
       '-i',
-      input,
+      assemble ? source : 'pipe:0',
       '-an',
       '-sn',
       '-dn',
       '-filter_threads',
       '1',
-      '-vf',
-      `crop=${crop}:${crop},scale=${portraitSize}:${portraitSize}:flags=lanczos,setsar=1`,
+      ...transform,
       '-frames:v',
       '1',
       '-threads',
       '1',
-      '-c:v',
-      'mjpeg',
-      '-q:v',
-      '5',
       '-f',
       'image2pipe',
       'pipe:1'
     ],
-    { encoding: 'buffer', maxBuffer: 48 * 1024, signal, timeout: 15_000, windowsHide: true }
+    {
+      encoding: 'buffer',
+      maxBuffer: assemble ? 64 * 1024 * 1024 : 48 * 1024,
+      signal,
+      timeout: 15_000,
+      windowsHide: true
+    }
   )
   result.child.stdin?.on('error', () => {
     // The process's exit reports malformed or incomplete image input.
   })
-  result.child.stdin?.end(input === 'pipe:0' ? bytes : undefined)
+  result.child.stdin?.end(assemble ? undefined : source)
   try {
     return (await result).stdout
   } catch {
@@ -95,7 +110,8 @@ async function decodeGrid(executable: string, bytes: Buffer, signal: AbortSignal
   try {
     const input = join(root, 'image.heif')
     await writeFile(input, bytes, { flag: 'wx', mode: 0o600 })
-    return await decodeOtherImage(executable, bytes, signal, input)
+    const frame = await convertImage(executable, input, signal)
+    return await convertImage(executable, frame, signal)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -159,7 +175,7 @@ const read = (resolveFfmpeg: () => Promise<string>, path: string, expectedStamp?
         const jpeg = grid
           ? await decodeGrid(await resolveFfmpeg(), bytes, signal)
           : exif || otherExtensions.includes(extension)
-            ? await decodeOtherImage(await resolveFfmpeg(), bytes, signal)
+            ? await convertImage(await resolveFfmpeg(), bytes, signal)
             : decodeNativeImage(bytes)
         if (!jpeg) {
           throw PartyFailure.make({ code: 'invalid' })

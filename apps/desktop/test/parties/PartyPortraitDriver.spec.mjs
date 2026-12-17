@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process'
 import { lstatSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { vi } from 'vitest'
@@ -102,3 +104,40 @@ it.live('decodes a WebP photo through the existing FFmpeg binary', () =>
     })
   )
 )
+
+// Both fixtures are 256 × 128, with red on the left and blue on the right.
+// The HEIC stores each half in a separate tile. The JPEG has EXIF orientation 6.
+for (const [name, red, blue] of [
+  ['portrait-grid.heic', [32, 96], [160, 96]],
+  ['portrait-rotated.jpg', [96, 32], [96, 160]]
+]) {
+  it.live(`preserves both halves and orientation when cropping ${name}`, () =>
+    Effect.gen(function* () {
+      const source = fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
+      const picture = yield* makePartyPortraits(async () => 'ffmpeg').read(source)
+      const pixels = execFileSync(
+        'ffmpeg',
+        [
+          '-loglevel',
+          'error',
+          '-i',
+          'pipe:0',
+          '-frames:v',
+          '1',
+          '-pix_fmt',
+          'rgb24',
+          '-f',
+          'rawvideo',
+          'pipe:1'
+        ],
+        { input: Buffer.from(picture.split(',')[1], 'base64') }
+      )
+      expect(pixels.length).toBe(192 * 192 * 3)
+      const pixel = ([x, y]) => (y * 192 + x) * 3
+      expect(pixels[pixel(red)]).toBeGreaterThan(200)
+      expect(pixels[pixel(red) + 2]).toBeLessThan(40)
+      expect(pixels[pixel(blue)]).toBeLessThan(40)
+      expect(pixels[pixel(blue) + 2]).toBeGreaterThan(200)
+    })
+  )
+}

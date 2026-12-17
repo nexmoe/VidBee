@@ -2,7 +2,7 @@
 type: Goal
 title: Manage Party pictures, maps and local media
 description: Connect profile selection and bulk mapping to recoverable on-disk media.
-status: active
+status: done
 from: explorations/parties-media
 ---
 
@@ -25,7 +25,7 @@ Keep saved maps, guard against collisions and inaccessible storage, preserve unr
 - [x] Filesystem tests prove a missing download can be selected again from saved maps.
 - [x] Move tests prove selected media and account destinations follow the directory decision.
 - [x] Run bun run packets:check, check, test, deps:check and port:check.
-- [ ] Verify the merged revision, fast-forward, Linux build and installation receipt.
+- [x] Verify the merged revision, fast-forward, Linux build and installation receipt.
 
 ## Decisions
 
