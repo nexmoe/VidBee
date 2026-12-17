@@ -4,9 +4,11 @@ import { copyFile, lstat, rename, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 import type { Executor } from '@vidbee/task-queue-legacy'
 import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import { PartyFailure } from '../../../shared/Parties.model'
 import { parsePartyProfile } from '../../../shared/PartySourceUrls.model'
+import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { fail, type Store, TextId } from '../parties/PartyStore'
@@ -216,7 +218,8 @@ export function makeMediaDestinations(
   })
   return {
     move: Effect.fnUntraced(function* (db, { partyId, scope }) {
-      const directory = yield* io(choose)
+      const chosen = yield* PartyChosenPath
+      const directory = Option.isSome(chosen) ? chosen.value : yield* io(choose)
       if (!directory) {
         return { moved: 0, cancelled: true }
       }

@@ -1265,6 +1265,7 @@
         "transcripts": "字幕とモデル",
         "ai": "AI 会話と Skill",
         "exports": "ドキュメントと共有画像",
+        "parties": "対象",
         "resources": "リソースとテンプレート",
         "prompts": "Skill"
       },

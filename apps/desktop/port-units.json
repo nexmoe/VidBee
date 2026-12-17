@@ -7172,6 +7172,30 @@
       "environments": ["web", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/parties/PartyOperations.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyChosenPath.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-parties.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/src/main/ipc/PartyRpc.layer.ts",
       "partition": "strict",
       "capability": "parties",

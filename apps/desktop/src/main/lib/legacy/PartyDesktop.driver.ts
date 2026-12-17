@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import { app, dialog } from 'electron'
 import { PartyFailure } from '../../../shared/Parties.model'
@@ -11,6 +12,7 @@ import { getDatabaseConnection } from '../database'
 import { ffmpegManager } from '../ffmpeg-manager'
 import { galleryDlManager } from '../gallery-dl-manager'
 import { installGalleryReports } from '../parties/GalleryReports'
+import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { makePartyFiles } from '../parties/PartyFiles.driver'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { getDesktopTaskQueueRef } from '../queue-ref'
@@ -105,20 +107,27 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
             ...(browser ? { browser } : cookies ? { cookies } : {})
           }
         }),
-      exportGraph: Effect.tryPromise({
-        try: async (signal) => {
-          const choice = await dialog.showSaveDialog({
-            defaultPath: 'Parties.jsonld',
-            filters: [{ name: 'JSON-LD', extensions: ['jsonld'] }]
-          })
-          if (choice.canceled || !choice.filePath) {
-            return { saved: false, nodes: 0 }
-          }
-          signal.throwIfAborted()
-          return exportPartyGraph(userData, choice.filePath, signal)
-        },
-        catch: () => PartyFailure.make({ code: 'unavailable' })
-      })
+      exportGraph: Effect.flatMap(PartyChosenPath, (preset) =>
+        Effect.tryPromise({
+          try: async (signal) => {
+            // A caller-supplied path (MCP) replaces the dialog; the window still asks.
+            const target = Option.isSome(preset)
+              ? preset.value
+              : await dialog
+                  .showSaveDialog({
+                    defaultPath: 'Parties.jsonld',
+                    filters: [{ name: 'JSON-LD', extensions: ['jsonld'] }]
+                  })
+                  .then((choice) => (choice.canceled ? undefined : choice.filePath))
+            if (!target) {
+              return { saved: false, nodes: 0 }
+            }
+            signal.throwIfAborted()
+            return exportPartyGraph(userData, target, signal)
+          },
+          catch: () => PartyFailure.make({ code: 'unavailable' })
+        })
+      )
     },
     changes: makePartyChanges(userData),
     recoverDownload: (task, paths) =>

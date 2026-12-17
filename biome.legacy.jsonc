@@ -98,6 +98,8 @@
       "!**/src/main/lib/parties/PartyHost.entry.ts",
       "!**/src/main/lib/parties/PartyLibrary.ts",
       "!**/src/main/lib/parties/PartyMedia.ts",
+      "!**/src/main/lib/parties/PartyOperations.ts",
+      "!**/src/main/lib/parties/PartyChosenPath.ts",
       "!**/src/main/lib/parties/PartyRecovery.ts",
       "!**/src/main/lib/parties/PartyScan.ts",
       "!**/src/main/lib/parties/PartySchema.ts",

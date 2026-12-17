@@ -1,14 +1,9 @@
-import * as Effect from "effect/Effect";
 import { PartyRpcs } from "../../shared/Parties.rpc.js";
-import { withPartyHost } from "../lib/parties/PartyHost.entry.js";
-import type { PartyFailure } from "../../shared/Parties.model.js";
-import type { PartyServices } from "../lib/parties/PartyServices.js";
-
-const library = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>) =>
-  withPartyHost((host) => host.read(run));
+import { partyOperations as op } from "../lib/parties/PartyOperations.js";
 
 /**
  * Register every Parties method before desktop transport readiness. A failed store open affects only the individual call.
+ * Each handler forwards to the shared operation table that the MCP server also calls.
  *
  * **Example** (Merge handlers with the other desktop capabilities)
  *
@@ -24,45 +19,42 @@ const library = <A>(run: (app: PartyServices) => Effect.Effect<A, PartyFailure>)
  */
 export const partyHandlers = PartyRpcs.toLayer(
   PartyRpcs.of({
-    "Parties.Status": () => withPartyHost((host) => host.read(host.status)),
-    "Parties.RecoverPost": (input) => withPartyHost((host) => host.recoverPost(input)),
-    "Parties.MoveMedia": (input) => withPartyHost((host) => host.moveMedia(input)),
-    "Parties.Refresh": () =>
-      withPartyHost((host) => host.read((app) => Effect.sync(host.schedule).pipe(Effect.andThen(host.status(app))))),
-    "Parties.Find": (input, { client }) => library((app) => app.directory.find(client.id, input)),
-    "Parties.Get": (input) => library((app) => app.directory.get(input.partyId)),
-    "Parties.Create": (input) => library((app) => app.directory.create(input)),
-    "Parties.SetPortrait": (input) => withPartyHost((host) => host.setPortrait(input)),
-    "Parties.Profiles": (input, { client }) => library((app) => app.directory.profiles(client.id, input)),
-    "Parties.ResolveAccounts": (input) => library((app) => app.db.read(app.directory.resolve(input.urls))),
-    "Parties.PreviewAccounts": (input, { client }) => withPartyHost((host) => host.previewAccounts(client.id, input)),
-    "Parties.ApplyAccounts": (input, { client }) => withPartyHost((host) => host.applyAccounts(client.id, input.token)),
-    "Parties.Library": (input, { client }) => library((app) => app.library.gallery(client.id, input, "library")),
-    "Parties.Appearances": (input, { client }) =>
-      library((app) => app.library.gallery(client.id, input, "appearances")),
-    "Parties.Mapped": (input, { client }) => library((app) => app.library.mapped(client.id, input)),
-    "Parties.Sources": (input, { client }) => library((app) => app.library.sources(client.id, input)),
-    "Parties.Details": (input, { client }) => library((app) => app.library.details(client.id, input)),
-    "Parties.OpenMedia": (input) => library((app) => app.media.open(input)),
-    "Parties.ResolveSources": (input) => library((app) => app.library.resolveSources(input)),
-    "Parties.Verify": (input) => library((app) => app.media.verify(input)),
-    "Parties.Judge": (input) => library((app) => app.media.judge(input)),
-    "Parties.SetReference": (input) => library((app) => app.media.reference(input)),
-    "Parties.SetExcluded": (input) => library((app) => app.media.exclude(input)),
-    "Parties.Exclusions": (input, { client }) => library((app) => app.library.gallery(client.id, input, "exclusions")),
-    "Parties.Unavailable": (input, { client }) =>
-      library((app) => app.library.gallery(client.id, input, "unavailable")),
-    "Parties.PreviewForget": (input, { client }) => library((app) => app.library.previewForget(client.id, input)),
-    "Parties.Forget": (input, { client }) => withPartyHost((host) => host.forget(client.id, input.token)),
-    "Parties.ListIgnores": (input, { client }) => library((app) => app.recovery.list(client.id, input)),
-    "Parties.ClearIgnore": (input, { client }) => withPartyHost((host) => host.clearIgnore(client.id, input)),
-    "Parties.Recovery": (input) => withPartyHost((host) => host.recovery(input.action)),
-    "Parties.Collect": (input) => withPartyHost((host) => host.collect(input)),
-    "Parties.Collections": (input, { client }) => library((app) => app.collections.history(client.id, input)),
-    "Parties.CancelCollection": (input) => withPartyHost((host) => host.cancelCollection(input)),
-    "Parties.SocialEvidence": (input, { client }) => library((app) => app.collections.browse(client.id, input)),
-    "Parties.Curate": (input) => withPartyHost((host) => host.curate(input)),
-    "Parties.PreviewCrop": (input) => withPartyHost((host) => host.previewCrop(input)),
-    "Parties.ExportGraph": () => withPartyHost((host) => host.exportGraph),
+    "Parties.Status": (input, { client }) => op.Status(input, client.id),
+    "Parties.RecoverPost": (input, { client }) => op.RecoverPost(input, client.id),
+    "Parties.MoveMedia": (input, { client }) => op.MoveMedia(input, client.id),
+    "Parties.Refresh": (input, { client }) => op.Refresh(input, client.id),
+    "Parties.Find": (input, { client }) => op.Find(input, client.id),
+    "Parties.Get": (input, { client }) => op.Get(input, client.id),
+    "Parties.Create": (input, { client }) => op.Create(input, client.id),
+    "Parties.SetPortrait": (input, { client }) => op.SetPortrait(input, client.id),
+    "Parties.Profiles": (input, { client }) => op.Profiles(input, client.id),
+    "Parties.ResolveAccounts": (input, { client }) => op.ResolveAccounts(input, client.id),
+    "Parties.PreviewAccounts": (input, { client }) => op.PreviewAccounts(input, client.id),
+    "Parties.ApplyAccounts": (input, { client }) => op.ApplyAccounts(input, client.id),
+    "Parties.Library": (input, { client }) => op.Library(input, client.id),
+    "Parties.Appearances": (input, { client }) => op.Appearances(input, client.id),
+    "Parties.Mapped": (input, { client }) => op.Mapped(input, client.id),
+    "Parties.Sources": (input, { client }) => op.Sources(input, client.id),
+    "Parties.Details": (input, { client }) => op.Details(input, client.id),
+    "Parties.OpenMedia": (input, { client }) => op.OpenMedia(input, client.id),
+    "Parties.ResolveSources": (input, { client }) => op.ResolveSources(input, client.id),
+    "Parties.Verify": (input, { client }) => op.Verify(input, client.id),
+    "Parties.Judge": (input, { client }) => op.Judge(input, client.id),
+    "Parties.SetReference": (input, { client }) => op.SetReference(input, client.id),
+    "Parties.SetExcluded": (input, { client }) => op.SetExcluded(input, client.id),
+    "Parties.Exclusions": (input, { client }) => op.Exclusions(input, client.id),
+    "Parties.Unavailable": (input, { client }) => op.Unavailable(input, client.id),
+    "Parties.PreviewForget": (input, { client }) => op.PreviewForget(input, client.id),
+    "Parties.Forget": (input, { client }) => op.Forget(input, client.id),
+    "Parties.ListIgnores": (input, { client }) => op.ListIgnores(input, client.id),
+    "Parties.ClearIgnore": (input, { client }) => op.ClearIgnore(input, client.id),
+    "Parties.Recovery": (input, { client }) => op.Recovery(input, client.id),
+    "Parties.Collect": (input, { client }) => op.Collect(input, client.id),
+    "Parties.Collections": (input, { client }) => op.Collections(input, client.id),
+    "Parties.CancelCollection": (input, { client }) => op.CancelCollection(input, client.id),
+    "Parties.SocialEvidence": (input, { client }) => op.SocialEvidence(input, client.id),
+    "Parties.Curate": (input, { client }) => op.Curate(input, client.id),
+    "Parties.PreviewCrop": (input, { client }) => op.PreviewCrop(input, client.id),
+    "Parties.ExportGraph": (input, { client }) => op.ExportGraph(input, client.id),
   })
 );
