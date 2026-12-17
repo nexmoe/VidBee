@@ -812,7 +812,6 @@ export function DownloadDialog({
         polling = false
       }
     }
-    void refresh()
     const timer = setInterval(() => void refresh(), mapping ? 1000 : 5000)
     return () => {
       disposed = true

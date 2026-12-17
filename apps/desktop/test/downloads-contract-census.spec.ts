@@ -1167,11 +1167,11 @@ const shiftBatchDialog = shiftSite([
   [mappingDialogSite, 98, 98, 5],
   [mappingDialogSite, 255, 462, -2],
   [mappingDialogSite, 546, 772, 1],
-  [mappingDialogSite, 837, 1432, 4],
-  [mappingDialogSite, 1711, 1746, 13],
-  [mappingDialogSite, 1761, 1763, 14],
-  [mappingDialogSite, 1768, 1768, 19],
-  [mappingDialogSite, 1778, 1780, 22],
+  [mappingDialogSite, 837, 1432, 3],
+  [mappingDialogSite, 1711, 1746, 12],
+  [mappingDialogSite, 1761, 1763, 13],
+  [mappingDialogSite, 1768, 1768, 18],
+  [mappingDialogSite, 1778, 1780, 21],
 ]);
 const batchConsumer = (site: CensusAnchor) => {
   if (site.path === mappingDialogSite) {
