@@ -1,3 +1,5 @@
+import { hasConfiguredCookieSettings } from "@vidbee/downloader-core/cookie-setup";
+import { resolveSocialSource } from "@vidbee/downloader-core/social-media";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -67,7 +69,22 @@ export const makeGalleryDlManager = Effect.fnUntraced(function* () {
     getRuntimeArgs: Effect.fnUntraced(function* (settings?: DownloadRuntimeSettings, url?: string) {
       const resources = resolveBundledResourcesPath(["gallery-dl-extractors"], host.resources);
       const modules = host.resources.join(resources, "gallery-dl-extractors");
-      const session = url !== undefined && P.isTruthy(url) ? host.cookieArgs(url) : null;
+      // An explicit Settings choice must not even probe a dedicated profile. It may be open
+      // or stale, and its existence says nothing about which account the operator selected.
+      const mode =
+        settings?.tiktokSignIn !== undefined && url !== undefined && resolveSocialSource(url)?.platform === "tiktok"
+          ? settings.tiktokSignIn
+          : "auto";
+      const session = mode !== "settings" && url !== undefined && P.isTruthy(url) ? host.cookieArgs(url) : null;
+      if (mode === "dedicated" && session === null)
+        return yield* KernelFailure.make({
+          legacyMessage:
+            "AuthRequired: Open the dedicated browser, sign in to TikTok and close the window before retrying.",
+        });
+      if (mode === "settings" && !hasConfiguredCookieSettings(settings?.browserForCookies, settings?.cookiesPath))
+        return yield* KernelFailure.make({
+          legacyMessage: "AuthRequired: Choose a browser or cookie file in Settings before retrying TikTok.",
+        });
       const moduleSources = host.moduleSources(modules);
       // Social collections replace this list per category and tag files in their own recorder.
       const postprocessors = host.sourceMetadataPostprocessors(
@@ -76,7 +93,9 @@ export const makeGalleryDlManager = Effect.fnUntraced(function* () {
       const args = yield* host.galleryArgs(
         session !== null && P.isTruthy(session)
           ? { ...settings, browserForCookies: "none", cookiesPath: undefined }
-          : settings
+          : mode === "settings" && Str.trim(settings?.cookiesPath ?? "") !== ""
+            ? { ...settings, browserForCookies: "none" }
+            : settings
       );
       return [
         "-o",

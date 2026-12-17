@@ -297,6 +297,13 @@ const socialItemEvent = S.fromJsonString(
 );
 const socialPrefix = "__VIDBEE_SOCIAL__\t";
 const rateLimitDiagnostic = /\b429\b|Too Many Requests|rate.?limit/i;
+const tikTokLoginMessage = (mode: import("./social-media.js").TikTokSignIn | undefined) => {
+  if (mode === "settings")
+    return "AuthRequired: Check the TikTok sign-in for the browser or cookie file selected in Settings, then retry mapping.";
+  if (mode === "dedicated")
+    return "AuthRequired: Open the dedicated browser, sign in to TikTok, close the window and retry mapping.";
+  return "AuthRequired: Check your TikTok sign-in. Automatic uses the dedicated browser once opened, otherwise the browser or cookie file in Settings.";
+};
 /** Stream stable post references; malformed item events cannot enter persisted inventories. */
 export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
   url: string,
@@ -394,7 +401,7 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
       )
         ? source.platform === "x"
           ? "AuthRequired: X rejected the dedicated browser cookies. Reopen the browser, sign in again if prompted, close it, then retry mapping."
-          : "AuthRequired: sign in with the dedicated browser and retry mapping."
+          : tikTokLoginMessage(settings?.tiktokSignIn)
         : rateLimitDiagnostic.test(diagnostic)
           ? "RateLimited: the site is limiting requests from this network. Saved items were retained; retry later."
           : "Profile mapping stopped before traversal completed. Saved items were retained.",

@@ -5,7 +5,11 @@ import path from 'node:path'
 import { it } from '@effect/vitest'
 import * as RS from 'effect/rpc/RpcSerialization'
 import * as S from 'effect/Schema'
-import { settingsHarness } from '../../../scripts/desktop-foundation/source-harness.mjs'
+import { createStore } from 'jotai'
+import {
+  settingsHarness,
+  sourceLoader
+} from '../../../scripts/desktop-foundation/source-harness.mjs'
 import { SettingsWriteError } from '../src/shared/Settings.errors.ts'
 import { projectSettings, SettingsPatch } from '../src/shared/Settings.model.ts'
 import { SettingsRpcs } from '../src/shared/Settings.rpc.ts'
@@ -78,6 +82,61 @@ it('actual manager repairs precede tolerant projection; unrelated saves never pe
   } finally {
     fs.rmSync(directory, { recursive: true, force: true })
   }
+})
+
+it('the TikTok preference survives a fresh manager and Settings RPC without changing the global browser', () => {
+  const directory = fs.mkdtempSync(path.resolve('.cache/services-oracles/tiktok-settings-'))
+  try {
+    const { manager } = settingsHarness(directory)
+    manager.set('browserForCookies', 'chrome')
+    assert.equal(Object.hasOwn(manager.getAll(), 'tiktokSignIn'), false)
+    const rpc = SettingsRpcs.requests.get('Settings.GetAll')
+    for (const value of ['settings', 'dedicated', 'auto']) {
+      manager.set('tiktokSignIn', value)
+      const document = settingsHarness(directory).manager.getAll()
+      const result = projectSettings({ document, defaults: defaultSettings })
+      assert.equal(result._tag, 'Success')
+      const completion = { exit: { _tag: 'Success', value: result.success.settings }, cuts: [] }
+      const restored = roundTrip(rpc.successSchema, completion).exit.value
+      assert.equal(restored.tiktokSignIn, value)
+      assert.equal(restored.browserForCookies, 'chrome')
+    }
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+it('the renderer waits for the TikTok choice to persist and reports a rolled-back save', async () => {
+  const writes = []
+  const load = sourceLoader({
+    '../lib/ipc': {
+      ipcServices: {
+        settings: {
+          set: (key, value) => {
+            const write = Promise.withResolvers()
+            writes.push({ key, value, write })
+            return write.promise
+          }
+        }
+      }
+    },
+    '../i18n': { __esModule: true, default: { language: 'en' } },
+    '../lib/logger': { logger: { error() {} } }
+  })
+  const { settingsAtom, saveTikTokSignInAtom } = load(
+    'apps/desktop/src/renderer/src/store/settings.ts'
+  )
+  const store = createStore()
+  const first = store.set(saveTikTokSignInAtom, 'settings')
+  assert.equal(writes[0].key, 'tiktokSignIn')
+  assert.equal(writes[0].value, 'settings')
+  writes[0].write.resolve()
+  assert.equal(await first, true)
+  const second = store.set(saveTikTokSignInAtom, 'dedicated')
+  assert.equal(store.get(settingsAtom).tiktokSignIn, 'dedicated')
+  writes[1].write.reject(new Error('read only'))
+  assert.equal(await second, false)
+  assert.equal(store.get(settingsAtom).tiktokSignIn, 'settings')
 })
 
 it('complete Settings declaration codecs preserve ordered writes, original messages, cuts and own undefined', () => {

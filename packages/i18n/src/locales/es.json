@@ -2275,6 +2275,15 @@
     "available": "Descarga todo el contenido que el sitio permite consultar en esta ejecución. El sitio puede limitar el historial del feed.",
     "auth": "Esta colección puede requerir un navegador con sesión iniciada o un archivo de cookies en Ajustes.",
     "profileSessionHint": "Inicia sesión en el navegador exclusivo de VidBeep y cierra esa ventana antes de mapear. No se usará tu sesión habitual del navegador.",
+    "tiktokSignIn": {
+      "label": "Inicio de sesión en TikTok",
+      "settings": "Configuración · {{source}}",
+      "dedicated": "Navegador exclusivo",
+      "scope": "Se aplica a la exploración de perfiles, las descargas y las suscripciones de TikTok.",
+      "automaticHint": "El navegador exclusivo tiene prioridad desde que se abre por primera vez. Hasta entonces, VidBeep usa la fuente de Configuración.",
+      "missing": "Elige un navegador o un archivo de cookies en Configuración → Cookies.",
+      "retry": "TikTok pidió iniciar sesión en la última exploración. Revisa la fuente seleccionada y vuelve a intentarlo. Se conservaron los elementos guardados."
+    },
     "counts": "{{posts}} publicaciones · {{images}} imágenes · {{videos}} vídeos · {{saved}} guardados · {{existing}} existentes · {{failed}} fallidos",
     "categories": {
       "tweets": "Publicaciones",

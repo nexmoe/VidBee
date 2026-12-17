@@ -13,6 +13,7 @@ import * as Exit from 'effect/Exit'
 import * as Fiber from 'effect/Fiber'
 import * as S from 'effect/Schema'
 import { sourceLoader } from '../../../scripts/desktop-foundation/source-harness.mjs'
+import { toSharedSettings } from '../src/main/download-engine/args-builder.ts'
 import {
   browserProfilePath,
   inspectBrowserCookieAccess,
@@ -36,7 +37,9 @@ import {
 import { MainFailure } from '../src/main/lib/MainFailure.errors.ts'
 import { ShareCapture } from '../src/main/lib/ShareCapture.service.ts'
 import { shareImageSlices } from '../src/main/lib/ShareImage.model.ts'
+import { shareDownloadSettings } from '../src/main/lib/SubscriptionEnqueue.model.ts'
 import { MermaidPayload } from '../src/shared/Downloads.model.ts'
+import { defaultSettings } from '../src/shared/types/index.ts'
 import { SHARE_CARD_WIDTH } from '../src/shared/types/share-card.ts'
 
 const logConfig = path.join(os.tmpdir(), 'vidbee-91C-xdg')
@@ -348,6 +351,81 @@ test('extension HTTP status and error text match the frozen handler', async () =
   assert.equal(portedConnect.status, 200)
   assert.equal(typeof frozenConnect.body.session, 'string')
   assert.equal(typeof portedConnect.body.session, 'string')
+})
+
+test('TikTok maps, downloads and scheduled checks honor one explicit sign-in source', () => {
+  let hasProfile = false
+  let probes = 0
+  const load = sourceLoader({
+    $process: {
+      env: {},
+      platform: 'linux',
+      cwd: () => '/fixture',
+      resourcesPath: '/fixture/resources'
+    },
+    electron: { app: { getPath: () => '/fixture' } },
+    '@vidbee/browser-capture-legacy': { resolveBrowserExecutable: () => null },
+    'node:child_process': { spawnSync: () => ({ status: 1 }) },
+    'node:fs': {
+      existsSync: (file: string) => {
+        if (!file.includes('social-sessions')) {
+          return true
+        }
+        probes++
+        return hasProfile
+      }
+    },
+    '../utils/logger': { scopedLoggers: { engine: {} } }
+  })
+  const gallery = load('apps/desktop/src/main/lib/gallery-dl-manager.ts').galleryDlManager
+  const profile = 'https://www.tiktok.com/@fixture/posts'
+  const post = 'https://www.tiktok.com/@fixture/video/123456789'
+  const settings = {
+    ...defaultSettings,
+    browserForCookies: 'chrome:Work',
+    proxy: 'http://proxy.invalid'
+  }
+  const args = (snapshot: ReturnType<typeof toSharedSettings>, url = profile) =>
+    plain(gallery.getRuntimeArgs(snapshot, url).slice(4))
+  const chrome = ['--cookies-from-browser', 'chrome:Work', '--proxy', settings.proxy]
+  const dedicated = (site: string) => [
+    '--proxy',
+    settings.proxy,
+    '--cookies-from-browser',
+    `chrome:${path.join('/fixture', 'social-sessions', site, 'browser-session')}`
+  ]
+  for (const snapshot of [toSharedSettings, shareDownloadSettings]) {
+    hasProfile = false
+    assert.deepEqual(args(snapshot(settings)), chrome)
+    assert.throws(
+      () => args(snapshot({ ...settings, tiktokSignIn: 'dedicated' })),
+      /AuthRequired.*dedicated/
+    )
+    hasProfile = true
+    assert.deepEqual(args(snapshot(settings)), dedicated('tiktok'))
+    assert.deepEqual(args(snapshot({ ...settings, tiktokSignIn: 'auto' })), dedicated('tiktok'))
+    assert.deepEqual(
+      args(snapshot({ ...settings, tiktokSignIn: 'dedicated' })),
+      dedicated('tiktok')
+    )
+    const configured = snapshot({ ...settings, tiktokSignIn: 'settings' })
+    probes = 0
+    assert.deepEqual(args(configured), chrome)
+    assert.deepEqual(args(configured, post), chrome)
+    assert.equal(probes, 0)
+    assert.deepEqual(args({ ...configured, cookiesPath: '/fixture/file' }), [
+      '--cookies',
+      '/fixture/file',
+      '--proxy',
+      settings.proxy
+    ])
+    assert.throws(
+      () => args({ ...configured, browserForCookies: 'none' }),
+      /AuthRequired.*Settings/
+    )
+    assert.deepEqual(args(configured, 'https://x.com/fixture/tweets'), dedicated('x'))
+    assert.deepEqual(args(configured, 'https://www.threads.net/@fixture'), chrome)
+  }
 })
 
 test('dedicated session open and cookie arguments match the frozen manager', async () => {

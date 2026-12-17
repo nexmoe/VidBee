@@ -119,6 +119,7 @@ export interface DownloadTask {
 export interface DownloadRuntimeSettings {
   downloadPath?: string
   browserForCookies?: string
+  tiktokSignIn?: import('@vidbee/downloader-core/social-media').TikTokSignIn
   cookiesPath?: string
   /** Host-only provenance for the injected cookie file; never accepted from API settings. */
   cookieSource?: DownloadCookieSource

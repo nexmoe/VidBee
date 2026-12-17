@@ -2252,7 +2252,16 @@
     "quality": "Highest available image quality. Original format. No smaller-image fallback.",
     "available": "Downloads all media the site makes accessible in this run. Feed history can be limited by the site.",
     "auth": "This collection may require a signed-in browser or cookie file in Settings.",
-    "profileSessionHint": "Sign in in the dedicated VidBeep browser, then close that window before mapping. Your regular browser session is not used.",
+    "profileSessionHint": "Sign in using the dedicated VidBeep browser, then close that window before mapping. Your regular browser session is not used.",
+    "tiktokSignIn": {
+      "label": "TikTok sign-in",
+      "settings": "Settings · {{source}}",
+      "dedicated": "Dedicated browser",
+      "scope": "Applies to TikTok maps, downloads and subscriptions.",
+      "automaticHint": "Once opened, the dedicated browser takes priority. Until then, VidBeep uses Settings.",
+      "missing": "Choose a browser or cookie file in Settings → Cookies.",
+      "retry": "The last TikTok map required sign-in. Check the selected source and retry. Saved items were kept."
+    },
     "media": "Media",
     "all": "Images and videos",
     "images": "Images only",

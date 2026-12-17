@@ -751,6 +751,10 @@ const retryDownloadTaskWith = Effect.fnUntraced(function* <F extends ControlFail
       ...saved.options,
       settings: {
         ...spreadSavedSettings(saved.previousSettings),
+        ...(current.tiktokSignIn !== undefined ||
+        (P.isObject(saved.previousSettings) && "tiktokSignIn" in saved.previousSettings)
+          ? { tiktokSignIn: current.tiktokSignIn ?? "auto" }
+          : {}),
         browserForCookies: current.browserForCookies,
         cookiesPath: current.cookiesPath,
         proxy: current.proxy,

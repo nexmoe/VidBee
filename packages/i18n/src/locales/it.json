@@ -2275,6 +2275,15 @@
     "available": "Scarica tutti i contenuti accessibili dal sito in questa esecuzione. Il sito può limitare la cronologia del feed.",
     "auth": "Questa raccolta potrebbe richiedere un browser con accesso effettuato o un file cookie nelle impostazioni.",
     "profileSessionHint": "Accedi nel browser dedicato di VidBeep, poi chiudi la finestra prima della mappatura. La tua normale sessione del browser non verrà usata.",
+    "tiktokSignIn": {
+      "label": "Accesso a TikTok",
+      "settings": "Impostazioni · {{source}}",
+      "dedicated": "Browser dedicato",
+      "scope": "Vale per l’esplorazione dei profili, i download e gli abbonamenti TikTok.",
+      "automaticHint": "Il browser dedicato ha la precedenza dalla prima apertura. Fino ad allora VidBeep usa la fonte selezionata nelle impostazioni.",
+      "missing": "Scegli un browser o un file di cookie in Impostazioni → Cookie.",
+      "retry": "TikTok ha richiesto l’accesso durante l’ultima esplorazione. Verifica la fonte selezionata e riprova. Gli elementi salvati sono stati conservati."
+    },
     "counts": "{{posts}} post · {{images}} immagini · {{videos}} video · {{saved}} salvati · {{existing}} esistenti · {{failed}} non riusciti",
     "categories": {
       "tweets": "Post",

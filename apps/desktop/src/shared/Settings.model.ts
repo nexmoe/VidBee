@@ -2,6 +2,7 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as A from "effect/Array";
 import * as HashSet from "effect/HashSet";
+import * as R from "effect/Record";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import { RpcArray } from "../renderer/src/transport/RpcField.model.js";
@@ -57,6 +58,7 @@ export const SettingKey = LiteralKit([
   "maxConcurrentDownloads",
   "downloadWithoutChannelSubfolders",
   "browserForCookies",
+  "tiktokSignIn",
   "cookiesPath",
   "extensionCookieSources",
   "proxy",
@@ -130,6 +132,7 @@ export const SettingUpdate = S.Union([
     value: RpcObserved(AppSettings.fields.downloadWithoutChannelSubfolders),
   }),
   S.Struct({ key: S.Literal("browserForCookies"), value: RpcObserved(AppSettings.fields.browserForCookies) }),
+  S.Struct({ key: S.Literal("tiktokSignIn"), value: RpcObserved(AppSettings.fields.tiktokSignIn) }),
   S.Struct({ key: S.Literal("cookiesPath"), value: RpcObserved(AppSettings.fields.cookiesPath) }),
   S.Struct({ key: S.Literal("extensionCookieSources"), value: RpcObserved(AppSettings.fields.extensionCookieSources) }),
   S.Struct({ key: S.Literal("proxy"), value: RpcObserved(AppSettings.fields.proxy) }),
@@ -296,6 +299,8 @@ export const projectSettings = ({
   const invalidKeys: Array<SettingKey> = [];
   const projected = { ...document };
   for (const key of SettingKey.literals) {
+    // Preserve absence for optional preferences introduced after the original defaults.
+    if (!R.has(document, key) && defaults[key] === undefined) continue;
     const field: S.ConstraintDecoder<unknown> = AppSettings.fields[key].pipe(
       $I.annoteSchema("field", { description: "Selected known setting field for independent projection." })
     );
@@ -340,6 +345,7 @@ export const SettingValue = S.Union([
   AppSettings.fields.maxConcurrentDownloads,
   AppSettings.fields.downloadWithoutChannelSubfolders,
   AppSettings.fields.browserForCookies,
+  AppSettings.fields.tiktokSignIn,
   AppSettings.fields.cookiesPath,
   AppSettings.fields.extensionCookieSources,
   AppSettings.fields.proxy,

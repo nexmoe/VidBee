@@ -2275,6 +2275,15 @@
     "available": "Baixa todo o conteúdo que o site disponibiliza nesta execução. O site pode limitar o histórico do feed.",
     "auth": "Esta coleção pode exigir um navegador conectado ou um arquivo de cookies nas configurações.",
     "profileSessionHint": "Entre no navegador dedicado do VidBeep e feche a janela antes de mapear. Sua sessão normal do navegador não será usada.",
+    "tiktokSignIn": {
+      "label": "Login no TikTok",
+      "settings": "Configurações · {{source}}",
+      "dedicated": "Navegador dedicado",
+      "scope": "Esta opção vale para mapeamentos, downloads e assinaturas do TikTok.",
+      "automaticHint": "O navegador dedicado tem prioridade a partir da primeira vez que você o abre. Até lá, o VidBeep usa a fonte escolhida nas configurações.",
+      "missing": "Escolha um navegador ou arquivo de cookies em Configurações → Cookies.",
+      "retry": "O TikTok solicitou login no último mapeamento. Confira a fonte selecionada e tente de novo. Os itens salvos foram mantidos."
+    },
     "counts": "{{posts}} publicações · {{images}} imagens · {{videos}} vídeos · {{saved}} salvos · {{existing}} existentes · {{failed}} falhas",
     "categories": {
       "tweets": "Publicações",

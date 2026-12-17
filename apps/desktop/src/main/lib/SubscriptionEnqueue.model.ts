@@ -1,5 +1,6 @@
 import { FilenameStyle } from "@vidbee/downloader-core/filename-style";
 import { OneClickContainerOption, OneClickQualityPreset } from "@vidbee/downloader-core/format-preferences";
+import { TikTokSignIn } from "@vidbee/downloader-core/social-media";
 import { resolveSubtitleLanguages } from "@vidbee/downloader-core/subtitle-languages";
 import { sanitizeFilenameTemplate } from "@vidbee/downloader-core/yt-dlp-args";
 import { buildSubscriptionDownloadOptions } from "@vidbee/subscriptions-core/download-options";
@@ -28,6 +29,7 @@ import type { TaskCreationMetadata, TaskInput } from "@vidbee/task-queue/Task.mo
  */
 export const SubscriptionTaskSettings = S.Struct({
   browserForCookies: S.String.pipe(S.optional, S.mutableKey),
+  tiktokSignIn: TikTokSignIn.pipe(S.optional, S.mutableKey),
   configPath: S.String.pipe(S.optional, S.mutableKey),
   cookiesPath: S.String.pipe(S.optional, S.mutableKey),
   downloadPath: S.String.pipe(S.mutableKey),
@@ -153,6 +155,7 @@ const defined = <A>(value: A | undefined): value is A => value !== undefined;
  */
 export const shareDownloadSettings = (settings: SubscriptionTaskSettings): YtDlpDownloadSettings => ({
   ...(defined(settings.browserForCookies) ? { browserForCookies: settings.browserForCookies } : {}),
+  ...(defined(settings.tiktokSignIn) ? { tiktokSignIn: settings.tiktokSignIn } : {}),
   ...(defined(settings.configPath) ? { configPath: settings.configPath } : {}),
   ...(defined(settings.cookiesPath) ? { cookiesPath: settings.cookiesPath } : {}),
   downloadPath: settings.downloadPath,

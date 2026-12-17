@@ -12,6 +12,7 @@ import { Button } from './button'
 import { Checkbox } from './checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog'
 import { Input } from './input'
+import { type TikTokSignInPreference, TikTokSignInSelect } from './tiktok-sign-in'
 
 interface Props {
   url: string
@@ -19,6 +20,7 @@ interface Props {
   onClose: () => void
   getProfile: (url: string) => Promise<SocialMappedProfile>
   openLogin?: (url: string) => Promise<unknown>
+  tiktokSignIn?: TikTokSignInPreference
   /** `directory` is the folder chosen in the dialog when the map was asked for. */
   mapProfile: (url: string, category: string, directory?: string) => Promise<SocialMappedProfile>
   stopProfile: (url: string) => Promise<SocialMappedProfile>
@@ -60,6 +62,7 @@ export function SocialProfileDialog({
   onClose,
   getProfile,
   openLogin,
+  tiktokSignIn,
   mapProfile,
   stopProfile,
   downloadItems,
@@ -74,7 +77,10 @@ export function SocialProfileDialog({
   const getProfileRef = useRef(getProfile)
   getProfileRef.current = getProfile
   const source = resolveMappedProfileSource(url)
-  const usesDedicatedSession = Boolean(openLogin && isDedicatedSessionPlatform(source?.platform))
+  const signIn = source?.platform === 'tiktok' ? tiktokSignIn : undefined
+  const usesDedicatedSession = Boolean(
+    openLogin && isDedicatedSessionPlatform(source?.platform) && signIn?.value !== 'settings'
+  )
   const [profile, setProfile] = useState<SocialMappedProfile | null>(null)
   const [category, setCategory] = useState(
     source?.categories.find((entry) => entry.key === source.category)?.key ??
@@ -172,10 +178,18 @@ export function SocialProfileDialog({
           </DialogTitle>
           <DialogDescription>{t('socialMedia.categoriesLabel')}</DialogDescription>
         </DialogHeader>
-        {source?.categories.some((entry) => entry.requiresAuth) && (
-          <p className="text-muted-foreground text-sm">
-            {t(usesDedicatedSession ? 'socialMedia.profileSessionHint' : 'socialMedia.auth')}
-          </p>
+        {signIn ? (
+          <TikTokSignInSelect
+            disabled={busy || profileBusy}
+            onSavingChange={setBusy}
+            preference={signIn}
+          />
+        ) : (
+          source?.categories.some((entry) => entry.requiresAuth) && (
+            <p className="text-muted-foreground text-sm">
+              {t(usesDedicatedSession ? 'socialMedia.profileSessionHint' : 'socialMedia.auth')}
+            </p>
+          )
         )}
         <div className="flex flex-wrap gap-2">
           {usesDedicatedSession && (
@@ -230,7 +244,7 @@ export function SocialProfileDialog({
           )}
           {onSubscribe && source && isProfilePlatform(source.platform) && (
             <Button
-              disabled={subscribed}
+              disabled={subscribed || (signIn !== undefined && busy)}
               onClick={() => onSubscribe(source.profileUrl, category)}
               variant={subscribed ? 'secondary' : 'default'}
             >
@@ -275,7 +289,10 @@ export function SocialProfileDialog({
         </p>
         {(error || mapped?.error) && (
           <p className="break-words text-destructive text-sm" role="alert">
-            {error || mapped?.error}
+            {error ||
+              (signIn && mapped?.state === 'auth-required'
+                ? t('socialMedia.tiktokSignIn.retry')
+                : mapped?.error)}
           </p>
         )}
         {notice && (

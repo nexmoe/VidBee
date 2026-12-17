@@ -2275,6 +2275,15 @@
     "available": "Bu çalıştırmada sitenin erişime açtığı tüm medyayı indirir. Site, akış geçmişini sınırlayabilir.",
     "auth": "Bu koleksiyon için Ayarlar’da oturum açılmış bir tarayıcı veya çerez dosyası gerekebilir.",
     "profileSessionHint": "Özel VidBeep tarayıcısında oturum açın, ardından eşlemeden önce pencereyi kapatın. Normal tarayıcı oturumunuz kullanılmaz.",
+    "tiktokSignIn": {
+      "label": "TikTok oturumu",
+      "settings": "Ayarlar · {{source}}",
+      "dedicated": "Özel tarayıcı",
+      "scope": "TikTok taramaları, indirmeleri ve abonelikleri için geçerlidir.",
+      "automaticHint": "Özel tarayıcı ilk kez açıldıktan sonra öncelik kazanır. O zamana kadar VidBeep, Ayarlar'da seçilen kaynağı kullanır.",
+      "missing": "Ayarlar → Çerezler bölümünden bir tarayıcı veya çerez dosyası seçin.",
+      "retry": "Son taramada TikTok oturum açmanızı istedi. Seçili kaynağı kontrol edip yeniden deneyin. Kayıtlı öğeler korundu."
+    },
     "counts": "{{posts}} gönderi · {{images}} görsel · {{videos}} video · {{saved}} kaydedildi · {{existing}} mevcut · {{failed}} başarısız",
     "categories": {
       "tweets": "Gönderiler",
