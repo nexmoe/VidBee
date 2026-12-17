@@ -4,7 +4,7 @@ title: Party identity, social accounts and media discovery
 description: How can VidBee recognize a source worth reviewing while keeping attribution, relevance, event evidence and permission separate?
 status: active
 stage: shape
-next: "Which clue available before review helps someone choose a publisher that adds a new work, and how much time does checking it take?"
+next: "Collect first choices under three levels of information. Keep the publisher key private during the human review, then run matched controls."
 ---
 
 # Party identity, social accounts and media discovery
@@ -14,6 +14,8 @@ next: "Which clue available before review helps someone choose a publisher that 
 **Active, shaping.** Start with the [two-case results](research/14-timed-review.md), the [evidence and key](research/15-review-evidence.md) and the [discussion brief](BRIEF.md). [Benjamin’s request and replies](CAPTURE.md) define the scope. [The slug](decisions/2026-12-16-packet-name.md) is settled. All four research passes returned under the conditions below. No brief confirmation, goal, product change, architecture or provider selection.
 
 ## Resume here
+
+**In progress.** Benjamin [requested the next experiment](CAPTURE.md#2026-12-16--publisher-choice-experiment). The [publisher-choice protocol](research/16-publisher-choice.md) distinguishes a reader’s first choice from the time it would take to find a new work. The earlier two-case results below explain the question.
 
 **The reader could trace a work through two changes. Choosing a useful publisher in advance remains open.** Benjamin completed both fictional reviews in chat. He matched all six role labels, all 16 initial item decisions and all four explanations of what changed. He [withheld a first choice for Moss Bell](CAPTURE.md#2026-12-16--first-publisher-choice-for-moss-bell) and [chose Fold for Tide Loom](CAPTURE.md#2026-12-16--first-publisher-choice-for-tide-loom). Fold was the band’s own account. Its only eligible item was already in the starting set. An independent paper and an authorized studio each offered two new works. The answer key includes the whole fictional inventory, including the publishers he did not choose.
 
@@ -66,6 +68,7 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 13. [Reconstructing claims](research/13-reconstructing-claims.md) · K, three accounts of the same evidence and a test for independent support.
 14. [Source review and withdrawal results](research/14-timed-review.md) · F/H, one untimed human review of two cases, 15 model controls and the failed timed handoff.
 15. [Fictional evidence, answer key and replication instructions](research/15-review-evidence.md) · Two presentations, six publishers, support before and after each change, missing origins and exact model prompt templates.
+16. [Choosing which publisher to open first](research/16-publisher-choice.md) · F/I, three levels of evidence, a unique source for each new recording and a comparison of review effort.
 
 ## Which comparisons are still useful?
 
@@ -162,3 +165,4 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 - 2026-12-16 — Benjamin completed [Moss Bell](CAPTURE.md#2026-12-16--moss-bell-initial-review) and [Tide Loom](CAPTURE.md#2026-12-16--tide-loom-initial-review) in chat. All four changes were explained. The form supplied no usable timing.
 - 2026-12-16 — Compared the seven human response messages and 15 model records with the [fixed evidence](research/15-review-evidence.md). Checked the [different outcomes under missing origins](research/14-timed-review.md#can-text-alone-recover-missing-evidence). Updated the brief. The next question concerns selecting a source before inspecting its items.
 - 2026-12-16 — Verified all seven chat messages verbatim, all 15 model prompts and response intervals, the six case stages and all 16 outcomes in the alternative histories. The packet check passed with 66 documents. No product or goal changes.
+- 2026-12-16 — [Benjamin requested the next experiment](CAPTURE.md#2026-12-16--publisher-choice-experiment). Fixed 27 fictional inventories, three presentations, the human allocation and 18 model prompts before the practice response. Keep results hidden until the human rounds end.

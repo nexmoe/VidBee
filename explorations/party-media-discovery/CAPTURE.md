@@ -1661,3 +1661,11 @@ No titles beyond Gold can still count. Lime loses its last eligible support beca
 ~~~~
 
 Editorial context. These were the last two questions. Both chat reviews were then complete. Comparing them with the prewritten key can proceed. No timed form data were supplied.
+
+## 2026-12-16 · Publisher choice experiment
+
+~~~~text
+go ahead and run the next experiment
+~~~~
+
+Editorial context. This followed the proposal to compare account identity and authority, the addition of editorial purpose, and the further addition of a permitted release clue. In each new fictional inventory a single publisher supplies an unseen work. The question is whether the extra information improves first choices, reduces false expectations and saves review effort. [The preceding report](research/14-timed-review.md#what-to-test-next) explains why the two earlier cases could not settle it.
