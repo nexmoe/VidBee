@@ -6,7 +6,7 @@ description: Three fictional studies tested which publisher to inspect, which re
 
 # Which source is worth a reviewer’s time?
 
-**Discussion draft.** Benjamin settled the research question, counting rules and appetite linked below. Three fictional studies are complete. The next comparison remains a proposal. There is no brief confirmation, goal, implementation slice or authority to use live material.
+**Discussion draft, parked.** [Benjamin parked the exploration](decisions/2026-12-16-park-exploration.md). Benjamin settled the research question, counting rules and appetite linked below. Three fictional studies are complete. The next comparison remains a proposal. There is no brief confirmation, goal, implementation slice or authority to use live material.
 
 ## Problem
 

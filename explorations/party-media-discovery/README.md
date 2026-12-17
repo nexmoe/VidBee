@@ -2,16 +2,16 @@
 type: Exploration
 title: Party identity, social accounts and media discovery
 description: How can VidBee recognize a source worth reviewing while keeping attribution, relevance, event evidence and permission separate?
-status: active
+status: parked
 stage: shape
-next: "Benjamin decides whether to park the publisher-choice line, test the same-count substitution gap with synthetic rows, or authorize a named real listing."
+next: "Parked by Benjamin. To resume, reproduce the same-count substitution gap with synthetic rows or name one permitted real listing."
 ---
 
 # Party identity, social accounts and media discovery
 
 **Which sources merit a human look, and what would each add?** An official channel may repeat familiar photographs. A publisher with no mandate to represent the Party may offer the only new recording. Either may lack permission for the review itself.
 
-**Active, shaping.** Start with the [publisher-choice findings](research/16-publisher-choice.md), [inventories and answers](research/17-publisher-choice-evidence.md) and [discussion brief](BRIEF.md). [Benjamin’s request and replies](CAPTURE.md) define the scope. [The slug](decisions/2026-12-16-packet-name.md) is settled. All four research passes, four fictional studies and one code reading are complete. No brief confirmation, goal, product change, architecture or provider selection.
+**Parked.** [Benjamin parked the exploration](decisions/2026-12-16-park-exploration.md) after the identifier reading. Start with the [publisher-choice findings](research/16-publisher-choice.md), [inventories and answers](research/17-publisher-choice-evidence.md) and [discussion brief](BRIEF.md). [Benjamin’s request and replies](CAPTURE.md) define the scope. [The slug](decisions/2026-12-16-packet-name.md) is settled. All four research passes, four fictional studies and one code reading are complete. No brief confirmation, goal, product change, architecture or provider selection.
 
 ## Resume here
 
@@ -99,7 +99,7 @@ A–K refer to the seed questions in the request. V, S and O use [the revision k
 
 ## Open questions and dependencies
 
-1. **Next step is Benjamin’s.** [The code reading](research/21-identifiers-before-opening.md#what-this-settles-and-what-it-leaves) closes the acquisition question within one account and shows that no early identifier exists across accounts. Further fictional publisher-choice reviews would add nothing. The remaining options are to park this line, test the same-count substitution gap with synthetic rows, or name a real listing to examine with permission.
+1. **Parked.** [Benjamin parked this line](decisions/2026-12-16-park-exploration.md). [The code reading](research/21-identifiers-before-opening.md#what-this-settles-and-what-it-leaves) closes the acquisition question within one account and shows that no early identifier exists across accounts. Two candidates remain untested: the same-count substitution gap, and a cross-account identifier from a named, permitted real listing.
 2. **Event attribution is still open.** Benjamin [supplied the photograph](CAPTURE.md#2026-12-16--photograph-received) for [local background review](decisions/2026-12-16-photograph-scope.md). [All seven readings were checked](research/09-scene-text-and-events.md#what-the-supplied-photograph-supports). The repeated script and the upper graphic give brand leads. [Two listings repeat a promoter’s wording](research/09-scene-text-and-events.md#which-event-would-a-text-search-find), while a later rename explains the two venue labels. A dated record linking this exact design to a particular event and independently sourced evidence of occurrence are missing. The photo supplies no Party attribution or human-review labels. No further input is needed for this handoff.
 3. **Before any real-source comparison.** Identify a provider, operation, applicable terms, purpose, subject permissions and deletion obligations. Four vendors’ archived terms, Meta’s login-specific coverage and the completeness of current listings need fresh evidence. No rights determination here. Practitioner coverage is also limited by the missing X search.
 4. **Before expanding the scope.** First establish which cost or error matters when greater coverage brings more review time or false associations. Only then consider a named, separately authorized source and intended use. Any visual study needs its own consent, target definition, evaluation and retention decisions. These future choices are deferred because the present exercise measures none of their real trade-offs. There is no request to graduate.
@@ -191,3 +191,4 @@ All four agreed passes returned on 2026-12-16. The later photograph checks were 
 - 2026-12-16 — Completed the [second-look study](research/18-second-look.md). Reconstructed eight chat responses, 17 openings and 108 answers from ten model runs. Isolated code, dependency, port and full test checks passed, with five real-browser cases skipped because the host uses Chromium 159 and the fixtures require 157. All 31 Turbo tasks ran uncached.
 - 2026-12-16 — Fixed the [early-clue protocol](research/20-early-recording-clues.md) and collected one set. [Benjamin questioned the value of further prompts](CAPTURE.md#2026-12-16--early-recording-clues-set-2) and the questionnaire ended. Completed the comparison as a fixed-case replay.
 - 2026-12-16 — [Read the listing and coverage code](research/21-identifiers-before-opening.md) at `654932a5`. The post identifier comes free with a listing inside one account. No cross-account work identifier exists before download. Count-based coverage would pass a same-count asset swap. No code changed and nothing was run against a profile.
+- 2026-12-16 — [Benjamin parked the exploration](decisions/2026-12-16-park-exploration.md). No brief confirmation, goal or code change.
