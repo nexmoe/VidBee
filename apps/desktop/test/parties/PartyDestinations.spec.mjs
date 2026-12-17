@@ -123,3 +123,20 @@ it('names only fresh image downloads, then skips them on the next pass', () =>
     expect(moved).toEqual([[file, join(root, basename(target))]])
     expect(existsSync(file)).toBe(false)
   }))
+
+it('uses a creator destination for linked conversation downloads', () =>
+  fixture(async ({ root, db, directory, make }) => {
+    await Effect.runPromise(
+      db.exec("UPDATE account SET site='onlyfans',url='https://onlyfans.com/northline'")
+    )
+    await Effect.runPromise(make(async () => {}).move(db, account))
+    const chat = 'https://onlyfans.com/my/chats/chat/123'
+    const download = {
+      kind: 'social-media',
+      url: chat,
+      options: { onlyFansProfile: chat, onlyFansMediaId: '42', profileCreator: 'Northline' }
+    }
+    expect(routePartyTask(root, { input: download }).input.options.customDownloadPath).toBe(
+      directory
+    )
+  }))

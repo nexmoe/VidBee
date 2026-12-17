@@ -991,6 +991,11 @@ export const makeDownloadsSupplierOracle = Effect.fnUntraced(function* (
     "DownloadsControl.driver.js": {},
     "DownloadsFacadeHost.service.js": { DownloadsFacadeHost },
     "MediaFiles.driver.js": { tryHost },
+    "DownloadReconciliation.entry": {
+      recoverSavedDownload: () => {
+        throw new Error("Unexpected recovery outside a missing saved download");
+      },
+    },
     "DownloadsCleanup.entry": {},
     "download-facade.js": {
       downloadEngine: {

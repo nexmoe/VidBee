@@ -62,6 +62,9 @@ export function routePartyTask(root: string, context: Context): Context {
   const source = options.sourceContext
   const directory =
     routes(root)[assetKey(input)] ??
+    (typeof options.profileCreator === 'string' && typeof options.onlyFansProfile === 'string'
+      ? routes(root)[accountKey('onlyfans', options.profileCreator)]
+      : undefined) ??
     (S.is(contextSchema)(source)
       ? (profileDestination(root, source.account) ??
         routes(root)[accountKey(source.site, source.account)])
