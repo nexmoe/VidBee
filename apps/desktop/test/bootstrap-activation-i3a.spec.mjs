@@ -3816,6 +3816,7 @@ for (const teardown of ['direct', 'main-quit']) {
           'threads-post',
           'threads-profile',
           'snapchat-media',
+          'linkedin-media',
           'subscription-item',
           'yt-dlp-forward',
           'transcription',

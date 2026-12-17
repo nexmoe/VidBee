@@ -11,6 +11,7 @@ import { DownloadHost } from "../src/DownloadHost.service.js";
 import { DownloadProcess } from "../src/DownloadProcess.service.js";
 import { DownloadTimingLive } from "../src/DownloadTiming.service.js";
 import { mapFacebookProfile } from "../src/facebook-profile-map.js";
+import { mapLinkedInProfile } from "../src/linkedin-profile-map.js";
 import { finalizeProfile } from "../src/ProfileFinalization.js";
 import { mapPinterestProfile } from "../src/pinterest-profile-map.js";
 import { SocialInventoryCodecLive } from "../src/SocialInventoryCodec.service.js";
@@ -150,7 +151,7 @@ for (const mode of ["spawn", "mapping", "write", "interrupt", "defect"]) {
     );
   });
 }
-for (const name of ["facebook", "pinterest", "snapchat", "vsco"]) {
+for (const name of ["facebook", "pinterest", "snapchat", "linkedin", "vsco"]) {
   const f = fixture("spawn");
   layer(f.dependencies)(`${name} cleanup`, (it) => {
     it.effect("releases the lease on failed spawn", () =>
@@ -178,14 +179,16 @@ for (const name of ["facebook", "pinterest", "snapchat", "vsco"]) {
                 )
               : name === "snapchat"
                 ? mapSnapchatProfile("fixture", "stories", f.runtime, undefined, signal, () => Effect.void)
-                : mapVscoProfile(
-                    "https://vsco.co/fixture/gallery",
-                    "fixture",
-                    f.runtime,
-                    undefined,
-                    signal,
-                    () => Effect.void
-                  );
+                : name === "linkedin"
+                  ? mapLinkedInProfile("fixture-member", "posts", f.runtime, undefined, signal, () => Effect.void)
+                  : mapVscoProfile(
+                      "https://vsco.co/fixture/gallery",
+                      "fixture",
+                      f.runtime,
+                      undefined,
+                      signal,
+                      () => Effect.void
+                    );
         const exit = yield* Effect.exit(work);
         expect(Exit.isFailure(exit)).toBe(true);
         expect(f.trace.slice(-1)).toEqual(["release"]);

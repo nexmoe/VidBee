@@ -1,6 +1,7 @@
 import { dual } from "effect/Function";
 import * as Str from "effect/String";
 import { normalizeFacebookGalleryUrl } from "./facebook-gallery.js";
+import { DataFirst as LinkedInFunctions, normalizeLinkedInUrl } from "./linkedin.js";
 import { normalizePinterestUrl } from "./pinterest.js";
 import { normalizeSnapchatUrl, DataFirst as SnapchatFunctions } from "./snapchat.js";
 import { resolveSocialSource } from "./social-media.js";
@@ -15,7 +16,8 @@ export type MappedProfilePlatform =
   | "vsco"
   | "threads"
   | "pinterest"
-  | "snapchat";
+  | "snapchat"
+  | "linkedin";
 
 export interface MappedProfileSource {
   categories: { key: string; url: string; requiresAuth: boolean }[];
@@ -35,6 +37,7 @@ export const MAPPED_PROFILE_SITE_LABELS: Record<MappedProfilePlatform, string> =
   threads: "Threads",
   pinterest: "Pinterest",
   snapchat: "Snapchat",
+  linkedin: "LinkedIn",
 };
 
 /**
@@ -61,6 +64,13 @@ const isMappedProfilePostUrlDataFirst = (platform: MappedProfilePlatform, value:
   if (platform === "snapchat") {
     const snap = normalizeSnapchatUrl(value);
     return (snap?.kind === "story-snap" || snap?.kind === "spotlight") && snap.url === value;
+  }
+  if (platform === "linkedin") {
+    const linkedIn = normalizeLinkedInUrl(value);
+    return (
+      (linkedIn?.kind === "post" || linkedIn?.kind === "photo" || linkedIn?.kind === "background") &&
+      linkedIn.url === value
+    );
   }
   if (platform === "pinterest") {
     const pin = normalizePinterestUrl(value);
@@ -159,6 +169,27 @@ export const resolveMappedProfileSource = (value: string): MappedProfileSource |
         {
           key: "spotlight",
           url: SnapchatFunctions.snapchatCategoryUrl(snapchat.username, "spotlight"),
+          requiresAuth: false,
+        },
+      ],
+    };
+  }
+  const linkedIn = normalizeLinkedInUrl(value);
+  if (linkedIn !== null && linkedIn.username !== "" && (linkedIn.kind === "profile" || linkedIn.kind === "posts")) {
+    return {
+      platform: "linkedin",
+      owner: linkedIn.username,
+      profileUrl: LinkedInFunctions.linkedInCategoryUrl(linkedIn.username, "photos"),
+      category: linkedIn.kind === "profile" ? "photos" : "posts",
+      categories: [
+        {
+          key: "posts",
+          url: LinkedInFunctions.linkedInCategoryUrl(linkedIn.username, "posts"),
+          requiresAuth: false,
+        },
+        {
+          key: "photos",
+          url: LinkedInFunctions.linkedInCategoryUrl(linkedIn.username, "photos"),
           requiresAuth: false,
         },
       ],

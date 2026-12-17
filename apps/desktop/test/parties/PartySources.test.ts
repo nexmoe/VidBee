@@ -29,6 +29,12 @@ const cases = [
     "https://snapchat.com/@river/spotlight/Demo12345678901234567890",
     "spotlight:Demo12345678901234567890",
   ],
+  [
+    "linkedin",
+    "https://de.linkedin.com/in/atlas/recent-activity/all/",
+    "https://www.linkedin.com/posts/river_some-words-activity-7533587363357245440-U7-1",
+    "7533587363357245440",
+  ],
   ["vsco", "https://vsco.co/atlas/gallery", "https://vsco.co/river/media/abc123", "media:river:abc123"],
   ["pinterest", "https://www.pinterest.com/atlas/", "https://www.pinterest.com/pin/123/", "123"],
   ["facebook", "https://m.facebook.com/atlas/photos", "https://m.facebook.com/photo.php?fbid=123&ref=x", "photo:123"],
@@ -275,7 +281,7 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
         }
       })
   );
-  it.effect("reads all eleven family inventories and accepts only evidenced completed files", () =>
+  it.effect("reads all twelve family inventories and accepts only evidenced completed files", () =>
     Effect.gen(function* () {
       const { userData, media, json } = yield* fixture();
       const tasks: Task[] = [];
@@ -294,12 +300,12 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
         tasks.push({ ...task(`failed-${site}`, post, file), status: "failed" });
       }
       const scan = yield* scanPartySources({ userData, tasks, ...callbacks });
-      expect(scan.profiles).toHaveLength(11);
-      expect(scan.posts).toHaveLength(11);
+      expect(scan.profiles).toHaveLength(12);
+      expect(scan.posts).toHaveLength(12);
       expect(A.map(scan.posts, ({ profile, post }) => `${profile.site}:${post}`).sort()).toEqual(
         A.map(cases, ([site, , , post]) => `${site}:${post}`).sort()
       );
-      expect(scan.files).toHaveLength(11);
+      expect(scan.files).toHaveLength(12);
       expect(A.every(scan.files, (file) => !file.uncertain)).toBe(true);
       expect(scan.partial).toBe(true);
       expect(scan.issues).toContainEqual({ kind: "coverage", reference: "instagram" });

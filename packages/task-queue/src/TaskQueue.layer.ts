@@ -135,6 +135,7 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
           "threads-post",
           "threads-profile",
           "snapchat-media",
+          "linkedin-media",
         ],
         kind
       )

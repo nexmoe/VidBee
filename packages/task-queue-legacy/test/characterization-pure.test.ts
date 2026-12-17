@@ -305,7 +305,7 @@ test('projection percent, sparse progress, bytes, speed, ETA and duration format
 })
 
 test('projection audio detection checks task kind and only conversion options.type', () => {
-  const kinds: TaskKind[] = ['video', 'audio', 'subtitles', 'playlist', 'instagram-profile-category', 'pinterest-gallery', 'vsco-gallery', 'facebook-gallery', 'social-media', 'tiktok-photo', 'threads-post', 'threads-profile', 'snapchat-media', 'subscription-item', 'yt-dlp-forward', 'transcription', 'conversion', 'model-download']
+  const kinds: TaskKind[] = ['video', 'audio', 'subtitles', 'playlist', 'instagram-profile-category', 'pinterest-gallery', 'vsco-gallery', 'facebook-gallery', 'social-media', 'tiktok-photo', 'threads-post', 'threads-profile', 'snapchat-media', 'linkedin-media', 'subscription-item', 'yt-dlp-forward', 'transcription', 'conversion', 'model-download']
   for (const kind of kinds) {
     for (const type of [undefined, 'audio', 'video', 'Audio']) {
       const p = projectTaskToLegacy(task('kind', { kind, input: { kind: 'audio', url: 'u', options: { type } } }))
