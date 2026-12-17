@@ -13,3 +13,9 @@ The implementation at 87d9fb41 passed the code, dependency, packet and port chec
 - Fresh Party images and explicitly moved images use SHA-256 names. The worker leaves pre-existing names alone. Tests cover collisions, failed queue relocation, repeated scans and destination scope.
 
 The full repository suite, hosted checks, merge and local package verification are tracked separately from these scoped results. No personal profile or live service was used for the fixtures.
+
+## Integration follow-up
+
+PR #39 adds a linked-chat destination regression, bringing the Parties suite to 230 passing tests. The final code at ab5577ad passed all 21 package checks, dependency, port and packet checks. The browser capture suites passed 57 current tests and 299 legacy tests with three skips.
+
+The root test command stopped in transport. The remaining stages were run separately. The transport reruns used the repository’s pinned Node 22.23.4 in the isolated home. Two test hosts now explicitly reject an unexpected recovery call. Public schema and file-probe examples compile. The mounted Instagram scenario caught an extra refresh during mapping. After removing it, the original inspection count and download flow passed. Both download contract checks passed. Earlier timeouts passed on retry with unchanged test limits.
