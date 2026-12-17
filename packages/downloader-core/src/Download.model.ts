@@ -16,7 +16,7 @@ import { DownloadCookieSource, SocialCollectionSummary } from "@vidbee/task-queu
 import * as S from "effect/Schema";
 import { FilenameStyle } from "./filename-style.js";
 import { OneClickContainerOption } from "./format-preferences.js";
-import { SocialMediaOptionsSchema } from "./social-media.js";
+import { SocialMediaOptionsSchema, TikTokSignIn } from "./social-media.js";
 
 const SocialMediaOptions = SocialMediaOptionsSchema;
 export const DownloadType = LiteralKit(["video", "audio"]);
@@ -128,6 +128,7 @@ export type DownloadTask = typeof DownloadTask.Type;
 export const DownloadRuntimeSettings = S.Struct({
   downloadPath: S.String.pipe(S.optional, S.mutableKey),
   browserForCookies: S.String.pipe(S.optional, S.mutableKey),
+  tiktokSignIn: TikTokSignIn.pipe(S.optional, S.mutableKey),
   cookiesPath: S.String.pipe(S.optional, S.mutableKey),
   cookieSource: DownloadCookieSource.pipe(S.optional, S.mutableKey),
   proxy: S.String.pipe(S.optional, S.mutableKey),

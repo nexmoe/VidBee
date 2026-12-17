@@ -18,7 +18,7 @@ import { defaultSettings } from "../src/shared/types/index.js";
 
 it.effect("every known field has exactly its correlated update branch", () =>
   Effect.gen(function* () {
-    assert.equal(SettingKey.literals.length, 41);
+    assert.equal(SettingKey.literals.length, 42);
     for (const key of SettingKey.literals) {
       const update = yield* S.decodeUnknownEffect(S.toType(SettingUpdate))({ key, value: defaultSettings[key] });
       assert.equal(update.key, key);
@@ -37,6 +37,20 @@ it.effect("every known field has exactly its correlated update branch", () =>
       true
     );
     assert.deepEqual(A.sort(SettingKey.literals, Order.String), A.sort(R.keys(AppSettings.fields), Order.String));
+  })
+);
+
+it.effect("TikTok sign-in is optional on existing settings and constrained on update", () =>
+  Effect.gen(function* () {
+    assert.equal("tiktokSignIn" in defaultSettings, false);
+    for (const value of ["settings", "dedicated", "auto"]) {
+      const update = { key: "tiktokSignIn", value };
+      const patch = yield* S.decodeUnknownEffect(S.toType(SettingsPatch))([update]);
+      const encoded = yield* S.encodeEffect(SettingsPatch)(patch);
+      const decoded = yield* S.decodeEffect(SettingsPatch)(encoded);
+      assert.deepEqual(decoded, [update]);
+    }
+    assert.equal(S.is(SettingUpdate)({ key: "tiktokSignIn", value: "chrome" }), false);
   })
 );
 

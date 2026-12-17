@@ -10,6 +10,9 @@ import { ProfileUrl } from "./onlyfans-profile.js";
 export const SocialMediaKind = LiteralKit(["all", "images", "videos"]);
 export const SocialMediaScope = LiteralKit(["post", "thread"]);
 export const SocialPlatform = LiteralKit(["x", "reddit", "tiktok", "instagram"]);
+/** Absent on existing settings and tasks. Automatic retains the host's original session priority. */
+export const TikTokSignIn = LiteralKit(["auto", "settings", "dedicated"]);
+export type TikTokSignIn = typeof TikTokSignIn.Type;
 export const SocialSourceKind = LiteralKit(["post", "profile", "feed", "image", "unsupported"]);
 export const SocialAssetKind = LiteralKit(["image", "video", "audio"]);
 const IsoDate = S.String.check(

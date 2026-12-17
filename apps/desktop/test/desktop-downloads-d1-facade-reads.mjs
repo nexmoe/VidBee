@@ -276,12 +276,13 @@ for (const [method, scenarios, argumentsList] of [
   }
 }
 
-const retryFixture = (scenario, previous) => {
+const retryFixture = (scenario, previous, current = {}) => {
   const trace = []
   const settings = {
     browserForCookies: 'chrome',
     cookiesPath: '/current',
     proxy: 'current',
+    ...current,
     changed: true
   }
   const currentTask = {
@@ -353,8 +354,8 @@ const retryFixture = (scenario, previous) => {
   }
   return { trace, on, primitive }
 }
-const runRetry = async (strict, scenario, previous, timing = false) => {
-  const f = retryFixture(scenario, previous)
+const runRetry = async (strict, scenario, previous, timing = false, current = {}) => {
+  const f = retryFixture(scenario, previous, current)
   const engine =
     strict === true ? undefined : loadBase(f, strict === 'compatibility' ? currentFacadeCode : code)
   const program = Effect.flatMap(Downloads, (service) => service.retryDownload('retry')).pipe(
@@ -408,6 +409,25 @@ const runRetry = async (strict, scenario, previous, timing = false) => {
   const result = await running
   return { prefix, result, trace: f.trace, snapshots }
 }
+test('manual retries refresh TikTok sign-in without losing the saved destination or format', async () => {
+  for (const owner of [true, 'compatibility']) {
+    for (const current of ['settings', 'dedicated', 'auto', undefined]) {
+      const previous = { tiktokSignIn: 'dedicated', keep: 'saved' }
+      const settings = current === undefined ? {} : { tiktokSignIn: current }
+      const { trace } = await runRetry(owner, 'normal', previous, false, settings)
+      const [, , options] = trace.find(([op]) => op === 'retry')
+      assert.equal(options.settings.tiktokSignIn, current ?? 'auto')
+      assert.equal(options.settings.keep, 'saved')
+      assert.equal(options.format, 'retained')
+      assert.equal(options.customDownloadPath, '/retained')
+      assert.equal(previous.tiktokSignIn, 'dedicated')
+      const completed = await runRetry(owner, 'social-completed', previous, false, settings)
+      const [, added] = completed.trace.find(([op]) => op === 'add')
+      assert.equal(added.input.options.settings.tiktokSignIn, current)
+    }
+  }
+})
+
 for (const scenario of [
   'normal',
   'cancelled',

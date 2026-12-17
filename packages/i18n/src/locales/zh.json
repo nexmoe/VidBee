@@ -2275,6 +2275,15 @@
     "available": "下载本次运行中网站允许访问的所有媒体。网站可能限制信息流的历史记录。",
     "auth": "此收藏集可能需要在设置中选择已登录的浏览器或 Cookie 文件。",
     "profileSessionHint": "请在 VidBeep 专用浏览器中登录，然后在映射前关闭该窗口。不会使用您平常的浏览器会话。",
+    "tiktokSignIn": {
+      "label": "TikTok 登录方式",
+      "settings": "设置 · {{source}}",
+      "dedicated": "专用浏览器",
+      "scope": "适用于 TikTok 列表获取、下载和订阅。",
+      "automaticHint": "首次打开专用浏览器后，VidBeep 会优先使用它。在此之前，会使用设置中选择的来源。",
+      "missing": "请在“设置 → Cookies”中选择浏览器或 Cookie 文件。",
+      "retry": "上次获取列表时，TikTok 要求登录。请检查所选来源后重试。已保存的项目仍然保留。"
+    },
     "counts": "{{posts}} 个帖子 · {{images}} 张图片 · {{videos}} 个视频 · 已保存 {{saved}} · 已存在 {{existing}} · 失败 {{failed}}",
     "categories": {
       "tweets": "帖子",

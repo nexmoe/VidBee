@@ -2275,6 +2275,15 @@
     "available": "Lädt alle Medien herunter, die die Website in diesem Durchlauf bereitstellt. Der Feed-Verlauf kann durch die Website begrenzt sein.",
     "auth": "Diese Sammlung erfordert möglicherweise einen angemeldeten Browser oder eine Cookie-Datei in den Einstellungen.",
     "profileSessionHint": "Melde dich im eigenen VidBeep-Browser an und schließe das Fenster vor der Zuordnung. Deine normale Browsersitzung wird nicht verwendet.",
+    "tiktokSignIn": {
+      "label": "TikTok-Anmeldung",
+      "settings": "Einstellungen · {{source}}",
+      "dedicated": "Eigener Browser",
+      "scope": "Gilt für das Erfassen von TikTok-Beiträgen, Downloads und Abos.",
+      "automaticHint": "Sobald du den eigenen Browser einmal geöffnet hast, hat er Vorrang. Bis dahin nutzt VidBeep die Quelle aus den Einstellungen.",
+      "missing": "Wähle unter Einstellungen → Cookies einen Browser oder eine Cookie-Datei aus.",
+      "retry": "Beim letzten Erfassen war eine Anmeldung bei TikTok erforderlich. Prüfe die gewählte Quelle und versuche es erneut. Gespeicherte Einträge bleiben erhalten."
+    },
     "counts": "{{posts}} Beiträge · {{images}} Bilder · {{videos}} Videos · {{saved}} gespeichert · {{existing}} vorhanden · {{failed}} fehlgeschlagen",
     "categories": {
       "tweets": "Beiträge",

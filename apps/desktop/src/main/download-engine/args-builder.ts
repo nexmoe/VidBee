@@ -50,6 +50,7 @@ export const toSharedOptions = (options: DownloadOptions): YtDlpDownloadOptions 
 export const toSharedSettings = (settings: AppSettings): YtDlpDownloadSettings => ({
   downloadPath: settings.downloadPath,
   browserForCookies: settings.browserForCookies,
+  ...(settings.tiktokSignIn !== undefined ? { tiktokSignIn: settings.tiktokSignIn } : {}),
   cookiesPath: settings.cookiesPath,
   proxy: settings.proxy,
   configPath: settings.configPath,

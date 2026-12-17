@@ -256,7 +256,12 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
             ),
             Effect.catch(
               Effect.fn("SocialProfileManager.failed")(function* (failure) {
-                mapped.state = controller.signal.aborted ? "partial" : "error";
+                // A missing, explicitly selected sign-in can stop a TikTok map before extraction.
+                mapped.state = controller.signal.aborted
+                  ? "partial"
+                  : job.platform === "tiktok" && Str.startsWith("AuthRequired:")(failure.legacyMessage)
+                    ? "auth-required"
+                    : "error";
                 mapped.error = failure.legacyMessage;
                 yield* save(profile);
               })

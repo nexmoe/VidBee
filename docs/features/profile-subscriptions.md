@@ -9,7 +9,7 @@ subscriptions read-only and refuses to create them
 | Platform | Categories | Mapper |
 | --- | --- | --- |
 | Instagram | stories, highlights, posts, reels, tagged | Instagram inspector (`instagram_web.py`) |
-| TikTok | stories, posts | `social_media.py`, dedicated session |
+| TikTok | stories, posts | `social_media.py`, shared [TikTok sign-in](profile-collections.md#tiktok-sign-in-on-desktop) choice |
 | X | posts-with-media (the Posts tab), media | `social_media.py`, dedicated session |
 | Threads | media | `threads_web.py`, Settings cookies |
 | Snapchat | stories (current story + saved highlights), spotlight | `snapchat_web.py`, no login |

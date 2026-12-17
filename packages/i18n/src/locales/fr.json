@@ -2275,6 +2275,15 @@
     "available": "Télécharge tous les médias accessibles sur le site lors de cette exécution. Le site peut limiter l’historique du fil.",
     "auth": "Cette collection peut nécessiter un navigateur connecté ou un fichier de cookies dans les paramètres.",
     "profileSessionHint": "Connectez-vous dans le navigateur dédié de VidBeep, puis fermez cette fenêtre avant la cartographie. Votre session habituelle ne sera pas utilisée.",
+    "tiktokSignIn": {
+      "label": "Connexion à TikTok",
+      "settings": "Paramètres · {{source}}",
+      "dedicated": "Navigateur dédié",
+      "scope": "Ce choix vaut pour le recensement des publications, les téléchargements et les abonnements TikTok.",
+      "automaticHint": "Le navigateur dédié devient prioritaire dès sa première ouverture. Jusque-là, VidBeep utilise la source choisie dans les paramètres.",
+      "missing": "Choisissez un navigateur ou un fichier de cookies dans Paramètres → Cookies.",
+      "retry": "TikTok a demandé une connexion lors du dernier recensement. Vérifiez la source choisie et réessayez. Les éléments enregistrés ont été conservés."
+    },
     "counts": "{{posts}} publications · {{images}} images · {{videos}} vidéos · {{saved}} enregistrés · {{existing}} existants · {{failed}} échecs",
     "categories": {
       "tweets": "Publications",

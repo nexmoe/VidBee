@@ -1,6 +1,6 @@
 import { FilenameStyle } from "@vidbee/downloader-core/filename-style";
 import { OneClickContainerOption } from "@vidbee/downloader-core/format-preferences";
-import { SocialMediaOptionsSchema as SocialMediaOptions } from "@vidbee/downloader-core/social-media";
+import { SocialMediaOptionsSchema as SocialMediaOptions, TikTokSignIn } from "@vidbee/downloader-core/social-media";
 import { LanguageCode } from "@vidbee/i18n";
 import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
@@ -953,6 +953,7 @@ export const AppSettings = S.Struct({
   maxConcurrentDownloads: S.Finite.pipe(S.mutableKey),
   downloadWithoutChannelSubfolders: S.Boolean.pipe(S.mutableKey),
   browserForCookies: S.String.pipe(S.mutableKey),
+  tiktokSignIn: TikTokSignIn.pipe(S.UndefinedOr, S.optionalKey, S.mutableKey),
   cookiesPath: S.String.pipe(S.mutableKey),
   extensionCookieSources: S.Array(ExtensionCookieSourcePreference).pipe(S.mutable, S.mutableKey),
   proxy: S.String.pipe(S.mutableKey),

@@ -1,9 +1,10 @@
 import * as S from "effect/Schema";
-import { DownloadType } from "./Download.model.js";
+import { DownloadRuntimeSettings, DownloadType } from "./Download.model.js";
 import { FilenameStyle } from "./filename-style.js";
 import { OneClickContainerOption } from "./format-preferences.js";
 export const YtDlpDownloadSettings = S.Struct({
   browserForCookies: S.String.pipe(S.optional, S.mutableKey),
+  tiktokSignIn: DownloadRuntimeSettings.fields.tiktokSignIn,
   configPath: S.String.pipe(S.optional, S.mutableKey),
   cookiesPath: S.String.pipe(S.optional, S.mutableKey),
   downloadPath: S.String.pipe(S.optional, S.mutableKey),

@@ -838,6 +838,9 @@ class DownloadFacade extends EventEmitter {
       ...options,
       settings: {
         ...previousSettings,
+        ...(current.tiktokSignIn !== undefined || Object.hasOwn(previousSettings, 'tiktokSignIn')
+          ? { tiktokSignIn: current.tiktokSignIn ?? 'auto' }
+          : {}),
         browserForCookies: current.browserForCookies,
         cookiesPath: current.cookiesPath,
         proxy: current.proxy

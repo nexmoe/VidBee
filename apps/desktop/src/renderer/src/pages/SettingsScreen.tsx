@@ -46,6 +46,7 @@ import {
 import { type LanguageCode, languageList, normalizeLanguageCode } from '@vidbee/i18n/languages'
 import { DragRegion } from '@vidbee/ui/components/ui/drag-region'
 import { SubtitleLanguagePicker } from '@vidbee/ui/components/ui/subtitle-language-picker'
+import { TikTokSignInSelect } from '@vidbee/ui/components/ui/tiktok-sign-in'
 import { WebmThumbnailNotice } from '@vidbee/ui/components/ui/webm-thumbnail-notice'
 import { useAtom, useSetAtom } from 'jotai'
 import { Film, Music } from 'lucide-react'
@@ -58,7 +59,12 @@ import type { SettingsPanels } from '../runtime/SettingsPanels'
 import '../assets/title-bar.css'
 import { ipcServices } from '../lib/ipc'
 import { logger } from '../lib/logger'
-import { loadSettingsAtom, saveSettingAtom, settingsAtom } from '../store/settings'
+import {
+  loadSettingsAtom,
+  saveSettingAtom,
+  saveTikTokSignInAtom,
+  settingsAtom
+} from '../store/settings'
 
 export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
   const {
@@ -78,6 +84,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
   const [settings, _setSettings] = useAtom(settingsAtom)
   const loadSettings = useSetAtom(loadSettingsAtom)
   const saveSetting = useSetAtom(saveSettingAtom)
+  const saveTikTokSignIn = useSetAtom(saveTikTokSignInAtom)
   const [platform, setPlatform] = useState<string>('')
   const [activeTab, setActiveTab] = useState<string>('general')
 
@@ -1023,6 +1030,16 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
 
               <TabPanel className="mt-2 space-y-4" value="cookies">
                 <CookiesSetupPanel platform={platform} />
+                <div className="rounded-lg border p-3">
+                  <TikTokSignInSelect
+                    preference={{
+                      value: settings.tiktokSignIn,
+                      browserForCookies: settings.browserForCookies,
+                      hasFile: Boolean(settings.cookiesPath?.trim()),
+                      save: saveTikTokSignIn
+                    }}
+                  />
+                </div>
               </TabPanel>
             </Tabs>
           </div>

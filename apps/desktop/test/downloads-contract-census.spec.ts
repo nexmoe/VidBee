@@ -1153,6 +1153,13 @@ const shiftSite =
   };
 const shiftMappingQueueSite = shiftSite(mappingQueueLineShifts);
 const shiftPartySite = shiftSite(partyLineShifts);
+// The TikTok preference adds an import and a save hook on each screen.
+// These ranges use the post-Parties coordinates. No download call changed.
+const shiftTikTokSignInSite = shiftSite([
+  [mappingDialogSite, 93, 106, 5],
+  [mappingDialogSite, 249, 1774, 6],
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 121, 133, 7],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1570,7 +1577,9 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               wire: shiftMappingQueueSite(expectedRow.wire),
               producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
               renderer: uniqueSorted(
-                A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], shiftPartySite)
+                A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
+                  shiftTikTokSignInSite(shiftPartySite(site))
+                )
               ),
             };
           }

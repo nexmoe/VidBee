@@ -76,6 +76,9 @@ import type {
 import type { PlayerAttachInput, PlayerAttachResult } from '../types/player'
 import type { ShareCardPayload } from './share-card'
 
+// New preferences use Settings RPCs. Keep the original IPC methods and their key union stable.
+export type LegacyIpcSettings = Omit<AppSettings, 'tiktokSignIn'>
+
 interface IpcContext {
   readonly sender: unknown
   readonly event: unknown
@@ -781,10 +784,14 @@ interface LegacyServices {
     syncIconMenu(_context: IpcContext, state: AppIconMenuState): void
   }
   settings: {
-    get<K extends keyof AppSettings>(_context: IpcContext, key: K): AppSettings[K]
-    set<K extends keyof AppSettings>(_context: IpcContext, key: K, value: AppSettings[K]): void
-    getAll(_context: IpcContext): AppSettings
-    setAll(_context: IpcContext, settings: Partial<AppSettings>): void
+    get<K extends keyof LegacyIpcSettings>(_context: IpcContext, key: K): LegacyIpcSettings[K]
+    set<K extends keyof LegacyIpcSettings>(
+      _context: IpcContext,
+      key: K,
+      value: LegacyIpcSettings[K]
+    ): void
+    getAll(_context: IpcContext): LegacyIpcSettings
+    setAll(_context: IpcContext, settings: Partial<LegacyIpcSettings>): void
     reset(_context: IpcContext): void
     shouldPromptWhatsNew(_context: IpcContext): boolean
     markWhatsNewSeen(_context: IpcContext): void

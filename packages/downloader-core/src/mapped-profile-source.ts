@@ -38,8 +38,8 @@ export const MAPPED_PROFILE_SITE_LABELS: Record<MappedProfilePlatform, string> =
 };
 
 /**
- * Platforms whose mapper reads cookies from a dedicated VidBee browser session.
- * Every other platform uses the browser cookies configured in Settings. The
+ * Platforms that can open a dedicated VidBee browser for mapping.
+ * TikTok can also explicitly use the source configured in Settings. The
  * desktop session manager and the mapper dialog both read this list, so the
  * dialog can never offer a login window the main process would refuse.
  */
@@ -47,7 +47,7 @@ export const DEDICATED_SESSION_PLATFORMS = ["x", "tiktok"] as const satisfies re
 
 export type DedicatedSessionPlatform = (typeof DEDICATED_SESSION_PLATFORMS)[number];
 
-/** True when this platform signs in through its own dedicated browser session. */
+/** True when this platform supports its own dedicated browser session. */
 export const isDedicatedSessionPlatform = (platform: string | null | undefined): platform is DedicatedSessionPlatform =>
   (DEDICATED_SESSION_PLATFORMS as readonly string[]).includes(platform ?? "");
 

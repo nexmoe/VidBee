@@ -2275,6 +2275,15 @@
     "available": "下載本次執行中網站允許存取的所有媒體。網站可能限制動態消息的歷史紀錄。",
     "auth": "此收藏集可能需要在設定中選擇已登入的瀏覽器或 Cookie 檔案。",
     "profileSessionHint": "請在 VidBeep 專用瀏覽器中登入，然後在對應前關閉該視窗。不會使用您平常的瀏覽器工作階段。",
+    "tiktokSignIn": {
+      "label": "TikTok 登入方式",
+      "settings": "設定 · {{source}}",
+      "dedicated": "專用瀏覽器",
+      "scope": "適用於 TikTok 清單擷取、下載與訂閱。",
+      "automaticHint": "專用瀏覽器首次開啟後便會優先使用。在此之前，VidBeep 會使用設定中選擇的來源。",
+      "missing": "請在「設定 → Cookies」中選擇瀏覽器或 Cookie 檔案。",
+      "retry": "上次取得清單時，TikTok 要求登入。請確認所選來源後再試一次。已儲存的項目仍會保留。"
+    },
     "counts": "{{posts}} 則貼文 · {{images}} 張圖片 · {{videos}} 部影片 · 已儲存 {{saved}} · 已存在 {{existing}} · 失敗 {{failed}}",
     "categories": {
       "tweets": "貼文",

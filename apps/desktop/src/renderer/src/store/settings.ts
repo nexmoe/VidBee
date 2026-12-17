@@ -1,3 +1,4 @@
+import type { TikTokSignIn } from '@vidbee/downloader-core/social-media'
 import { atom, type Getter, type Setter } from 'jotai'
 import type { AppSettings } from '../../../shared/types'
 import i18n from '../i18n'
@@ -68,6 +69,12 @@ export const saveSettingAtom = atom(
     })
   }
 )
+// The shared save action rolls a rejected preference back before resolving.
+export const saveTikTokSignInAtom = atom(null, async (get, set, value: TikTokSignIn) => {
+  await set(saveSettingAtom, { key: 'tiktokSignIn', value })
+  return get(settingsAtom).tiktokSignIn === value
+})
+
 export const saveAllSettingsAtom = atom(null, (get, set, settings: Partial<AppSettings>) =>
   runFoundationEffect(
     actions(get, set).saveAll({ entries: Object.entries(settings), settings }),

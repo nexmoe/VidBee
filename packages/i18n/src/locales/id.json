@@ -2275,6 +2275,15 @@
     "available": "Mengunduh semua media yang dapat diakses dari situs pada proses ini. Situs dapat membatasi riwayat umpan.",
     "auth": "Koleksi ini mungkin memerlukan browser yang sudah masuk atau berkas cookie di Pengaturan.",
     "profileSessionHint": "Masuk di peramban khusus VidBeep, lalu tutup jendelanya sebelum memetakan. Sesi peramban biasa Anda tidak digunakan.",
+    "tiktokSignIn": {
+      "label": "Login TikTok",
+      "settings": "Pengaturan · {{source}}",
+      "dedicated": "Peramban khusus",
+      "scope": "Berlaku untuk pemetaan, unduhan, dan langganan TikTok.",
+      "automaticHint": "Peramban khusus diprioritaskan setelah dibuka pertama kali. Sebelumnya, VidBeep menggunakan sumber di Pengaturan.",
+      "missing": "Pilih peramban atau berkas cookie di Pengaturan → Cookie.",
+      "retry": "TikTok meminta Anda login saat pemetaan terakhir. Periksa sumber yang dipilih dan coba lagi. Item yang sudah disimpan tetap tersedia."
+    },
     "counts": "{{posts}} postingan · {{images}} gambar · {{videos}} video · {{saved}} disimpan · {{existing}} sudah ada · {{failed}} gagal",
     "categories": {
       "tweets": "Postingan",

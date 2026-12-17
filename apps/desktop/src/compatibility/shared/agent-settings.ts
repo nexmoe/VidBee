@@ -55,7 +55,7 @@ export const agentSettingsSchema = z
   } satisfies Record<
     Exclude<
       keyof AppSettings,
-      'lastSeenWhatsNew' | 'agentManagementTools' | 'extensionCookieSources'
+      'lastSeenWhatsNew' | 'agentManagementTools' | 'extensionCookieSources' | 'tiktokSignIn'
     >,
     z.ZodType
   >)

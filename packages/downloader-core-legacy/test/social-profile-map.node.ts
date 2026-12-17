@@ -124,6 +124,57 @@ process.exit(4);
   assert.match(rejected.error ?? '', /AuthRequired/)
 })
 
+test('TikTok login errors reflect the chosen source and keep saved posts across retries', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'vidbee-tiktok-map-test-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const bin = path.join(root, 'fake-gallery')
+  const profile = 'https://www.tiktok.com/@fixture'
+  const item = { id: '123456789', url: `${profile}/video/123456789`, author: 'fixture', kind: 'video' }
+  const fail = async (emit: boolean) =>
+    writeFile(
+      bin,
+      `#!${NODE}
+${emit ? `console.log('__VIDBEE_SOCIAL__\\t' + JSON.stringify(${JSON.stringify({ type: 'item', item })}));` : ''}
+console.error('[tiktok][error] Login required');
+process.exitCode = 4;
+`,
+      { mode: 0o755 }
+    )
+  const modes: Array<string | undefined> = []
+  let missing = false
+  const manager = new SocialProfileManager({
+    storageDir: path.join(root, 'profiles'),
+    resolveYtDlpPath: () => bin,
+    runtime: {
+      resolveBinaryPath: () => bin,
+      resolveExtraArgs: (settings) => {
+        modes.push(settings?.tiktokSignIn)
+        if (missing) throw new Error('AuthRequired: missing dedicated browser')
+        return []
+      }
+    }
+  })
+  await fail(true)
+  const first = await manager.mapAndWait(profile, 'posts', { tiktokSignIn: 'settings' })
+  assert.equal(first.categories.posts?.state, 'auth-required')
+  assert.match(first.categories.posts?.error ?? '', /AuthRequired:.*Settings/)
+  assert.doesNotMatch(first.categories.posts?.error ?? '', /dedicated/i)
+  assert.equal(first.categories.posts?.items.length, 1)
+  await fail(false)
+  for (const tiktokSignIn of ['dedicated', 'auto'] as const) {
+    const retry = await manager.mapAndWait(profile, 'posts', { tiktokSignIn })
+    assert.equal(retry.categories.posts?.state, 'auth-required')
+    assert.match(retry.categories.posts?.error ?? '', tiktokSignIn === 'auto' ? /Automatic/ : /dedicated/)
+    assert.deepEqual(retry.categories.posts?.items, first.categories.posts?.items)
+  }
+  missing = true
+  const stopped = await manager.mapAndWait(profile, 'posts', { tiktokSignIn: 'dedicated' })
+  assert.equal(stopped.categories.posts?.state, 'auth-required')
+  assert.match(stopped.categories.posts?.error ?? '', /missing dedicated browser/)
+  assert.deepEqual(stopped.categories.posts?.items, first.categories.posts?.items)
+  assert.deepEqual(modes, ['settings', 'dedicated', 'auto', 'dedicated'])
+})
+
 test('selected social profile posts share one batch with their original order', async () => {
   const options: Record<string, unknown>[] = []
   const queue = {

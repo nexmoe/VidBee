@@ -67,7 +67,10 @@ export interface FfmpegBinary {
  */
 export interface GalleryBinary {
   readonly getPath: Effect.Effect<string, KernelFailure>;
-  readonly getRuntimeArgs: (settings?: DownloadRuntimeSettings, url?: string) => Effect.Effect<ReadonlyArray<string>>;
+  readonly getRuntimeArgs: (
+    settings?: DownloadRuntimeSettings,
+    url?: string
+  ) => Effect.Effect<ReadonlyArray<string>, KernelFailure>;
 }
 /** Binary owners shared by strict and legacy entrypoints.
  * **Example** (Request existing owners)

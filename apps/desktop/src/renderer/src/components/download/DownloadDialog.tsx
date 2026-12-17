@@ -68,7 +68,12 @@ import {
   downloadSocialWhenMapped
 } from '../../lib/map-auto-download'
 import { addDownloadAtom, removeDownloadAtom } from '../../store/downloads'
-import { loadSettingsAtom, saveSettingAtom, settingsAtom } from '../../store/settings'
+import {
+  loadSettingsAtom,
+  saveSettingAtom,
+  saveTikTokSignInAtom,
+  settingsAtom
+} from '../../store/settings'
 import {
   clearVideoInfoAtom,
   currentVideoInfoAtom,
@@ -137,6 +142,7 @@ export function DownloadDialog({
   const addDownload = useSetAtom(addDownloadAtom)
   const removeDownload = useSetAtom(removeDownloadAtom)
   const saveSetting = useSetAtom(saveSettingAtom)
+  const saveTikTokSignIn = useSetAtom(saveTikTokSignInAtom)
   const { importMediaPaths, pickAndImportMedia } = useImportLocalMedia()
 
   const [url, setUrl] = useState('')
@@ -1779,6 +1785,16 @@ export function DownloadDialog({
             socialProfileSource?.platform,
             socialProfileSource?.owner
           )}
+          tiktokSignIn={
+            socialProfileSource?.platform === 'tiktok'
+              ? {
+                  value: settings.tiktokSignIn,
+                  browserForCookies: settings.browserForCookies,
+                  hasFile: Boolean(settings.cookiesPath?.trim()),
+                  save: saveTikTokSignIn
+                }
+              : undefined
+          }
           url={socialProfileUrl}
         />
       )}

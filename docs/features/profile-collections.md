@@ -15,6 +15,33 @@ The picker uses the existing platform executors. TikTok offers a three-post samp
 
 The destination applies to every selected collection. If queueing fails partway through, successful categories remain marked and are excluded from a retry in the open dialog. This is not a persistent cross-session archive.
 
+## TikTok sign-in on desktop
+
+Choose **TikTok sign-in** in the TikTok profile mapper (including when opened
+from Parties) or in **Settings → Cookies**. Both controls save the same
+preference across TikTok profiles, their media downloads and
+[subscription checks](profile-subscriptions.md). Changing it leaves the
+browser selection for other sites alone.
+
+| Choice | Which sign-in is used |
+| --- | --- |
+| **Automatic** (default) | VidBeep uses its dedicated TikTok profile if that profile exists. Even opening it once can give it priority. Until then, the configured browser or file applies. |
+| **Settings** | VidBeep uses the configured browser or cookie file even if a dedicated profile exists. A configured file takes priority over the browser. The label shows the selected source, such as **Settings · Chrome**. |
+| **Dedicated browser** | Use **Open browser** in the mapper, sign in to TikTok there and close the window. VidBeep uses this profile only. |
+
+For example, to use Chrome from Settings, choose **Settings · Chrome**,
+wait for the choice to save, then select **Posts → Map**. If the label says
+**Settings · None**, choose a source under **Settings → Cookies** first.
+An explicit choice never switches to the other sign-in when it is missing
+or rejected. The selection applies to new requests and manual retries.
+Already queued downloads keep their saved settings.
+
+**Login required** can appear next to a nonzero count. A failed map keeps
+previously saved posts and any posts found before it stopped. The mapper
+only triggers automatic downloads on a completed map. Turn off
+**Download new media when mapping finishes** before retrying for a
+mapping-only check.
+
 ## Instagram category repairs
 
 Profile inspections are serialized, and identical in-flight requests share one result. This prevents repeated dialog submissions from launching overlapping scans. It does not clear an existing site rate limit.
