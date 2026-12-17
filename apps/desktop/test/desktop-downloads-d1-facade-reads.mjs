@@ -100,11 +100,13 @@ const fixture = (scenario) => {
   }
   return { trace, primitive, projected }
 }
+const recoverSavedDownload = () => assert.fail('Unexpected missing download in the facade fixture')
 const loadBase = (f, compiled = code) => {
   const imports = {
     './DownloadsControl.driver': Control,
     './download-queue-events': QueueEvents,
     './legacy/DownloadsCleanup.entry': ControlEntry,
+    './legacy/DownloadReconciliation.entry': { recoverSavedDownload },
     'node:events': { EventEmitter },
     'node:crypto': { randomUUID: f.primitive.uuid },
     'node:path': path,
@@ -988,7 +990,8 @@ const runProfile = async (strict, method, scenario, args, timing = false) => {
         return [row[0], ...row.slice(2)]
       }
       if (row[0] === 'instagram-enqueue') {
-        const { queue: q, inspector, ...rest } = row[1]
+        const { queue: q, inspector, restoreMissing, ...rest } = row[1]
+        assert.equal(restoreMissing, strict === 'compatibility' ? recoverSavedDownload : undefined)
         assert.equal(inspector, f.instagram)
         assert.equal(q, f.queue)
         return [row[0], rest]
@@ -1547,6 +1550,7 @@ const loadActualSupplier = (f) => {
     '../command-utils': { toSharedSettings },
     '../DownloadsFacadeHost.service.js': { DownloadsFacadeHost },
     './DownloadsCleanup.entry': {},
+    './DownloadReconciliation.entry': { recoverSavedDownload },
     '../gallery-dl-manager': {},
     '../projection': {},
     '../social-profile-manager': { getSocialProfileManager: f.acquireSocial },

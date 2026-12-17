@@ -36,11 +36,7 @@ export function PartyMapped({
         mappedId,
         ...(accountId ? { accountId } : {})
       })
-      if (count > 0) {
-        setQueued(count)
-      } else {
-        setError('unavailable')
-      }
+      setQueued(count)
     } catch (reason) {
       setError(failureCode(reason))
     } finally {

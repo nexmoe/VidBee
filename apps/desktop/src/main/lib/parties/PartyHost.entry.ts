@@ -40,7 +40,7 @@ export interface PartyDesktop {
     readonly move: (
       db: PartyServices["db"],
       input: Request<"MoveMedia">
-    ) => Effect.Effect<{ moved: number; cancelled: boolean }, PartyFailure>;
+    ) => Effect.Effect<{ moved: number; cancelled: boolean; incomplete?: number }, PartyFailure>;
     readonly nameImages: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };

@@ -567,9 +567,10 @@ export const makeEvidence = (db: Store) => {
   const missingTasks = (input: { readonly partyId: string; readonly mappedId: string; readonly accountId?: string }) =>
     db.rows(
       S.Struct({ id: S.String, saved: S.Int }),
-      `SELECT DISTINCT b.task_id id,o.saved FROM mapped_post m
+      `SELECT DISTINCT b.task_id id,COALESCE(pm.completed,o.saved) saved FROM mapped_post m
       JOIN observation b ON b.observed_id=m.observed_id AND b.listing=m.listing AND b.post=m.post
       JOIN occurrence o ON o.id=b.occurrence_id JOIN claim c ON c.account_id=b.account_id
+      LEFT JOIN promoted_member pm ON pm.task_id=b.task_id AND pm.occurrence_id=o.id
       WHERE m.id=? AND c.party_id=? AND (? IS NULL OR b.account_id=?)
         AND b.state IN ('supported','attached') AND o.available=0 AND o.current=1 AND b.task_id<>''
         AND NOT EXISTS (SELECT 1 FROM quarantine WHERE item_id=o.item_id)

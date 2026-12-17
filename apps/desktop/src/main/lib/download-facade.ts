@@ -958,8 +958,8 @@ class DownloadFacade extends EventEmitter {
         ...input,
         settings
       },
-      defaultDownloadDir: resolveDesktopDownloadDir(),
-      restoreMissing: recoverSavedDownload
+      restoreMissing: recoverSavedDownload,
+      defaultDownloadDir: resolveDesktopDownloadDir()
     })
   }
 

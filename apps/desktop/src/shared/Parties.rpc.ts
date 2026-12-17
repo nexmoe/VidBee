@@ -41,7 +41,7 @@ const operation = <K extends keyof typeof M.requests, A extends S.Top>(name: K, 
 export const PartyRpcs = RpcGroup.make(
   operation("Status", M.Status),
   operation("RecoverPost", S.Int),
-  operation("MoveMedia", S.Struct({ moved: S.Int, cancelled: S.Boolean })),
+  operation("MoveMedia", S.Struct({ moved: S.Int, cancelled: S.Boolean, incomplete: S.optionalKey(S.Int) })),
   operation("Refresh", M.Status),
   operation("Find", M.page(M.Summary)),
   operation("Get", M.Party),

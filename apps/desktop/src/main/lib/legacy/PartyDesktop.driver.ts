@@ -19,7 +19,11 @@ import { reconcileSavedDownloads, recoverSavedDownload } from './DownloadReconci
 import { makePartyChanges } from './PartyChanges.driver'
 import { readCollection } from './PartyCollection.driver'
 import { makeCuration } from './PartyCuration.driver'
-import { makeMediaDestinations, profileDestination } from './PartyDestinations.driver'
+import {
+  makeMediaDestinations,
+  profileDestination,
+  QueueRollbackFailure
+} from './PartyDestinations.driver'
 import { exportPartyGraph } from './PartyExport.driver'
 import { makePartyPortraits } from './PartyPortrait.driver'
 import { makePartyStorage } from './PartyStorage.driver'
@@ -58,7 +62,11 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
             .sqlite.prepare('UPDATE transcripts SET source_file_path=? WHERE source_file_path=?')
             .run(to, from)
         } catch (error) {
-          await queue.relocateFileReferences(to, from)
+          try {
+            await queue.relocateFileReferences(to, from)
+          } catch (cause) {
+            throw new QueueRollbackFailure('Queue still references the staged copy', { cause })
+          }
           throw error
         }
       }

@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process'
-import { extname } from 'node:path'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { extname, join } from 'node:path'
 import { promisify } from 'node:util'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
@@ -32,7 +34,8 @@ const pick = Effect.tryPromise({
 async function decodeOtherImage(
   executable: string,
   bytes: Buffer,
-  signal: AbortSignal
+  signal: AbortSignal,
+  input = 'pipe:0'
 ): Promise<Buffer> {
   const crop = 'min(iw\\,ih)'
   const result = execute(
@@ -49,11 +52,11 @@ async function decodeOtherImage(
       '-threads',
       '1',
       '-protocol_whitelist',
-      'pipe',
+      input === 'pipe:0' ? 'pipe' : 'file,pipe',
       '-format_whitelist',
       'image2pipe,jpeg_pipe,png_pipe,webp_pipe,webp_anim,gif,gif_pipe,bmp_pipe,tiff_pipe,jpegxl_pipe,jpegxl_anim,mov',
       '-i',
-      'pipe:0',
+      input,
       '-an',
       '-sn',
       '-dn',
@@ -78,11 +81,23 @@ async function decodeOtherImage(
   result.child.stdin?.on('error', () => {
     // The process's exit reports malformed or incomplete image input.
   })
-  result.child.stdin?.end(bytes)
+  result.child.stdin?.end(input === 'pipe:0' ? bytes : undefined)
   try {
     return (await result).stdout
   } catch {
     throw PartyFailure.make({ code: 'invalid' })
+  }
+}
+
+// The MOV demuxer needs a seekable snapshot to read HEIF image grids.
+async function decodeGrid(executable: string, bytes: Buffer, signal: AbortSignal) {
+  const root = await mkdtemp(join(tmpdir(), 'vidbee-portrait-'))
+  try {
+    const input = join(root, 'image.heif')
+    await writeFile(input, bytes, { flag: 'wx', mode: 0o600 })
+    return await decodeOtherImage(executable, bytes, signal, input)
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 }
 
@@ -138,9 +153,14 @@ const read = (resolveFfmpeg: () => Promise<string>, path: string, expectedStamp?
           throw PartyFailure.make({ code: 'changed' })
         }
         signal.throwIfAborted()
-        const jpeg = otherExtensions.includes(extname(path).slice(1).toLowerCase())
-          ? await decodeOtherImage(await resolveFfmpeg(), bytes, signal)
-          : decodeNativeImage(bytes)
+        const extension = extname(path).slice(1).toLowerCase()
+        const grid = ['heic', 'heif', 'avif'].includes(extension)
+        const exif = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes.includes('Exif\0\0')
+        const jpeg = grid
+          ? await decodeGrid(await resolveFfmpeg(), bytes, signal)
+          : exif || otherExtensions.includes(extension)
+            ? await decodeOtherImage(await resolveFfmpeg(), bytes, signal)
+            : decodeNativeImage(bytes)
         if (!jpeg) {
           throw PartyFailure.make({ code: 'invalid' })
         }

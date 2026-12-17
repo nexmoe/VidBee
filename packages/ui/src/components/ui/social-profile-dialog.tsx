@@ -178,7 +178,7 @@ export function SocialProfileDialog({
         </DialogHeader>
         {signIn ? (
           <TikTokSignInSelect
-            disabled={busy || profileBusy}
+            disabled={busy || profileBusy || batchMapping}
             onSavingChange={setBusy}
             preference={signIn}
           />
@@ -192,7 +192,7 @@ export function SocialProfileDialog({
         <div className="flex flex-wrap gap-2">
           {usesDedicatedSession && (
             <Button
-              disabled={busy || profileBusy}
+              disabled={busy || profileBusy || batchMapping}
               onClick={() => void act('open')}
               variant="outline"
             >

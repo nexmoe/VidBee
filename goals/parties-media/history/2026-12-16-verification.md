@@ -19,3 +19,9 @@ The full repository suite, hosted checks, merge and local package verification a
 PR #39 adds a linked-chat destination regression, bringing the Parties suite to 230 passing tests. The final code at ab5577ad passed all 21 package checks, dependency, port and packet checks. The browser capture suites passed 57 current tests and 299 legacy tests with three skips.
 
 The root test command stopped in transport. The remaining stages were run separately. The transport reruns used the repository’s pinned Node 22.23.4 in the isolated home. Two test hosts now explicitly reject an unexpected recovery call. Public schema and file-probe examples compile. The mounted Instagram scenario caught an extra refresh during mapping. After removing it, the original inspection count and download flow passed. Both download contract checks passed. Earlier timeouts passed on retry with unchanged test limits.
+
+## Review follow-up
+
+All 232 Parties tests passed, including independent moves after a missing file and preservation of a copy still referenced after rollback failure. Incomplete moves are counted separately. The browser worker now finishes cleanup before returning a terminal state. The profile picker uses a private seekable snapshot for HEIF grids and FFmpeg for JPEGs with EXIF data. The HEIF and orientation branches have not been verified with real camera files.
+
+The latest code passed the compiler, dependency, localization, packet and port checks. The download parity suite passed 5,921 tests after its fixture verified the new recovery callback separately from historical arguments. The desktop suite passed 906 of 907 tests in the combined run. All 42 download harness tests passed separately using the pinned runtime, including the one that failed in the combined run.

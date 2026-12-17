@@ -136,14 +136,18 @@ export async function stageMedia(file: File, directory: string) {
     await copyFile(file.path, path, constants.COPYFILE_EXCL)
   }
   const stamp = await namedStamp(path)
-  if (
-    !stamp ||
-    (await fingerprint(path, stamp)) !== hash ||
-    (await namedStamp(file.path)) !== file.stamp
-  ) {
-    throw new Error('Copy verification failed')
+  if (!stamp) {
+    throw new Error('Missing copy')
   }
-  return { path, stamp }
+  try {
+    if ((await fingerprint(path, stamp)) !== hash || (await namedStamp(file.path)) !== file.stamp) {
+      throw new Error('Copy verification failed')
+    }
+    return { path, stamp }
+  } catch (error) {
+    await removeUnchanged(path, stamp)
+    throw error
+  }
 }
 
 async function removeUnchanged(path: string, stamp: string) {
@@ -157,6 +161,8 @@ const columns =
   'SELECT o.id,o.path,o.stamp,c.kind,c.sha FROM occurrence o JOIN content c ON c.id=o.item_id'
 const current = 'o.current=1 AND o.available=1'
 
+export class QueueRollbackFailure extends Error {}
+
 export function makeMediaDestinations(
   root: string,
   choose: () => Promise<string | undefined>,
@@ -167,7 +173,7 @@ export function makeMediaDestinations(
   const moveOne = Effect.fnUntraced(function* (db: Store, file: File, directory: string) {
     const copy = yield* io(() => stageMedia(file, directory))
     if (!copy) {
-      return false
+      return { moved: false, retained: false }
     }
     const undo = io(async () => {
       // If the source disappeared while a queue update failed, keep the verified copy.
@@ -175,7 +181,15 @@ export function makeMediaDestinations(
         await removeUnchanged(copy.path, copy.stamp)
       }
     })
-    yield* io(() => relocate(file.path, copy.path)).pipe(Effect.onError(() => Effect.ignore(undo)))
+    let referenced = false
+    yield* io(async () => {
+      try {
+        await relocate(file.path, copy.path)
+      } catch (error) {
+        referenced = error instanceof QueueRollbackFailure
+        throw error
+      }
+    }).pipe(Effect.onError(() => (referenced ? Effect.void : Effect.ignore(undo))))
     yield* db
       .write(
         Effect.gen(function* () {
@@ -197,8 +211,8 @@ export function makeMediaDestinations(
           Effect.ignore(io(() => relocate(copy.path, file.path)).pipe(Effect.andThen(undo)))
         )
       )
-    yield* io(() => removeUnchanged(file.path, file.stamp))
-    return true
+    const removed = yield* Effect.isSuccess(io(() => removeUnchanged(file.path, file.stamp)))
+    return { moved: removed, retained: !removed }
   })
   return {
     move: Effect.fnUntraced(function* (db, { partyId, scope }) {
@@ -244,21 +258,35 @@ export function makeMediaDestinations(
         }
       }
       let moved = 0
+      let incomplete = 0
+      let committed = 0
       for (const file of files) {
         const owners = yield* db.rows(
           TextId,
           'SELECT DISTINCT task_id id FROM observation WHERE occurrence_id=?',
           file.id
         )
+        const outcome = yield* moveOne(db, file, directory).pipe(Effect.orElseSucceed(() => null))
+        if (outcome === null) {
+          incomplete++
+          continue
+        }
+        committed++
+        if (outcome.retained) {
+          incomplete++
+        }
+        if (outcome.moved) {
+          moved++
+        }
         for (const owner of owners) {
           const input = task(owner.id)?.input
           if (input) {
             updates[assetKey(input)] = directory
           }
         }
-        if (yield* moveOne(db, file, directory)) {
-          moved++
-        }
+      }
+      if (incomplete && !committed) {
+        return yield* fail('unavailable')
       }
       yield* io(async () => {
         const next = { ...routes(root), ...updates }
@@ -268,7 +296,7 @@ export function makeMediaDestinations(
         await rename(temp, path)
         cache.routes = next
       })
-      return { moved, cancelled: false }
+      return { moved, cancelled: false, ...(incomplete ? { incomplete } : {}) }
     }),
     nameImages: Effect.fnUntraced(function* (db) {
       // Only images created during this desktop session can be new downloads.

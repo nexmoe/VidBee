@@ -666,7 +666,14 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         const snapshot = yield* get(input.url);
         const profile = saved(keyOf(snapshot));
         if (profile === undefined) return yield* unavailable("Saved profile is unavailable.");
-        if (input.action === "get") return snapshot;
+        if (input.action === "get") {
+          const running = active;
+          if (running !== null && running.profileUrl === profile.profileUrl && snapshot.state !== "mapping") {
+            yield* Deferred.await(running.done);
+            return yield* get(input.url);
+          }
+          return snapshot;
+        }
         if (input.action === "stop") {
           const running = active;
           if (running !== null && running.profileUrl === profile.profileUrl) {
@@ -766,6 +773,9 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             startImmediately: true,
           }
         );
+        const initial = yield* get(input.url);
+        if (initial.state === "mapping") return initial;
+        yield* Deferred.await(done);
         return yield* get(input.url);
       });
       const enqueue = Effect.fn("BrowserProfiles.enqueue")(function* (

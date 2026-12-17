@@ -589,6 +589,11 @@ function PartyDetail({
         setSelected(undefined)
         setToMove([])
         setNotice(t('parties.moveDone', { count: result.moved }))
+        if (result.incomplete) {
+          setNotice(
+            (message) => `${message} ${t('parties.moveIncomplete', { count: result.incomplete })}`
+          )
+        }
       }
     } catch (error) {
       setMoveError(failureCode(error))
@@ -797,6 +802,7 @@ function PartyDetail({
           {view === 'mapped' ? (
             <PartyMapped
               accountId={accountId}
+              key={JSON.stringify([partyId, accountId])}
               partyId={partyId}
               profiles={accounts}
               revision={index.revision}

@@ -6,6 +6,7 @@ import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import {
   makeMediaDestinations,
+  QueueRollbackFailure,
   routePartyTask
 } from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
@@ -139,4 +140,34 @@ it('uses a creator destination for linked conversation downloads', () =>
     expect(routePartyTask(root, { input: download }).input.options.customDownloadPath).toBe(
       directory
     )
+  }))
+
+it('keeps both versions when queue rollback cannot release the staged file', () =>
+  fixture(async ({ db, file, target, make }) => {
+    const owner = make(async () => {
+      throw new QueueRollbackFailure('rollback failed')
+    })
+    await expect(Effect.runPromise(owner.move(db, account))).rejects.toBeDefined()
+    expect(readFileSync(file, 'utf8')).toBe('fixture')
+    expect(readFileSync(target, 'utf8')).toBe('fixture')
+  }))
+
+it('persists committed moves when another account file disappeared', () =>
+  fixture(async ({ root, db, file, target, directory, make }) => {
+    await Effect.runPromise(
+      db.exec(
+        "INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES ('lost','i',?,'gone',2)",
+        join(root, 'gone.jpg')
+      )
+    )
+    await Effect.runPromise(
+      db.exec(
+        "INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state) VALUES ('lost','lost','a','a','posts','two','','other','task-output','supported')"
+      )
+    )
+    const result = await Effect.runPromise(make(async () => {}).move(db, account))
+    expect(result).toEqual({ moved: 1, incomplete: 1, cancelled: false })
+    expect(existsSync(file)).toBe(false)
+    expect(readFileSync(target, 'utf8')).toBe('fixture')
+    expect(routePartyTask(root, { input }).input.options.customDownloadPath).toBe(directory)
   }))
