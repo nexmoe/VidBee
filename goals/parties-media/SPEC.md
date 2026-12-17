@@ -20,10 +20,10 @@ Keep saved maps, guard against collisions and inaccessible storage, preserve unr
 
 ## Acceptance
 
-- [ ] Parties list and header reflect a library photo or disk upload after reopening.
-- [ ] Manage accounts queues a large batch. Map all covers each mapper’s supported locations.
-- [ ] Filesystem tests prove a missing download can be selected again from saved maps.
-- [ ] Move tests prove selected media and account destinations follow the directory decision.
+- [x] Parties list and header reflect a library photo or disk upload after reopening.
+- [x] Manage accounts queues a large batch. Map all covers each mapper’s supported locations.
+- [x] Filesystem tests prove a missing download can be selected again from saved maps.
+- [x] Move tests prove selected media and account destinations follow the directory decision.
 - [ ] Run bun run packets:check, check, test, deps:check and port:check.
 - [ ] Verify the merged revision, fast-forward, Linux build and installation receipt.
 
