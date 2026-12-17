@@ -7,7 +7,7 @@ tags: [provenance, metadata, privacy, rights]
 
 # What survives a metadata edit and what should never be gathered?
 
-**Problem.** A first-party supplied picture can have several clocks and several different kinds of author. The record of permission has to survive uncertainty in both. [01](01-local-baseline.md) gives local paths. V D 11 C7 and `apps/desktop/resources/party-collection/collect.py:79–106` verify embedded source metadata before computing a file digest. This documents the acquired representation after that handling. It cannot independently prove the state of every original byte before the write. A changed file can preserve pixels and lose licensing context. See [03](03-media-equivalence.md).
+**Problem.** A first-party supplied picture can have several clocks and several different kinds of author. The record of permission has to survive uncertainty in both. [01](01-local-baseline.md) gives local paths. V D 11 C7 and `apps/desktop/resources/party-collection/collect.py:79–106` verify source metadata before computing a file digest. For a writable format the source is embedded and the digest covers it. For any other extension `verify_source` checks a separate `.source.json` sidecar (`apps/desktop/resources/gallery-dl-extractors/source_metadata.py:187–211`), and the digest covers the media file alone, leaving the sidecar outside it. This documents the acquired representation after that handling. It cannot independently prove the state of every original byte before the write. A changed file can preserve pixels and lose licensing context. See [03](03-media-equivalence.md).
 
 ## What a field can establish
 

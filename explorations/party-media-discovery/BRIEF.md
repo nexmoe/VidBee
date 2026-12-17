@@ -1,12 +1,12 @@
 ---
 type: Brief
 title: Which source is worth a reviewer’s time?
-description: Three fictional studies tested which publisher to inspect, which recordings count, and how the evidence changes after a correction or withdrawal.
+description: Four fictional studies, the last with partial human participation, tested which publisher to inspect, which recordings count, and how the evidence changes after a correction or withdrawal.
 ---
 
 # Which source is worth a reviewer’s time?
 
-**Discussion draft, parked.** [Benjamin parked the exploration](decisions/2026-12-16-park-exploration.md). Benjamin settled the research question, counting rules and appetite linked below. Three fictional studies are complete. The next comparison remains a proposal. There is no brief confirmation, goal, implementation slice or authority to use live material.
+**Discussion draft, parked.** [Benjamin parked the exploration](decisions/2026-12-16-park-exploration.md). Benjamin settled the research question, counting rules and appetite linked below. Four fictional studies are complete. The fourth has a partial human record of one set and was finished as a fixed-case replay. No further comparison is planned. There is no brief confirmation, goal, implementation slice or authority to use live material.
 
 ## Problem
 
@@ -32,7 +32,7 @@ VidBee can associate an entire post with a Party and still require an independen
 
 **Early recording clues.** In the paired replay, verified clues moved two new-bearing releases to the first opening while the two-opening totals stayed equal. Skipping partial matches saved four openings and left one new recording undiscovered. Human participation ended after the first set. The work and time required to obtain usable clues remain open. [Early-clue results](research/20-early-recording-clues.md#paired-replay)
 
-**What the code can supply.** [A reading of the listing and coverage code](research/21-identifiers-before-opening.md) found that the post identifier arrives with the listing inside one account, and that VidBee already keeps a partially saved post eligible. No work identifier exists across accounts or sites before a file is fetched. The publisher-choice studies therefore describe a clue VidBee cannot yet obtain. The Party view judges completeness by count, which a same-count asset swap would pass.
+**What the code can supply.** [A reading of the listing and coverage code](research/21-identifiers-before-opening.md) found that the post identifier arrives with the listing inside one account, and that the missing-post view already lists a partially saved post as incomplete. No work identifier exists across accounts or sites before a file is fetched. The publisher-choice studies therefore describe a clue VidBee cannot yet obtain. The Party view judges completeness by count, which a same-count asset swap would pass.
 
 Before member review, record what the available, authorized information suggests about [control and representation](decisions/2026-12-16-account-evaluation-roles.md), each for its own period, with an unresolved option. Record separately which sources look likely to repay [human review](decisions/2026-12-16-review-question.md) and why. Keep the later answer key hidden. If the reader has seen the published example, use a fresh fictional equivalent or describe the exercise as a rehearsal. A second reading of identical examples confounds learning with the value of more evidence.
 

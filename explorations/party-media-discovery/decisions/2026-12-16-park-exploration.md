@@ -12,7 +12,7 @@ answer: "Park the exploration"
 
 ## Question
 
-What should the exploration do after [the code reading](../research/21-identifiers-before-opening.md)? Inside one account the post identifier arrives with the listing and VidBee already keeps a partially saved post eligible. Across accounts no work identifier exists before download, so the publisher-choice studies tested a clue VidBee cannot obtain.
+What should the exploration do after [the code reading](../research/21-identifiers-before-opening.md)? Inside one account the post identifier arrives with the listing and the missing-post view already lists a partially saved post as incomplete. Across accounts no work identifier exists before download, so the publisher-choice studies tested a clue VidBee cannot obtain.
 
 ## Answer
 

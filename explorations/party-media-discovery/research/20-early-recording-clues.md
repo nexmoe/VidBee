@@ -40,6 +40,8 @@ Each cell gives the rule’s opening order and the new recordings it would expos
 | Willow Meter | 16, 25 | 16 / 25 / 16, 25 | verified 16 / missing / edition 25 | CA · — | CB · — | B · — |
 | Salt Lantern | 62, 73 | 62, 73 / 73 / 62 | edition 62 / missing / verified 62 | AC · — | AB · — | B · — |
 
+**Correction to the protocol text.** The protocol says both views contain a band with zero, one and two missing recordings. The frozen inventory does so only in the purpose-only view (Willow Meter, Fern Signal, Copper Bend). The clue view has two bands with one missing recording (Pear Cart, Slate Orchard) and one with none (Salt Lantern). The protocol paragraph is left as committed before the review.
+
 The planned comparison exposed all five new recordings with 12 openings in each view. Eight openings returned only held works in each. With verified clues, three proven duplicates were removed from the purpose-only opening list and replaced with other duplicates. Two new-bearing releases moved from second to first. Under a one-opening cap, those changes increase the modeled exposure from one to three distinct new recordings across the six bands.
 
 The last column is a sensitivity check added after the protocol was fixed. It also excludes releases whose edition or excerpt clue matches a held number. It needed eight openings and exposed four of the five new recordings. The excluded Pear Cart release contained both held #18 and new #53. This supplies a concrete failure case for using a partial match as a reason to skip a whole release.

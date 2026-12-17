@@ -23,11 +23,12 @@ So the identifier is a by-product of learning that the publication exists. Its m
 | --- | --- | --- | --- |
 | Verified number covering the whole release | The same account, listing and post, with at least as many saved files as the listing expected | `mapped_post` is unique on account, listing and post. `mapped_page.coverage` is `saved` when `saved >= expected` ([schema](../../../apps/desktop/src/main/lib/parties/PartySchema.ts#L53), [projection](../../../apps/desktop/src/main/lib/parties/PartySchema.ts#L257)) | Treats the page as complete |
 | Edition or excerpt number | The post is known, but fewer files are saved than expected, or the expected count is absent | `coverage` is `partial` or `unknown` | Keeps the page in the incomplete index ([`mapped_incomplete`](../../../apps/desktop/src/main/lib/parties/PartySchema.ts#L301)) |
+| Known post, nothing held | The post is mapped and no file is saved | `coverage` is `missing`, or `unavailable` when the only occurrences are offline. Both are decided before the expected count is consulted | Keeps the page in the incomplete index |
 | Missing clue | A publication by another account, or the same work on another site | Post identifiers are scoped to one site (`social_post` is unique on site and post) and mapped posts to one observed account | Nothing before the files arrive. The exact digest (`content.sha`) exists only after the bytes are fetched |
 
 Two consequences follow.
 
-**VidBee already applies the rule the replay supported.** A partial or unknown match keeps the publication eligible. Only a complete match on the same post closes it. The Pear Cart failure, where skipping on a partial match lost recording #53, corresponds to treating `partial` as `saved`. The current projection does not do that.
+**The missing-post view already draws the line the replay supported.** A partial or unknown match stays listed as incomplete. Only a complete match on the same post leaves that view ([filter](../../../apps/desktop/src/main/lib/parties/PartyLibrary.ts#L199)). The Pear Cart failure, where skipping on a partial match lost recording #53, corresponds to treating `partial` as `saved`, which the projection does not do. This describes what the view shows. It is not a download decision: collection queues the requested listings without consulting `mapped_page.coverage` ([enqueue](../../../apps/desktop/src/main/lib/parties/PartyCollections.ts#L94)).
 
 **The publisher-choice studies assumed a clue the code cannot produce.** Studies [16](16-publisher-choice.md), [18](18-second-look.md) and [20](20-early-recording-clues.md) showed a work number on a different publisher’s unopened release. In VidBee the only identifier available before opening is the publisher’s own post identifier. It says nothing about whether another account’s post contains the same work. Across publishers every clue is “missing” until a file is fetched and compared, by [exact digest or by a visual relation with its own error modes](03-media-equivalence.md). The modeled saving from choosing the right publisher first therefore has no present source of evidence. Purpose labels, titles, counts and dates remain, which the studies treated as the weakest view.
 
@@ -42,7 +43,7 @@ Read from the SQL, a post that replaces one asset and keeps its count would stay
 
 ## What this settles and what it leaves
 
-- Within one account, an early identifier costs nothing extra and the existing rule is the conservative one. No further fictional review is needed to justify it.
+- Within one account, an early identifier costs nothing extra and the existing missing-post view is the conservative one. Collection does not use it to skip anything. No further fictional review is needed to justify it.
 - Across accounts and sites, no early work identifier exists. Whether one could be obtained cheaply (a thumbnail digest from the listing, a shared upstream identifier, a caption fingerprint) is a question about real listings. It needs a named source, its terms and Benjamin’s permission, which this exploration’s [no-gos](../BRIEF.md#no-gos) exclude.
 - The same-count substitution gap is a candidate code question. It can be tested with synthetic rows against the existing service checks in [11](11-source-review-boundaries.md).
 

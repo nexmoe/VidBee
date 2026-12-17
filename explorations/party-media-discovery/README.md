@@ -21,7 +21,7 @@ Across ten matched model runs, a number ruling out the provisional publisher dre
 
 The early-clue replay found all five new recordings with 12 openings in both views. Verified clues moved two new-bearing releases to the first opening. Treating uncertain matches as duplicates reduced openings to eight and missed one new recording. The questionnaire ended after the first set, leaving time and human performance with clues unmeasured. [Early-clue results](research/20-early-recording-clues.md#paired-replay)
 
-**The code answers the acquisition question.** Within one account the post identifier arrives with the listing at no extra cost, and VidBee already keeps a partially saved post eligible. Across accounts and sites no work identifier exists before a file is fetched, so the clue the three publisher-choice studies assumed has no source in the current code. Completeness in the Party view compares counts, which a same-count asset swap would pass. [Identifiers before opening](research/21-identifiers-before-opening.md)
+**The code answers the acquisition question.** Within one account the post identifier arrives with the listing at no extra cost, and the missing-post view already lists a partially saved post as incomplete. Across accounts and sites no work identifier exists before a file is fetched, so the clue the three publisher-choice studies assumed has no source in the current code. Completeness in the Party view compares counts, which a same-count asset swap would pass. [Identifiers before opening](research/21-identifiers-before-opening.md)
 
 ## Earlier evidence on corrections and withdrawal
 
