@@ -15,6 +15,7 @@ import type {
 } from '../../../shared/Parties.model'
 import { PartyFailure } from '../../../shared/Parties.model'
 import { DownloadDialog } from '../components/download/DownloadDialog'
+import { ProfileMapBatchStatus } from '../components/download/ProfileMapBatchStatus'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { partyClient } from '../runtime/PartyClient.entry'
@@ -223,6 +224,7 @@ function Directory({
           {t('parties.create')}
         </Button>
       </header>
+      <ProfileMapBatchStatus scope="directory" />
       {link && <p className="party-notice">{t('parties.chooseForLink', { url: link })}</p>}
       <div className="party-directory-toolbar">
         <label className="party-search">

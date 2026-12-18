@@ -309,3 +309,213 @@ describe('desktop map sources', () => {
     expect(mocks.browserProfileDownload).not.toHaveBeenCalled()
   })
 })
+
+describe('persistent batch mapping', () => {
+  const memory = () => {
+    let value: string | null = null
+    return {
+      read: () => value,
+      write: (next: string | null) => {
+        value = next
+      }
+    }
+  }
+
+  it('restores a 63-account batch paused and resumes inside the third account', async () => {
+    const store = memory()
+    const calls: string[] = []
+    const blocked = Promise.withResolvers<void>()
+    const make = () =>
+      createProfileMapQueue(
+        async function* (account) {
+          for (const key of ['posts', 'stories']) {
+            yield {
+              key,
+              label: key,
+              async map(signal, auto) {
+                calls.push(account.label + key)
+                expect(auto()).toBe(false)
+                if (calls.length === 6) {
+                  await blocked.promise
+                }
+                signal.throwIfAborted()
+              }
+            }
+          }
+        },
+        () => false,
+        errorMessage,
+        store
+      )
+    const first = make()
+    first.start('party:1', async () => accounts.slice(0, 63))
+    await until(() => expect(calls).toHaveLength(6))
+    const saved = store.read()
+    first.pause()
+    blocked.resolve()
+    await until(() => expect(first.snapshot()?.phase).toBe('paused'))
+    store.write(saved)
+    const next = make()
+    expect(next.snapshot()).toMatchObject({ phase: 'paused', processed: 2, total: 63 })
+    expect(calls).toHaveLength(6)
+    next.resume()
+    await until(() => expect(next.snapshot()?.phase).toBe('finished'))
+    expect(calls.slice(4, 8)).toEqual([
+      'user 2posts',
+      'user 2stories',
+      'user 2stories',
+      'user 3posts'
+    ])
+    expect(calls).toHaveLength(127)
+    expect(store.read()).toBeNull()
+  })
+
+  it('retries only failed sources after restart and retains the original download opt-out', async () => {
+    const store = memory()
+    let enabled = false
+    const calls: string[] = []
+    const make = () =>
+      createProfileMapQueue(
+        async function* () {
+          for (const key of ['posts', 'stories']) {
+            yield {
+              key,
+              label: key,
+              async map(_signal, auto) {
+                calls.push(key)
+                expect(auto()).toBe(false)
+                if (calls.length === 1) {
+                  throw new Error('private provider detail')
+                }
+              }
+            }
+          }
+        },
+        () => enabled,
+        errorMessage,
+        store
+      )
+    const first = make()
+    first.start('single', async () => accounts.slice(0, 1))
+    await until(() => expect(first.snapshot()?.phase).toBe('finished'))
+    expect(store.read()).not.toContain('private provider detail')
+    enabled = true
+    const second = make()
+    expect(second.snapshot()?.errors).toHaveLength(1)
+    second.retry()
+    await until(() => expect(second.snapshot()).toMatchObject({ phase: 'finished', errors: [] }))
+    expect(calls).toEqual(['posts', 'stories', 'posts'])
+    expect(store.read()).toBeNull()
+  })
+})
+
+describe('checkpoint safety', () => {
+  it('retains deferred browser downloads across restart and retries admission without remapping', async () => {
+    let value: string | null = null
+    const blocked = Promise.withResolvers<void>()
+    const map = vi.fn(async () => async () => {
+      await blocked.promise
+    })
+    const download = vi.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(undefined)
+    const make = () =>
+      createProfileMapQueue(
+        async function* () {
+          yield { key: 'chat', label: 'Gallery', map }
+        },
+        () => true,
+        errorMessage,
+        {
+          read: () => value,
+          write: (next) => {
+            value = next
+          },
+          download
+        }
+      )
+    const first = make()
+    first.start('test', [{ ...accounts[0], destination: '/test' }])
+    await until(() => expect(first.snapshot()?.phase).toBe('downloading'))
+    first.pause()
+    blocked.resolve()
+    await until(() => expect(first.snapshot()?.phase).toBe('paused'))
+    const restored = make()
+    expect(download).not.toHaveBeenCalled()
+    restored.resume()
+    await until(() => expect(restored.snapshot()?.phase).toBe('finished'))
+    expect(restored.snapshot()?.errors).toHaveLength(1)
+    const retry = make()
+    retry.retry()
+    await until(() => expect(retry.snapshot()?.phase).toBe('finished'))
+    expect(download).toHaveBeenCalledTimes(2)
+    expect(download.mock.calls[0].slice(0, 2)).toEqual([
+      { ...accounts[0], destination: '/test' },
+      'chat'
+    ])
+    expect(map).toHaveBeenCalledOnce()
+    expect(value).toBeNull()
+  })
+
+  it('recovers interrupted account pagination only on request and discards cancelled work', async () => {
+    let value: string | null = null
+    const reload = vi.fn(async () => accounts.slice(0, 1))
+    const map = vi.fn(async () => {})
+    const make = () =>
+      createProfileMapQueue(
+        async function* () {
+          yield { label: 'Posts', map }
+        },
+        () => false,
+        errorMessage,
+        {
+          read: () => value,
+          write: (next) => {
+            value = next
+          },
+          reload
+        }
+      )
+    const loading = Promise.withResolvers<readonly MapAccount[]>()
+    const first = make()
+    first.start('party:123', () => loading.promise)
+    first.pause()
+    loading.resolve(accounts)
+    await until(() => expect(first.snapshot()?.phase).toBe('paused'))
+    const resumed = make()
+    expect(reload).not.toHaveBeenCalled()
+    resumed.resume()
+    await until(() => expect(resumed.snapshot()?.phase).toBe('finished'))
+    expect(reload).toHaveBeenCalledWith('party:123', expect.any(AbortSignal))
+    expect(map).toHaveBeenCalledOnce()
+    resumed.start('party:123', async () => accounts)
+    resumed.cancel()
+    expect(make().snapshot()).toBeUndefined()
+    await until(() => expect(resumed.snapshot()?.phase).toBe('cancelled'))
+  })
+
+  it('blocks invalid and unwritable checkpoints before invoking mappers', async () => {
+    let value: string | null = '{broken'
+    const map = vi.fn(async () => {})
+    const queue = createProfileMapQueue(
+      async function* () {
+        yield { label: 'Posts', map }
+      },
+      () => true,
+      errorMessage,
+      {
+        read: () => value,
+        write: (next) => {
+          if (next) {
+            throw new Error('quota')
+          }
+          value = next
+        }
+      }
+    )
+    expect(queue.snapshot()?.problem).toBe('invalid')
+    queue.cancel()
+    expect(value).toBeNull()
+    queue.start('test', accounts)
+    expect(queue.snapshot()).toMatchObject({ phase: 'paused', problem: 'storageError' })
+    expect(map).not.toHaveBeenCalled()
+  })
+})

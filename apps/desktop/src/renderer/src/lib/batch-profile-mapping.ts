@@ -135,6 +135,7 @@ async function* mapSources(account: MapAccount, signal: AbortSignal): AsyncItera
   if (instagram) {
     for (const category of INSTAGRAM_PROFILE_CATEGORIES) {
       yield {
+        key: category,
         label: i18n.t(`instagramProfile.categories.${category}`),
         async map(signal, autoDownload) {
           const since = Date.now()
@@ -168,6 +169,7 @@ async function* mapSources(account: MapAccount, signal: AbortSignal): AsyncItera
   if (social) {
     for (const { key } of social.categories) {
       yield {
+        key,
         label: i18n.t(categoryLabelKey(social.platform, key)),
         async map(signal, autoDownload) {
           const profile = await mapSocial(social.profileUrl, key, signal)
@@ -221,6 +223,7 @@ async function* mapSources(account: MapAccount, signal: AbortSignal): AsyncItera
   for (const source of options) {
     signal.throwIfAborted()
     yield {
+      key: source.url,
       label: i18n.t(source.labelKey),
       async map(signal, autoDownload) {
         const category = source.key === 'profile' ? 'posts' : source.category
@@ -238,25 +241,7 @@ async function* mapSources(account: MapAccount, signal: AbortSignal): AsyncItera
           return undefined
         }
         // Browser downloads use the same session as mapping. Admit them after every map.
-        return async () => {
-          const latest = await browserProfileCommand({ url: source.url, action: 'get' })
-          for (const itemIds of downloadBatches(browserAutoDownloadIds(latest))) {
-            if (!autoDownload()) {
-              break
-            }
-            await afterBrowserRelease(
-              () =>
-                browserProfileDownload({
-                  url: source.url,
-                  itemIds,
-                  newOnly: true,
-                  customDownloadPath: destination
-                }),
-              /mapping before downloading/,
-              signal
-            )
-          }
-        }
+        return () => downloadBrowserSource(account, source.url, signal, autoDownload)
       }
     }
   }
@@ -265,15 +250,71 @@ async function* mapSources(account: MapAccount, signal: AbortSignal): AsyncItera
   }
 }
 
-export const profileMapQueue = createProfileMapQueue(mapSources, readMapAutoDownload, (error) =>
-  error instanceof Error ? error.message : i18n.t('notifications.downloadFailed')
+async function downloadBrowserSource(
+  account: MapAccount,
+  url: string,
+  signal: AbortSignal,
+  autoDownload: () => boolean
+) {
+  if (resolveDownloadWorkflow(url).surface !== 'browser-profile') {
+    throw new Error(i18n.t('profileMapBatch.invalid'))
+  }
+
+  const latest = await browserProfileCommand({ url, action: 'get' })
+  for (const itemIds of downloadBatches(browserAutoDownloadIds(latest))) {
+    if (!autoDownload()) {
+      break
+    }
+    await afterBrowserRelease(
+      () =>
+        browserProfileDownload({
+          url,
+          itemIds,
+          newOnly: true,
+          customDownloadPath: account.destination
+        }),
+      /mapping before downloading/,
+      signal
+    )
+  }
+}
+
+const storageKey = 'vidbee.profileMapBatch.v1'
+export const profileMapQueue = createProfileMapQueue(
+  mapSources,
+  readMapAutoDownload,
+  (error) => (error instanceof Error ? error.message : i18n.t('notifications.downloadFailed')),
+  typeof window === 'undefined'
+    ? undefined
+    : {
+        read: () => window.localStorage.getItem(storageKey),
+        write: (value) => {
+          if (value === null) {
+            window.localStorage.removeItem(storageKey)
+          } else {
+            window.localStorage.setItem(storageKey, value)
+          }
+        },
+        previousFailure: () => i18n.t('profileMapBatch.previousFailure'),
+        download: downloadBrowserSource,
+        reload: async (scope, signal) => {
+          if (!scope.startsWith('party:')) {
+            throw new Error(i18n.t('profileMapBatch.invalid'))
+          }
+          const { loadLinkedMapAccounts } = await import('../pages/parties/PartyMapAccounts')
+          return loadLinkedMapAccounts(scope.slice(6), signal)
+        }
+      }
 )
 
 export const useProfileMapQueue = () =>
   useSyncExternalStore(profileMapQueue.subscribe, profileMapQueue.snapshot)
 
 export const profileMapBusy = (state: ReturnType<typeof profileMapQueue.snapshot>) =>
-  state?.phase === 'loading' || state?.phase === 'mapping' || state?.phase === 'downloading'
+  state?.phase === 'paused' ||
+  state?.phase === 'loading' ||
+  state?.phase === 'mapping' ||
+  state?.phase === 'downloading'
 
 export const mapAllProfileSources = (scope: string, url: string, destination?: string) =>
-  profileMapQueue.start(scope, async () => [{ url, label: url, destination }])
+  profileMapQueue.start(scope, [{ url, label: url, destination }])

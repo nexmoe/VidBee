@@ -10,7 +10,7 @@ export function ProfileMapBatchStatus({ scope }: { scope: string }) {
   const { t } = useTranslation()
   const state = useProfileMapQueue()
   const busy = profileMapBusy(state)
-  if (!state || (!busy && state.scope !== scope)) {
+  if (!state || (!busy && state.scope !== scope && !state.errors.length)) {
     return null
   }
   return (
@@ -26,17 +26,42 @@ export function ProfileMapBatchStatus({ scope }: { scope: string }) {
             <span className="block break-all text-muted-foreground">{state.current}</span>
           )}
         </p>
-        {busy && (
-          <Button
-            disabled={state.stopping}
-            onClick={profileMapQueue.cancel}
-            size="sm"
-            variant="outline"
-          >
-            {t('profileMapBatch.cancel')}
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {state.phase === 'paused' && state.problem !== 'invalid' && (
+            <Button onClick={profileMapQueue.resume} size="sm">
+              {t('profileMapBatch.resume')}
+            </Button>
+          )}
+          {busy && state.phase !== 'paused' && state.phase !== 'downloading' && (
+            <Button
+              disabled={state.stopping}
+              onClick={profileMapQueue.pause}
+              size="sm"
+              variant="outline"
+            >
+              {t('profileMapBatch.pause')}
+            </Button>
+          )}
+          {state.phase === 'finished' && state.errors.length > 0 && (
+            <Button onClick={profileMapQueue.retry} size="sm">
+              {t('profileMapBatch.retry')}
+            </Button>
+          )}
+          {(busy || (state.phase === 'finished' && state.errors.length > 0)) && (
+            <Button
+              disabled={state.stopping}
+              onClick={profileMapQueue.cancel}
+              size="sm"
+              variant="outline"
+            >
+              {state.phase === 'paused' || !busy
+                ? t('profileMapBatch.discard')
+                : t('profileMapBatch.cancel')}
+            </Button>
+          )}
+        </div>
       </div>
+      {state.problem && <p role="alert">{t(`profileMapBatch.${state.problem}`)}</p>}
       {state.errors.length > 0 && (
         <details>
           <summary>{t('profileMapBatch.errors', { count: state.errors.length })}</summary>
