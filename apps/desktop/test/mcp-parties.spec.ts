@@ -87,7 +87,10 @@ const calls: Record<string, readonly [string, unknown]> = {
   PreviewCrop: ['preview_party_crop', { ...snapshot, itemId: 'i', crop }],
   ExportGraph: ['export_party_graph', { destination: '/tmp/out/Parties.jsonld' }],
   RecoverPost: ['recover_party_post', { partyId: 'p', mappedId: 'm' }],
-  MoveMedia: ['move_party_media', { partyId: 'p', scope: { accountId: 'a' }, directory: '/tmp/media' }],
+  MoveMedia: [
+    'move_party_media',
+    { partyId: 'p', scope: { accountId: 'a' }, directory: '/tmp/media' }
+  ],
   SetPortrait: ['set_party_portrait', { partyId: 'p', source: 'remove' }]
 }
 
@@ -171,19 +174,28 @@ describe('Party MCP parity', () => {
   })
 
   it('replaces the folder and image dialogs with the chosen path', async () => {
-    mocks.operations.MoveMedia.mockImplementation(() => Effect.map(PartyChosenPath, Option.getOrNull))
-    mocks.operations.SetPortrait.mockImplementation(() => Effect.map(PartyChosenPath, Option.getOrNull))
-    const items = { items: [{ id: 'i', version: 2 }] }
-    expect(await invoke('move_party_media', { partyId: 'p', scope: items, directory: '/tmp/m' })).toBe(
-      '/tmp/m'
+    mocks.operations.MoveMedia.mockImplementation(() =>
+      Effect.map(PartyChosenPath, Option.getOrNull)
     )
+    mocks.operations.SetPortrait.mockImplementation(() =>
+      Effect.map(PartyChosenPath, Option.getOrNull)
+    )
+    const items = { items: [{ id: 'i', version: 2 }] }
+    expect(
+      await invoke('move_party_media', { partyId: 'p', scope: items, directory: '/tmp/m' })
+    ).toBe('/tmp/m')
     expect(mocks.operations.MoveMedia.mock.calls[0][0]).toEqual({ partyId: 'p', scope: items })
     expect(
       await invoke('set_party_portrait', { partyId: 'p', source: 'file', path: '/tmp/me.png' })
     ).toBe('/tmp/me.png')
     expect(mocks.operations.SetPortrait.mock.calls[0][0]).toEqual({ partyId: 'p', action: 'file' })
     expect(
-      await invoke('set_party_portrait', { partyId: 'p', source: 'library', itemId: 'i', version: 3 })
+      await invoke('set_party_portrait', {
+        partyId: 'p',
+        source: 'library',
+        itemId: 'i',
+        version: 3
+      })
     ).toBeNull()
     expect(mocks.operations.SetPortrait.mock.calls[1][0]).toEqual({
       partyId: 'p',
