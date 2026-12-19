@@ -1,0 +1,60 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "rows": [
+                {
+                  "site": "instagram",
+                  "account": "golden.party",
+                  "url": "https://www.instagram.com/golden.party/",
+                  "accountId": "<id:1>",
+                  "owner": {
+                    "id": "<id:2>",
+                    "name": "Golden Party",
+                    "kind": "person"
+                  },
+                  "posts": 0,
+                  "files": 0,
+                  "state": "claimed"
+                }
+              ],
+              "total": 1,
+              "next": null,
+              "revision": 5,
+              "partial": true
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "rows": [
+          {
+            "site": "instagram",
+            "account": "golden.party",
+            "url": "https://www.instagram.com/golden.party/",
+            "accountId": "<id:1>",
+            "owner": {
+              "id": "<id:2>",
+              "name": "Golden Party",
+              "kind": "person"
+            },
+            "posts": 0,
+            "files": 0,
+            "state": "claimed"
+          }
+        ],
+        "total": 1,
+        "next": null,
+        "revision": 5,
+        "partial": true
+      }
+    }
+  }
+}

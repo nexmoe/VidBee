@@ -1,0 +1,38 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "revision": 5,
+              "scanning": false,
+              "partial": true,
+              "pending": 0,
+              "verified": 0,
+              "withheld": false,
+              "cleanup": false,
+              "lastRefresh": "<timestamp>",
+              "backup": false
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "revision": 5,
+        "scanning": false,
+        "partial": true,
+        "pending": 0,
+        "verified": 0,
+        "withheld": false,
+        "cleanup": false,
+        "lastRefresh": "<timestamp>",
+        "backup": false
+      }
+    }
+  }
+}

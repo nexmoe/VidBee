@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Expected no excess property\n  at [\"unexpected\"]"
+      }
+    ],
+    "isError": true
+  }
+}

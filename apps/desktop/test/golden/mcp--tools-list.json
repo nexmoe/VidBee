@@ -1752,6 +1752,2443 @@
         }
       },
       {
+        "name": "get_party_status",
+        "description": "Read Parties library health: revision, scan progress, unverified items, recovery state and withheld files. Read this first and after mutations.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "refresh_parties",
+        "description": "Schedule a rescan of completed downloads into the Parties library and return status.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "find_parties",
+        "description": "Search the party directory by name. Rows carry id, kind, account/item counts and confirmed appearances. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "search": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+            }
+          },
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Search": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Search",
+              "description": "A bounded label or search string for the party directory."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_party",
+        "description": "Read one party header: name, kind, cover and counts. Use list_party_profiles for its accounts.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "create_party",
+        "description": "Create a party (person, organization or collective). Returns the party; link accounts next with preview_party_accounts.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "kind": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1PartyKind"
+            },
+            "requestId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Idempotency key. Reuse it to retry safely; omitted, a new key is generated."
+            }
+          },
+          "required": ["name", "kind"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/PartyKind": {
+              "type": "string",
+              "enum": ["person", "organization", "collective"],
+              "title": "PartyKind",
+              "description": "The kind selected by the operator when creating a party."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "set_party_portrait",
+        "description": "Set or remove a party's profile picture. source 'library' uses an image item from the party library (itemId and version), 'file' reads an image at path (the window asks with an open dialog; here path replaces it), 'remove' clears it.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "source": {
+              "type": "string",
+              "enum": ["library", "file", "remove"]
+            },
+            "itemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "path": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "required": ["partyId", "source"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_party_profiles",
+        "description": "List account profiles with their claim state (claimed, unclaimed, ambiguous, duplicate, invalid). With partyId, only that party's accounts. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "search": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+            }
+          },
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Search": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Search",
+              "description": "A bounded label or search string for the party directory."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "resolve_party_accounts",
+        "description": "Validate up to 100 profile URLs and report the site, account and current owner of each without changing anything.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "urls": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+              },
+              "maxItems": 100
+            }
+          },
+          "required": ["urls"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Locator": {
+              "type": "string",
+              "maxLength": 2048,
+              "title": "Locator",
+              "description": "An account URL supplied for validation before linking."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "preview_party_accounts",
+        "description": "Preview an account change on a party: link URLs, unlink, transfer to targetId, join or split accounts, or undo a change by undoId. Returns the effect and a token valid for two minutes; nothing changes until apply_party_accounts.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "action": {
+              "type": "string",
+              "enum": ["link", "unlink", "transfer", "join", "split", "undo"]
+            },
+            "urls": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+              },
+              "maxItems": 100
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "targetId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "undoId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "observationIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+              },
+              "maxItems": 100
+            }
+          },
+          "required": ["partyId", "action"],
+          "additionalProperties": false,
+          "title": "AccountDraft",
+          "description": "A proposed ownership or identity change that needs an impact preview.",
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Locator": {
+              "type": "string",
+              "maxLength": 2048,
+              "title": "Locator",
+              "description": "An account URL supplied for validation before linking."
+            },
+            "vidbee/shared/Parties.model/AccountDraft": {
+              "type": "object",
+              "properties": {
+                "partyId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "link",
+                    "unlink",
+                    "transfer",
+                    "join",
+                    "split",
+                    "undo"
+                  ]
+                },
+                "urls": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+                  },
+                  "maxItems": 100
+                },
+                "accountId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "targetId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "undoId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "observationIds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                  },
+                  "maxItems": 100
+                }
+              },
+              "required": ["partyId", "action"],
+              "additionalProperties": false,
+              "title": "AccountDraft",
+              "description": "A proposed ownership or identity change that needs an impact preview."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "apply_party_accounts",
+        "description": "Apply a previewed account change by its token. Fails with stalePreview when the library changed; preview again.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "token": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "required": ["token"],
+          "additionalProperties": false,
+          "title": "ActionToken",
+          "description": "A single preview token scoped to the requesting document.",
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/ActionToken": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                }
+              },
+              "required": ["token"],
+              "additionalProperties": false,
+              "title": "ActionToken",
+              "description": "A single preview token scoped to the requesting document."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "map_party_account",
+        "description": "Start mapping one linked account with the mapper the Desktop account controls use: a saved social profile map (category required when the profile has several), the OnlyFans/Fansly browser mapper, or an Instagram inspection. Returns admission and the tool to poll. Mapped posts then appear in list_party_mapped_posts. Nothing downloads by itself: the window's \"download what a map finds\" choice only follows maps started from its own dialogs, so queue new posts with download_social_profile_items, download_instagram_profile or download_browser_profile.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "category": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "required": ["partyId", "accountId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "list_party_library",
+        "description": "Browse a party's local files with account, kind, verdict, reference and confirmed filters. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "search": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "confirmed": {
+              "type": "boolean"
+            },
+            "hideAbsent": {
+              "type": "boolean"
+            },
+            "kind": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1kinds"
+            },
+            "references": {
+              "type": "boolean"
+            },
+            "verdict": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1verdicts"
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "title": "LibraryQuery",
+          "description": "Account, media and appearance filters for the selected party’s local files.",
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Search": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Search",
+              "description": "A bounded label or search string for the party directory."
+            },
+            "vidbee/shared/Parties.model/kinds": {
+              "type": "string",
+              "enum": ["image", "video", "audio"],
+              "title": "kinds",
+              "description": "The media types available in a local library."
+            },
+            "vidbee/shared/Parties.model/verdicts": {
+              "type": "string",
+              "enum": ["appears", "absent", "unjudged"],
+              "title": "verdicts",
+              "description": "An appearance judgment, with unjudged denoting a cleared or missing answer."
+            },
+            "vidbee/shared/Parties.model/LibraryQuery": {
+              "type": "object",
+              "properties": {
+                "partyId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "cursor": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "search": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+                },
+                "accountId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "confirmed": {
+                  "type": "boolean"
+                },
+                "hideAbsent": {
+                  "type": "boolean"
+                },
+                "kind": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1kinds"
+                },
+                "references": {
+                  "type": "boolean"
+                },
+                "verdict": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1verdicts"
+                }
+              },
+              "required": ["partyId"],
+              "additionalProperties": false,
+              "title": "LibraryQuery",
+              "description": "Account, media and appearance filters for the selected party’s local files."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_party_appearances",
+        "description": "Browse files where the party appears in other parties' media. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "search": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "confirmed": {
+              "type": "boolean"
+            },
+            "hideAbsent": {
+              "type": "boolean"
+            },
+            "kind": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1kinds"
+            },
+            "references": {
+              "type": "boolean"
+            },
+            "verdict": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1verdicts"
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "title": "LibraryQuery",
+          "description": "Account, media and appearance filters for the selected party’s local files.",
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Search": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Search",
+              "description": "A bounded label or search string for the party directory."
+            },
+            "vidbee/shared/Parties.model/kinds": {
+              "type": "string",
+              "enum": ["image", "video", "audio"],
+              "title": "kinds",
+              "description": "The media types available in a local library."
+            },
+            "vidbee/shared/Parties.model/verdicts": {
+              "type": "string",
+              "enum": ["appears", "absent", "unjudged"],
+              "title": "verdicts",
+              "description": "An appearance judgment, with unjudged denoting a cleared or missing answer."
+            },
+            "vidbee/shared/Parties.model/LibraryQuery": {
+              "type": "object",
+              "properties": {
+                "partyId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "cursor": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "limit": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "search": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+                },
+                "accountId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "confirmed": {
+                  "type": "boolean"
+                },
+                "hideAbsent": {
+                  "type": "boolean"
+                },
+                "kind": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1kinds"
+                },
+                "references": {
+                  "type": "boolean"
+                },
+                "verdict": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1verdicts"
+                }
+              },
+              "required": ["partyId"],
+              "additionalProperties": false,
+              "title": "LibraryQuery",
+              "description": "Account, media and appearance filters for the selected party’s local files."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_party_mapped_posts",
+        "description": "List posts mapped from the party's accounts with saved/missing/unavailable coverage. missing=true shows posts not yet downloaded. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "missing": {
+              "type": "boolean"
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_party_sources",
+        "description": "List source associations for a party's files, filtered by account and review state. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "state": {
+              "type": "string",
+              "enum": ["supported", "uncertain", "attached", "dismissed"]
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_party_item_details",
+        "description": "Read one item's sources, on-disk copies or party verdicts. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "section": {
+              "type": "string",
+              "enum": ["sources", "copies", "parties"]
+            }
+          },
+          "required": ["partyId", "itemId", "section"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_party_media",
+        "description": "Read one item as the viewer opens it: kind, local path and originating task.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "version": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            }
+          },
+          "required": ["partyId", "itemId", "version"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "resolve_party_sources",
+        "description": "Attach, dismiss or reopen up to 100 source associations by id and version, as in the Sources review.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Correction"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            },
+            "action": {
+              "type": "string",
+              "enum": ["attach", "dismiss", "reopen"]
+            }
+          },
+          "required": ["partyId", "rows", "action"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            },
+            "vidbee/shared/Parties.model/Correction": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "version": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+                }
+              },
+              "required": ["id", "version"],
+              "additionalProperties": false,
+              "title": "Correction",
+              "description": "A source row and the version seen when it was selected for review."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "verify_party_item",
+        "description": "Hash one item now so duplicates collapse. Returns the verified tile, whose id may change.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "version": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            }
+          },
+          "required": ["partyId", "itemId", "version"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "judge_party_appearance",
+        "description": "Record whether targetId appears in an item (appears, absent, unjudged). expected and expectedVersion guard against overwriting another judgment.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "version": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            },
+            "targetId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "verdict": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1verdicts"
+            },
+            "expected": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1verdicts"
+            },
+            "expectedVersion": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            }
+          },
+          "required": [
+            "partyId",
+            "itemId",
+            "version",
+            "targetId",
+            "verdict",
+            "expected",
+            "expectedVersion"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            },
+            "vidbee/shared/Parties.model/verdicts": {
+              "type": "string",
+              "enum": ["appears", "absent", "unjudged"],
+              "title": "verdicts",
+              "description": "An appearance judgment, with unjudged denoting a cleared or missing answer."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "set_party_reference",
+        "description": "Add or remove an item as a party reference, or make it the party's cover.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "version": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            },
+            "action": {
+              "type": "string",
+              "enum": ["add", "cover", "remove", "uncover"]
+            }
+          },
+          "required": ["partyId", "itemId", "version", "action"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "set_party_item_excluded",
+        "description": "Exclude an item from the party library or restore it. Files stay on disk.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "version": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            },
+            "excluded": {
+              "type": "boolean"
+            }
+          },
+          "required": ["partyId", "itemId", "version", "excluded"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_party_exclusions",
+        "description": "List excluded items. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_party_unavailable",
+        "description": "List items whose files are missing on disk. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "preview_party_forget",
+        "description": "Preview forgetting an item: which records and copies would be removed. Returns a token for forget_party_item.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "version": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            },
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "section": {
+              "type": "string",
+              "enum": ["sources", "copies", "parties"]
+            }
+          },
+          "required": ["partyId", "itemId", "version"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "forget_party_item",
+        "description": "Forget a previewed item by token: its records leave the library and its files are withheld from rescans. Undo with clear_party_ignore.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "token": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "required": ["token"],
+          "additionalProperties": false,
+          "title": "ActionToken",
+          "description": "A single preview token scoped to the requesting document.",
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/ActionToken": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                }
+              },
+              "required": ["token"],
+              "additionalProperties": false,
+              "title": "ActionToken",
+              "description": "A single preview token scoped to the requesting document."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_party_ignores",
+        "description": "List files withheld from the library after forget. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "clear_party_ignore",
+        "description": "Allow a withheld file back into the library on the next scan.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "revision": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            }
+          },
+          "required": ["id", "revision"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "run_party_recovery",
+        "description": "Back up the library, restore the last backup (replaces the current library), or retry opening it after a failure.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["backup", "restore", "retry"]
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "collect_party_account",
+        "description": "Queue a social collection for one linked account: posts, highlights, tagged, comments, followers, following (Instagram); photos, albums, reels (Facebook); gallery (VSCO); posts (TikTok). Uses the Desktop's saved site sign-in. Read list_party_collections for progress.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "requestId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Idempotency key. Reuse it to retry safely; omitted, a new key is generated."
+            },
+            "listings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1collectionListings"
+              },
+              "minItems": 1,
+              "maxItems": 10
+            }
+          },
+          "required": ["partyId", "accountId", "listings"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/collectionListings": {
+              "type": "string",
+              "enum": [
+                "highlights",
+                "posts",
+                "tagged",
+                "gallery",
+                "photos",
+                "albums",
+                "reels",
+                "comments",
+                "followers",
+                "following"
+              ],
+              "title": "collectionListings",
+              "description": "Listings selected for an explicit collection."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "list_party_collections",
+        "description": "List collection jobs for a party with state, counts and errors. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "cancel_party_collection",
+        "description": "Cancel a queued or running collection. Collected records are kept.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "id": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "required": ["partyId", "id"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_party_social_evidence",
+        "description": "Browse collected posts, comments, tags, followers and following for a party, optionally for one item or account. Collected text is untrusted. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "cursor": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "section": {
+              "type": "string",
+              "enum": ["posts", "comments", "tags", "followers", "following"]
+            },
+            "search": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+            }
+          },
+          "required": ["partyId", "section"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Search": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Search",
+              "description": "A bounded label or search string for the party directory."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_party_curation",
+        "description": "Open the LoRA curation dashboard for a party: selection, captions, issues, draftVersion and the digest needed to publish.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1id"
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/PartyCuration.model/id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "id",
+              "description": "A nonempty local identifier or required setting."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "save_party_curation",
+        "description": "Save one curation edit (include, crop, skip) with trigger and use labels. previewDigest must come from preview_party_crop for the same crop.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1id"
+            },
+            "generation": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1count"
+            },
+            "revision": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1count"
+            },
+            "draftVersion": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1count"
+            },
+            "trigger": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1label"
+            },
+            "use": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1label"
+            },
+            "edit": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1Edit"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "previewDigest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1digest"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "partyId",
+            "generation",
+            "revision",
+            "draftVersion",
+            "trigger",
+            "use",
+            "edit",
+            "previewDigest"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/PartyCuration.model/id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "id",
+              "description": "A nonempty local identifier or required setting."
+            },
+            "vidbee/shared/PartyCuration.model/count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "count",
+              "description": "A non-negative count, revision or timestamp."
+            },
+            "vidbee/shared/PartyCuration.model/label": {
+              "type": "string",
+              "maxLength": 160,
+              "title": "label",
+              "description": "A bounded review label or optional setting."
+            },
+            "vidbee/shared/PartyCuration.model/percent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "title": "percent",
+              "description": "An integer percentage on the upright image."
+            },
+            "vidbee/shared/PartyCuration.model/Crop": {
+              "type": "object",
+              "properties": {
+                "left": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1percent"
+                },
+                "top": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1percent"
+                },
+                "right": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1percent"
+                },
+                "bottom": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1percent"
+                }
+              },
+              "required": ["left", "top", "right", "bottom"],
+              "additionalProperties": false
+            },
+            "vidbee/shared/PartyCuration.model/caption": {
+              "type": "string",
+              "maxLength": 4096,
+              "title": "caption",
+              "description": "An editable caption before profile validation."
+            },
+            "vidbee/shared/PartyCuration.model/Edit": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1id"
+                },
+                "crop": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1Crop"
+                },
+                "decision": {
+                  "type": "string",
+                  "enum": ["review", "train", "evaluate", "skip"]
+                },
+                "session": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1label"
+                },
+                "framing": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1label"
+                },
+                "angle": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1label"
+                },
+                "outfit": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1label"
+                },
+                "h3": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1caption"
+                },
+                "krea": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1caption"
+                },
+                "notes": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1label"
+                }
+              },
+              "required": [
+                "itemId",
+                "crop",
+                "decision",
+                "session",
+                "framing",
+                "angle",
+                "outfit",
+                "h3",
+                "krea",
+                "notes"
+              ],
+              "additionalProperties": false,
+              "title": "Edit",
+              "description": "A single manual decision with crop, coverage labels and two captions."
+            },
+            "vidbee/shared/PartyCuration.model/digest": {
+              "type": "string",
+              "title": "digest",
+              "description": "A SHA-256 digest in lowercase hexadecimal."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "preview_party_crop",
+        "description": "Render a crop of one item and return the review image and the digest save_party_curation needs.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1id"
+            },
+            "generation": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1count"
+            },
+            "revision": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1count"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1id"
+            },
+            "crop": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1Crop"
+            }
+          },
+          "required": ["partyId", "generation", "revision", "itemId", "crop"],
+          "additionalProperties": false,
+          "title": "PreviewRequest",
+          "description": "A source and rectangle in the current library snapshot.",
+          "$defs": {
+            "vidbee/shared/PartyCuration.model/id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "id",
+              "description": "A nonempty local identifier or required setting."
+            },
+            "vidbee/shared/PartyCuration.model/count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "count",
+              "description": "A non-negative count, revision or timestamp."
+            },
+            "vidbee/shared/PartyCuration.model/percent": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "title": "percent",
+              "description": "An integer percentage on the upright image."
+            },
+            "vidbee/shared/PartyCuration.model/Crop": {
+              "type": "object",
+              "properties": {
+                "left": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1percent"
+                },
+                "top": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1percent"
+                },
+                "right": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1percent"
+                },
+                "bottom": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1percent"
+                }
+              },
+              "required": ["left", "top", "right", "bottom"],
+              "additionalProperties": false
+            },
+            "vidbee/shared/PartyCuration.model/PreviewRequest": {
+              "type": "object",
+              "properties": {
+                "partyId": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1id"
+                },
+                "generation": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1count"
+                },
+                "revision": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1count"
+                },
+                "itemId": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1id"
+                },
+                "crop": {
+                  "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1Crop"
+                }
+              },
+              "required": [
+                "partyId",
+                "generation",
+                "revision",
+                "itemId",
+                "crop"
+              ],
+              "additionalProperties": false,
+              "title": "PreviewRequest",
+              "description": "A source and rectangle in the current library snapshot."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "publish_party_curation",
+        "description": "Publish the curated stills to a new folder at destination (it must not exist). digest must match the current dashboard and confirm must be true. The window asks with a save dialog; here destination replaces it.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1id"
+            },
+            "generation": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1count"
+            },
+            "revision": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1count"
+            },
+            "draftVersion": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1count"
+            },
+            "digest": {
+              "$ref": "#/$defs/vidbee~1shared~1PartyCuration.model~1digest"
+            },
+            "confirm": {
+              "type": "boolean"
+            },
+            "destination": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "required": [
+            "partyId",
+            "generation",
+            "revision",
+            "draftVersion",
+            "digest",
+            "confirm",
+            "destination"
+          ],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/PartyCuration.model/id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "id",
+              "description": "A nonempty local identifier or required setting."
+            },
+            "vidbee/shared/PartyCuration.model/count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "count",
+              "description": "A non-negative count, revision or timestamp."
+            },
+            "vidbee/shared/PartyCuration.model/digest": {
+              "type": "string",
+              "title": "digest",
+              "description": "A SHA-256 digest in lowercase hexadecimal."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "recover_party_post",
+        "description": "Download again the saved files of one mapped post whose copies are missing from disk (optionally only those seen on accountId). Returns how many downloads were recovered.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "mappedId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "required": ["partyId", "mappedId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "move_party_media",
+        "description": "Move a party's files into directory: every file of one linked account (scope.accountId, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version). Returns moved, cancelled and incomplete counts. The window asks with a folder dialog; here directory replaces it.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "scope": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "accountId": {
+                      "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                    }
+                  },
+                  "required": ["accountId"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                          },
+                          "version": {
+                            "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+                          }
+                        },
+                        "required": ["id", "version"],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1,
+                      "maxItems": 500
+                    }
+                  },
+                  "required": ["items"],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "directory": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "required": ["partyId", "scope", "directory"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "export_party_graph",
+        "description": "Export every party, account and appearance as JSON-LD to destination (an absolute .jsonld path). The window asks with a save dialog; here destination replaces it.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "destination": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "required": ["destination"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
         "name": "list_subscriptions",
         "description": "Search subscriptions by ID/title/feed URL. Results omit item bodies and include refresh errors; follow nextOffset.",
         "inputSchema": {

@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { FIXTURE_IDS as ids } from './build-fixture.mjs'
+import { PARTY_READ_TOOLS, runPartyCases } from './party-cases.mjs'
 
 // Conditional read operations are included even when their tool annotation also permits writes.
 export const MCP_READ_TOOLS = [
@@ -28,7 +29,8 @@ export const MCP_READ_TOOLS = [
   'list_social_profiles',
   'list_instagram_profiles',
   'list_browser_profiles',
-  'inspect_social_media'
+  'inspect_social_media',
+  ...PARTY_READ_TOOLS
 ]
 
 export const AUTOMATION_OPERATIONS = [
@@ -372,6 +374,7 @@ export async function runCases({ mcp, http, profileDir, record }) {
   await call('remove', 'remove_subscription', { id: ids.subscription })
   await call('after-remove', 'list_subscriptions')
   await call('removed', 'get_subscription', { id: ids.subscription })
+  await runPartyCases({ mcp, call })
 }
 
 async function runHttpCases({ call, request, ids, unknown }) {

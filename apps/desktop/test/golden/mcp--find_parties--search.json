@@ -1,0 +1,52 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "rows": [
+                {
+                  "id": "<id:1>",
+                  "name": "Golden Party",
+                  "kind": "person",
+                  "accounts": 0,
+                  "items": 0,
+                  "cover": null,
+                  "portrait": null,
+                  "confirmed": 0
+                }
+              ],
+              "total": 1,
+              "next": null,
+              "revision": 4,
+              "partial": true
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "rows": [
+          {
+            "id": "<id:1>",
+            "name": "Golden Party",
+            "kind": "person",
+            "accounts": 0,
+            "items": 0,
+            "cover": null,
+            "portrait": null,
+            "confirmed": 0
+          }
+        ],
+        "total": 1,
+        "next": null,
+        "revision": 4,
+        "partial": true
+      }
+    }
+  }
+}

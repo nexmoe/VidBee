@@ -36,7 +36,7 @@ export function normalize(value, roots = []) {
         return `<${key}>`
       }
       if (
-        /^(acquiredAt|expiresAt|startedAt|finishedAt|updatedAt|createdAt|completedAt|downloadedAt|enteredStatusAt|lastSeenAt|lastConnectedAt|lastUsedAt|lastHeartbeatAt|leaseExpiresAt)$/.test(
+        /^(acquiredAt|expiresAt|startedAt|finishedAt|updatedAt|createdAt|completedAt|downloadedAt|enteredStatusAt|lastSeenAt|lastConnectedAt|lastUsedAt|lastHeartbeatAt|leaseExpiresAt|lastRefresh)$/.test(
           key
         ) &&
         entry > 1_760_000_000_000

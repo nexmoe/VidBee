@@ -278,7 +278,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'map_party_account',
-      'Start mapping one linked account with the mapper the Desktop account controls use: a saved social profile map (category required when the profile has several), the OnlyFans/Fansly browser mapper, or an Instagram inspection. Returns admission and the tool to poll. Mapped posts then appear in list_party_mapped_posts.',
+      `Start mapping one linked account with the mapper the Desktop account controls use: a saved social profile map (category required when the profile has several), the OnlyFans/Fansly browser mapper, or an Instagram inspection. Returns admission and the tool to poll. Mapped posts then appear in list_party_mapped_posts. Nothing downloads by itself: the window's "download what a map finds" choice only follows maps started from its own dialogs, so queue new posts with download_social_profile_items, download_instagram_profile or download_browser_profile.`,
       S.Struct({
         partyId: requests.Get.fields.partyId,
         accountId: requests.Get.fields.partyId,

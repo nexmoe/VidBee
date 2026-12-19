@@ -576,3 +576,11 @@ Asked for by the owner (a LinkedIn profile mapper with Parties support).
 | Plan | Changed to |
 | --- | --- |
 | `TaskKind` is frozen at its pre-port members (`packages/task-queue-legacy/test/fixtures/legacy-types.ts`) | Admits one addition, `linkedin-media`, for downloads of LinkedIn photos, banners and posts through the VidBee gallery-dl module (`linkedin_web.py`). It completes like the other gallery kinds. The pre-port declaration fixture, the task-queue characterization kind list, the bootstrap activation kind list and the MCP tool-list golden carry it, and the transport declaration census pins the widened `History.AddHistoryItem` payload digest beside the frozen one. `MappedProfilePlatform` (and the legacy zod schema that reads saved maps) admits `linkedin`; the wrong-shape saved-profile error payload (`file-error-wrong-shape.json`) was re-recorded and differs only by that enum member. `standards/identity-parity.json` keeps its freeze-time record of the old expression. LinkedIn post URLs that yt-dlp's `LinkedIn` extractor used to take now route to gallery-dl, which also saves a post's images. |
+
+## Amendments (2026-12-18)
+
+Asked for by the owner (every Desktop action available to agents over MCP, Parties first; `goals/mcp-agent-parity`).
+
+| Plan | Changed to |
+| --- | --- |
+| The MCP tool-list golden (`apps/desktop/test/golden/mcp--tools-list.json`) is frozen at the pre-port tools | Admits a `parties` group of 40 tools that call the same operation table and request schemas as the Parties RPCs. Their input schemas are generated from Effect Schema and declare JSON Schema 2020-12, beside the draft-07 schemas of the Zod tools. The golden harness adds Party read cases (`scripts/port/golden/party-cases.mjs`), runs them after the existing cases so earlier answers keep their order, and normalizes the Parties `lastRefresh` timestamp like the other time fields. |
