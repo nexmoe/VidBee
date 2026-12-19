@@ -1,5 +1,5 @@
 import { Scissors } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FailureCode } from '../../../../shared/Parties.model'
 import {
@@ -7,6 +7,7 @@ import {
   type CurationRequest,
   type Dashboard,
   type Edit,
+  inspectCaption,
   wholeImage
 } from '../../../../shared/PartyCuration.model'
 import { Button } from '../../components/ui/button'
@@ -20,10 +21,12 @@ import {
 } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
+import { PartyQualityPreflight, qualityWarnings } from './PartyQualityPreflight'
 import { failureCode, fileName, usePartyQuery } from './PartyQueries'
 import { PartyError } from './PartyUI'
 
 type Row = Dashboard['rows'][number]
+const profiles = ['h3', 'krea'] as const
 const angles = ['front', 'quarter', 'profile'] as const
 const version = ({ partyId, generation, revision, draftVersion }: Dashboard) => ({
   partyId,
@@ -59,13 +62,22 @@ function Reference({ data, row }: { data: Dashboard; row: Row }) {
   )
 }
 
+interface SaveFailure {
+  code: FailureCode
+  decision: Edit['decision']
+}
+
 function Editor({
+  failure,
+  changed,
   data,
   row,
   submit,
   dirty,
   onDirty
 }: {
+  failure?: SaveFailure
+  changed: boolean
   data: Dashboard
   row: Row
   submit: (request: CurationRequest) => void
@@ -73,6 +85,12 @@ function Editor({
   onDirty: (value: boolean) => void
 }) {
   const { t } = useTranslation()
+  const notice = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (failure || changed) {
+      notice.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [failure, changed])
   const [edit, setEdit] = useState<Edit>(
     row.assessment?.edit ?? {
       itemId: row.source.itemId,
@@ -121,10 +139,9 @@ function Editor({
           <small>
             {measures.width} × {measures.height} · {t('curation.light')} {measures.light}/255 ·{' '}
             {t('curation.detail')} {measures.detail}
-            {(Math.min(measures.width, measures.height) < 512 ||
-              measures.light < 30 ||
-              measures.light > 225 ||
-              measures.detail < 3) && <strong className="block">{t('curation.quality')}</strong>}
+            {qualityWarnings(measures).length > 0 && (
+              <strong className="block">{t('curation.quality')}</strong>
+            )}
           </small>
         )}
         <div className="party-review-fields">
@@ -227,20 +244,26 @@ function Editor({
             </select>
           </label>
         </div>
-        {(['h3', 'krea'] as const).map((key) => (
-          <label key={key}>
-            {key === 'h3' ? 'AI Toolkit · MiniMax H3 Image' : 'musubi · Krea 2 Raw'}
-            <textarea
-              maxLength={4096}
-              onChange={(e) => update({ [key]: e.target.value })}
-              rows={3}
-              value={edit[key]}
-            />
-            <small>
-              {new TextEncoder().encode(edit[key]).length} / {key === 'h3' ? 4000 : 480} B
-            </small>
-          </label>
-        ))}
+        {profiles.map((key) => {
+          const { bytes, limit, issue } = inspectCaption({ profile: key, text: edit[key], trigger })
+          return (
+            <label key={key}>
+              {key === 'h3' ? 'AI Toolkit · MiniMax H3 Image' : 'musubi · Krea 2 Raw'}
+              <textarea
+                maxLength={4096}
+                onChange={(e) => update({ [key]: e.target.value })}
+                rows={3}
+                value={edit[key]}
+              />
+              <small>
+                {bytes} / {limit} B
+                {issue && (edit[key] || edit.decision === 'train') && (
+                  <> · {t(`curation.${issue}`)}</>
+                )}
+              </small>
+            </label>
+          )
+        })}
         <label>
           {t('curation.notes')}
           <Input
@@ -250,10 +273,33 @@ function Editor({
           />
         </label>
         <p>{t('curation.check')}</p>
+        {(failure || changed) && (
+          <div className="party-notice" ref={notice} role="alert">
+            <span>{t(`parties.error_${changed ? 'changed' : failure?.code}`)}</span>
+            {failure && (
+              <strong>
+                {t('curation.saveFailed', {
+                  saved: t(`curation.${row.assessment?.edit.decision ?? 'pending'}`),
+                  attempted: t(`curation.${failure.decision}`)
+                })}
+              </strong>
+            )}
+            {failure && !changed && (
+              <Button
+                disabled={failure.decision !== 'skip' && !measures}
+                onClick={() => approve(failure.decision)}
+                size="sm"
+                variant="outline"
+              >
+                {t('parties.retry')}
+              </Button>
+            )}
+          </div>
+        )}
         <div className="party-row">
           {(['review', 'skip', 'evaluate', 'train'] as const).map((key) => (
             <Button
-              disabled={key !== 'skip' && !measures}
+              disabled={changed || (key !== 'skip' && !measures)}
               key={key}
               onClick={() => approve(key)}
               size="sm"
@@ -264,7 +310,7 @@ function Editor({
           ))}
           {dirty && (
             <Button onClick={() => onDirty(false)} size="sm" variant="ghost">
-              {t('parties.cancel')}
+              {t('curation.discard')}
             </Button>
           )}
         </div>
@@ -273,12 +319,141 @@ function Editor({
   )
 }
 
+function CaptionAudit({
+  selected,
+  trigger,
+  disabled,
+  open
+}: {
+  selected: Row[]
+  trigger: string
+  disabled: boolean
+  open: (id: string) => void
+}) {
+  const { t } = useTranslation()
+  const findings = profiles.flatMap((profile) => {
+    const captions = selected.map((row) => {
+      const text = row.assessment?.edit[profile] ?? ''
+      return { row, text, normalized: text.trim().replace(/\s+/gu, ' ').toLowerCase() }
+    })
+    const groups = Object.groupBy(captions, (entry) => entry.normalized)
+    return captions.flatMap(({ row, text, normalized }) => {
+      const { issue, bytes, limit } = inspectCaption({ profile, text, trigger })
+      const other = normalized && groups[normalized]?.find((entry) => entry.row !== row)
+      const bare = !(issue || /[\p{L}\p{N}]/u.test(text.replace(trigger, '')))
+      if (!(issue || bare || other)) {
+        return []
+      }
+      return [
+        <li className="party-row" key={profile + row.source.itemId}>
+          <Button
+            disabled={disabled}
+            onClick={() => open(row.source.itemId)}
+            size="sm"
+            variant="link"
+          >
+            {name(row)} · {profile === 'h3' ? 'MiniMax H3 Image' : 'Krea 2 Raw'}
+          </Button>
+          {issue && (
+            <strong>
+              {t(`curation.${issue}`)} · {bytes}/{limit} B
+            </strong>
+          )}
+          {bare && <span>{t('curation.descriptionMissing')}</span>}
+          {other && <span>{t('curation.captionRepeated', { file: name(other.row) })}</span>}
+        </li>
+      ]
+    })
+  })
+  if (!findings.length) {
+    return null
+  }
+  return (
+    <section aria-label={t('curation.captionAudit')} className="party-social-panel">
+      <strong>{t('curation.captionAudit')}</strong>
+      <ul className="max-h-48 overflow-y-auto">{findings}</ul>
+    </section>
+  )
+}
+
+const sessionName = (row: Row) => row.assessment?.edit.session.trim().toLowerCase() ?? ''
+
+function CoverageGaps({
+  rows,
+  selected,
+  disabled,
+  open
+}: {
+  rows: Dashboard['rows']
+  selected: Row[]
+  disabled: boolean
+  open: (id: string) => void
+}) {
+  const { t } = useTranslation()
+  if (!selected.length) {
+    return null
+  }
+  const missing = angles.filter(
+    (angle) => !selected.some((r) => r.assessment?.edit.angle === angle)
+  )
+  const majority = Object.entries(Object.groupBy(selected, sessionName)).find(
+    ([label, group]) => label && group && group.length >= 2 && group.length > selected.length / 2
+  )
+  if (!(missing.length || majority)) {
+    return null
+  }
+
+  const candidates = rows.filter((r) => !r.reserved && r.assessment?.edit.decision === 'review')
+  const links = (matches: Row[]) =>
+    matches.length > 0 && (
+      <div className="party-row max-h-32 overflow-y-auto">
+        <small>{t('curation.review')}</small>
+        {matches.map((r) => (
+          <Button
+            disabled={disabled}
+            key={r.source.itemId}
+            onClick={() => open(r.source.itemId)}
+            size="sm"
+            variant="link"
+          >
+            {name(r)}
+          </Button>
+        ))}
+      </div>
+    )
+  return (
+    <section aria-label={t('curation.gaps')} className="party-social-panel">
+      <strong>{t('curation.gaps')}</strong>
+      {missing.map((angle) => (
+        <div key={angle}>
+          <div>
+            {t('curation.missingView')} · {t(`curation.${angle}`)}
+          </div>
+          {links(candidates.filter((r) => r.assessment?.edit.angle === angle))}
+        </div>
+      ))}
+      {majority && (
+        <div>
+          <div>
+            {t('curation.mainSession')} · {majority[0]} ({majority[1]?.length}/{selected.length})
+          </div>
+          {links(candidates.filter((r) => sessionName(r) && sessionName(r) !== majority[0]))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 function Workspace({
+  busy,
+  setBusy,
   partyId,
   revision,
   onDirty,
   dirty
 }: {
+  busy: boolean
+  setBusy: (value: boolean) => void
   partyId: string
   revision: number
   dirty: boolean
@@ -289,8 +464,9 @@ function Workspace({
     (await partyClient())['Parties.Curate']({ partyId, action: 'resume' })
   )
   const [saved, setSaved] = useState<Dashboard>()
-  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<SaveFailure>()
   const [error, setError] = useState<FailureCode>()
+  const picker = useRef<HTMLSelectElement>(null)
   const [current, setCurrent] = useState('')
   const [reset, setReset] = useState(0)
   const [confirm, setConfirm] = useState(false)
@@ -305,6 +481,11 @@ function Workspace({
   }
   const row = data.rows.find((r) => r.source.itemId === current) ?? data.rows[0]
   const selected = data.rows.filter((r) => r.assessment?.edit.decision === 'train')
+  const open = (id: string) => {
+    setCurrent(id)
+    picker.current?.focus()
+    picker.current?.scrollIntoView({ block: 'center' })
+  }
   const coverage = (field: 'session' | 'framing' | 'outfit') => {
     const counts = Object.groupBy(
       selected,
@@ -316,15 +497,27 @@ function Workspace({
   }
   const changed = revision > data.revision
   const submit = async (request: CurationRequest) => {
+    if (busy || (dirty && request.action !== 'save')) {
+      return
+    }
+    if (request.action === 'save' && request.edit !== null) {
+      onDirty(true)
+      setConfirm(false)
+    }
     setBusy(true)
     setError(undefined)
     try {
       const next = await (await partyClient())['Parties.Curate'](request)
       setSaved(next)
+      setFailure(undefined)
       onDirty(false)
       setReset((n) => n + 1)
       setConfirm(false)
     } catch (reason) {
+      if (request.action === 'save' && request.edit !== null) {
+        setFailure({ code: failureCode(reason), decision: request.edit.decision })
+        return
+      }
       setError(failureCode(reason))
       if (request.action === 'publish') {
         setConfirm(false)
@@ -342,18 +535,28 @@ function Workspace({
   return (
     <fieldset className="party-social-panel" disabled={busy}>
       <PartyError
-        code={error ?? (changed ? 'changed' : undefined)}
+        code={dirty ? undefined : (error ?? (changed ? 'changed' : undefined))}
         retry={() => void submit({ action: 'resume', partyId })}
       />
       {busy && <span role="status">{t('parties.loading')}</span>}
       {!row && <p>{t('parties.noAppearances')}</p>}
-      {row && !changed && (
+      {row && (!changed || dirty) && (
         <>
+          {!changed && (
+            <PartyQualityPreflight
+              data={data}
+              disabled={dirty}
+              key={`${data.partyId}:${data.generation}:${data.revision}`}
+              name={name}
+              onSelect={setCurrent}
+            />
+          )}
           <div className="party-row party-between">
             <select
               aria-label={t('parties.appearances')}
               disabled={dirty}
               onChange={(e) => setCurrent(e.target.value)}
+              ref={picker}
               value={row.source.itemId}
             >
               {data.rows.map((r, i) => (
@@ -369,13 +572,16 @@ function Workspace({
             </strong>
           </div>
           <Editor
+            changed={changed}
             data={data}
             dirty={dirty}
+            failure={failure}
             key={`${row.source.itemId}:${reset}`}
             onDirty={(v) => {
               onDirty(v)
               setConfirm(false)
               if (!v) {
+                setFailure(undefined)
                 setReset((n) => n + 1)
               }
             }}
@@ -397,6 +603,17 @@ function Workspace({
                 {t(`curation.${field}`)} · {coverage(field)}
               </small>
             ))}
+          {!changed && (
+            <>
+              <CoverageGaps disabled={dirty} open={open} rows={data.rows} selected={selected} />
+              <CaptionAudit
+                disabled={dirty}
+                open={open}
+                selected={selected}
+                trigger={data.trigger}
+              />
+            </>
+          )}
           {selected.map((r) => (
             <div className="party-row" key={r.source.itemId}>
               <Button
@@ -475,12 +692,16 @@ export function PartyCuration({
   revision: number
 }) {
   const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
   const [discard, setDiscard] = useState(false)
   const [dirty, setDirty] = useState(false)
   return (
     <Dialog
       onOpenChange={(value) => {
+        if (busy) {
+          return
+        }
         if (!value && dirty) {
           setDiscard(true)
           return
@@ -504,7 +725,7 @@ export function PartyCuration({
           </DialogTitle>
           <DialogDescription>{t('curation.intro')}</DialogDescription>
         </DialogHeader>
-        {discard && dirty && (
+        {discard && dirty && !busy && (
           <div className="party-row" role="alert">
             <Button
               onClick={() => {
@@ -523,11 +744,16 @@ export function PartyCuration({
         )}
         {open && (
           <Workspace
+            busy={busy}
             dirty={dirty}
             key={partyId}
-            onDirty={setDirty}
+            onDirty={(value) => {
+              setDiscard(false)
+              setDirty(value)
+            }}
             partyId={partyId}
             revision={revision}
+            setBusy={setBusy}
           />
         )}
       </DialogContent>

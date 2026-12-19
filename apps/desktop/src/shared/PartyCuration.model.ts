@@ -1,6 +1,9 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
+import * as A from "effect/Array";
+import { dual } from "effect/Function";
 import * as S from "effect/Schema";
+import * as Str from "effect/String";
 
 const $I = $DesktopId.create("shared/PartyCuration.model");
 const count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
@@ -135,6 +138,70 @@ export const Measurements = S.Struct({
  * @since 0.0.0
  */
 export type Measurements = typeof Measurements.Type;
+
+/**
+ * Compare two decoded stills using the same rule for review warnings and export checks.
+ *
+ * **Example** (Check whether the crop matches the original)
+ *
+ * ```ts
+ * import { type Measurements, similarStills } from "./PartyCuration.model.js"
+ * export const compare = (original: Measurements) => similarStills(original)
+ * ```
+ *
+ * @category predicates
+ * @since 0.0.0
+ */
+export const similarStills: {
+  (b: Measurements): (a: Measurements) => boolean;
+  (a: Measurements, b: Measurements): boolean;
+} = dual(2, (a: Measurements, b: Measurements): boolean => {
+  if (a.sha256 === b.sha256) return true;
+  if (Math.abs(a.light - b.light) > 28) return false;
+  let differences = 0;
+  for (let i = 0; i < 64; i++) {
+    if (a.hash[i] !== b.hash[i]) differences++;
+    if (differences > 6) return false;
+  }
+  return true;
+});
+
+/**
+ * Check a training caption against VidBee's export rules and report its UTF-8 size.
+ *
+ * **Example** (Inspect a saved Krea caption)
+ *
+ * ```ts
+ * import { inspectCaption } from "./PartyCuration.model.js"
+ * export const result = inspectCaption({ profile: "krea", text: "vbx7, portrait", trigger: "vbx7" })
+ * ```
+ *
+ * @category validation
+ * @since 0.0.0
+ */
+export const inspectCaption = ({
+  profile,
+  text,
+  trigger,
+}: {
+  readonly profile: "h3" | "krea";
+  readonly text: string;
+  readonly trigger: string;
+}) => {
+  const bytes = new TextEncoder().encode(text).length;
+  const limit = profile === "h3" ? 4000 : 480;
+  const problem = () => {
+    if (Str.trim(text) === "") return "captionEmpty";
+    if (!/^[a-zA-Z0-9_]{1,64}$/.test(trigger)) return "triggerFormat";
+    if (Str.trim(text) !== text || /[\r\n\0]/.test(text)) return "captionFormat";
+    if (bytes > limit) return "captionLong";
+    const words = Str.split(text, /[^a-zA-Z0-9_]+/);
+    if (A.filter(words, (word) => word === trigger).length !== 1) return "triggerCount";
+    return null;
+  };
+  return { bytes, limit, issue: problem() };
+};
+
 /**
  * A single manual decision with crop, coverage labels and two captions.
  *

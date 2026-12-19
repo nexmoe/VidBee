@@ -539,3 +539,74 @@ it.effect(
     }),
   30_000
 )
+
+it.effect(
+  'checks every synthetic original without writing the graph or replacing a saved crop',
+  () =>
+    Effect.gen(function* () {
+      const { root, db, call, save, preview } = yield* fixture()
+      const state = yield* save(yield* call(resume), edit('C'))
+      const draft = () => readFileSync(join(root, 'party-curation', `${sha(partyId)}.json`))
+      const before = draft()
+      const writes = yield* db.number('SELECT total_changes() n')
+      for (const { source } of state.rows) {
+        const { rendered } = yield* preview(state, { itemId: source.itemId, crop: M.wholeImage })
+        if (source.itemId === 'C') {
+          expect(rendered.width).toBe(2048)
+        }
+        if (source.itemId === 'G') {
+          expect(rendered.detail).toBeLessThan(3)
+        }
+      }
+      expect(yield* db.number('SELECT total_changes() n')).toBe(writes)
+      expect(draft()).toEqual(before)
+      expect(yield* call(resume)).toEqual(state)
+    }),
+  60_000
+)
+
+it.effect('keeps the same duplicate boundaries for original and crop comparisons', () =>
+  Effect.sync(() => {
+    const original = {
+      width: 512,
+      height: 512,
+      sha256: sha('one'),
+      light: 100,
+      detail: 3,
+      hash: '0'.repeat(64)
+    }
+    const other = { ...original, sha256: sha('two'), hash: '1'.repeat(6) + '0'.repeat(58) }
+    expect(M.similarStills(original, { ...other, light: 128 })).toBe(true)
+    expect(M.similarStills(original, { ...other, light: 129 })).toBe(false)
+    expect(M.similarStills(original, { ...other, hash: '1'.repeat(7) + '0'.repeat(57) })).toBe(
+      false
+    )
+    expect(M.similarStills(original, { ...original, light: 255 })).toBe(true)
+  })
+)
+
+it.effect(
+  'audits the existing UTF-8 ceilings and exact trigger rules without adding export gates',
+  () =>
+    Effect.sync(() => {
+      for (const [profile, limit] of [
+        ['h3', 4000],
+        ['krea', 480]
+      ]) {
+        const inspect = (text, trigger = 'abc') => M.inspectCaption({ profile, text, trigger })
+        const exact = `abc ${'é'.repeat((limit - 4) / 2)}`
+        expect(inspect(exact)).toEqual({ limit, bytes: limit, issue: null })
+        expect(inspect(`${exact}x`).issue).toBe('captionLong')
+        expect(inspect('abc').issue).toBeNull()
+        expect(inspect('abc, 雪').issue).toBeNull()
+        expect(inspect('').issue).toBe('captionEmpty')
+        expect(inspect('abc portrait', 'a b').issue).toBe('triggerFormat')
+        for (const text of ['abc_suffix', 'ABC portrait', 'abc, abc', 'prefixabc']) {
+          expect(inspect(text).issue).toBe('triggerCount')
+        }
+        for (const text of [' abc', 'abc ', 'abc\nportrait', 'abc\rportrait', 'abc\0portrait']) {
+          expect(inspect(text).issue).toBe('captionFormat')
+        }
+      }
+    })
+)
