@@ -11,6 +11,8 @@ description: Connect evidence and recovery to the desktop and verify the install
 | 3 | Revalidate approved receipts at admission and test retries | done |
 | 4 | Ship translated controls and preserve MCP parity | done |
 | 5 | Run repository checks and isolated packaged journeys | done |
-| 6 | Merge, fast-forward, build and verify activation | doing |
+| 6 | Merge, fast-forward, build and verify activation | done |
 
-No open product decisions. Record [verification](history/2026-12-19-verification.md) separately for source, package and installation.
+## Closeout
+
+[Verification](history/2026-12-19-verification.md) covers the isolated candidate and final installation. The first header button changed during this work, so the packaged keyboard test now identifies Create explicitly.

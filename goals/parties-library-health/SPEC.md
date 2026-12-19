@@ -2,7 +2,7 @@
 type: Goal
 title: Parties Library Health
 description: Check local coverage and preview recovery from existing mapped download receipts.
-status: active
+status: done
 from: explorations/parties-media
 carriedFrom: goals/parties-persistent-mapping
 ---
@@ -39,7 +39,7 @@ Use existing evidence, judgments and queue identities. Keep filesystem probes pa
 - [x] All desktop locales pass bun run check:i18n.
 - [x] Packet, test, dependency, port and code checks pass.
 - [x] Packaged Linux journey passes with disposable media.
-- [ ] Merge one fork PR, fast-forward main and verify the installed Linux rebuild.
+- [x] Merge one fork PR, fast-forward main and verify the installed Linux rebuild.
 
 ## Decisions
 
