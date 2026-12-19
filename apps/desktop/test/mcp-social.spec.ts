@@ -2,6 +2,8 @@ import { it } from '@effect/vitest'
 import { describe, expect, vi } from 'vitest'
 
 const engine = vi.hoisted(() => ({
+  listMappingJobs: vi.fn(),
+  cancelMappingJob: vi.fn(),
   getSocialProfile: vi.fn(),
   listSocialProfiles: vi.fn(),
   mapSocialProfile: vi.fn(),
@@ -49,6 +51,48 @@ const profile = {
 }
 
 describe('Desktop social MCP boundaries', () => {
+  it('pages active category jobs in host order and cancels only the selected ID', async () => {
+    const jobs = Array.from({ length: 26 }, (_, index) => ({
+      id: `job-${index}`,
+      state: index === 0 ? 'running' : 'queued'
+    }))
+    engine.listMappingJobs.mockReturnValue(jobs)
+    expect(await invoke('list_mapping_jobs', {})).toEqual({
+      items: jobs.slice(0, 25),
+      nextOffset: 25,
+      total: 26
+    })
+    expect(await invoke('list_mapping_jobs', { offset: 25, limit: 1 })).toEqual({
+      items: jobs.slice(25),
+      nextOffset: null,
+      total: 26
+    })
+    engine.cancelMappingJob.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    expect(await invoke('cancel_mapping_job', { id: 'job-25' })).toBe(true)
+    expect(engine.cancelMappingJob).toHaveBeenCalledExactlyOnceWith('job-25')
+    expect(await invoke('cancel_mapping_job', { id: 'job-25' })).toBe(false)
+    expect(engine.stopSocialProfile).not.toHaveBeenCalled()
+    expect(engine.cancelInstagramProfileMapping).not.toHaveBeenCalled()
+  })
+  it('rejects bad pagination, invalid job IDs and aborted calls before touching the queue', async () => {
+    engine.listMappingJobs.mockClear()
+    engine.cancelMappingJob.mockClear()
+    for (const input of [
+      { offset: -1 },
+      { limit: 0 },
+      { limit: 101 },
+      { limit: 1.5 },
+      { url: 'x' }
+    ]) {
+      await expect(invoke('list_mapping_jobs', input)).rejects.toThrow()
+    }
+    for (const input of [{}, { id: '' }, { id: 42 }, { id: 'job', all: true }]) {
+      await expect(invoke('cancel_mapping_job', input)).rejects.toThrow()
+    }
+    await expect(invoke('cancel_mapping_job', { id: 'job' }, AbortSignal.abort())).rejects.toThrow()
+    expect(engine.listMappingJobs).not.toHaveBeenCalled()
+    expect(engine.cancelMappingJob).not.toHaveBeenCalled()
+  })
   it('pages saved inventory and omits unrequested category items', async () => {
     engine.getSocialProfile.mockReturnValue(profile)
     expect(await invoke('get_social_profile', { url: profile.profileUrl })).toMatchObject({

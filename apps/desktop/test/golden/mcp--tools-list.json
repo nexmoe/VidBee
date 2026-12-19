@@ -1087,6 +1087,69 @@
         }
       },
       {
+        "name": "list_mapping_jobs",
+        "description": "List queued and running Instagram and social profile maps, oldest first. Match profileUrl and category before using cancel_mapping_job. Follow nextOffset. Read the saved profile for results after a job disappears. For OnlyFans or Fansly use browser_profile_command with action get.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "cancel_mapping_job",
+        "description": "Stop one queued or running category map by id from list_mapping_jobs. Other categories keep their places. Returns false if the job is no longer available.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["id"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
         "name": "list_social_profiles",
         "description": "List saved Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat and LinkedIn maps with per-category counts and progress. Read get_social_profile for item pages.",
         "inputSchema": {

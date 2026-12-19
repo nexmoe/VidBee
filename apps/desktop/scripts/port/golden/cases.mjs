@@ -26,6 +26,7 @@ export const MCP_READ_TOOLS = [
   'get_agent_events',
   'get_ai_prompt_run',
   'list_skill_results',
+  'list_mapping_jobs',
   'list_social_profiles',
   'list_instagram_profiles',
   'list_browser_profiles',
@@ -98,6 +99,8 @@ export async function runCases({ mcp, http, profileDir, record }) {
     await record(`http/${label}`, result)
     return result
   }
+  await call('default', 'list_mapping_jobs')
+  await call('missing', 'cancel_mapping_job', { id: 'golden-unknown' })
   await call('default', 'list_social_profiles')
   await call('default', 'list_instagram_profiles')
   for (const platform of ['onlyfans', 'fansly']) {
