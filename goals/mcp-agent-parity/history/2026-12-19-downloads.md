@@ -19,7 +19,7 @@ Each row names the procedure after its group prefix in `apps/desktop/src/shared/
 | PauseDownload | `manage_task` pause |
 | ResumeDownload | `manage_task` resume |
 | RetryDownload | `manage_task` retry |
-| CancelDownload | `manage_task` cancel |
+| CancelDownload | Partial. `manage_task` cancel requires a persisted queue task. The window can also cancel a pending ID while metadata loads, before queue admission. |
 | CancelAllDownloads | Gap. Cancelling individual IDs can miss a concurrent admission. |
 | UpdateDownloadInfo | Partial. `manage_task` rename covers title changes. |
 | GetVideoInfo | Partial. `inspect_media_engine` formats |
@@ -49,14 +49,14 @@ Each row names the procedure after its group prefix in `apps/desktop/src/shared/
 | Watch | Partial. Poll `get_task` or `list_tasks` for current state. Intermediate events can be lost. |
 | WatchDeeplink | Gap. Window receives single or playlist URLs. No replay channel. |
 
-After `map_party_account`, match profile URL and category before cancelling a job. A job disappearing can mean completion, cancellation or failure. Read the saved map for the outcome. Browser maps use `browser_profile_command` get or stop. The restartable batch queue added in PR #45 belongs to the renderer. Its saved checkpoints and deferred downloads remain a separate gap. Agents still queue downloads explicitly per the [Party decision](2026-12-16-parties.md#window-only).
+Each page reflects the live queue. An earlier job leaving can shift a later job behind the offset. Restart at offset 0 before concluding a job is missing. After `map_party_account`, match profile URL and category before cancelling a job. A job disappearing can mean completion, cancellation or failure. Read the saved map for the outcome. Browser maps use `browser_profile_command` get or stop. The restartable batch queue added in PR #45 belongs to the renderer. Its saved checkpoints and deferred downloads remain a separate gap. Agents still queue downloads explicitly per the [Party decision](2026-12-16-parties.md#window-only).
 
 ## History
 
 | Procedure | Agent route or gap |
 | --- | --- |
 | GetHistory | `list_download_history` paginates and omits raw commands and logs. |
-| GetHistoryCount | Read total from an unfiltered `list_download_history` page. |
+| GetHistoryCount | Partial. Unfiltered `list_download_history` returns a total for projected items. Read filtered totals for `completed`, `error` and `cancelled`. The host also returns `active`, currently zero because it counts only terminal library rows before projection. Separate filtered reads can drift. |
 | GetHistoryById | Partial. Search by ID and verify exact equality across pages. |
 | AddHistoryItem | Host persistence. No independent window action found. |
 | RemoveHistoryItem | Partial. `manage_task` remove retains files for queue tasks. Check history-only records separately. |

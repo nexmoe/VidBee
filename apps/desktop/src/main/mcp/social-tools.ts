@@ -63,7 +63,7 @@ export function createMcpSocialTools() {
   return [
     defineMcpSchemaTool(
       'list_mapping_jobs',
-      'List queued and running Instagram and social profile maps, oldest first. Match profileUrl and category before using cancel_mapping_job. Follow nextOffset. Read the saved profile for results after a job disappears. For OnlyFans or Fansly use browser_profile_command with action get.',
+      'List queued and running Instagram and social profile maps, oldest first. Match profileUrl and category before using cancel_mapping_job. Each page reads the live queue. Following nextOffset can skip jobs as the queue changes, so reaching the end does not prove a job is absent. Restart at offset 0 if a job is missing and check the saved profile for results. For OnlyFans or Fansly use browser_profile_command with action get.',
       S.Struct({
         offset: S.optionalKey(S.Int.check(S.isGreaterThanOrEqualTo(0))),
         limit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 100 })))
