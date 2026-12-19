@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Party changed: The library changed since it was read; re-read and retry."
+      }
+    ],
+    "isError": true
+  }
+}

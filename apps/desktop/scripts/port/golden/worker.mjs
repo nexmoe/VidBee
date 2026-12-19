@@ -23,6 +23,7 @@ import { compareBrowserRecordings } from './extension-browser-recordings.mjs'
 import { startLoopback } from './loopback.mjs'
 import { runLoopbackCases, runLoopbackRestart } from './loopback-cases.mjs'
 import { differences, normalize } from './normalize.mjs'
+import { normalizePartyDigests } from './party-cases.mjs'
 import { runPhase8Cases } from './phase8-cases.mjs'
 import { normalizeExtensionMetadata } from './phase8-normalize.mjs'
 import { runSubscriptionsCases, runSubscriptionsRestart } from './subscriptions-core-cases.mjs'
@@ -161,7 +162,9 @@ const record = async (name, value) => {
       ? normalizeTranscription(value)
       : name.startsWith('extension-api/')
         ? normalizeExtensionMetadata(value)
-        : value,
+        : name.startsWith('mcp/') && name.includes('_part')
+          ? normalizePartyDigests(value)
+          : value,
     roots
   )
   const file = `${name.replaceAll('/', '--')}.json`

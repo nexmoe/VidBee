@@ -1,0 +1,270 @@
+import { it } from '@effect/vitest'
+import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
+import { beforeEach, describe, expect, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  operations: {} as Record<string, ReturnType<typeof vi.fn>>,
+  engine: {
+    getSocialProfile: vi.fn(),
+    mapSocialProfile: vi.fn(),
+    onlyFansProfileCommand: vi.fn(),
+    fanslyProfileCommand: vi.fn(),
+    inspectInstagramProfile: vi.fn()
+  }
+}))
+vi.mock('../src/main/lib/download-facade', () => ({ downloadEngine: mocks.engine }))
+vi.mock('../src/main/lib/parties/PartyOperations', async () => {
+  const { requests } = await import('../src/shared/Parties.model')
+  const { succeed } = await import('effect/Effect')
+  for (const method of Object.keys(requests)) {
+    mocks.operations[method] = vi.fn(() => succeed({ rows: [], next: null }))
+  }
+  return { partyOperations: mocks.operations }
+})
+
+import { PartyChosenPath } from '../src/main/lib/parties/PartyChosenPath'
+import { createMcpPartyTools, MCP_PARTY_CLIENT } from '../src/main/mcp/party-tools'
+import { PartyFailure, requests } from '../src/shared/Parties.model'
+import { PartyRpcs } from '../src/shared/Parties.rpc'
+
+const tools = createMcpPartyTools()
+const invoke = (name: string, input: unknown) => {
+  const tool = tools.find((entry) => entry.definition.name === name)
+  if (!tool) {
+    throw new Error(`Missing tool ${name}`)
+  }
+  return tool.execute(input, new AbortController().signal)
+}
+const digest = 'a'.repeat(64)
+const crop = { left: 0, top: 0, right: 100, bottom: 100 }
+const snapshot = { partyId: 'p', generation: 1, revision: 2 }
+const item = { partyId: 'p', itemId: 'i', version: 3 }
+
+/** A valid call for every Party tool, keyed by the RPC method it must reach. */
+const calls: Record<string, readonly [string, unknown]> = {
+  Status: ['get_party_status', {}],
+  Refresh: ['refresh_parties', {}],
+  Find: ['find_parties', { search: 'Rei', limit: 10 }],
+  Get: ['get_party', { partyId: 'p' }],
+  Create: ['create_party', { name: 'Rei', kind: 'person' }],
+  Profiles: ['list_party_profiles', { partyId: 'p' }],
+  ResolveAccounts: ['resolve_party_accounts', { urls: ['https://www.instagram.com/rei/'] }],
+  PreviewAccounts: [
+    'preview_party_accounts',
+    { partyId: 'p', action: 'link', urls: ['https://www.instagram.com/rei/'] }
+  ],
+  ApplyAccounts: ['apply_party_accounts', { token: 't' }],
+  Library: ['list_party_library', { partyId: 'p', kind: 'image' }],
+  Appearances: ['list_party_appearances', { partyId: 'p' }],
+  Mapped: ['list_party_mapped_posts', { partyId: 'p', missing: true }],
+  Sources: ['list_party_sources', { partyId: 'p' }],
+  Details: ['get_party_item_details', { partyId: 'p', itemId: 'i', section: 'sources' }],
+  OpenMedia: ['get_party_media', item],
+  ResolveSources: [
+    'resolve_party_sources',
+    { partyId: 'p', action: 'attach', rows: [{ id: 'o', version: 1 }] }
+  ],
+  Verify: ['verify_party_item', item],
+  Judge: [
+    'judge_party_appearance',
+    { ...item, targetId: 'q', verdict: 'appears', expected: 'unjudged', expectedVersion: 0 }
+  ],
+  SetReference: ['set_party_reference', { ...item, action: 'cover' }],
+  SetExcluded: ['set_party_item_excluded', { ...item, excluded: true }],
+  Exclusions: ['list_party_exclusions', { partyId: 'p' }],
+  Unavailable: ['list_party_unavailable', { partyId: 'p' }],
+  PreviewForget: ['preview_party_forget', item],
+  Forget: ['forget_party_item', { token: 't' }],
+  ListIgnores: ['list_party_ignores', {}],
+  ClearIgnore: ['clear_party_ignore', { id: 'x', revision: 1 }],
+  Recovery: ['run_party_recovery', { action: 'backup' }],
+  Collect: ['collect_party_account', { partyId: 'p', accountId: 'a', listings: ['posts'] }],
+  Collections: ['list_party_collections', { partyId: 'p' }],
+  CancelCollection: ['cancel_party_collection', { partyId: 'p', id: 'c' }],
+  SocialEvidence: ['list_party_social_evidence', { partyId: 'p', section: 'comments' }],
+  Curate: ['get_party_curation', { partyId: 'p' }],
+  PreviewCrop: ['preview_party_crop', { ...snapshot, itemId: 'i', crop }],
+  ExportGraph: ['export_party_graph', { destination: '/tmp/out/Parties.jsonld' }],
+  RecoverPost: ['recover_party_post', { partyId: 'p', mappedId: 'm' }],
+  MoveMedia: [
+    'move_party_media',
+    { partyId: 'p', scope: { accountId: 'a' }, directory: '/tmp/media' }
+  ],
+  SetPortrait: ['set_party_portrait', { partyId: 'p', source: 'remove' }]
+}
+
+beforeEach(() => {
+  for (const operation of Object.values(mocks.operations)) {
+    operation.mockClear()
+  }
+})
+
+describe('Party MCP parity', () => {
+  it('reaches every Parties RPC procedure through a tool', async () => {
+    expect(Object.keys(calls).sort()).toEqual(Object.keys(requests).sort())
+    expect([...PartyRpcs.requests.keys()].map((tag) => tag.replace('Parties.', '')).sort()).toEqual(
+      Object.keys(requests).sort()
+    )
+    for (const [method, [tool, input]] of Object.entries(calls)) {
+      await invoke(tool, input)
+      expect(mocks.operations[method], `${tool} -> ${method}`).toHaveBeenCalledTimes(1)
+      expect(mocks.operations[method].mock.calls[0][1]).toBe(MCP_PARTY_CLIENT)
+    }
+  })
+
+  it('publishes object input schemas whose references all resolve', () => {
+    for (const { definition } of tools) {
+      const schema = definition.inputSchema as Record<string, unknown>
+      expect(schema.type, definition.name).toBe('object')
+      const defs = (schema.$defs ?? {}) as Record<string, unknown>
+      const refs = JSON.stringify(schema).match(/"\$ref":"[^"]+"/g) ?? []
+      for (const ref of refs) {
+        const key = ref
+          .slice(8, -1)
+          .replace('#/$defs/', '')
+          .replaceAll('~1', '/')
+          .replaceAll('~0', '~')
+        expect(defs[key], `${definition.name} ${ref}`).toBeDefined()
+      }
+    }
+    expect(new Set(tools.map((tool) => tool.definition.name)).size).toBe(tools.length)
+  })
+
+  it('validates with the RPC schemas and rejects unknown keys before any call', async () => {
+    await expect(invoke('find_parties', { limit: 500 })).rejects.toThrow()
+    await expect(invoke('get_party', { partyId: 'p', extra: true })).rejects.toThrow()
+    await expect(invoke('export_party_graph', { destination: 'relative.jsonld' })).rejects.toThrow()
+    await expect(invoke('export_party_graph', { destination: '/tmp/graph.json' })).rejects.toThrow()
+    expect(mocks.operations.Find).not.toHaveBeenCalled()
+    expect(mocks.operations.Get).not.toHaveBeenCalled()
+    expect(mocks.operations.ExportGraph).not.toHaveBeenCalled()
+  })
+
+  it('generates idempotency keys and keeps supplied ones', async () => {
+    await invoke('create_party', { name: 'Rei', kind: 'person' })
+    await invoke('create_party', { name: 'Rei', kind: 'person', requestId: 'fixed' })
+    const [generated, supplied] = mocks.operations.Create.mock.calls.map(([input]) => input)
+    expect(generated.requestId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(supplied.requestId).toBe('fixed')
+  })
+
+  it('routes curation actions and replaces save dialogs with the destination', async () => {
+    mocks.operations.Curate.mockImplementation(() => Effect.map(PartyChosenPath, Option.getOrNull))
+    mocks.operations.ExportGraph.mockImplementation(() =>
+      Effect.map(PartyChosenPath, Option.getOrNull)
+    )
+    const edit = { previewDigest: null, edit: null, trigger: 'rei', use: 'portrait' }
+    await invoke('save_party_curation', { ...snapshot, draftVersion: 1, ...edit })
+    expect(mocks.operations.Curate.mock.calls[0][0]).toMatchObject({ action: 'save' })
+    expect(
+      await invoke('publish_party_curation', {
+        ...snapshot,
+        draftVersion: 1,
+        digest,
+        confirm: true,
+        destination: '/tmp/stills'
+      })
+    ).toBe('/tmp/stills')
+    expect(mocks.operations.Curate.mock.calls[1][0]).toMatchObject({ action: 'publish' })
+    expect(mocks.operations.Curate.mock.calls[1][0]).not.toHaveProperty('destination')
+    expect(await invoke('export_party_graph', { destination: '/tmp/a.jsonld' })).toBe(
+      '/tmp/a.jsonld'
+    )
+  })
+
+  it('replaces the folder and image dialogs with the chosen path', async () => {
+    mocks.operations.MoveMedia.mockImplementation(() =>
+      Effect.map(PartyChosenPath, Option.getOrNull)
+    )
+    mocks.operations.SetPortrait.mockImplementation(() =>
+      Effect.map(PartyChosenPath, Option.getOrNull)
+    )
+    const items = { items: [{ id: 'i', version: 2 }] }
+    expect(
+      await invoke('move_party_media', { partyId: 'p', scope: items, directory: '/tmp/m' })
+    ).toBe('/tmp/m')
+    expect(mocks.operations.MoveMedia.mock.calls[0][0]).toEqual({ partyId: 'p', scope: items })
+    expect(
+      await invoke('set_party_portrait', { partyId: 'p', source: 'file', path: '/tmp/me.png' })
+    ).toBe('/tmp/me.png')
+    expect(mocks.operations.SetPortrait.mock.calls[0][0]).toEqual({ partyId: 'p', action: 'file' })
+    expect(
+      await invoke('set_party_portrait', {
+        partyId: 'p',
+        source: 'library',
+        itemId: 'i',
+        version: 3
+      })
+    ).toBeNull()
+    expect(mocks.operations.SetPortrait.mock.calls[1][0]).toEqual({
+      partyId: 'p',
+      action: 'library',
+      itemId: 'i',
+      version: 3
+    })
+    for (const bad of [
+      { partyId: 'p', source: 'file' },
+      { partyId: 'p', source: 'file', path: 'me.png' },
+      { partyId: 'p', source: 'library', itemId: 'i' },
+      { partyId: 'p', source: 'remove', path: '/tmp/me.png' }
+    ]) {
+      await expect(invoke('set_party_portrait', bad), JSON.stringify(bad)).rejects.toThrow()
+    }
+    await expect(
+      invoke('move_party_media', { partyId: 'p', scope: { items: [] }, directory: '/tmp/m' })
+    ).rejects.toThrow()
+    expect(mocks.operations.SetPortrait).toHaveBeenCalledTimes(2)
+    expect(mocks.operations.MoveMedia).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports PartyFailure codes with a recovery hint', async () => {
+    mocks.operations.Find.mockImplementationOnce(() =>
+      Effect.fail(PartyFailure.make({ code: 'staleCursor' }))
+    )
+    await expect(invoke('find_parties', { cursor: 'old' })).rejects.toThrow(
+      /Party staleCursor: .*restart paging/
+    )
+  })
+
+  it('maps a linked account with the mapper the Desktop controls use', async () => {
+    const profiles = (url: string) =>
+      Effect.succeed({
+        rows: [{ url, accountId: 'a', site: 'x', account: 'rei', owner: null, state: 'claimed' }],
+        next: null
+      })
+    mocks.operations.Profiles.mockImplementation(() => profiles('https://vsco.co/rei'))
+    mocks.engine.getSocialProfile.mockReturnValue({ categories: { gallery: {} } })
+    expect(await invoke('map_party_account', { partyId: 'p', accountId: 'a' })).toMatchObject({
+      mapper: 'social',
+      started: true,
+      category: 'gallery'
+    })
+    expect(mocks.engine.mapSocialProfile).toHaveBeenCalledWith('https://vsco.co/rei', 'gallery')
+
+    mocks.operations.Profiles.mockImplementation(() => profiles('https://onlyfans.com/rei'))
+    expect(await invoke('map_party_account', { partyId: 'p', accountId: 'a' })).toMatchObject({
+      mapper: 'browser',
+      platform: 'onlyfans'
+    })
+    expect(mocks.engine.onlyFansProfileCommand).toHaveBeenCalledWith({
+      url: 'https://onlyfans.com/rei',
+      action: 'map',
+      category: 'media'
+    })
+
+    mocks.engine.inspectInstagramProfile.mockResolvedValue({})
+    mocks.operations.Profiles.mockImplementation(() => profiles('https://www.instagram.com/rei/'))
+    expect(
+      await invoke('map_party_account', { partyId: 'p', accountId: 'a', category: 'reels' })
+    ).toMatchObject({ mapper: 'instagram', categories: ['reels'] })
+    expect(mocks.engine.inspectInstagramProfile).toHaveBeenCalledWith(
+      'https://www.instagram.com/rei/',
+      ['reels']
+    )
+
+    await expect(invoke('map_party_account', { partyId: 'p', accountId: 'other' })).rejects.toThrow(
+      /not linked/
+    )
+  })
+})

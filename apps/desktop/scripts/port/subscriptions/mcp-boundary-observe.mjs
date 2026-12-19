@@ -36,6 +36,7 @@ export async function observe(mutation) {
     },
     './subscription-tools': { createMcpSubscriptionTools: () => tools },
     './social-tools': { createMcpSocialTools: () => [] },
+    './party-tools': { createMcpPartyTools: () => [] },
     './settings-tools': { createMcpSettingsTools: () => [] },
     './task-tools': { createMcpTaskTools: () => [] },
     './ai-tools': { createMcpAiTools: () => [] },

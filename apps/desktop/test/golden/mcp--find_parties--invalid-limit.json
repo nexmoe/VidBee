@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Expected a value between 1 and 100\n  at [\"limit\"]"
+      }
+    ],
+    "isError": true
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Expected vidbee/shared/Parties.model/PartyKind\n  at [\"kind\"]"
+      }
+    ],
+    "isError": true
+  }
+}

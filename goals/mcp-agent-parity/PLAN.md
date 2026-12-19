@@ -1,0 +1,53 @@
+---
+type: Plan
+title: Agent parity plan
+description: Census the Desktop surface, map Parties first, then the remaining domains, then guard parity in a test.
+---
+
+# Agent parity plan
+
+| # | Step | Status | Evidence |
+| --- | --- | --- | --- |
+| 1 | Census every renderer RPC group and legacy IPC service with current MCP coverage. | done | [Census](history/2026-12-16-census.md) |
+| 2 | Turn the census into one ledger row per user action, removing the RPC and legacy facade overlap. | todo | |
+| 3 | Share one Parties operation table between the renderer RPC layer and the MCP server. | done | [`PartyOperations.ts`](../../apps/desktop/src/main/lib/parties/PartyOperations.ts) |
+| 4 | Add Effect-Schema MCP tools so tool input reuses the RPC contract. | done | `defineMcpSchemaTool` in [`tool.ts`](../../apps/desktop/src/main/mcp/tool.ts) |
+| 5 | Expose all 37 Parties procedures and account mapping, with a chosen path for each of the four file dialogs. | done | [Parties map](history/2026-12-16-parties.md) |
+| 6 | Prove Parties parity and safeguards in a unit spec. | done | `apps/desktop/test/mcp-parties.spec.ts`, 8 tests |
+| 7 | Run the Parties journey against an isolated live instance over MCP. | done | [Live rehearsal](history/2026-12-16-live.md) |
+| 8 | Regenerate the `mcp--tools-list` golden and add Party goldens. | done | [Party goldens](history/2026-12-18-goldens.md) |
+| 9 | Decide how agents get map auto-download. Decided 2026-12-18: explicit download tools; the window loop stays window-only. | done | [Window-only](history/2026-12-16-parties.md#window-only) |
+| 10 | Map and implement Downloads, History and Files. | todo | |
+| 11 | Map and implement Transcript, Settings and BrowserCookies. | todo | |
+| 12 | Map and implement AI, account, ShareCapture and Thumbnail; record window-only exclusions. | todo | |
+| 13 | Decide event parity: MCP resource subscriptions or documented polling. | todo | |
+| 14 | Add an all-domain parity guard test over RPC procedures and IPC handlers. | todo | |
+
+## Current boundary
+
+Parties are mapped, implemented, rehearsed live in an isolated offline instance and covered by goldens. A networked map and live window refresh remain unproven.
+
+## Choices
+
+- Parties reuse their RPC schemas instead of duplicating them in Zod. Zod-based tools elsewhere stay until their domain is mapped.
+- MCP calls run as Party client `-1`. Renderer transport clients are non-negative, so agent cursors and preview tokens never collide with a window's.
+- `map_party_account` routes like the window's “open account controls” button. Saved social maps need a category when a profile has several. OnlyFans and Fansly use the dedicated browser. Everything else is an Instagram inspection, which returns admission instead of waiting for the map.
+- Dialog-driven actions take the path an agent names through `PartyChosenPath`: graph export, curation publish, media moves (a folder) and portraits (an image). The window still opens its dialog.
+- Map auto-download stays a window behaviour (Benjamin, 2026-12-18). Agents queue mapped posts with the explicit download tools.
+
+## Repository checks
+
+On 2026-12-16 `bun run check`, `bun run deps:check`, `bun run port:check` and `bun run packets:check` passed.
+
+The first aggregate `bun run test` stopped in `test:parties`. A `PartyIntegration.spec.mjs` scan-settling wait timed out under load; that spec then passed 14/14 twice alone. The second aggregate run passed every component up to `test:subscriptions`. That component failed because the `mcp-boundary` observer did not stub the new `party-tools` module, which then loaded Electron. After adding the stub, `bun run test:subscriptions` passed all 47 probes.
+
+On 2026-12-18, after rebasing onto main `1dde693a`, `bun run check`, `bun run deps:check`, `bun run port:check` and `bun run packets:check` passed. The aggregate `bun run test` passed on `dd68cbde`, which holds the Party tools and the chosen-path drivers.
+
+A later aggregate run hit a host load average near 100 from unrelated jobs. Specs that import none of this branch's files, among them `PartyRecovery`, `PartyStore` and `bootstrap-activation-i3a`, then exceeded their 5-second limits. Each rerun failed a different set of them. `bun run test:parties` alone failed only `PartyRecovery`, and the four Party specs that import changed files passed.
+
+Changes after `dd68cbde` touch only the golden harness, one tool description, goldens and docs. Every test that loads them passed:
+- the MCP specs and the golden harness tests: 10 files, 100 tests;
+- `normalize.test.mjs` under `node:test`: 5 of 5;
+- `test:subscriptions`: all 47 probes, exit 0.
+
+Golden results are in the [Party goldens](history/2026-12-18-goldens.md).

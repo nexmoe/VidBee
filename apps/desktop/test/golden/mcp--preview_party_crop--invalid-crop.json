@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Expected <filter>\n  at [\"crop\"]"
+      }
+    ],
+    "isError": true
+  }
+}

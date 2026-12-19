@@ -1265,6 +1265,7 @@
         "transcripts": "字幕与模型",
         "ai": "AI 对话与 Skill",
         "exports": "文档与分享图片",
+        "parties": "对象",
         "resources": "资源与模板",
         "prompts": "Skill"
       },

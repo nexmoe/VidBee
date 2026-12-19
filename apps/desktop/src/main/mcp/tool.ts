@@ -1,4 +1,5 @@
 import type { Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
+import * as S from 'effect/Schema'
 import { z } from 'zod'
 
 export interface DesktopMcpTool {
@@ -57,5 +58,68 @@ export function mcpPage<T>(items: T[], offset: number, limit: number) {
     items: items.slice(offset, offset + limit),
     total: items.length,
     nextOffset: offset + limit < items.length ? offset + limit : null
+  }
+}
+
+type JsonObject = Record<string, unknown>
+const isJsonObject = (value: unknown): value is JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * Compile an Effect Schema into a self-contained MCP input schema. MCP requires an object at the
+ * root, so a root reference is inlined; every other reference resolves through `$defs`.
+ */
+export function toMcpInputSchema(schema: S.Top): Tool['inputSchema'] {
+  const document = S.toJsonSchemaDocument(schema, { onExcessProperty: 'error' })
+  const definitions: JsonObject = { ...document.definitions }
+  let root: unknown = document.schema
+  for (let depth = 0; isJsonObject(root) && typeof root.$ref === 'string' && depth < 8; depth++) {
+    const key = root.$ref
+      .replace(/^#\/\$defs\//, '')
+      .replaceAll('~1', '/')
+      .replaceAll('~0', '~')
+    root = definitions[key]
+  }
+  if (!(isJsonObject(root) && root.type === 'object')) {
+    throw new Error('MCP tool input must be an object schema')
+  }
+  return {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    ...root,
+    type: 'object',
+    ...(Object.keys(definitions).length ? { $defs: definitions } : {})
+  }
+}
+
+/**
+ * Declare a tool whose input is an Effect Schema shared with the Desktop RPC contract, so the
+ * agent and the window validate exactly the same payload. Unknown keys are rejected.
+ */
+export function defineMcpSchemaTool<Input extends S.Codec<unknown, unknown, never, never>>(
+  name: string,
+  description: string,
+  schema: Input,
+  handler: (input: Input['Type'], signal: AbortSignal) => unknown | Promise<unknown>,
+  annotations: ToolAnnotations = {}
+): DesktopMcpTool {
+  const decode = S.decodeUnknownPromise(schema, { onExcessProperty: 'error' })
+  return {
+    definition: {
+      name,
+      description,
+      inputSchema: toMcpInputSchema(schema),
+      outputSchema: { type: 'object', properties: { result: {} }, required: ['result'] },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+        ...annotations
+      }
+    },
+    async execute(input, signal) {
+      signal.throwIfAborted()
+      return await handler(await decode(input ?? {}), signal)
+    }
   }
 }

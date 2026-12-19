@@ -3,8 +3,10 @@ import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } fro
 import { dirname, isAbsolute, join } from 'node:path'
 import * as Effect from 'effect/Effect'
 import * as HashSet from 'effect/HashSet'
+import * as Option from 'effect/Option'
 import { PartyFailure } from '../../../shared/Parties.model'
 import type * as M from '../../../shared/PartyCuration.model'
+import { PartyChosenPath } from '../parties/PartyChosenPath'
 import type { TrainingExport } from '../parties/PartyCuration.service'
 import { namedStamp } from '../parties/PartyFilesNode'
 import { failure, original, render, sha } from './PartyRendition.driver'
@@ -113,7 +115,9 @@ export function makePublisher(
       if (confirmation.digest !== dashboard.digest || dashboard.issues.length) {
         return yield* Effect.fail(invalid())
       }
-      const target = yield* attempt(destination)
+      // A caller-supplied path (MCP) replaces the save dialog.
+      const preset = yield* PartyChosenPath
+      const target = Option.isSome(preset) ? preset.value : yield* attempt(destination)
       if (!(target && isAbsolute(target))) {
         return yield* Effect.fail(PartyFailure.make({ code: 'cancelled' }))
       }

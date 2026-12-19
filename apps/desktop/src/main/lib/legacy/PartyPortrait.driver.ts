@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { promisify } from 'node:util'
 import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import { BrowserWindow, dialog, nativeImage, type OpenDialogOptions } from 'electron'
 import { PartyFailure, Portrait } from '../../../shared/Parties.model'
+import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
 
 const maxSourceBytes = 20n * 1024n * 1024n
@@ -16,7 +18,7 @@ const nativeExtensions = ['jpg', 'jpeg', 'png']
 const otherExtensions = ['webp', 'gif', 'avif', 'heic', 'heif', 'bmp', 'tif', 'tiff', 'jxl']
 const execute = promisify(execFile)
 
-const pick = Effect.tryPromise({
+const ask = Effect.tryPromise({
   try: async () => {
     const options: OpenDialogOptions = {
       properties: ['openFile'],
@@ -30,6 +32,11 @@ const pick = Effect.tryPromise({
   },
   catch: () => PartyFailure.make({ code: 'unavailable' })
 })
+
+// An agent names the image itself because it cannot answer the open dialog.
+const pick = Effect.flatMap(PartyChosenPath, (chosen) =>
+  Option.isSome(chosen) ? Effect.succeed<string | null>(chosen.value) : ask
+)
 
 async function convertImage(
   executable: string,

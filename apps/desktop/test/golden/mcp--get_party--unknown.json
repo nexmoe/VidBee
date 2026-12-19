@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Party missing: The party, account or item no longer exists."
+      }
+    ],
+    "isError": true
+  }
+}
