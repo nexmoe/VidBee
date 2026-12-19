@@ -17,7 +17,11 @@ import { makePartyFiles } from '../parties/PartyFiles.driver'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { getDesktopTaskQueueRef } from '../queue-ref'
 import { ytdlpManager } from '../ytdlp-manager'
-import { reconcileSavedDownloads, recoverSavedDownload } from './DownloadReconciliation.entry'
+import {
+  previewSavedDownload,
+  reconcileSavedDownloads,
+  recoverSavedDownload
+} from './DownloadReconciliation.entry'
 import { makePartyChanges } from './PartyChanges.driver'
 import { readCollection } from './PartyCollection.driver'
 import { makeCuration } from './PartyCuration.driver'
@@ -130,6 +134,11 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
       )
     },
     changes: makePartyChanges(userData),
+    previewDownload: (task, paths) =>
+      Effect.tryPromise({
+        try: (signal) => previewSavedDownload(task, paths, signal),
+        catch: () => PartyFailure.make({ code: 'unavailable' })
+      }),
     recoverDownload: (task, paths) =>
       Effect.tryPromise({
         try: async () => (await recoverSavedDownload(task, undefined, paths)) !== undefined,

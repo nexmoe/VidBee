@@ -21,6 +21,7 @@ import { Input } from '../components/ui/input'
 import { partyClient } from '../runtime/PartyClient.entry'
 import { PartyAccounts } from './parties/PartyAccounts'
 import { PartyCuration } from './parties/PartyCuration'
+import { PartyHealth } from './parties/PartyHealth'
 import {
   ForgetPartyItem,
   PartyDialog,
@@ -219,10 +220,13 @@ function Directory({
     <>
       <header className="party-row party-between party-directory-heading">
         <h1>{t('parties.title')}</h1>
-        <Button onClick={create}>
-          <Plus aria-hidden="true" />
-          {t('parties.create')}
-        </Button>
+        <div className="party-row">
+          <PartyHealth revision={index.revision} />
+          <Button onClick={create}>
+            <Plus aria-hidden="true" />
+            {t('parties.create')}
+          </Button>
+        </div>
       </header>
       <ProfileMapBatchStatus scope="directory" />
       {link && <p className="party-notice">{t('parties.chooseForLink', { url: link })}</p>}
@@ -633,6 +637,7 @@ function PartyDetail({
               </p>
             </div>
             <div className="party-row">
+              <PartyHealth name={data.name} partyId={partyId} revision={index.revision} />
               {data.kind === 'person' && (
                 <PartyCuration name={data.name} partyId={partyId} revision={index.revision} />
               )}

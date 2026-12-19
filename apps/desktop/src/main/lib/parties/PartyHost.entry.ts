@@ -6,6 +6,9 @@ import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { curate, curationSource, previewCuration } from "./PartyCuration.js";
+import { readHealth } from "./PartyHealth.js";
+import { makeHealthRecovery } from "./PartyHealthRecovery.js";
+import { healthScan } from "./PartyHealthScan.js";
 import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
 import { fail } from "./PartyStore.js";
@@ -46,6 +49,10 @@ export interface PartyDesktop {
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
   readonly observeReports: (listener: (report: MemberReport) => void) => () => void;
   readonly portraits?: Parameters<PartyServices["media"]["portrait"]>[1];
+  readonly previewDownload?: (
+    task: Readonly<Task>,
+    paths: ReadonlyArray<{ readonly path: string; readonly stamp: string | null }>
+  ) => Effect.Effect<"eligible" | "queued" | "failed" | "unavailable" | "replaced", PartyFailure>;
   readonly queue: PartyQueue & {
     readonly observe: (onComplete: () => void, onRemoved: (taskId: string) => void) => () => void;
   };
@@ -77,6 +84,9 @@ export interface PartyDesktop {
  */
 export const makePartyHost = (desktop: PartyDesktop) => {
   const { storage, files, userData } = desktop;
+  const healthRecovery = makeHealthRecovery(desktop);
+  const healthCommands = Semaphore.makeUnsafe(1);
+  let healthWorker: Fiber.Fiber<void, PartyFailure> | undefined;
   let services: PartyServices | undefined;
   let stopped = false;
   let queue: PartyQueue | undefined;
@@ -109,6 +119,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       });
       // Opening a store (including a restored backup) must never resume network access.
       yield* instance.collections.interrupted;
+      yield* healthScan(instance).pause;
       // Draft recovery must not prevent browsing the graph. Resume independently
       // rejects a draft from a different database or cleanup generation.
       if (desktop.curation !== undefined) yield* desktop.curation.reconcile(db).pipe(Effect.ignore);
@@ -157,6 +168,43 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         if (initial && scan === undefined) schedule();
         return yield* run(app);
       })
+    );
+  const interruptHealth = Effect.gen(function* () {
+    const active = healthWorker;
+    healthWorker = undefined;
+    if (active !== undefined) yield* Fiber.interrupt(active);
+  });
+  const pauseHealth = healthCommands.withPermit(
+    Effect.gen(function* () {
+      if (healthWorker === undefined) return;
+      yield* interruptHealth;
+      if (services !== undefined) yield* healthScan(services).pause;
+    })
+  );
+  const startHealth = (job: ReturnType<typeof healthScan>) => {
+    const worker = Effect.runFork(job.run);
+    healthWorker = worker;
+    worker.addObserver(() => {
+      if (healthWorker === worker) healthWorker = undefined;
+    });
+  };
+  const scanHealth = (input: Request<"ScanHealth">) =>
+    read((app) =>
+      healthCommands.withPermit(
+        Effect.gen(function* () {
+          if (stopped) return yield* fail("cancelled");
+          const job = healthScan(app);
+          if (input.action !== "resume") {
+            yield* interruptHealth;
+            if (input.action === "start") yield* job.pause;
+          }
+          const progress = yield* job.command(input);
+          if (progress.phase === "running" && healthWorker === undefined) {
+            startHealth(job);
+          }
+          return progress;
+        }).pipe(Effect.uninterruptible)
+      )
     );
   // One explicitly admitted listing at a time. Only storage work uses the gate.
   // The reader's scope owns the entire child process group, including on interruption.
@@ -273,6 +321,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         if (stopped) return yield* fail("cancelled");
         maintaining = true;
         return yield* cancelScan.pipe(
+          Effect.andThen(pauseHealth),
           Effect.andThen(body),
           Effect.ensuring(
             Effect.sync(() => {
@@ -289,6 +338,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       Effect.gen(function* () {
         if (action === "restore") {
           yield* stopReader;
+          healthRecovery.clear();
           services?.session.clear();
           services = undefined;
           yield* storage.restore(
@@ -298,6 +348,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         } else if (action === "backup") yield* storage.backup;
         else {
           yield* stopReader;
+          healthRecovery.clear();
           services?.session.clear();
           services = undefined;
           storage.close();
@@ -310,7 +361,10 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   const forget = (client: number, token: string) =>
     maintain(
       Effect.flatMap(acquire, (app) =>
-        app.recovery.forget(client, token).pipe(Effect.tap(() => desktop.curation?.reconcile(app.db) ?? Effect.void))
+        app.recovery.forget(client, token).pipe(
+          Effect.tap(() => Effect.sync(healthRecovery.clear)),
+          Effect.tap(() => desktop.curation?.reconcile(app.db) ?? Effect.void)
+        )
       )
     );
   const previewAccounts = (client: number, input: Request<"PreviewAccounts">) =>
@@ -424,9 +478,11 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     if (reconciliation !== undefined) yield* Fiber.interrupt(reconciliation);
     yield* cancelScan;
     yield* stopReader;
+    yield* pauseHealth.pipe(Effect.ignore);
     yield* files.close;
     yield* Effect.gen(function* () {
       if (services !== undefined) yield* services.collections.interrupted.pipe(Effect.ignore);
+      healthRecovery.clear();
       services?.session.clear();
       services = undefined;
       storage.close();
@@ -434,6 +490,13 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   });
   return {
     read,
+    health: (input: Request<"Health">) =>
+      read((app) => Effect.flatMap(healthScan(app).status, (scan) => readHealth(app, input, scan))),
+    scanHealth,
+    previewRecovery: (input: Request<"PreviewRecovery">, clientId: number) =>
+      read((app) => healthRecovery.preview(app, input, clientId)),
+    applyRecovery: (input: Request<"ApplyRecovery">, clientId: number) =>
+      read((app) => healthRecovery.apply(app, input, clientId)),
     reconciliationPaths,
     schedule,
     status,

@@ -14,6 +14,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyHealth.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyMapAccounts.tsx",
       "partition": "legacy",
       "capability": "parties",
@@ -7041,6 +7047,24 @@
     },
     {
       "file": "apps/desktop/src/main/lib/parties/PartyEvidence.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyHealth.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyHealthRecovery.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyHealthScan.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "test"]

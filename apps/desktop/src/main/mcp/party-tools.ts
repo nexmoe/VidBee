@@ -306,6 +306,29 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       read
     ),
     procedure(
+      'get_party_health',
+      'Health',
+      'Read mapped post counts by source, scan progress and a page of posts. Empty scope covers all parties. Filter rows and total by state without changing counts. Use offset and limit (default 50, maximum 100).',
+      read
+    ),
+    procedure(
+      'scan_party_health',
+      'ScanHealth',
+      'Start, pause or resume a local file check. Starting without filters checks all parties. Poll get_party_health for progress. Scans never queue downloads.'
+    ),
+    procedure(
+      'preview_party_recovery',
+      'PreviewRecovery',
+      'Preview downloads for confirmed missing files without queuing them. Empty scope covers all parties. Review eligible, queued and unavailable task counts. Failed retries are included in eligible. Use the token with apply_party_recovery only after confirmation.',
+      { readOnlyHint: true }
+    ),
+    procedure(
+      'apply_party_recovery',
+      'ApplyRecovery',
+      'Queue confirmed missing downloads with the one-use token from preview_party_recovery. Returns admitted, skipped and failed task counts.',
+      { openWorldHint: true }
+    ),
+    procedure(
       'list_party_sources',
       'Sources',
       `List source associations for a party's files, filtered by account and review state. ${paging}`,

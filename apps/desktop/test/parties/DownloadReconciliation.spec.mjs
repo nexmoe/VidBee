@@ -13,6 +13,7 @@ import {
   browserDownloadKey,
   instagramDownloadKey,
   makeDownloadReconciliation,
+  recoverySlot,
   restoreMissingDownload
 } from '../../src/main/lib/legacy/DownloadReconciliation.driver.ts'
 import { probePhysicalFile } from '../../src/main/lib/parties/PartyFilesNode.ts'
@@ -320,4 +321,22 @@ it('serializes duplicate recovery requests and follows later completed replaceme
   expect(queue.get('original')).toBe(original)
   expect(queue.get(id)).toBe(first)
   expect(queue.add).toHaveBeenCalledTimes(3)
+})
+
+it('reports active and failed recoveries without inserting duplicates', async () => {
+  const queue = makeQueue()
+  await queue.add({ id: 'receipt', input: { kind: 'video', url: 'https://example.org' } })
+  const task = queue.complete('receipt', '/fixture.mp4')
+  const recover = () => restoreMissingDownload(queue, task, async () => 'missing')
+  expect(recoverySlot(queue, task)).toBe('eligible')
+  const id = await recover()
+  expect(recoverySlot(queue, task)).toBe('queued')
+  expect(await recover()).toBeUndefined()
+  queue.get(id).status = 'failed'
+  expect(recoverySlot(queue, task)).toBe('failed')
+  expect(await recover()).toBe(id)
+  expect(queue.retryManual).toHaveBeenCalledTimes(1)
+  expect(queue.add).toHaveBeenCalledTimes(2)
+  queue.complete(id, '/fixture.mp4')
+  expect(recoverySlot(queue, task)).toBe('replaced')
 })

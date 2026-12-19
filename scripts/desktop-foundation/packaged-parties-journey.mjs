@@ -967,7 +967,7 @@ async function localizedJourney(u, observer, owned) {
     u.view("document.documentElement.lang === 'tr' && document.documentElement.classList.contains('dark')"))
   await rail(u, locale.partyAccounts.nav)
   await nameHeading(u, copy.title)
-  await tabTo('.party-directory-heading button')
+  await tabTo('.party-directory-heading button:has(svg.lucide-plus)')
   await u.key('Enter', 13)
   await u.first('input', dialog)
   await until('initial name field focus', () => u.view("document.activeElement.matches('.party-dialog input')"))
@@ -1021,7 +1021,12 @@ export async function runJourney(owned, variant, fixture, { soak = false, heaps 
     u = ui(await connect(target), owned.run)
     await u.first('[data-slot="sidebar-nav-group"]')
     const observer = await observe(run, owned)
-    if (['curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant)) {
+    if (variant === 'health' || variant === 'health-restart') {
+      const { healthJourney } = await import('./packaged-parties-health.mjs')
+      await healthJourney(u, observer, owned, {
+        readDb, until, queue, createParty, link, refresh, galleryNames, fill, party, rail, locale: l, variant
+      })
+    } else if (['curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant)) {
       const { curationJourney } = await import('./packaged-parties-curation.mjs')
       await curationJourney(u, observer, owned, { readDb, party, queue, until, locale: l, variant })
     } else if (variant === 'index') await indexJourney(u, run, observer, owned, fixture)

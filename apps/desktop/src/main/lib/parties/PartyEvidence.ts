@@ -431,12 +431,32 @@ export const makeEvidence = (db: Store) => {
         if ((yield* changed) !== before) yield* db.advance();
       })
     );
+  const probeState = (file: Location, state: "unavailable" | "changed" | null) =>
+    state === null
+      ? db.exec(
+          `DELETE FROM health_probe WHERE occurrence_id=? AND EXISTS(
+          SELECT 1 FROM occurrence WHERE id=? AND current=1 AND stamp=? AND path=?)`,
+          file.id,
+          file.id,
+          file.stamp,
+          file.path
+        )
+      : db.exec(
+          `INSERT INTO health_probe(occurrence_id,state)
+          SELECT id,? FROM occurrence WHERE id=? AND current=1 AND stamp=? AND path=?
+          ON CONFLICT(occurrence_id) DO UPDATE SET state=excluded.state WHERE state<>excluded.state`,
+          state,
+          file.id,
+          file.stamp,
+          file.path
+        );
   // An edit creates a new file version. Carry acquisition evidence but never a judgment or cover.
-  const replace = (old: Location, stamp: string | null, digest?: string) =>
+  const replace = (old: Location, stamp: string | null, digest?: string, changedBytes = false) =>
     db.write(
       Effect.gen(function* () {
         const row = yield* current(old.id);
-        if (row === undefined || row.stamp !== old.stamp) return;
+        if (row === undefined || row.stamp !== old.stamp || row.path !== old.path) return;
+        yield* probeState(row, changedBytes || (stamp !== null && stamp !== row.stamp) ? "changed" : null);
         if (stamp === row.stamp) {
           if (row.available === 0) {
             yield* db.exec("UPDATE occurrence SET available=1 WHERE id=?", row.id);
@@ -456,6 +476,7 @@ export const makeEvidence = (db: Store) => {
           return;
         }
         const next = yield* newOccurrence(row.path, stamp, row.saved, digest);
+        yield* probeState(next, "changed");
         yield* db.exec(
           `INSERT OR IGNORE INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
       SELECT lower(hex(randomblob(16))),?,observed_id,account_id,listing,post,member,task_id,reason,state
@@ -602,6 +623,7 @@ export const makeEvidence = (db: Store) => {
       LEFT JOIN promoted_member pm ON pm.task_id=b.task_id AND pm.occurrence_id=o.id
       WHERE m.id=? AND c.party_id=? AND (? IS NULL OR b.account_id=?)
         AND b.state IN ('supported','attached') AND o.available=0 AND o.current=1 AND b.task_id<>''
+        AND NOT EXISTS (SELECT 1 FROM health_probe WHERE occurrence_id=o.id)
         AND NOT EXISTS (SELECT 1 FROM quarantine WHERE item_id=o.item_id)
         AND NOT EXISTS (SELECT 1 FROM occurrence v WHERE v.item_id=o.item_id AND v.available=1)`,
       input.mappedId,
@@ -691,6 +713,7 @@ export const makeEvidence = (db: Store) => {
     pending,
     promoted,
     missingTasks,
+    probeState,
     reconciliationPaths,
     linkedFile,
     removeTask,

@@ -20,6 +20,10 @@ import { partyOperations as op } from "../lib/parties/PartyOperations.js";
 export const partyHandlers = PartyRpcs.toLayer(
   PartyRpcs.of({
     "Parties.Status": (input, { client }) => op.Status(input, client.id),
+    "Parties.Health": (input, { client }) => op.Health(input, client.id),
+    "Parties.ScanHealth": (input, { client }) => op.ScanHealth(input, client.id),
+    "Parties.PreviewRecovery": (input, { client }) => op.PreviewRecovery(input, client.id),
+    "Parties.ApplyRecovery": (input, { client }) => op.ApplyRecovery(input, client.id),
     "Parties.RecoverPost": (input, { client }) => op.RecoverPost(input, client.id),
     "Parties.MoveMedia": (input, { client }) => op.MoveMedia(input, client.id),
     "Parties.Refresh": (input, { client }) => op.Refresh(input, client.id),

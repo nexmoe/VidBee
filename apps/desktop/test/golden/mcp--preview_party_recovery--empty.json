@@ -1,0 +1,30 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "token": "<id:1>",
+              "eligible": 0,
+              "queued": 0,
+              "unavailable": 0,
+              "failed": 0
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "token": "<id:1>",
+        "eligible": 0,
+        "queued": 0,
+        "unavailable": 0,
+        "failed": 0
+      }
+    }
+  }
+}
