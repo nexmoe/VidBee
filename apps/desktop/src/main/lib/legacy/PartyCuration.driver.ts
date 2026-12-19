@@ -189,35 +189,6 @@ function draftStore(userData: string) {
   return { layer, reconcile }
 }
 
-function validCaption(text: string, trigger: string, bytes: number) {
-  // Conservative UTF-8 ceiling leaves space for the trainer's special tokens.
-  if (
-    !/^[a-zA-Z0-9_]{1,64}$/.test(trigger) ||
-    text.trim() !== text ||
-    /[\r\n\0]/.test(text) ||
-    Buffer.byteLength(text) > bytes
-  ) {
-    return false
-  }
-  return text.split(/[^a-zA-Z0-9_]+/).filter((word) => word === trigger).length === 1
-}
-
-function similar(a: M.Measurements, b: M.Measurements) {
-  if (a.sha256 === b.sha256) {
-    return true
-  }
-  if (Math.abs(a.light - b.light) > 28) {
-    return false
-  }
-  let differences = 0
-  for (let i = 0; i < 64; i++) {
-    if (a.hash[i] !== b.hash[i]) {
-      differences++
-    }
-  }
-  return differences <= 6
-}
-
 // Connected groups protect evaluation. Pairwise duplicate warnings remain separate.
 export function freeze(snapshot: Snapshot, draft: Draft): Selection {
   const { sources, partyId, generation, revision } = snapshot
@@ -274,7 +245,7 @@ export function freeze(snapshot: Snapshot, draft: Draft): Selection {
     }
     for (const j of measured) {
       const b = entries[j]
-      if (!a.metrics.some((x) => b.metrics.some((y) => similar(x, y)))) {
+      if (!a.metrics.some((x) => b.metrics.some((y) => M.similarStills(x, y)))) {
         continue
       }
       joinGroup(i, j)
@@ -285,7 +256,7 @@ export function freeze(snapshot: Snapshot, draft: Draft): Selection {
         b.assessment?.edit.decision === 'train' &&
         a.assessment.rendered &&
         b.assessment.rendered &&
-        similar(a.assessment.rendered, b.assessment.rendered)
+        M.similarStills(a.assessment.rendered, b.assessment.rendered)
       ) {
         block('duplicate')
       }
@@ -319,7 +290,10 @@ export function freeze(snapshot: Snapshot, draft: Draft): Selection {
       ) {
         block('subject')
       }
-      if (!(validCaption(e.h3, trigger, 4000) && validCaption(e.krea, trigger, 480))) {
+      if (
+        M.inspectCaption({ profile: 'h3', text: e.h3, trigger }).issue ||
+        M.inspectCaption({ profile: 'krea', text: e.krea, trigger }).issue
+      ) {
         block('caption')
       }
       selected.push(assessment)

@@ -15,7 +15,12 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
     'Parties.PreviewCrop': calls.preview
   })
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key, values) =>
+      key === 'curation.saveFailed' ? `${values.saved} → ${values.attempted}` : key
+  })
+}))
 
 const row = (itemId, reference, reserved) => ({
   source: {
@@ -132,6 +137,433 @@ it.live(
           digest: state.digest,
           confirm: true
         })
+      })
+    ),
+  20_000
+)
+
+const change = (field, value) => {
+  const prototype = Object.getPrototypeOf(field)
+  Object.getOwnPropertyDescriptor(prototype, 'value').set.call(field, value)
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+it.live(
+  'protects a failed exclusion, retries edits and only discards on explicit request',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const host = document.createElement('div')
+        document.body.append(host)
+        const root = createRoot(host)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            root.unmount()
+            host.remove()
+          })
+        )
+        const rendered = {
+          width: 1024,
+          height: 1024,
+          sha256: '1'.repeat(64),
+          detail: 8,
+          light: 120
+        }
+        const edit = {
+          itemId: 'A',
+          crop: wholeImage,
+          decision: 'train',
+          session: 'initial',
+          angle: 'front',
+          outfit: 'blue',
+          framing: 'portrait',
+          notes: '',
+          h3: 'abc photo',
+          krea: 'abc, photo'
+        }
+        const current = row('A', false, false)
+        const state = {
+          partyId: 'P',
+          draftVersion: 1,
+          revision: 1,
+          generation: 0,
+          rows: [{ ...current, assessment: { edit, rendered } }, row('B', false, false)],
+          issues: [],
+          trigger: 'abc',
+          use: 'test',
+          history: [],
+          confirmed: true,
+          digest: '2'.repeat(64)
+        }
+        calls.preview.mockResolvedValue({ image: 'data:image/png;base64,AA==', rendered })
+        calls.curate
+          .mockReset()
+          .mockResolvedValueOnce(state)
+          .mockRejectedValueOnce({ code: 'unavailable' })
+          .mockRejectedValueOnce({ code: 'invalid' })
+          .mockImplementationOnce(async (request) => ({
+            ...state,
+            draftVersion: 2,
+            issues: ['empty'],
+            rows: [{ ...current, assessment: { edit: request.edit, rendered } }, state.rows[1]]
+          }))
+          .mockRejectedValueOnce({ code: 'unavailable' })
+        const picker = () => document.querySelector('select[aria-label="parties.appearances"]')
+        const retry = () =>
+          [...document.querySelectorAll('button')].find((b) => b.textContent === 'parties.retry')
+        const captions = () => [...document.querySelectorAll('textarea')]
+        const right = () => document.querySelectorAll('input[type="number"]')[2]
+        const session = () =>
+          [...document.querySelectorAll('label')]
+            .find((label) => label.textContent === 'curation.session')
+            .querySelector('input')
+        root.render(createElement(PartyCuration, { partyId: 'P', name: 'Fixture', revision: 1 }))
+        yield* until(() => expect(button('title')).toBeDefined())
+        button('title').click()
+        yield* until(() => expect(button('train')?.disabled).toBe(false))
+        expect(button('export').disabled).toBe(false)
+        button('skip').click()
+        yield* until(() => expect(retry()).toBeDefined())
+        expect(retry().closest('[role="alert"]').textContent).toContain(
+          'curation.train → curation.skip'
+        )
+        expect(picker().disabled).toBe(true)
+        expect(button('export').closest('fieldset').disabled).toBe(true)
+        retry().click()
+        yield* until(() => expect(document.body.textContent).toContain('parties.error_invalid'))
+        expect(calls.curate.mock.calls[2]).toEqual(calls.curate.mock.calls[1])
+        expect(picker().disabled).toBe(true)
+        change(right(), '50')
+        change(session(), 'second')
+        change(captions()[0], 'abc new')
+        change(captions()[1], 'abc, new')
+        yield* until(() => expect(button('train').disabled).toBe(false))
+        retry().click()
+        yield* until(() => expect(picker().disabled).toBe(false))
+        expect(picker().options[0].textContent).toContain('curation.skip')
+        expect(retry()).toBeUndefined()
+        expect(calls.curate).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            action: 'save',
+            edit: {
+              ...edit,
+              decision: 'skip',
+              session: 'second',
+              crop: { ...wholeImage, right: 50 },
+              h3: 'abc new',
+              krea: 'abc, new'
+            }
+          })
+        )
+        yield* until(() => expect(button('review').disabled).toBe(false))
+        change(captions()[0], 'unsaved')
+        yield* until(() => expect(button('preflight').disabled).toBe(true))
+        button('review').click()
+        yield* until(() => expect(retry()).toBeDefined())
+        expect(captions()[0].value).toBe('unsaved')
+        button('discard').click()
+        yield* until(() => expect(captions()[0].value).toBe('abc new'))
+        expect(picker().disabled).toBe(false)
+        expect(retry()).toBeUndefined()
+        expect(calls.curate).toHaveBeenCalledTimes(5)
+      })
+    ),
+  20_000
+)
+
+it.live(
+  'checks whole originals on demand, flags both matches and ignores cancelled or stale scans',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const host = document.createElement('div')
+        document.body.append(host)
+        const root = createRoot(host)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            root.unmount()
+            host.remove()
+          })
+        )
+        const state = {
+          partyId: 'P',
+          generation: 0,
+          revision: 1,
+          draftVersion: 0,
+          rows: ['A', 'B', 'C', 'D', 'E', 'F'].map((id) => row(id, false, false)),
+          trigger: '',
+          use: '',
+          issues: ['empty'],
+          history: [],
+          confirmed: false
+        }
+        const base = { width: 512, height: 512, light: 30, detail: 3, hash: '0'.repeat(64) }
+        const preview = ({ itemId }) => ({
+          image: 'data:image/png;base64,AA==',
+          rendered: {
+            ...base,
+            sha256: itemId.repeat(64),
+            ...{
+              B: { light: 58, hash: '1'.repeat(6) + '0'.repeat(58) },
+              C: { width: 511, light: 226, detail: 2 },
+              E: { light: 29, hash: '1'.repeat(64) },
+              F: { light: 225, hash: '01'.repeat(32) }
+            }[itemId]
+          }
+        })
+        calls.curate.mockReset().mockResolvedValue(state)
+        calls.preview.mockReset().mockImplementation(async (request) => preview(request))
+        root.render(createElement(PartyCuration, { partyId: 'P', name: 'Fixture', revision: 1 }))
+        yield* until(() => expect(button('title')).toBeDefined())
+        button('title').click()
+        yield* until(() => expect(document.querySelector('img[alt="A.png"]')).toBeTruthy())
+        expect(calls.preview).toHaveBeenCalledTimes(1)
+        const picker = document.querySelector('select[aria-label="parties.appearances"]')
+        const before = picker.textContent
+        const panel = document.querySelector('section[aria-label="curation.preflight"]')
+        calls.preview.mockClear().mockImplementation(async (request) => {
+          if (request.itemId === 'D') {
+            throw new Error('offline')
+          }
+          return preview(request)
+        })
+        button('preflight').click()
+        yield* until(() => expect(panel.querySelectorAll('li')).toHaveLength(5))
+        expect(calls.preview.mock.calls.map(([r]) => r)).toEqual(
+          state.rows.map(({ source }) => ({
+            partyId: 'P',
+            generation: 0,
+            revision: 1,
+            itemId: source.itemId,
+            crop: wholeImage
+          }))
+        )
+        const findings = [...panel.querySelectorAll('li')].map((li) => li.textContent)
+        expect(findings[0]).toBe('A.pngcuration.duplicate · B.png')
+        expect(findings[1]).toBe('B.pngcuration.duplicate · A.png')
+        for (const key of ['small', 'bright', 'soft']) {
+          expect(findings[2]).toContain(`curation.${key}`)
+        }
+        expect(findings[3]).toContain('curation.unreadable')
+        expect(findings[4]).toContain('curation.dim')
+        expect(picker.textContent).toBe(before)
+        expect(picker.value).toBe('A')
+        panel.querySelectorAll('li button')[1].click()
+        yield* until(() => expect(document.querySelector('img[alt="B.png"]')).toBeTruthy())
+        expect(picker.value).toBe('B')
+        expect(picker.textContent).toBe(before)
+        const pending = Promise.withResolvers()
+        calls.preview.mockClear().mockReturnValueOnce(pending.promise)
+        button('preflight').click()
+        yield* until(() => expect(panel.textContent).toContain('parties.cancel'))
+        panel.querySelector('button').click()
+        yield* until(() => expect(button('preflight')).toBeDefined())
+        pending.resolve(preview({ itemId: 'A' }))
+        calls.preview.mockRejectedValueOnce({ code: 'changed' })
+        button('preflight').click()
+        yield* until(() => expect(panel.textContent).toContain('parties.error_changed'))
+        expect(calls.preview).toHaveBeenCalledTimes(2)
+        expect(panel.querySelector('li')).toBeNull()
+        expect(calls.curate.mock.calls).toEqual([[{ partyId: 'P', action: 'resume' }]])
+      })
+    ),
+  20_000
+)
+
+it.live(
+  'links only saved unreserved reviews and recalculates gaps after manual approval',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const host = document.createElement('div')
+        document.body.append(host)
+        const root = createRoot(host)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            root.unmount()
+            host.remove()
+          })
+        )
+        const rendered = {
+          width: 1024,
+          height: 1024,
+          light: 120,
+          detail: 10,
+          sha256: '1'.repeat(64)
+        }
+        const saved = (itemId, decision, angle, session, reserved = false) => ({
+          ...row(itemId, false, reserved),
+          assessment: {
+            rendered,
+            edit: {
+              itemId,
+              decision,
+              angle,
+              session,
+              crop: wholeImage,
+              framing: 'portrait',
+              outfit: 'blue',
+              notes: '',
+              h3: 'abc portrait',
+              krea: 'abc, portrait'
+            }
+          }
+        })
+        const state = {
+          partyId: 'P',
+          generation: 0,
+          revision: 1,
+          draftVersion: 1,
+          rows: [
+            saved('A', 'train', 'front', ' Studio '),
+            saved('B', 'train', 'quarter', 'STUDIO'),
+            saved('F', 'train', 'front', 'outside'),
+            saved('G', 'review', 'profile', 'outside'),
+            saved('H', 'review', 'front', 'park'),
+            saved('I', 'review', 'front', 'studio'),
+            saved('J', 'review', 'front', ''),
+            saved('K', 'review', 'profile', 'park', true),
+            saved('L', 'skip', 'profile', 'park'),
+            saved('M', 'evaluate', 'profile', 'other', true),
+            row('N', false, false)
+          ],
+          trigger: 'abc',
+          use: 'test',
+          history: [],
+          issues: [],
+          confirmed: false
+        }
+        const prior = structuredClone(state)
+        calls.curate
+          .mockReset()
+          .mockResolvedValueOnce(state)
+          .mockImplementationOnce(async ({ edit }) => ({
+            ...state,
+            draftVersion: 2,
+            rows: state.rows.map((r) =>
+              r.source.itemId === edit.itemId ? { ...r, assessment: { edit, rendered } } : r
+            )
+          }))
+        calls.preview
+          .mockReset()
+          .mockResolvedValue({ image: 'data:image/png;base64,AA==', rendered })
+        root.render(createElement(PartyCuration, { partyId: 'P', name: 'Fixture', revision: 1 }))
+        yield* until(() => expect(button('title')).toBeDefined())
+        button('title').click()
+        const panel = () => document.querySelector('section[aria-label="curation.gaps"]')
+        yield* until(() => expect(panel()?.textContent).toContain('studio (2/3)'))
+        expect(panel().textContent).toContain('curation.missingView · curation.profile')
+        const links = () => [...panel().querySelectorAll('button')]
+        expect(links().map((b) => b.textContent)).toEqual(['G.png', 'G.png', 'H.png'])
+        links()[2].click()
+        yield* until(() => expect(document.querySelector('img[alt="H.png"]')).toBeTruthy())
+        links()[0].click()
+        yield* until(() => expect(document.querySelector('img[alt="G.png"]')).toBeTruthy())
+        expect(state).toEqual(prior)
+        expect(calls.curate.mock.calls).toEqual([[{ partyId: 'P', action: 'resume' }]])
+        change(document.querySelector('textarea'), 'abc updated')
+        yield* until(() => expect(links().every((b) => b.disabled)).toBe(true))
+        button('train').click()
+        yield* until(() => expect(panel()).toBeNull())
+        expect(calls.curate).toHaveBeenCalledTimes(2)
+        expect(calls.curate.mock.calls[1][0].edit).toMatchObject({
+          decision: 'train',
+          itemId: 'G',
+          h3: 'abc updated'
+        })
+      })
+    ),
+  20_000
+)
+
+it.live(
+  'audits saved captions per trainer and opens a finding without changing the selection',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const host = document.createElement('div')
+        document.body.append(host)
+        const root = createRoot(host)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            root.unmount()
+            host.remove()
+          })
+        )
+        const rendered = {
+          width: 1024,
+          height: 1024,
+          light: 120,
+          detail: 10,
+          sha256: '1'.repeat(64)
+        }
+        const saved = (itemId, h3, krea, decision = 'train') => ({
+          ...row(itemId, false, false),
+          assessment: {
+            rendered,
+            edit: {
+              itemId,
+              decision,
+              h3,
+              krea,
+              crop: wholeImage,
+              angle: 'front',
+              session: itemId,
+              framing: 'portrait',
+              outfit: 'blue',
+              notes: ''
+            }
+          }
+        })
+        const state = {
+          partyId: 'P',
+          generation: 0,
+          revision: 1,
+          draftVersion: 1,
+          rows: [
+            saved('A', 'abc Portrait', 'abc,'),
+            saved('B', 'abc  portrait', 'abc, studio'),
+            saved('F', 'abc, studio', 'abc, snow'),
+            saved('G', 'abc, studio', 'abc, snow', 'review'),
+            saved('H', '', '', 'skip'),
+            saved('J', 'abc, studio', 'abc, snow', 'evaluate')
+          ],
+          trigger: 'abc',
+          use: 'test',
+          history: [],
+          issues: [],
+          confirmed: true
+        }
+        const before = structuredClone(state)
+        calls.curate.mockReset().mockResolvedValue(state)
+        calls.preview
+          .mockReset()
+          .mockResolvedValue({ image: 'data:image/png;base64,AA==', rendered })
+        root.render(createElement(PartyCuration, { partyId: 'P', name: 'Fixture', revision: 1 }))
+        yield* until(() => expect(button('title')).toBeDefined())
+        button('title').click()
+        const panel = () => document.querySelector('section[aria-label="curation.captionAudit"]')
+        yield* until(() => expect(panel()?.querySelectorAll('li')).toHaveLength(3))
+        const entries = [...panel().querySelectorAll('li')]
+        expect(entries.map((e) => e.querySelector('button').textContent)).toEqual([
+          'A.png · MiniMax H3 Image',
+          'B.png · MiniMax H3 Image',
+          'A.png · Krea 2 Raw'
+        ])
+        expect(entries[0].textContent).toContain('curation.captionRepeated')
+        expect(entries[2].textContent).toContain('curation.descriptionMissing')
+        expect(button('export').disabled).toBe(false)
+        entries[1].querySelector('button').click()
+        yield* until(() => expect(document.querySelector('textarea').value).toBe('abc  portrait'))
+        change(document.querySelector('textarea'), 'incorrect trigger')
+        yield* until(() =>
+          expect(document.querySelector('textarea').closest('label').textContent).toContain(
+            'curation.triggerCount'
+          )
+        )
+        expect(entries.every((e) => e.querySelector('button').disabled)).toBe(true)
+        expect(state).toEqual(before)
+        expect(calls.curate.mock.calls).toEqual([[{ partyId: 'P', action: 'resume' }]])
       })
     ),
   20_000
