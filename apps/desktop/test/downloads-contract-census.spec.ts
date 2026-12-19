@@ -1225,8 +1225,8 @@ const mappingQueueRendererSites = [
   { procedure: "Downloads.InspectInstagramProfile", site: anchor(batchSite, 45, "invoke") },
   { procedure: "Downloads.MapSocialProfile", site: anchor(batchSite, 74, "invoke") },
   { procedure: "Downloads.GetSocialProfile", site: anchor(batchSite, 81, "invoke") },
-  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(batchSite, 155, "invoke") },
-  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(batchSite, 184, "invoke") },
+  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(batchSite, 156, "invoke") },
+  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(batchSite, 186, "invoke") },
 
   { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 537, "invoke") },
   // 2026-12-06 (feat/map-autodownload): a finished map queues its downloads through existing
