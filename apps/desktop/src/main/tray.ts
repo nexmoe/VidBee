@@ -3,7 +3,12 @@ import { app, BrowserWindow, nativeImage, Tray } from 'electron'
 import windowsTrayIcon from '../../build/icon.ico?asset'
 import appIcon from '../../resources/icon.png?asset'
 import trayIcon from '../../resources/tray-icon.png?asset'
-import { getTrayContextMenu, refreshAppIconMenus, showAndFocusWindow } from './lib/app-icon-menu'
+import {
+  bindTrayMenuApplier,
+  getTrayContextMenu,
+  refreshAppIconMenus,
+  showAndFocusWindow
+} from './lib/app-icon-menu'
 import { isAppWindow } from './lib/share-capture-window'
 
 let tray: Tray | null = null
@@ -52,6 +57,12 @@ export function createTray(): void {
   tray = new Tray(trayIconImage)
 
   tray.setToolTip('VidBee')
+  // Plasma reads the StatusNotifierItem menu. right-click and popUpContextMenu are macOS and Windows.
+  if (process.platform === 'linux') {
+    bindTrayMenuApplier((menu) => {
+      tray?.setContextMenu(menu)
+    })
+  }
   refreshAppIconMenus()
   // Ignore the synthesized double-click so every single click shows the window.
   if (process.platform === 'darwin') {
@@ -80,6 +91,7 @@ export function createTray(): void {
  * Destroy tray icon
  */
 export function destroyTray(): void {
+  bindTrayMenuApplier(null)
   if (tray) {
     tray.destroy()
     tray = null

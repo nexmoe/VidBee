@@ -40,6 +40,7 @@ const FALLBACK_COPY: AppIconMenuCopy = {
 
 let menuState: AppIconMenuState = EMPTY_APP_ICON_MENU_STATE
 let trayContextMenu: Menu | null = null
+let applyTrayMenu: ((menu: Menu) => void) | null = null
 
 /**
  * Read localized dock/tray labels from the loaded locale, triggering a lazy refresh if needed.
@@ -161,8 +162,16 @@ const buildPlaybackMenuTemplate = (
 ]
 
 /**
+ * Publish each rebuilt tray menu. Linux calls this with tray.setContextMenu.
+ * macOS and Windows leave it unset: setContextMenu opens the menu on a macOS left click,
+ * and on Windows it can open the menu twice beside popUpContextMenu.
+ */
+export function bindTrayMenuApplier(applier: ((menu: Menu) => void) | null): void {
+  applyTrayMenu = applier
+}
+
+/**
  * Return the latest tray menu so a right-click can open it without stealing the left click.
- * setContextMenu makes macOS open that menu on every click, including a single left click.
  */
 export function getTrayContextMenu(): Menu | null {
   return trayContextMenu
@@ -203,6 +212,7 @@ export function refreshAppIconMenus(): void {
       label: copy.quit
     }
   ])
+  applyTrayMenu?.(trayContextMenu)
 }
 
 /**
