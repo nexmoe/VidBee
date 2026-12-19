@@ -1,0 +1,58 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "counts": {
+                "present": 0,
+                "missing": 0,
+                "partial": 0,
+                "never": 0,
+                "unavailable": 0,
+                "unknown": 0,
+                "changed": 0
+              },
+              "sources": [],
+              "rows": [],
+              "total": 0,
+              "scan": {
+                "phase": "idle",
+                "checked": 0,
+                "total": 0,
+                "updatedAt": 0,
+                "scope": {}
+              }
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "counts": {
+          "present": 0,
+          "missing": 0,
+          "partial": 0,
+          "never": 0,
+          "unavailable": 0,
+          "unknown": 0,
+          "changed": 0
+        },
+        "sources": [],
+        "rows": [],
+        "total": 0,
+        "scan": {
+          "phase": "idle",
+          "checked": 0,
+          "total": 0,
+          "updatedAt": 0,
+          "scope": {}
+        }
+      }
+    }
+  }
+}

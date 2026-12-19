@@ -9,6 +9,7 @@ import {
   fifthSchema,
   fourthSchema,
   initialSchema,
+  ninthSchema,
   rebuildAccounts,
   rebuildDirty,
   rebuildMapped,
@@ -168,7 +169,8 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 5 ? fifthSchema : []),
         ...(current < 6 ? sixthSchema : []),
         ...(current < 7 ? seventhSchema : []),
-        ...eighthSchema,
+        ...(current < 8 ? eighthSchema : []),
+        ...ninthSchema,
       ];
       yield* write(
         Effect.gen(function* () {

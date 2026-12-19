@@ -769,3 +769,101 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.party-dialog.party-health {
+  inline-size: min(70rem, calc(100% - 1.5rem));
+  max-inline-size: none;
+  max-block-size: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  grid-template-columns: minmax(0, 1fr);
+}
+.party-health [data-slot="dialog-title"] {
+  padding-inline-end: 2rem;
+}
+.party-health-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.party-health-panel button {
+  white-space: normal;
+  max-inline-size: 100%;
+  block-size: auto;
+  min-block-size: 2.1rem;
+}
+.party-health-progress {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  font-size: 0.8rem;
+}
+.party-health-progress progress {
+  inline-size: 100%;
+  block-size: 0.4rem;
+  accent-color: var(--party-good);
+}
+.party-health-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+  gap: 0.4rem;
+}
+.party-health-filters button {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--party-line);
+  border-radius: 0.5rem;
+  text-align: start;
+  color: var(--party-dim);
+  cursor: pointer;
+  font-size: 0.77rem;
+}
+.party-health-filters strong {
+  display: block;
+  font-size: 1.15rem;
+  color: var(--party-ink);
+}
+.party-health-filters button:hover,
+.party-health-filters button[aria-pressed="true"] {
+  background: var(--party-raised);
+  color: var(--party-ink);
+}
+.party-health-filters button[aria-pressed="true"] {
+  border-color: currentColor;
+}
+.party-health-panel summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding-block: 0.4rem;
+}
+.party-health-sources {
+  max-block-size: 16rem;
+  overflow-y: auto;
+  padding-inline: 0.35rem;
+}
+.party-health-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding-block: 0.85rem;
+  border-block-start: 1px solid var(--party-line);
+}
+.party-health-row details {
+  grid-column: 1 / -1;
+}
+.party-health-row details li {
+  padding: 0.35rem 0.65rem;
+  background: var(--party-raised);
+}
+@media (max-width: 48rem) {
+  .party-health-row {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  .party-health-row details {
+    inline-size: 100%;
+  }
+}

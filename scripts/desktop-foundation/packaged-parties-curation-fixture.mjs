@@ -11,7 +11,7 @@ const extras = Array.from({ length: 200 }, (_, i) => 'X' + String(i).padStart(3,
 export const candidates = ['A', 'C', 'F', 'G', ...extras]
 
 // A PNG comment changes the file identity without changing the pixels.
-function copyWithComment(png, comment) {
+export function copyWithComment(png, comment) {
   assert.equal(png.subarray(-8, -4).toString(), 'IEND')
   const data = Buffer.from('tEXtComment\0' + comment)
   const chunk = Buffer.alloc(8 + data.length)
@@ -69,7 +69,7 @@ export async function createCurationSeed(work, main, encode) {
   try {
     db.exec('PRAGMA foreign_keys=ON; BEGIN')
     for (const statements of [schema.initialSchema, schema.secondSchema, schema.thirdSchema,
-      schema.fourthSchema, schema.fifthSchema, schema.sixthSchema, schema.seventhSchema, schema.eighthSchema]) {
+      schema.fourthSchema, schema.fifthSchema, schema.sixthSchema, schema.seventhSchema, schema.eighthSchema, schema.ninthSchema]) {
       for (const ddl of statements) db.exec(ddl)
     }
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, schema.schemaVersion)

@@ -58,6 +58,10 @@ const calls: Record<string, readonly [string, unknown]> = {
   Library: ['list_party_library', { partyId: 'p', kind: 'image' }],
   Appearances: ['list_party_appearances', { partyId: 'p' }],
   Mapped: ['list_party_mapped_posts', { partyId: 'p', missing: true }],
+  Health: ['get_party_health', { state: 'partial', offset: 10, limit: 100 }],
+  ScanHealth: ['scan_party_health', { action: 'start', partyId: 'p' }],
+  PreviewRecovery: ['preview_party_recovery', { mappedId: 'm' }],
+  ApplyRecovery: ['apply_party_recovery', { token: 't' }],
   Sources: ['list_party_sources', { partyId: 'p' }],
   Details: ['get_party_item_details', { partyId: 'p', itemId: 'i', section: 'sources' }],
   OpenMedia: ['get_party_media', item],
@@ -139,6 +143,47 @@ describe('Party MCP parity', () => {
     expect(mocks.operations.Find).not.toHaveBeenCalled()
     expect(mocks.operations.Get).not.toHaveBeenCalled()
     expect(mocks.operations.ExportGraph).not.toHaveBeenCalled()
+  })
+
+  it('keeps health reads and scans separate from recovery', async () => {
+    await invoke('get_party_health', {})
+    for (const action of ['start', 'pause', 'resume']) {
+      await invoke('scan_party_health', { action, partyId: 'p' })
+      expect(mocks.operations.ScanHealth).toHaveBeenLastCalledWith(
+        { action, partyId: 'p' },
+        MCP_PARTY_CLIENT
+      )
+    }
+    await expect(invoke('get_party_health', { limit: 101 })).rejects.toThrow()
+    await expect(invoke('scan_party_health', { action: 'apply' })).rejects.toThrow()
+    expect(mocks.operations.Health).toHaveBeenCalledTimes(1)
+    expect(mocks.operations.ScanHealth).toHaveBeenCalledTimes(3)
+    expect(mocks.operations.PreviewRecovery).not.toHaveBeenCalled()
+    expect(mocks.operations.ApplyRecovery).not.toHaveBeenCalled()
+  })
+
+  it('previews the selected scope and requires a separate token-only recovery call', async () => {
+    const scope = { partyId: 'p', accountId: 'a', listing: 'posts', mappedId: 'm', itemId: 'i' }
+    const preview = { token: 'preview', eligible: 2, queued: 1, unavailable: 0, failed: 1 }
+    mocks.operations.PreviewRecovery.mockReturnValueOnce(Effect.succeed(preview))
+    expect(await invoke('preview_party_recovery', scope)).toEqual(preview)
+    expect(mocks.operations.PreviewRecovery).toHaveBeenCalledWith(scope, MCP_PARTY_CLIENT)
+    await expect(invoke('apply_party_recovery', scope)).rejects.toThrow()
+    await expect(
+      invoke('apply_party_recovery', { ...scope, token: preview.token })
+    ).rejects.toThrow()
+    expect(mocks.operations.ApplyRecovery).not.toHaveBeenCalled()
+    const result = { admitted: 1, skipped: 1, failed: 0 }
+    mocks.operations.ApplyRecovery.mockReturnValueOnce(Effect.succeed(result))
+    const input = { token: preview.token }
+    expect(await invoke('apply_party_recovery', input)).toEqual(result)
+    expect(mocks.operations.ApplyRecovery).toHaveBeenCalledWith(input, MCP_PARTY_CLIENT)
+    mocks.operations.ApplyRecovery.mockReturnValueOnce(
+      Effect.fail(PartyFailure.make({ code: 'stalePreview' }))
+    )
+    await expect(invoke('apply_party_recovery', input)).rejects.toThrow(
+      /run the preview tool again/
+    )
   })
 
   it('generates idempotency keys and keeps supplied ones', async () => {

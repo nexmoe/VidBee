@@ -2623,6 +2623,281 @@
         }
       },
       {
+        "name": "get_party_health",
+        "description": "Read mapped post counts by source, scan progress and a page of posts. Empty scope covers all parties. Filter rows and total by state without changing counts. Use offset and limit (default 50, maximum 100).",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "listing": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+            },
+            "mappedId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "offset": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "state": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1HealthState"
+            }
+          },
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Search": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Search",
+              "description": "A bounded label or search string for the party directory."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            },
+            "vidbee/shared/Parties.model/HealthState": {
+              "type": "string",
+              "enum": [
+                "present",
+                "missing",
+                "partial",
+                "never",
+                "unavailable",
+                "unknown",
+                "changed"
+              ],
+              "title": "HealthState",
+              "description": "Best available evidence for a mapped post."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "scan_party_health",
+        "description": "Start, pause or resume a local file check. Starting without filters checks all parties. Poll get_party_health for progress. Scans never queue downloads.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "listing": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+            },
+            "mappedId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "action": {
+              "type": "string",
+              "enum": ["start", "pause", "resume"]
+            }
+          },
+          "required": ["action"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Search": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Search",
+              "description": "A bounded label or search string for the party directory."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "preview_party_recovery",
+        "description": "Preview downloads for confirmed missing files without queuing them. Empty scope covers all parties. Review eligible, queued and unavailable task counts. Failed retries are included in eligible. Use the token with apply_party_recovery only after confirmation.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "listing": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+            },
+            "mappedId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "additionalProperties": false,
+          "title": "HealthScope",
+          "description": "Intersect the supplied library filters, with an empty selection covering all Parties.",
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Search": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Search",
+              "description": "A bounded label or search string for the party directory."
+            },
+            "vidbee/shared/Parties.model/HealthScope": {
+              "type": "object",
+              "properties": {
+                "partyId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "accountId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "listing": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+                },
+                "mappedId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                },
+                "itemId": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                }
+              },
+              "additionalProperties": false,
+              "title": "HealthScope",
+              "description": "Intersect the supplied library filters, with an empty selection covering all Parties."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "apply_party_recovery",
+        "description": "Queue confirmed missing downloads with the one-use token from preview_party_recovery. Returns admitted, skipped and failed task counts.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "token": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "required": ["token"],
+          "additionalProperties": false,
+          "title": "ActionToken",
+          "description": "A single preview token scoped to the requesting document.",
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/ActionToken": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                }
+              },
+              "required": ["token"],
+              "additionalProperties": false,
+              "title": "ActionToken",
+              "description": "A single preview token scoped to the requesting document."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
         "name": "list_party_sources",
         "description": "List source associations for a party's files, filtered by account and review state. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
         "inputSchema": {

@@ -1,6 +1,7 @@
 // Usage: node packaged-parties.mjs --build <linux-unpacked> --manifest <candidate.json>
 //                                  --sha256 <app.asar hash> --scratch <lane scratch>
 // Fixture-only: node packaged-parties.mjs --fixture-only --scratch <lane scratch>
+// Add --health for isolated file loss, scan, restart and recovery admission.
 // Add --curation for the two-launch synthetic still review and native export.
 // Add --pilot to exercise isolated folder intake, review, restart and reporting.
 // Add --measure for the 100,000-item rendering fixture. --measure --soak
@@ -36,7 +37,7 @@ const ownNamespaces = async (pid) =>
 async function runWorker() {
   const owned = await verifyWorker({ run: option('--run'), identity: option('--identity') })
   const variant = option('--journey')
-  assert(['index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
+  assert(['health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
   const root = path.join(path.dirname(owned.run), variant === 'negative' ? 'negative' : 'main')
   const fixture = JSON.parse(await fs.readFile(path.join(root, 'fixture.json'), 'utf8'))
   assert.equal(fixture.root, root)
@@ -87,6 +88,11 @@ async function runParent() {
   const main = await createFixture(work, 'main', encode)
   const curation = args.includes('--curation')
   const pilot = args.includes('--pilot')
+  const health = args.includes('--health')
+  if (health) assert(!curation && !pilot && !['--measure', '--social', '--localized'].some(flag => args.includes(flag)))
+  const healthSeed = health
+    ? await (await import('./packaged-parties-health.mjs')).createHealthSeed(work, main)
+    : undefined
   if (curation || pilot) {
     assert(!(curation && pilot) && !['--measure', '--social', '--localized'].some(flag => args.includes(flag)))
   }
@@ -143,7 +149,9 @@ async function runParent() {
   assert(!args.includes('--soak') || args.includes('--measure'), 'Use --soak with --measure')
   assert(!args.includes('--heaps') || args.includes('--soak'), 'Use --heaps with --measure --soak')
   await io.writeFile(path.join(work, 'synthetic-gallery'), offlineGallery, {mode:0o700})
-  const journeys = pilot
+  const journeys = health
+    ? [['health', main, healthSeed], ['health-restart', main, '']]
+    : pilot
     ? [['pilot', main, ''], ['pilot-restart', main, '']]
     : curation
     ? [['curation', main, reviewSeed], ['curation-restart', main, '']]
@@ -161,7 +169,7 @@ async function runParent() {
     for (const [variant, fixture, seed] of journeys) {
       await verify()
       const run = path.join(work, variant === 'negative' ? 'incomplete' : variant)
-      const prior = variant === 'pilot' ? pilotDirectory :
+      const prior = variant === 'health-restart' ? 'health' : variant === 'pilot' ? pilotDirectory :
         variant === 'pilot-restart' ? 'pilot' : variant === 'curation-restart' ? 'curation' : null
       const setup = path.join(work, `${variant}-setup.sh`)
       await io.writeFile(setup, `mount -o remount,bind,ro "$(readlink -f /etc/resolv.conf)"
@@ -172,6 +180,7 @@ ${prior ? `# Move the closed profile within this private mount. Copying would si
 test -d ../${prior}/userdata && test ! -L ../${prior}/userdata || exit 1
 rmdir userdata
 mv -T ../${prior}/userdata userdata` : ''}
+${health ? 'export GALLERY_DL_PATH=/usr/bin/false' : ''}
 ${variant === 'social' ? 'export GALLERY_DL_PATH=' + quote(path.join(work, 'synthetic-gallery')) : ''}
 ${variant === 'measure' ? quote(process.execPath) + ' ' + quote(path.join(checkout, 'scripts/desktop-foundation/packaged-parties-measure.mjs')) + ' --synthetic --schema-current' : ''}
 Xvfb -displayfd 1 -screen 0 2400x1080x24 -nolisten tcp > display-number 2> display.log &

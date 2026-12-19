@@ -109,3 +109,23 @@ TikTok collections, including media/date/post filters. Other gallery-dl URLs use
 raw downloader flags and runtime settings are never accepted by these social
 tools. Download destinations must be absolute paths. A client connected before an
 upgrade may need to reconnect to refresh its tool inventory.
+
+## Party library health and missing downloads
+
+Use `get_party_health` to read mapped post counts, source breakdowns and scan
+progress. Combine `partyId`, `accountId`, `listing`, `mappedId` and `itemId` to
+narrow the scope. Omitting all five covers the entire library. The `state`
+filter affects the rows and total only. Page with `offset` and `limit` (default
+50, maximum 100).
+
+To check local files, call `scan_party_health` with `action` set to `start`,
+`pause` or `resume`. Poll `get_party_health` for progress. Scanning leaves the
+download queue unchanged.
+
+Call `preview_party_recovery` with the intended scope before queuing any
+downloads. Review the task counts with the user. The eligible count includes
+previously failed recoveries that can be retried. After confirmation, pass
+only the returned `token` to `apply_party_recovery`. The token is single-use.
+If it expires, preview again and confirm the new selection. Check the returned
+admitted, skipped and failed counts. The separate `run_party_recovery` tool
+handles library backups and restores.

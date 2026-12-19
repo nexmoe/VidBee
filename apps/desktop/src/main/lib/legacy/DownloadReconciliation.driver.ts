@@ -164,6 +164,22 @@ const replacementId = (task: Readonly<Task>): string =>
     .update(JSON.stringify([task.id, task.createdAt, task.enteredStatusAt]))
     .digest('hex')}`
 
+/** Inspect the same deterministic slot as restoreMissingDownload without reserving it. */
+export const recoverySlot = (queue: Pick<TaskQueueAPI, 'get'>, task: Readonly<Task>) => {
+  const id = replacementId(task)
+  if (MutableHashSet.has(pendingRestorations, id)) {
+    return 'queued'
+  }
+  const existing = queue.get(id)
+  if (!existing || existing.status === 'cancelled') {
+    return 'eligible'
+  }
+  if (existing.status === 'completed') {
+    return 'replaced'
+  }
+  return existing.status === 'failed' ? 'failed' : 'queued'
+}
+
 /** Follow completed replacements so a later deletion can recover again without erasing an earlier completion. */
 export const restoreMissingDownload = async (
   queue: Pick<TaskQueueAPI, 'get' | 'add' | 'retryManual'>,

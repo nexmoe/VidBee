@@ -108,7 +108,7 @@ beforeAll(async () => {
   workerSource = result.outputFiles[0].text
 })
 
-const fixture = Effect.fnUntraced(function* (reader, portraits, recoverDownload) {
+const fixture = Effect.fnUntraced(function* (reader, portraits, recoverDownload, previewDownload) {
   const root = mkdtempSync(join(tmpdir(), 'vidbee-party-integration-'))
   yield* Effect.addFinalizer(() =>
     fromPromise(async () => {
@@ -134,6 +134,7 @@ const fixture = Effect.fnUntraced(function* (reader, portraits, recoverDownload)
       storage: makePartyStorage(root),
       portraits,
       recoverDownload,
+      previewDownload,
       ...(reader && {
         collection: {
           read: reader,
@@ -1281,4 +1282,57 @@ it.effect('recovers a deleted saved post only for its owning party without mappi
       })
     })
   )
+)
+
+it.effect(
+  'previews a partial gallery and rechecks the approved receipt on single-use recovery',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const recover = vi.fn(() => Effect.succeed(true))
+        let slot = 'eligible'
+        const f = yield* fixture(undefined, undefined, recover, () => Effect.succeed(slot))
+        const { a, b, task } = instagramFixture(f)
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const { id: partyId } = await create(call)
+          f.complete(task)
+          f.report(task, [a, b])
+          await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]), { timeout: 5000 })
+          await refresh(call)
+          await link(call, partyId, [instagram])
+          rmSync(b)
+          await refresh(call)
+          const report = await call('Health', { partyId, state: 'partial' })
+          const row = report.rows.find((post) => post.post === 'StageSet')
+          expect(row).toMatchObject({ saved: 1, missing: 1 })
+          const scope = { partyId, mappedId: row.mappedId, itemId: row.members[0].itemId }
+          const { token, eligible } = await call('PreviewRecovery', scope)
+          expect(eligible).toBe(1)
+          expect(recover).not.toHaveBeenCalled()
+          slot = 'queued'
+          expect(await call('PreviewRecovery', {})).toMatchObject({ eligible: 0, queued: 1 })
+          expect(await call('ApplyRecovery', { token })).toEqual({
+            admitted: 0,
+            skipped: 1,
+            failed: 0
+          })
+          await expect(call('ApplyRecovery', { token })).rejects.toMatchObject(
+            failure('stalePreview')
+          )
+          slot = 'failed'
+          const retry = await call('PreviewRecovery', scope)
+          expect(retry).toMatchObject({ eligible: 1, failed: 1 })
+          expect(await call('ApplyRecovery', { token: retry.token })).toEqual({
+            admitted: 1,
+            skipped: 0,
+            failed: 0
+          })
+          expect(recover).toHaveBeenCalledTimes(1)
+          expect(recover.mock.calls[0][0]).toEqual(task)
+        })
+      })
+    )
 )

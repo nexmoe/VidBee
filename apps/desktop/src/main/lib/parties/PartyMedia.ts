@@ -80,18 +80,32 @@ export const makeMedia = ({
   readonly files: PartyFiles;
   readonly liveTask: (id: string, path: string) => boolean;
 }) => {
-  const reconcile = Effect.fnUntraced(function* (file: Location) {
+  // A manual check never hashes or imports replacement bytes. Background
+  // reconciliation owns that work and uses the same volume-aware observation.
+  const checkHealth = Effect.fnUntraced(function* (file: Location) {
     const current = yield* probePartyLocation({ files, file });
+    if (current.state === "unavailable") yield* evidence.probeState(file, "unavailable");
+    else if (current.state === "missing") yield* evidence.replace(file, null);
+    else if (current.state === "present") {
+      if (current.stamp !== file.stamp) yield* evidence.probeState(file, "changed");
+      else if (file.available === 1) yield* evidence.probeState(file, null);
+      else yield* evidence.replace(file, file.stamp);
+    }
+    return current;
+  });
+  const reconcile = Effect.fnUntraced(function* (file: Location) {
+    const current = yield* checkHealth(file);
     if (current.state === "unavailable") return yield* fail("unavailable");
-    const stamp = current.state === "present" ? current.stamp : null;
-    if (stamp === file.stamp && file.available === 1) return true;
-    if (stamp !== null && stamp !== file.stamp && (yield* evidence.hasIgnores) === 1) {
-      yield* evidence.replace(file, null);
+    if (current.state !== "present") return false;
+    const stamp = current.stamp;
+    if (stamp === file.stamp) return true;
+    if ((yield* evidence.hasIgnores) === 1) {
+      yield* evidence.replace(file, null, undefined, true);
       if ((yield* evidence.linkedFile(file.id)) === 0) return false;
       const digest = yield* files.verify(file.path, stamp, false);
       if ((yield* files.inspect(file.path)) === stamp) yield* evidence.replace(file, stamp, digest);
     } else yield* evidence.replace(file, stamp);
-    return stamp === file.stamp;
+    return false;
   });
   const verifyLocation = Effect.fnUntraced(function* (file: Location, priority: boolean) {
     const digest = yield* files.verify(file.path, file.stamp, priority);
@@ -120,11 +134,13 @@ export const makeMedia = ({
         after = file;
         const probeResult = yield* probePartyLocation({ files, file });
         if (probeResult.state === "unavailable") {
+          yield* evidence.probeState(file, "unavailable");
           unavailable = true;
           continue;
         }
         const stamp = probeResult.state === "present" ? probeResult.stamp : null;
         if (stamp === file.stamp) {
+          yield* evidence.probeState(file, null);
           const current = yield* evidence.current(file.id);
           if (current?.itemId !== input.itemId || current.available !== 1) return yield* fail("changed");
           yield* library.eligible(input);
@@ -293,7 +309,7 @@ export const makeMedia = ({
       })
     );
   });
-  return { reconcile, verifyLocation, open, portrait, verify, judge, reference, exclude };
+  return { checkHealth, reconcile, verifyLocation, open, portrait, verify, judge, reference, exclude };
 };
 /**
  * Media resolution, verification, appearance judgments, reference choices and local exclusions.

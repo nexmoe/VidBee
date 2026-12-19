@@ -7,6 +7,7 @@ import { getDesktopTaskQueueRef, peekDesktopTaskQueueRef } from '../queue-ref'
 import {
   downloadReconciliation,
   type IndexedPath,
+  recoverySlot,
   restoreMissingDownload
 } from './DownloadReconciliation.driver'
 
@@ -32,6 +33,20 @@ export const reconcileSavedDownloads = Effect.promise((signal) =>
 export const savedDownloadIsMissing = (key: string): boolean => {
   const queue = peekDesktopTaskQueueRef()
   return queue !== null && downloadReconciliation.isMissing(queue, key)
+}
+
+export const previewSavedDownload = async (
+  task: Readonly<Task>,
+  paths: readonly IndexedPath[],
+  signal: AbortSignal
+): Promise<'eligible' | 'queued' | 'failed' | 'unavailable' | 'replaced'> => {
+  const slot = recoverySlot(getDesktopTaskQueueRef(), task)
+  if (slot === 'queued' || slot === 'replaced') {
+    return slot
+  }
+  const state = await downloadReconciliation.inspect(task, localDownloads(), undefined, paths)
+  signal.throwIfAborted()
+  return state === 'missing' ? slot : 'unavailable'
 }
 
 export const recoverSavedDownload = (

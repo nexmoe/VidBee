@@ -96,9 +96,12 @@ export const makeRecovery = ({
     while (copies.length > 0) {
       for (const copy of copies) {
         const result = yield* probePartyLocation({ files, file: copy });
-        if (result.state === "unavailable") return yield* fail("unavailable");
+        if (result.state === "unavailable") {
+          yield* evidence.probeState(copy, "unavailable");
+          return yield* fail("unavailable");
+        }
         if (result.state !== "present" || result.stamp !== copy.stamp) {
-          yield* evidence.replace(copy, null);
+          yield* evidence.replace(copy, null, undefined, result.state === "present");
           return yield* fail("stalePreview");
         }
       }
@@ -111,6 +114,11 @@ export const makeRecovery = ({
         // Clearing the last fingerprint must never unhide a pre-forget
         // provisional version. Publication releases it only after verification.
         yield* db.exec("INSERT OR IGNORE INTO quarantine SELECT id FROM content WHERE sha IS NULL");
+        // A global scan cursor may itself be an occurrence of the forgotten item.
+        yield* db.exec(
+          "DELETE FROM health_scan WHERE cursor IN (SELECT id FROM occurrence WHERE item_id=?)",
+          input.itemId
+        );
         yield* evidence.forgetContent(input.itemId);
         yield* db.exec("DELETE FROM discovery");
       })

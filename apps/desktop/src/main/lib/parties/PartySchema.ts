@@ -13,7 +13,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 8;
+export const schemaVersion = 9;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -572,6 +572,35 @@ export const eighthSchema: ReadonlyArray<string> = [
   `CREATE TRIGGER map_member_UPDATE AFTER UPDATE OF listed ON mapped_member WHEN OLD.listed<>NEW.listed BEGIN
     INSERT INTO dirty_map VALUES(NEW.mapped_id) ON CONFLICT DO NOTHING; END`,
   "PRAGMA user_version=8",
+];
+
+/**
+ * Persist the local scan cursor and only those probe outcomes that availability cannot express.
+ *
+ * **Example** (Check the terminal version of migration 9)
+ *
+ * ```ts
+ * import { ninthSchema } from "./PartySchema.js"
+ * export const advancesVersion = ninthSchema.at(-1) === "PRAGMA user_version=9"
+ * ```
+ *
+ * @category migrations
+ * @since 0.0.0
+ */
+export const ninthSchema: ReadonlyArray<string> = [
+  `CREATE TABLE health_probe(
+    occurrence_id TEXT PRIMARY KEY REFERENCES occurrence(id) ON DELETE CASCADE,
+    state TEXT NOT NULL CHECK(state IN ('unavailable','changed'))
+  ) STRICT`,
+  `CREATE TABLE health_scan(
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), scope TEXT NOT NULL CHECK(json_valid(scope)),
+    phase TEXT NOT NULL CHECK(phase IN ('running','paused','complete','failed')),
+    checked INTEGER NOT NULL, total INTEGER NOT NULL, updated INTEGER NOT NULL, cursor TEXT NOT NULL
+  ) STRICT`,
+  `CREATE TRIGGER health_forget AFTER DELETE ON content BEGIN
+    DELETE FROM health_scan WHERE json_extract(scope,'$.itemId')=OLD.id;
+  END`,
+  "PRAGMA user_version=9",
 ];
 
 /**

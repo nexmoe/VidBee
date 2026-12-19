@@ -3,6 +3,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 // Party reads, including previews that issue a token without changing the library.
 export const PARTY_READ_TOOLS = [
   'get_party_status',
+  'get_party_health',
+  'preview_party_recovery',
   'find_parties',
   'get_party',
   'list_party_profiles',
@@ -63,6 +65,14 @@ export async function runPartyCases({ mcp, call }) {
   await call('default', 'get_party_status')
   await call('invalid-extra-property', 'get_party_status', { unexpected: true })
   await call('empty', 'find_parties')
+  const emptyScope = { partyId: 'golden-unknown' }
+  await call('empty', 'get_party_health', emptyScope)
+  const recovery = await call('empty', 'preview_party_recovery', emptyScope)
+  if (typeof recovery?.token !== 'string' || recovery.eligible !== 0) {
+    throw new Error('Expected an empty recovery preview for the synthetic scope')
+  }
+  await call('empty', 'apply_party_recovery', { token: recovery.token })
+  await call('replay', 'apply_party_recovery', { token: recovery.token })
   await call('invalid-limit', 'find_parties', { limit: 500 })
 
   const create = { name: 'Golden Party', kind: 'person', requestId: 'golden-party' }

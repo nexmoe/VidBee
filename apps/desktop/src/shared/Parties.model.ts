@@ -1165,6 +1165,235 @@ export const SocialRecord = S.Struct({
  */
 export type SocialRecord = typeof SocialRecord.Type;
 
+const healthScope = {
+  ...optionalParty,
+  accountId: S.optionalKey(Id),
+  listing: S.optionalKey(Search),
+  mappedId: S.optionalKey(Id),
+  itemId: S.optionalKey(Id),
+};
+const source = {
+  partyId: S.String,
+  party: S.String,
+  accountId: S.String,
+  account: S.String,
+  site: S.String,
+  listing: S.String,
+};
+
+/**
+ * Intersect the supplied library filters, with an empty selection covering all Parties.
+ *
+ * **Example** (Check a response field)
+ * ```ts
+ * import { HealthScope } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isHealthScope = S.is(HealthScope)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const HealthScope = S.Struct(healthScope).pipe(
+  $I.annoteSchema("HealthScope", {
+    description: "Intersect the supplied library filters, with an empty selection covering all Parties.",
+  })
+);
+/**
+ * Intersect the supplied library filters, with an empty selection covering all Parties.
+ * @category models
+ * @since 0.0.0
+ */
+export type HealthScope = typeof HealthScope.Type;
+
+/**
+ * Best available evidence for a mapped post.
+ *
+ * **Example** (Check a response field)
+ * ```ts
+ * import { HealthState } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isHealthState = S.is(HealthState)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const HealthState = LiteralKit([
+  "present",
+  "missing",
+  "partial",
+  "never",
+  "unavailable",
+  "unknown",
+  "changed",
+]).pipe($I.annoteSchema("HealthState", { description: "Best available evidence for a mapped post." }));
+/**
+ * Best available evidence for a mapped post.
+ * @category models
+ * @since 0.0.0
+ */
+export type HealthState = typeof HealthState.Type;
+
+/**
+ * Mapped posts grouped by evidence state.
+ *
+ * **Example** (Check a response field)
+ * ```ts
+ * import { HealthCounts } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isHealthCounts = S.is(HealthCounts)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const HealthCounts = S.Struct({
+  present: Count,
+  missing: Count,
+  partial: Count,
+  never: Count,
+  unavailable: Count,
+  unknown: Count,
+  changed: Count,
+}).pipe($I.annoteSchema("HealthCounts", { description: "Mapped posts grouped by evidence state." }));
+/**
+ * Mapped posts grouped by evidence state.
+ * @category models
+ * @since 0.0.0
+ */
+export type HealthCounts = typeof HealthCounts.Type;
+
+/**
+ * Progress and scope of the latest filesystem check.
+ *
+ * **Example** (Check a response field)
+ * ```ts
+ * import { HealthScan } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isHealthScan = S.is(HealthScan)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const HealthScan = S.Struct({
+  phase: LiteralKit(["idle", "running", "paused", "complete", "failed"]),
+  checked: Count,
+  total: Count,
+  updatedAt: Count,
+  scope: HealthScope,
+}).pipe($I.annoteSchema("HealthScan", { description: "Progress and scope of the latest filesystem check." }));
+/**
+ * Progress and scope of the latest filesystem check.
+ * @category models
+ * @since 0.0.0
+ */
+export type HealthScan = typeof HealthScan.Type;
+
+/**
+ * Coverage of a mapped post and its missing members.
+ *
+ * **Example** (Check a response field)
+ * ```ts
+ * import { HealthRow } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isHealthRow = S.is(HealthRow)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const HealthRow = S.Struct({
+  ...source,
+  mappedId: Id,
+  post: S.String,
+  state: HealthState,
+  expected: S.NullOr(Count),
+  saved: Count,
+  missing: Count,
+  members: S.Array(S.Struct({ itemId: Id, name: S.String })),
+}).pipe($I.annoteSchema("HealthRow", { description: "Coverage of a mapped post and its missing members." }));
+/**
+ * Coverage of a mapped post and its missing members.
+ * @category models
+ * @since 0.0.0
+ */
+export type HealthRow = typeof HealthRow.Type;
+
+/**
+ * Coverage totals, source breakdown and a page of mapped posts.
+ *
+ * **Example** (Check a response field)
+ * ```ts
+ * import { HealthReport } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isHealthReport = S.is(HealthReport)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const HealthReport = S.Struct({
+  counts: HealthCounts,
+  sources: S.Array(S.Struct({ ...source, counts: HealthCounts })),
+  rows: S.Array(HealthRow),
+  total: Count,
+  scan: HealthScan,
+}).pipe(
+  $I.annoteSchema("HealthReport", { description: "Coverage totals, source breakdown and a page of mapped posts." })
+);
+/**
+ * Coverage totals, source breakdown and a page of mapped posts.
+ * @category models
+ * @since 0.0.0
+ */
+export type HealthReport = typeof HealthReport.Type;
+
+/**
+ * One-use approval token and counts of saved download tasks.
+ *
+ * **Example** (Check a response field)
+ * ```ts
+ * import { HealthPreview } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isHealthPreview = S.is(HealthPreview)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const HealthPreview = S.Struct({
+  token: Id,
+  eligible: Count,
+  queued: Count,
+  unavailable: Count,
+  failed: Count,
+}).pipe(
+  $I.annoteSchema("HealthPreview", { description: "One-use approval token and counts of saved download tasks." })
+);
+/**
+ * One-use approval token and counts of saved download tasks.
+ * @category models
+ * @since 0.0.0
+ */
+export type HealthPreview = typeof HealthPreview.Type;
+
+/**
+ * Queue admissions after rechecking a confirmed selection.
+ *
+ * **Example** (Check a response field)
+ * ```ts
+ * import { HealthResult } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isHealthResult = S.is(HealthResult)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const HealthResult = S.Struct({ admitted: Count, skipped: Count, failed: Count }).pipe(
+  $I.annoteSchema("HealthResult", { description: "Queue admissions after rechecking a confirmed selection." })
+);
+/**
+ * Queue admissions after rechecking a confirmed selection.
+ * @category models
+ * @since 0.0.0
+ */
+export type HealthResult = typeof HealthResult.Type;
+
 /**
  * Payload codecs for the Parties procedures, keyed by their short method names. Each codec validates the shape used by its RPC.
  *
@@ -1195,6 +1424,15 @@ export type SocialRecord = typeof SocialRecord.Type;
  */
 export const requests = {
   Status: S.Struct(optionalParty),
+  Health: S.Struct({
+    ...healthScope,
+    offset: S.optionalKey(Count),
+    limit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 100 }))),
+    state: S.optionalKey(HealthState),
+  }),
+  ScanHealth: S.Struct({ ...healthScope, action: LiteralKit(["start", "pause", "resume"]) }),
+  PreviewRecovery: HealthScope,
+  ApplyRecovery: ActionToken,
   RecoverPost: S.Struct({ ...party, mappedId: Id, accountId: S.optionalKey(Id) }),
   MoveMedia: S.Struct({
     ...party,
