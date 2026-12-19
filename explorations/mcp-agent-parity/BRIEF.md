@@ -16,7 +16,7 @@ Parties first, complete, in one change. The remaining domains follow one at a ti
 
 ## Sketch
 
-Tools call the same operation code the renderer RPC handlers call and validate with the same Effect Schemas. Two-step previews, revision guards and idempotency keys carry over unchanged. A native dialog becomes an explicit path argument. Polled state, such as Parties `Status`, stays the event channel until MCP notifications are decided.
+Tools call the same operation code the renderer RPC handlers call and validate with the same Effect Schemas. Two-step previews, revision guards and idempotency keys carry over unchanged. A native dialog becomes an explicit path argument. Agents poll current state and [replay recent events](decisions/2026-12-19-event-replay.md) by cursor. A gap must be visible to the caller.
 
 ## Rabbit holes
 

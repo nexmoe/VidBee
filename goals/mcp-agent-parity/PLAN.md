@@ -17,11 +17,12 @@ description: Census the Desktop surface, map Parties first, then the remaining d
 | 7 | Run the Parties journey against an isolated live instance over MCP. | done | [Live rehearsal](history/2026-12-16-live.md) |
 | 8 | Regenerate the `mcp--tools-list` golden and add Party goldens. | done | [Party goldens](history/2026-12-18-goldens.md) |
 | 9 | Decide how agents get map auto-download. Decided 2026-12-18: explicit download tools; the window loop stays window-only. | done | [Window-only](history/2026-12-16-parties.md#window-only) |
-| 10 | Map and implement Downloads, History and Files. | todo | |
+| 10 | Map and implement Downloads, History and Files. | doing | [64 procedures and mapping jobs](history/2026-12-19-downloads.md) |
 | 11 | Map and implement Transcript, Settings and BrowserCookies. | todo | |
 | 12 | Map and implement AI, account, ShareCapture and Thumbnail; record window-only exclusions. | todo | |
-| 13 | Decide event parity: MCP resource subscriptions or documented polling. | todo | |
+| 13 | Decide how agents receive Desktop events. | done | [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md) |
 | 14 | Add an all-domain parity guard test over RPC procedures and IPC handlers. | todo | |
+| 15 | Implement bounded event replay over stateless MCP. Map event sources, document recovery reads and test cursor continuity, overflow and restart. | todo | [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md) |
 
 ## Current boundary
 

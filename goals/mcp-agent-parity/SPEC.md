@@ -37,9 +37,12 @@ Map every command, query, configuration change and event the Desktop window offe
 - [x] **Parties safeguards.** The same spec rejects invalid and unknown input before any call and returns actionable failure codes. It also proves that destinations replace dialogs and that account mapping uses the window's mapper choice.
 - [x] **Parties live proof.** An isolated packaged or dev instance answers `tools/list` with the Party tools. It also completes create party, then preview and apply an account link, map that account, and read the mapped posts. The run happens in a disposable profile and is recorded in the [live rehearsal](history/2026-12-16-live.md).
 - [ ] **Remaining domains mapped.** Each remaining census row has a ledger like the [Parties map](history/2026-12-16-parties.md) and either tools or recorded window-only reasons.
+- [ ] **Event replay.** Planned proof with `bunx --bun vitest run apps/desktop/test/mcp-event-replay.spec.ts` covers cursor continuity, independent readers and gap recovery. Keep the existing stateless HTTP transport. An agent can retrieve a transient event between polls and resume from its cursor without duplicates. Independent readers do not consume each other’s events. A stale cursor after eviction or restart reports a gap explicitly. Document which state queries can resynchronize a client and which lost events cannot be reconstructed.
 - [ ] **Parity guard for all domains.** A test fails when any renderer RPC procedure or legacy IPC method lacks a tool or a recorded exclusion.
 - [ ] **Repository checks.** `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check` pass, recorded in the [plan](PLAN.md#repository-checks).
 
 ## Decisions
 
 The [request](../../explorations/mcp-agent-parity/CAPTURE.md) sets scope and order: map every action, then implement, starting with Parties. Implementation choices are recorded in the [plan](PLAN.md#choices).
+
+Benjamin selected polling with bounded cursor replay and explicit gap reporting in the [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md).

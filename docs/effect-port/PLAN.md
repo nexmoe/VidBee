@@ -584,3 +584,7 @@ Asked for by the owner (every Desktop action available to agents over MCP, Parti
 | Plan | Changed to |
 | --- | --- |
 | The MCP tool-list golden (`apps/desktop/test/golden/mcp--tools-list.json`) is frozen at the pre-port tools | Admits a `parties` group of 40 tools that call the same operation table and request schemas as the Parties RPCs. Their input schemas are generated from Effect Schema and declare JSON Schema 2020-12, beside the draft-07 schemas of the Zod tools. The golden harness adds Party read cases (`scripts/port/golden/party-cases.mjs`), runs them after the existing cases so earlier answers keep their order, and normalizes the Parties `lastRefresh` timestamp like the other time fields. |
+
+## Amendments (2026-12-19)
+
+The [agent parity goal](../../goals/mcp-agent-parity/SPEC.md) extends the frozen MCP tool list with `list_mapping_jobs` and `cancel_mapping_job` in the social group. The offline cases cover an empty queue and cancellation of an absent ID. Both use the existing Downloads mapping job owners. No renderer RPC changes.

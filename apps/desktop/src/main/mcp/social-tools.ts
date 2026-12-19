@@ -1,10 +1,20 @@
 import path from 'node:path'
+import { MappingJob } from '@vidbee/downloader-core/MappingJob.model'
 import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-media'
 import type { SocialMappedProfile } from '@vidbee/downloader-core-legacy/social-media-service'
 import { sanitizeOutput } from '@vidbee/task-queue-legacy'
+import * as S from 'effect/Schema'
 import { z } from 'zod'
 import { downloadEngine } from '../lib/download-facade'
-import { defineMcpTool, mcpId, mcpLimit, mcpOffset, mcpPage, mcpWebUrl } from './tool'
+import {
+  defineMcpSchemaTool,
+  defineMcpTool,
+  mcpId,
+  mcpLimit,
+  mcpOffset,
+  mcpPage,
+  mcpWebUrl
+} from './tool'
 
 const destination = z
   .string()
@@ -51,6 +61,23 @@ function browserCommand(
 /** Expose all Desktop social mappers and their existing authenticated download paths. */
 export function createMcpSocialTools() {
   return [
+    defineMcpSchemaTool(
+      'list_mapping_jobs',
+      'List queued and running Instagram and social profile maps, oldest first. Match profileUrl and category before using cancel_mapping_job. Each page reads the live queue. Following nextOffset can skip jobs as the queue changes, so reaching the end does not prove a job is absent. Restart at offset 0 if a job is missing and check the saved profile for results. For OnlyFans or Fansly use browser_profile_command with action get.',
+      S.Struct({
+        offset: S.optionalKey(S.Int.check(S.isGreaterThanOrEqualTo(0))),
+        limit: S.optionalKey(S.Int.check(S.isBetween({ minimum: 1, maximum: 100 })))
+      }),
+      ({ offset = 0, limit = 25 }) => mcpPage(downloadEngine.listMappingJobs(), offset, limit),
+      { readOnlyHint: true, idempotentHint: true }
+    ),
+    defineMcpSchemaTool(
+      'cancel_mapping_job',
+      'Stop one queued or running category map by id from list_mapping_jobs. Other categories keep their places. Returns false if the job is no longer available.',
+      S.Struct({ id: MappingJob.fields.id.check(S.isMinLength(1)) }),
+      ({ id }) => downloadEngine.cancelMappingJob(id),
+      { destructiveHint: true }
+    ),
     defineMcpTool(
       'list_social_profiles',
       'List saved Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat and LinkedIn maps with per-category counts and progress. Read get_social_profile for item pages.',
