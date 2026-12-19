@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from '@effect/vitest'
 import type { OnlyFansCommand } from '@vidbee/downloader-core/onlyfans-profile'
 import { vi } from 'vitest'
@@ -281,6 +282,43 @@ describe('desktop map sources', () => {
     expect(mocks.browserProfileDownload).toHaveBeenCalledTimes(7)
     expect(profileMapQueue.snapshot()?.errors).toEqual([])
   })
+  it('keeps deferred Fansly posts when the shared profile fails during media mapping', async () => {
+    const url = 'https://fansly.com/sample'
+    const posts = `${url}/posts`
+    const media = `${url}/media`
+    const mapped: string[] = []
+    let failed = false
+    mocks.browserProfileCommand.mockReset().mockImplementation(async (input: OnlyFansCommand) => {
+      if (input.action === 'map') {
+        mapped.push(input.url)
+        failed = input.url === media && mapped.length === 2
+      }
+      if (failed) {
+        return { state: 'failed', error: 'Media unavailable', items: [] }
+      }
+      return {
+        state: 'complete',
+        items: input.url === posts ? [{ id: 'post-1', state: 'available' }] : []
+      }
+    })
+    mocks.browserProfileDownload.mockReset().mockResolvedValue({ count: 1 })
+    mapAllProfileSources('fansly-retry', url, '/fixture')
+    await until(() => expect(profileMapQueue.snapshot()?.phase).toBe('finished'))
+    expect(profileMapQueue.snapshot()?.errors).toHaveLength(2)
+    expect(mocks.browserProfileDownload).not.toHaveBeenCalled()
+
+    profileMapQueue.retry()
+    await until(() => expect(profileMapQueue.snapshot()?.phase).toBe('finished'))
+    expect(mapped).toEqual([posts, media, media])
+    expect(mocks.browserProfileDownload).toHaveBeenCalledExactlyOnceWith({
+      url: posts,
+      itemIds: ['post-1'],
+      newOnly: true,
+      customDownloadPath: '/fixture'
+    })
+    expect(profileMapQueue.snapshot()?.errors).toEqual([])
+  })
+
   it('stops an active Fansly map and leaves the second route queued out', async () => {
     const url = 'https://fansly.com/sample'
     let active = false

@@ -261,6 +261,9 @@ async function downloadBrowserSource(
   }
 
   const latest = await browserProfileCommand({ url, action: 'get' })
+  if (latest.state !== 'complete') {
+    throw incomplete(latest.state, latest.error)
+  }
   for (const itemIds of downloadBatches(browserAutoDownloadIds(latest))) {
     if (!autoDownload()) {
       break
