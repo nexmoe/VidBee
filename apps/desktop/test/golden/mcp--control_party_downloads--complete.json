@@ -1,0 +1,54 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "id": "<id:1>",
+              "scope": {
+                "partyIds": ["golden-unknown"],
+                "accountIds": [],
+                "listings": [],
+                "policy": "all",
+                "media": "all"
+              },
+              "createdAt": "<timestamp>",
+              "phase": "complete",
+              "reason": null,
+              "total": 0,
+              "pending": 0,
+              "active": 0,
+              "completed": 0,
+              "failed": 0,
+              "skipped": 0
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "id": "<id:1>",
+        "scope": {
+          "partyIds": ["golden-unknown"],
+          "accountIds": [],
+          "listings": [],
+          "policy": "all",
+          "media": "all"
+        },
+        "createdAt": "<timestamp>",
+        "phase": "complete",
+        "reason": null,
+        "total": 0,
+        "pending": 0,
+        "active": 0,
+        "completed": 0,
+        "failed": 0,
+        "skipped": 0
+      }
+    }
+  }
+}

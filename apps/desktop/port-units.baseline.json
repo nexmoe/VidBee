@@ -20,6 +20,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyDownloads.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyMapAccounts.tsx",
       "partition": "legacy",
       "capability": "parties",
@@ -7028,6 +7034,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/legacy/PartyDownloads.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/PartyStorage.driver.ts",
       "partition": "legacy",
       "capability": "parties",
@@ -7065,6 +7077,30 @@
     },
     {
       "file": "apps/desktop/src/main/lib/parties/PartyHealthScan.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyDownloadPort.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyDownloadCandidates.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyDownloadBatches.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyDownloadSchema.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "test"]

@@ -329,6 +329,29 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       { openWorldHint: true }
     ),
     procedure(
+      'preview_party_downloads',
+      'PreviewDownloads',
+      'Preview mapped posts without queuing downloads. Intersect partyIds, accountIds and listings from get_party_health. Empty arrays match all values. Choose new, missing, partial or all outstanding posts and filter by media. Review counts, sizes and destinations before confirming start_party_downloads.'
+    ),
+    procedure(
+      'start_party_downloads',
+      'StartDownloads',
+      'Start a batch only after confirmation using the one-use token from preview_party_downloads. Track progress with list_party_download_batches.',
+      { openWorldHint: true }
+    ),
+    procedure(
+      'list_party_download_batches',
+      'DownloadBatches',
+      'Read batch progress, scope and pause reasons across all parties or for one partyId.',
+      read
+    ),
+    procedure(
+      'control_party_downloads',
+      'ControlDownloads',
+      'Pause, resume or cancel a batch by id, or retry failed downloads. Pause and cancel stop new admissions. Tasks already in the download queue stay there.',
+      { openWorldHint: true, destructiveHint: true }
+    ),
+    procedure(
       'list_party_sources',
       'Sources',
       `List source associations for a party's files, filtered by account and review state. ${paging}`,

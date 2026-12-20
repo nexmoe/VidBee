@@ -1395,6 +1395,147 @@ export const HealthResult = S.Struct({ admitted: Count, skipped: Count, failed: 
 export type HealthResult = typeof HealthResult.Type;
 
 /**
+ * Choose whether to acquire new posts, recover loss or complete galleries.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadPolicy } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadPolicy = S.is(DownloadPolicy)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadPolicy = LiteralKit(["new", "missing", "partial", "all"]).pipe(
+  $I.annoteSchema("DownloadPolicy", {
+    description: "Choose whether to acquire new posts, recover loss or complete galleries.",
+  })
+);
+/**
+ * Choose whether to acquire new posts, recover loss or complete galleries.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadPolicy = typeof DownloadPolicy.Type;
+
+/**
+ * Select whole posts whose known media matches this filter.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadMedia } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadMedia = S.is(DownloadMedia)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadMedia = LiteralKit(["all", "image", "video"]).pipe(
+  $I.annoteSchema("DownloadMedia", { description: "Select whole posts whose known media matches this filter." })
+);
+/**
+ * Select whole posts whose known media matches this filter.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadMedia = typeof DownloadMedia.Type;
+
+/**
+ * Intersect owner, account and listing selections. Empty lists allow all values.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadScope } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadScope = S.is(DownloadScope)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadScope = S.Struct({
+  partyIds: S.Array(Id),
+  accountIds: S.Array(Id),
+  listings: S.Array(Search),
+  policy: DownloadPolicy,
+  media: DownloadMedia,
+}).pipe(
+  $I.annoteSchema("DownloadScope", {
+    description: "Intersect owner, account and listing selections. Empty lists allow all values.",
+  })
+);
+/**
+ * Intersect owner, account and listing selections. Empty lists allow all values.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadScope = typeof DownloadScope.Type;
+
+/**
+ * Task counts and destination capacity for a short-lived selection.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadPreview } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadPreview = S.is(DownloadPreview)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadPreview = S.Struct({
+  token: Id,
+  eligible: Count,
+  excluded: Count,
+  unavailable: Count,
+  duplicates: Count,
+  knownBytes: Count,
+  unknownSizes: Count,
+  destinations: S.Array(S.Struct({ path: S.String, free: S.NullOr(Count) })),
+}).pipe(
+  $I.annoteSchema("DownloadPreview", {
+    description: "Task counts and destination capacity for a short-lived selection.",
+  })
+);
+/**
+ * Task counts and destination capacity for a short-lived selection.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadPreview = typeof DownloadPreview.Type;
+
+/**
+ * Durable acquisition progress for a confirmed scope.
+ *
+ * **Example** (Check a download value)
+ * ```ts
+ * import { DownloadBatch } from "./Parties.model.js"
+ * import * as S from "effect/Schema"
+ * export const isDownloadBatch = S.is(DownloadBatch)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadBatch = S.Struct({
+  id: Id,
+  scope: DownloadScope,
+  createdAt: Count,
+  phase: LiteralKit(["running", "paused", "complete", "cancelled"]),
+  reason: S.NullOr(S.String),
+  total: Count,
+  pending: Count,
+  active: Count,
+  completed: Count,
+  failed: Count,
+  skipped: Count,
+}).pipe($I.annoteSchema("DownloadBatch", { description: "Durable acquisition progress for a confirmed scope." }));
+/**
+ * Durable acquisition progress for a confirmed scope.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadBatch = typeof DownloadBatch.Type;
+
+/**
  * Payload codecs for the Parties procedures, keyed by their short method names. Each codec validates the shape used by its RPC.
  *
  * **Example** (Validate directory creation and versioned source review payloads)
@@ -1433,6 +1574,10 @@ export const requests = {
   ScanHealth: S.Struct({ ...healthScope, action: LiteralKit(["start", "pause", "resume"]) }),
   PreviewRecovery: HealthScope,
   ApplyRecovery: ActionToken,
+  PreviewDownloads: DownloadScope,
+  StartDownloads: ActionToken,
+  DownloadBatches: S.Struct(optionalParty),
+  ControlDownloads: S.Struct({ id: Id, action: LiteralKit(["pause", "resume", "cancel", "retry"]) }),
   RecoverPost: S.Struct({ ...party, mappedId: Id, accountId: S.optionalKey(Id) }),
   MoveMedia: S.Struct({
     ...party,

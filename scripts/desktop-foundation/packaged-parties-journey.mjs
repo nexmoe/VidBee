@@ -1021,7 +1021,12 @@ export async function runJourney(owned, variant, fixture, { soak = false, heaps 
     u = ui(await connect(target), owned.run)
     await u.first('[data-slot="sidebar-nav-group"]')
     const observer = await observe(run, owned)
-    if (variant === 'health' || variant === 'health-restart') {
+    if (variant === 'orchestration' || variant === 'orchestration-restart') {
+      const { orchestrationJourney } = await import('./packaged-parties-orchestration.mjs')
+      await orchestrationJourney(u, observer, owned, {
+        readDb, until, queue, createParty, link, refresh, fill, party, locale: l, variant
+      })
+    } else if (variant === 'health' || variant === 'health-restart') {
       const { healthJourney } = await import('./packaged-parties-health.mjs')
       await healthJourney(u, observer, owned, {
         readDb, until, queue, createParty, link, refresh, galleryNames, fill, party, rail, locale: l, variant

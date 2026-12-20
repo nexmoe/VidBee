@@ -203,11 +203,13 @@ export const makeEvidence = (db: Store) => {
   const remember = Effect.fnUntraced(function* (post: SourcePost) {
     const { account } = yield* ensure(post.profile);
     yield* db.exec(
-      `INSERT INTO mapped_post(id,observed_id,listing,post,url,expected,author,published)
-      VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(observed_id,listing,post) DO UPDATE SET
+      `INSERT INTO mapped_post(id,observed_id,listing,post,url,expected,author,published,media)
+      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(observed_id,listing,post) DO UPDATE SET
       url=excluded.url,expected=coalesce(excluded.expected,mapped_post.expected),
+      media=coalesce(excluded.media,mapped_post.media),
       author=coalesce(excluded.author,mapped_post.author),published=coalesce(excluded.published,mapped_post.published)
       WHERE url IS NOT excluded.url OR (excluded.expected IS NOT NULL AND expected IS NOT excluded.expected)
+      OR (excluded.media IS NOT NULL AND media IS NOT excluded.media)
       OR (excluded.author IS NOT NULL AND author IS NOT excluded.author)
       OR (excluded.published IS NOT NULL AND published IS NOT excluded.published)`,
       key(),
@@ -217,7 +219,8 @@ export const makeEvidence = (db: Store) => {
       post.url,
       post.expected,
       post.author ?? null,
-      post.publishedAt ?? null
+      post.publishedAt ?? null,
+      post.media ?? null
     );
     // A listing that names its members replaces the current set. Keys it no
     // longer names stay as withdrawn rows so their files stop counting.

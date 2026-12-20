@@ -30,6 +30,7 @@ import {
   profileDestination,
   QueueRollbackFailure
 } from './PartyDestinations.driver'
+import { makePartyDownloads } from './PartyDownloads.driver'
 import { exportPartyGraph } from './PartyExport.driver'
 import { makePartyPortraits } from './PartyPortrait.driver'
 import { makePartyStorage } from './PartyStorage.driver'
@@ -42,6 +43,7 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
   const storage = makePartyStorage(userData)
   return {
     userData,
+    downloads: makePartyDownloads(userData),
     portraits: makePartyPortraits(() => ffmpegManager.ensureInitialized()),
     curation: makeCuration(
       userData,

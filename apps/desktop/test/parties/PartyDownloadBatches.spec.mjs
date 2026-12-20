@@ -1,0 +1,268 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from '@effect/vitest'
+import * as Effect from 'effect/Effect'
+import * as TestClock from 'effect/testing/TestClock'
+import { vi } from 'vitest'
+import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import { makeDownloadBatches } from '../../src/main/lib/parties/PartyDownloadBatches.js'
+
+vi.mock('../../src/main/lib/parties/PartyDownloadCandidates.js', () => ({
+  candidates: (app, scope) =>
+    Effect.succeed(
+      app.rows.filter((row) => !scope.accountIds.length || scope.accountIds.includes(row.accountId))
+    ),
+  currentCandidate: (app, row) => Effect.succeed(!app.stale.includes(row.key))
+}))
+
+const all = { partyIds: [], accountIds: [], listings: [], policy: 'all', media: 'all' }
+const target = { path: '/library', free: 100, volume: 'disk' }
+const row = (key, accountId = 'a', extra = {}) => ({
+  key,
+  accountId,
+  partyId: accountId === 'c' ? 'q' : 'p',
+  mappedId: key,
+  post: key,
+  site: 'x',
+  listing: 'posts',
+  profile: 'profile',
+  url: 'url',
+  media: 'image',
+  bytes: 7,
+  kind: 'new',
+  receipt: null,
+  saved: null,
+  partial: false,
+  ...extra
+})
+const group = (account, size) => Array.from({ length: size }, (_, i) => row(account + i, account))
+const fixture = Effect.fnUntraced(function* (rows) {
+  const root = mkdtempSync(join(tmpdir(), 'vidbee-batches-'))
+  const storage = makePartyStorage(root)
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      storage.close()
+      rmSync(root, { recursive: true, force: true })
+    })
+  )
+  const app = { storage, db: yield* storage.open, rows, stale: [] }
+  const calls = []
+  const statuses = {}
+  const port = {
+    prepare: (_, item) =>
+      Effect.succeed({ state: item.key === 'busy' ? 'duplicate' : 'eligible', target }),
+    admit: (_, item, destination, task, retry) =>
+      Effect.sync(() => {
+        calls.push({ key: item.key, destination, task, retry })
+        return statuses[item.key] ?? 'queued'
+      }),
+    status: (task) => statuses[task] ?? 'queued'
+  }
+  const api = makeDownloadBatches(port)
+  const preview = (scope = all) => api.preview(app, scope, 1)
+  const start = Effect.fnUntraced(function* (accountIds = []) {
+    const selection = yield* preview({ ...all, accountIds })
+    return yield* api.start(app, selection, 1)
+  })
+  return { app, api, port, statuses, calls, preview, start }
+})
+
+it.effect(
+  'binds the exact preview to one client and session, excludes duplicates and intersects filters',
+  Effect.fnUntraced(function* () {
+    const { app, api, preview } = yield* fixture([
+      row('one'),
+      row('one', 'b'),
+      row('busy'),
+      row('offline', 'a', { kind: 'unavailable' }),
+      row('partial', 'b', { kind: 'missing', partial: true, bytes: null }),
+      row('mixed', 'a', { media: 'mixed' }),
+      row('unknown', 'b', { media: 'unknown' })
+    ])
+    expect(yield* preview({ ...all, policy: 'partial' })).toMatchObject({
+      eligible: 1,
+      unknownSizes: 1
+    })
+    const first = yield* preview({ ...all, media: 'image' })
+    expect(first).toMatchObject({
+      eligible: 2,
+      excluded: 2,
+      duplicates: 2,
+      unavailable: 1,
+      knownBytes: 7,
+      unknownSizes: 1,
+      destinations: [{ path: target.path, free: 100 }]
+    })
+    expect(yield* api.list(app, {})).toEqual([])
+    expect(yield* Effect.isFailure(api.start(app, first, 2))).toBe(true)
+    const second = yield* preview({ ...all, media: 'image' })
+    expect(yield* api.start(app, first, 1)).toMatchObject({ pending: 2 })
+    expect(yield* Effect.isFailure(api.start(app, first, 1))).toBe(true)
+    expect(yield* api.start(app, second, 1)).toMatchObject({ phase: 'complete', skipped: 2 })
+    expect(yield* preview({ ...all, media: 'image' })).toMatchObject({ eligible: 0, duplicates: 4 })
+    const old = yield* preview()
+    api.clear()
+    expect(yield* Effect.isFailure(api.start(app, old, 1))).toBe(true)
+  })
+)
+
+it.effect(
+  'rotates across batches and accounts, limits active work and drains cancelled tasks',
+  Effect.fnUntraced(function* () {
+    const { app, api, calls, statuses, start } = yield* fixture([
+      ...group('a', 5),
+      ...group('b', 2),
+      ...group('c', 4)
+    ])
+    const first = yield* start(['a', 'b'])
+    const second = yield* start(['c'])
+    yield* api.step(app)
+    yield* api.step(app)
+    expect(calls.map((c) => c.key)).toEqual(['a0', 'c0', 'b0', 'c1'])
+    expect(yield* api.control(app, { id: first.id, action: 'cancel' })).toMatchObject({
+      active: 2,
+      skipped: 5
+    })
+    yield* api.control(app, { id: second.id, action: 'pause' })
+    for (const call of calls) {
+      statuses[call.task] = 'completed'
+    }
+    yield* api.step(app)
+    expect(calls).toHaveLength(4)
+    expect(yield* api.list(app, { partyId: 'p' })).toMatchObject([
+      { phase: 'cancelled', completed: 2 }
+    ])
+    yield* api.control(app, { id: second.id, action: 'resume' })
+    yield* api.step(app)
+    expect(calls.slice(4).map((c) => c.key)).toEqual(['c2', 'c3'])
+  })
+)
+
+it.effect(
+  'retains reviewed destinations, pauses on storage loss and rechecks stale candidates',
+  Effect.fnUntraced(function* () {
+    const { app, api, calls, statuses, start } = yield* fixture(group('a', 3))
+    const { id } = yield* start()
+    app.stale.push('a1')
+    statuses.a0 = 'space'
+    yield* api.step(app)
+    expect(yield* api.list(app, {})).toMatchObject([
+      { phase: 'paused', reason: 'space', pending: 3 }
+    ])
+    statuses.a0 = 'failed'
+    statuses.a2 = 'completed'
+    yield* api.control(app, { id, action: 'resume' })
+    yield* api.step(app)
+    expect(yield* api.list(app, {})).toMatchObject([
+      { phase: 'complete', failed: 1, skipped: 1, completed: 1 }
+    ])
+    yield* api.control(app, { id, action: 'retry' })
+    statuses.a0 = 'completed'
+    yield* api.step(app)
+    expect(calls.at(-1)).toEqual({
+      key: 'a0',
+      task: calls[0].task,
+      retry: true,
+      destination: target
+    })
+    expect(yield* api.list(app, {})).toMatchObject([
+      { phase: 'complete', failed: 0, skipped: 1, completed: 2 }
+    ])
+  })
+)
+
+it.effect(
+  'reconciles interrupted admissions without automatically replaying unknown tasks',
+  Effect.fnUntraced(function* () {
+    const { app, api, port, calls, statuses, start } = yield* fixture(group('a', 6))
+    const { id } = yield* start()
+    yield* api.step(app)
+    statuses[calls[0].task] = 'unavailable'
+    statuses[calls[1].task] = 'completed'
+    app.storage.close()
+    app.db = yield* app.storage.open
+    const reopened = makeDownloadBatches(port)
+    yield* reopened.interrupt(app)
+    yield* reopened.step(app)
+    expect(calls).toHaveLength(4)
+    expect(yield* reopened.list(app, {})).toMatchObject([
+      { phase: 'paused', reason: 'interrupted', active: 2, pending: 2, failed: 1, completed: 1 }
+    ])
+    yield* reopened.control(app, { id, action: 'resume' })
+    yield* reopened.step(app)
+    expect(calls.slice(4).map((c) => c.key)).toEqual(['a4', 'a5'])
+  })
+)
+
+it.effect(
+  'schedules a small account in the first round despite a large overlapping selection',
+  Effect.fnUntraced(function* () {
+    const { app, api, calls, start } = yield* fixture([
+      ...group('a', 49_999),
+      ...group('a', 500).map((item) => ({ ...item, accountId: 'b' })),
+      row('last', 'b')
+    ])
+    expect(yield* start()).toMatchObject({ pending: 50_000 })
+    yield* api.step(app)
+    expect(calls.map((call) => call.key)).toEqual(['a0', 'last', 'a1', 'a2'])
+  }),
+  30_000
+)
+
+it.effect(
+  'bounds outstanding reviews and expires tokens even without another preview',
+  Effect.fnUntraced(function* () {
+    const { app, api, preview } = yield* fixture(group('a', 3))
+    const first = yield* preview()
+    for (let index = 0; index < 7; index++) {
+      yield* preview()
+    }
+    const last = yield* preview()
+    expect(yield* Effect.isFailure(api.start(app, first, 1))).toBe(true)
+    expect(yield* app.db.number('SELECT count(*) n FROM download_item')).toBe(24)
+    yield* TestClock.adjust(300_001)
+    expect(yield* Effect.isFailure(api.start(app, last, 1))).toBe(true)
+    yield* preview()
+    expect(yield* app.db.number('SELECT count(*) n FROM download_item')).toBe(3)
+  })
+)
+
+it.effect(
+  'keeps the last queue failure reason visible and clears it on explicit retry',
+  Effect.fnUntraced(function* () {
+    const { app, api, calls, statuses, start } = yield* fixture(group('a', 1))
+    const { id } = yield* start()
+    yield* api.step(app)
+    statuses[calls[0].task] = 'rate'
+    yield* api.step(app)
+    expect(yield* api.list(app, {})).toMatchObject([
+      { phase: 'complete', reason: 'rate', failed: 1 }
+    ])
+    expect(yield* api.control(app, { id, action: 'retry' })).toMatchObject({
+      phase: 'running',
+      reason: null,
+      pending: 1
+    })
+    yield* api.step(app)
+    expect(calls[1]).toMatchObject({ task: calls[0].task, retry: true })
+  })
+)
+
+it.effect(
+  'charges each browser member to the window and deduplicates across listings',
+  Effect.fnUntraced(function* () {
+    const { app, api, calls, port, preview } = yield* fixture([row('photos'), row('purchased')])
+    const members = Array.from({ length: 100 }, (_, index) => String(index))
+    port.prepare = () => Effect.succeed({ state: 'eligible', target, members })
+    const selection = yield* preview()
+    expect(selection).toMatchObject({ eligible: 100, duplicates: 100 })
+    expect(calls).toHaveLength(0)
+    yield* api.start(app, selection, 1)
+    expect(yield* preview()).toMatchObject({ eligible: 0, duplicates: 200 })
+    yield* api.step(app)
+    yield* api.step(app)
+    expect(calls).toHaveLength(4)
+    expect(yield* api.list(app, {})).toMatchObject([{ pending: 96, active: 4 }])
+  })
+)

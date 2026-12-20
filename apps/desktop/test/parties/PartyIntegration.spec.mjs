@@ -108,141 +108,144 @@ beforeAll(async () => {
   workerSource = result.outputFiles[0].text
 })
 
-const fixture = Effect.fnUntraced(function* (reader, portraits, recoverDownload, previewDownload) {
-  const root = mkdtempSync(join(tmpdir(), 'vidbee-party-integration-'))
-  yield* Effect.addFinalizer(() =>
-    fromPromise(async () => {
-      try {
-        await stopPartyHost()
-      } finally {
-        rmSync(root, { force: true, recursive: true })
-      }
-    })
-  )
-  const tasks = new Map()
-  const subscriptions = new Map()
-  const originals = new Map()
-  const hashes = []
-  let scans = 0
-  let queueListener
-  let reportListener
+const fixture = Effect.fnUntraced(
+  function* (reader, portraits, recoverDownload, previewDownload, downloads) {
+    const root = mkdtempSync(join(tmpdir(), 'vidbee-party-integration-'))
+    yield* Effect.addFinalizer(() =>
+      fromPromise(async () => {
+        try {
+          await stopPartyHost()
+        } finally {
+          rmSync(root, { force: true, recursive: true })
+        }
+      })
+    )
+    const tasks = new Map()
+    const subscriptions = new Map()
+    const originals = new Map()
+    const hashes = []
+    let scans = 0
+    let queueListener
+    let reportListener
 
-  const boot = () => {
-    const files = makePartyFilesWithWorker(() => new Worker(workerSource, { eval: true }))
-    startPartyHost({
-      userData: root,
-      storage: makePartyStorage(root),
-      portraits,
-      recoverDownload,
-      previewDownload,
-      ...(reader && {
-        collection: {
-          read: reader,
-          exportGraph: Effect.promise((signal) =>
-            exportPartyGraph(root, join(root, 'graph.jsonld'), signal)
-          )
-        }
-      }),
-      files: {
-        inspect: files.inspect,
-        verify: (path, stamp, priority) =>
-          Effect.sync(() => hashes.push({ path, priority })).pipe(
-            Effect.andThen(files.verify(path, stamp, priority))
-          ),
-        close: Effect.promise(files.stop)
-      },
-      observeReports: (listener) => {
-        reportListener = listener
-        return () => {
-          reportListener = undefined
-        }
-      },
-      queue: {
-        get: (id) => tasks.get(id),
-        list: (cursor) => {
-          expect(cursor).toBeNull()
-          scans++
-          return {
-            tasks: [...tasks.values()].filter(({ status }) => status === 'completed'),
-            nextCursor: null
+    const boot = () => {
+      const files = makePartyFilesWithWorker(() => new Worker(workerSource, { eval: true }))
+      startPartyHost({
+        userData: root,
+        storage: makePartyStorage(root),
+        portraits,
+        recoverDownload,
+        previewDownload,
+        downloads,
+        ...(reader && {
+          collection: {
+            read: reader,
+            exportGraph: Effect.promise((signal) =>
+              exportPartyGraph(root, join(root, 'graph.jsonld'), signal)
+            )
+          }
+        }),
+        files: {
+          inspect: files.inspect,
+          verify: (path, stamp, priority) =>
+            Effect.sync(() => hashes.push({ path, priority })).pipe(
+              Effect.andThen(files.verify(path, stamp, priority))
+            ),
+          close: Effect.promise(files.stop)
+        },
+        observeReports: (listener) => {
+          reportListener = listener
+          return () => {
+            reportListener = undefined
           }
         },
-        subscription: (_taskId, id) => subscriptions.get(id) ?? null,
-        observe: (complete, removed) => {
-          queueListener = { complete, removed }
-          return () => {
-            queueListener = undefined
+        queue: {
+          get: (id) => tasks.get(id),
+          list: (cursor) => {
+            expect(cursor).toBeNull()
+            scans++
+            return {
+              tasks: [...tasks.values()].filter(({ status }) => status === 'completed'),
+              nextCursor: null
+            }
+          },
+          subscription: (_taskId, id) => subscriptions.get(id) ?? null,
+          observe: (complete, removed) => {
+            queueListener = { complete, removed }
+            return () => {
+              queueListener = undefined
+            }
           }
         }
-      }
-    })
-    partyQueueReady()
-  }
-  const complete = (task) => {
-    tasks.set(task.id, task)
-    queueListener?.complete()
-  }
-  const clear = () => {
-    const ids = [...tasks.keys()]
-    tasks.clear()
-    for (const id of ids) {
-      queueListener?.removed(id)
+      })
+      partyQueueReady()
     }
-  }
-  const report = (task, paths, attemptId = `${task.id}-dispatch-${task.attempt}`) =>
-    reportListener({
-      taskId: task.id,
-      createdAt: task.createdAt,
-      attemptId,
-      members: paths.map((path) => ({
-        path,
-        stamp: physicalStamp(lstatSync(path, { bigint: true }))
-      }))
-    })
+    const complete = (task) => {
+      tasks.set(task.id, task)
+      queueListener?.complete()
+    }
+    const clear = () => {
+      const ids = [...tasks.keys()]
+      tasks.clear()
+      for (const id of ids) {
+        queueListener?.removed(id)
+      }
+    }
+    const report = (task, paths, attemptId = `${task.id}-dispatch-${task.attempt}`) =>
+      reportListener({
+        taskId: task.id,
+        createdAt: task.createdAt,
+        attemptId,
+        members: paths.map((path) => ({
+          path,
+          stamp: physicalStamp(lstatSync(path, { bigint: true }))
+        }))
+      })
 
-  const media = (name, bytes = name) => {
-    const path = join(root, name)
-    const original = Buffer.from(bytes)
-    writeFileSync(path, original)
-    originals.set(path, original)
-    return path
-  }
-  const json = (directory, value) => {
-    mkdirSync(join(root, directory), { recursive: true })
-    writeFileSync(join(root, directory, 'northline.json'), JSON.stringify(value))
-  }
-  const inspectStore = (query) => {
-    const db = new Database(join(root, 'parties.db'), { readonly: true, fileMustExist: true })
-    try {
-      return db.prepare(query).all()
-    } finally {
-      db.close()
+    const media = (name, bytes = name) => {
+      const path = join(root, name)
+      const original = Buffer.from(bytes)
+      writeFileSync(path, original)
+      originals.set(path, original)
+      return path
     }
-  }
-  return {
-    root,
-    tasks,
-    subscriptions,
-    hashes,
-    scans: () => scans,
-    boot,
-    complete,
-    clear,
-    report,
-    media,
-    json,
-    inspectStore,
-    checkBytes: () => {
-      for (const [path, bytes] of originals) {
-        expect(readFileSync(path)).toEqual(bytes)
+    const json = (directory, value) => {
+      mkdirSync(join(root, directory), { recursive: true })
+      writeFileSync(join(root, directory, 'northline.json'), JSON.stringify(value))
+    }
+    const inspectStore = (query) => {
+      const db = new Database(join(root, 'parties.db'), { readonly: true, fileMustExist: true })
+      try {
+        return db.prepare(query).all()
+      } finally {
+        db.close()
       }
-    },
-    restart: async () => {
-      await stopPartyHost()
-      boot()
+    }
+    return {
+      root,
+      tasks,
+      subscriptions,
+      hashes,
+      scans: () => scans,
+      boot,
+      complete,
+      clear,
+      report,
+      media,
+      json,
+      inspectStore,
+      checkBytes: () => {
+        for (const [path, bytes] of originals) {
+          expect(readFileSync(path)).toEqual(bytes)
+        }
+      },
+      restart: async () => {
+        await stopPartyHost()
+        boot()
+      }
     }
   }
-})
+)
 
 const mount = Effect.fnUntraced(function* (role = 'visible', options = mounts) {
   const transport = yield* makeMergedTransport(role, undefined, options)
@@ -1335,4 +1338,68 @@ it.effect(
         })
       })
     )
+)
+
+it.live(
+  'persists a reviewed download plan across a real host restart and waits for explicit resume',
+  () =>
+    Effect.gen(function* () {
+      const tasks = new Map()
+      const downloads = {
+        prepare: () =>
+          Effect.succeed({
+            state: 'eligible',
+            target: { path: '/fixture', volume: 'test', free: 10_000_000 }
+          }),
+        admit: (_app, row, _target, taskId) =>
+          Effect.sync(() => {
+            tasks.set(taskId, row.post)
+            return 'queued'
+          }),
+        status: (id) => (tasks.has(id) ? 'completed' : 'unavailable')
+      }
+      const f = yield* fixture(undefined, undefined, undefined, undefined, downloads)
+      instagramFixture(f)
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        await refresh(call)
+        await link(call, partyId, [instagram])
+        const [{ accountId }] = await call('ResolveAccounts', { urls: [instagram] })
+        const scope = {
+          partyIds: [partyId],
+          accountIds: [accountId],
+          listings: ['tagged'],
+          media: 'all',
+          policy: 'new'
+        }
+        const review = await call('PreviewDownloads', scope)
+        expect(review).toMatchObject({ eligible: 2, unknownSizes: 2 })
+        expect(tasks.size).toBe(0)
+        const { id } = await call('StartDownloads', { token: review.token })
+        await expect(call('StartDownloads', { token: review.token })).rejects.toMatchObject(
+          failure('stalePreview')
+        )
+        await f.restart()
+        expect(await call('DownloadBatches', { partyId })).toMatchObject([
+          { id, phase: 'paused', reason: 'interrupted', pending: 2 }
+        ])
+        expect(tasks.size).toBe(0)
+        expect(await call('PreviewDownloads', scope)).toMatchObject({ eligible: 0, duplicates: 2 })
+        await call('ControlDownloads', { id, action: 'resume' })
+        await vi.waitFor(
+          async () => {
+            expect(await call('DownloadBatches', {})).toMatchObject([
+              { id, phase: 'complete', completed: 2 }
+            ])
+          },
+          { timeout: 7000 }
+        )
+        expect(tasks.size).toBe(2)
+        expect(new Set(tasks.values()).size).toBe(2)
+      })
+    }),
+  15_000
 )

@@ -129,3 +129,37 @@ only the returned `token` to `apply_party_recovery`. The token is single-use.
 If it expires, preview again and confirm the new selection. Check the returned
 admitted, skipped and failed counts. The separate `run_party_recovery` tool
 handles library backups and restores.
+
+## Party download batches
+
+Use the sources in `get_party_health` to choose parties, accounts and listings.
+Call `preview_party_downloads` with all five fields. For example, this selects
+new videos from one party's posts.
+
+```json
+{
+  "partyIds": ["party-id"],
+  "accountIds": [],
+  "listings": ["posts"],
+  "policy": "new",
+  "media": "video"
+}
+```
+
+Each empty array accepts every value for that field. The three filters apply
+together. Choose `new` for never-downloaded posts, `missing` for confirmed
+loss, `partial` for incomplete galleries or `all` for outstanding work.
+Use `media: "all"` to include mixed and unknown posts alongside images and
+videos. The `image` and `video` filters select whole matching posts.
+
+Preview stores a temporary selection and leaves the download queue unchanged.
+Review eligible, excluded, duplicate and unavailable counts, known bytes,
+unknown sizes and free space at each destination. After confirmation, pass
+only the returned `token` to `start_party_downloads`. A stale or reused token
+requires a fresh preview and confirmation.
+
+Read progress and pause reasons with `list_party_download_batches` using
+`{}` or a single `partyId`. Pass the batch `id` and an `action` to
+`control_party_downloads`. Use `pause` or `cancel` to stop further admissions.
+Tasks already queued stay in the download queue. Use `resume` to continue a
+paused batch or `retry` to try failed downloads again.
