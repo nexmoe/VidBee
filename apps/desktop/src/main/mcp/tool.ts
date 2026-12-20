@@ -1,3 +1,4 @@
+import path from 'node:path'
 import type { Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import * as S from 'effect/Schema'
 import { z } from 'zod'
@@ -7,6 +8,11 @@ export interface DesktopMcpTool {
   execute: (input: unknown, signal: AbortSignal) => Promise<unknown>
 }
 
+export const mcpExportDirectory = z
+  .string()
+  .max(4096)
+  .refine((value) => path.isAbsolute(value) && !value.includes('\0'), 'Use an absolute directory')
+  .optional()
 export const mcpId = z.string().min(1).max(200)
 export const mcpOffset = z.number().int().nonnegative().default(0)
 export const mcpLimit = z.number().int().min(1).max(100).default(25)

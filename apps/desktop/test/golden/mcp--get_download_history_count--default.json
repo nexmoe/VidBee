@@ -1,0 +1,30 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "active": 0,
+              "completed": 2,
+              "error": 4,
+              "cancelled": 1,
+              "total": 7
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "active": 0,
+        "completed": 2,
+        "error": 4,
+        "cancelled": 1,
+        "total": 7
+      }
+    }
+  }
+}

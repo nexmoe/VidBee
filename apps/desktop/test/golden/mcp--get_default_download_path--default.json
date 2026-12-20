@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": "<fixture-home>"
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": "<fixture-home>"
+    }
+  }
+}
