@@ -37,6 +37,14 @@ export const partyOperations = {
     withPartyHost((host) => host.previewRecovery(input, client)),
   ApplyRecovery: (input: Request<"ApplyRecovery">, client: number) =>
     withPartyHost((host) => host.applyRecovery(input, client)),
+  PreviewDownloads: (input: Request<"PreviewDownloads">, client: number) =>
+    withPartyHost((host) => host.previewDownloads(input, client)),
+  StartDownloads: (input: Request<"StartDownloads">, client: number) =>
+    withPartyHost((host) => host.startDownloads(input, client)),
+  DownloadBatches: (input: Request<"DownloadBatches">, _client: number) =>
+    withPartyHost((host) => host.downloadBatches(input)),
+  ControlDownloads: (input: Request<"ControlDownloads">, _client: number) =>
+    withPartyHost((host) => host.controlDownloads(input)),
   RecoverPost: (input: Request<"RecoverPost">, _client: number) => withPartyHost((host) => host.recoverPost(input)),
   MoveMedia: (input: Request<"MoveMedia">, _client: number) => withPartyHost((host) => host.moveMedia(input)),
   Refresh: (_input: Request<"Refresh">, _client: number) =>

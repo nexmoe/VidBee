@@ -1,6 +1,7 @@
 // Usage: node packaged-parties.mjs --build <linux-unpacked> --manifest <candidate.json>
 //                                  --sha256 <app.asar hash> --scratch <lane scratch>
 // Fixture-only: node packaged-parties.mjs --fixture-only --scratch <lane scratch>
+// Add --orchestration for offline batch preview, admission, restart and resume.
 // Add --health for isolated file loss, scan, restart and recovery admission.
 // Add --curation for the two-launch synthetic still review and native export.
 // Add --pilot to exercise isolated folder intake, review, restart and reporting.
@@ -37,7 +38,7 @@ const ownNamespaces = async (pid) =>
 async function runWorker() {
   const owned = await verifyWorker({ run: option('--run'), identity: option('--identity') })
   const variant = option('--journey')
-  assert(['health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
+  assert(['orchestration', 'orchestration-restart', 'health', 'health-restart', 'index', 'restart', 'negative', 'unavailable', 'localized', 'measure', 'social', 'curation', 'curation-restart', 'pilot', 'pilot-restart'].includes(variant))
   const root = path.join(path.dirname(owned.run), variant === 'negative' ? 'negative' : 'main')
   const fixture = JSON.parse(await fs.readFile(path.join(root, 'fixture.json'), 'utf8'))
   assert.equal(fixture.root, root)
@@ -89,7 +90,14 @@ async function runParent() {
   const curation = args.includes('--curation')
   const pilot = args.includes('--pilot')
   const health = args.includes('--health')
-  if (health) assert(!curation && !pilot && !['--measure', '--social', '--localized'].some(flag => args.includes(flag)))
+  const orchestration = args.includes('--orchestration')
+  if (health || orchestration) {
+    assert(!(health && orchestration) && !curation && !pilot &&
+      !['--measure', '--social', '--localized'].some(flag => args.includes(flag)))
+  }
+  const orchestrationSeed = orchestration
+    ? await (await import('./packaged-parties-orchestration.mjs')).createOrchestrationSeed(work, main)
+    : undefined
   const healthSeed = health
     ? await (await import('./packaged-parties-health.mjs')).createHealthSeed(work, main)
     : undefined
@@ -149,7 +157,9 @@ async function runParent() {
   assert(!args.includes('--soak') || args.includes('--measure'), 'Use --soak with --measure')
   assert(!args.includes('--heaps') || args.includes('--soak'), 'Use --heaps with --measure --soak')
   await io.writeFile(path.join(work, 'synthetic-gallery'), offlineGallery, {mode:0o700})
-  const journeys = health
+  const journeys = orchestration
+    ? [['orchestration', main, orchestrationSeed], ['orchestration-restart', main, '']]
+    : health
     ? [['health', main, healthSeed], ['health-restart', main, '']]
     : pilot
     ? [['pilot', main, ''], ['pilot-restart', main, '']]
@@ -169,7 +179,8 @@ async function runParent() {
     for (const [variant, fixture, seed] of journeys) {
       await verify()
       const run = path.join(work, variant === 'negative' ? 'incomplete' : variant)
-      const prior = variant === 'health-restart' ? 'health' : variant === 'pilot' ? pilotDirectory :
+      const prior = variant === 'orchestration-restart' ? 'orchestration' :
+        variant === 'health-restart' ? 'health' : variant === 'pilot' ? pilotDirectory :
         variant === 'pilot-restart' ? 'pilot' : variant === 'curation-restart' ? 'curation' : null
       const setup = path.join(work, `${variant}-setup.sh`)
       await io.writeFile(setup, `mount -o remount,bind,ro "$(readlink -f /etc/resolv.conf)"
@@ -180,7 +191,9 @@ ${prior ? `# Move the closed profile within this private mount. Copying would si
 test -d ../${prior}/userdata && test ! -L ../${prior}/userdata || exit 1
 rmdir userdata
 mv -T ../${prior}/userdata userdata` : ''}
-${health ? 'export GALLERY_DL_PATH=/usr/bin/false' : ''}
+${variant === 'orchestration-restart' ? `# Snapshot the closed queue before the new process can admit work.
+${quote(process.execPath)} -p "JSON.stringify(new (require('node:sqlite').DatabaseSync)('userdata/vidbee.db',{readOnly:true}).prepare('SELECT id FROM tasks ORDER BY id').all().map(row=>row.id))" > closed-queue.json` : ''}
+${health || orchestration ? 'export GALLERY_DL_PATH=/usr/bin/false' : ''}
 ${variant === 'social' ? 'export GALLERY_DL_PATH=' + quote(path.join(work, 'synthetic-gallery')) : ''}
 ${variant === 'measure' ? quote(process.execPath) + ' ' + quote(path.join(checkout, 'scripts/desktop-foundation/packaged-parties-measure.mjs')) + ' --synthetic --schema-current' : ''}
 Xvfb -displayfd 1 -screen 0 2400x1080x24 -nolisten tcp > display-number 2> display.log &

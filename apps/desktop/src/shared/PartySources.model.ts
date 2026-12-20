@@ -1,4 +1,5 @@
 import { $DesktopId } from "@vidbee/identity/packages";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
 
 const $I = $DesktopId.create("shared/PartySources.model");
@@ -75,6 +76,7 @@ export const SourcePost = S.Struct({
   post: Key,
   url: Key,
   expected: S.NullOr(Count),
+  media: S.optionalKey(LiteralKit(["image", "video", "mixed", "unknown"])),
   author: S.optionalKey(Key),
   publishedAt: S.optionalKey(S.Finite),
   // Present only when the listing names every current member. A count alone

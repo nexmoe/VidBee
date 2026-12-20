@@ -8,7 +8,21 @@ import type { PartyServices } from "./PartyServices.js";
 
 // Use the resolved owner, but match observations on the immutable locator.
 // mapped_page also contains a synthetic all-accounts row for each Party.
-const selected = (scope: M.HealthScope) => {
+/**
+ * Build the shared health classification for a preview or a single mapped post.
+ *
+ * **Example** (Select an account)
+ * ```ts
+ * import { healthSelection } from "./PartyHealth.js"
+ * export const account = healthSelection({ accountId: "a" })
+ * ```
+ * @category queries
+ * @since 0.0.0
+ */
+export const healthSelection = (
+  scope: M.HealthScope & { readonly filters?: M.DownloadScope }
+): { readonly args: ReadonlyArray<string>; readonly sql: string } => {
+  const { filters } = scope;
   const predicates = ["p.account_id<>''"];
   const args: Array<string> = [];
   const match = (column: string, value: string | undefined) => {
@@ -20,6 +34,21 @@ const selected = (scope: M.HealthScope) => {
   match("p.account_id", scope.accountId);
   match("p.mapped_id", scope.mappedId);
   match("m.listing", scope.listing);
+  const include = (column: string, values: ReadonlyArray<string>) => {
+    if (values.length === 0) return;
+    predicates.push(
+      `${column} IN (${A.join(
+        A.map(values, () => "?"),
+        ","
+      )})`
+    );
+    args.push(...values);
+  };
+  if (filters !== undefined) {
+    include("p.party_id", filters.partyIds);
+    include("p.account_id", filters.accountIds);
+    include("m.listing", filters.listings);
+  }
   // An item narrows the selected posts. Keep the rest of each gallery for coverage
   // and to detect other copies before narrowing the recovery receipts to that item.
   if (scope.itemId !== undefined) {
@@ -61,7 +90,19 @@ const selected = (scope: M.HealthScope) => {
         WHERE v.item_id=f.item_id AND v.available=1 AND v.current=1 AND probe.state IS NULL
       ) THEN 4 ELSE status END) status
       FROM files f GROUP BY account_id,mapped_id,slot
-    )`,
+    ), coverage AS (
+    SELECT account_id,mapped_id,count(*) FILTER(WHERE status=4) saved,
+      count(*) FILTER(WHERE status=1) missing,max(status=2) offline,max(status=3) changed
+    FROM slots GROUP BY account_id,mapped_id
+  ), posts AS MATERIALIZED (
+    SELECT d.*,coalesce(c.saved,0) saved,coalesce(c.missing,0) missing,
+      CASE WHEN c.changed THEN 'changed' WHEN c.offline THEN 'unavailable'
+        WHEN c.saved>0 AND (c.missing>0 OR c.saved<d.expected) THEN 'partial'
+        WHEN c.missing>0 THEN 'missing'
+        WHEN c.saved IS NULL THEN CASE WHEN (SELECT partial FROM library)=1 THEN 'unknown' ELSE 'never' END
+        WHEN d.expected IS NULL THEN 'unknown' ELSE 'present' END state
+    FROM selected d LEFT JOIN coverage c USING(account_id,mapped_id)
+  )`,
   };
 };
 
@@ -93,22 +134,10 @@ export const readHealth = Effect.fnUntraced(function* (
   input: M.Request<"Health">,
   scan: M.HealthScan
 ) {
-  const query = selected(input);
+  const query = healthSelection(input);
   const report = yield* app.db.one(
     Report,
-    `${query.sql}, coverage AS (
-    SELECT account_id,mapped_id,count(*) FILTER(WHERE status=4) saved,
-      count(*) FILTER(WHERE status=1) missing,max(status=2) offline,max(status=3) changed
-    FROM slots GROUP BY account_id,mapped_id
-  ), posts AS MATERIALIZED (
-    SELECT d.*,coalesce(c.saved,0) saved,coalesce(c.missing,0) missing,
-      CASE WHEN c.changed THEN 'changed' WHEN c.offline THEN 'unavailable'
-        WHEN c.saved>0 AND (c.missing>0 OR c.saved<d.expected) THEN 'partial'
-        WHEN c.missing>0 THEN 'missing'
-        WHEN c.saved IS NULL THEN CASE WHEN (SELECT partial FROM library)=1 THEN 'unknown' ELSE 'never' END
-        WHEN d.expected IS NULL THEN 'unknown' ELSE 'present' END state
-    FROM selected d LEFT JOIN coverage c USING(account_id,mapped_id)
-  ), summary AS (
+    `${query.sql}, summary AS (
     SELECT party_id,account_id,listing,${counts} counts FROM posts GROUP BY party_id,account_id,listing
   ), sources AS (
     SELECT p.id partyId,p.name party,a.id accountId,a.handle account,a.site,coalesce(s.listing,'') listing,
@@ -171,7 +200,7 @@ export const readHealth = Effect.fnUntraced(function* (
  * @since 0.0.0
  */
 export const recoveryCandidates = Effect.fnUntraced(function* (app: PartyServices, scope: M.HealthScope) {
-  const query = selected(scope);
+  const query = healthSelection(scope);
   // Keep evidence on the outside of the join so SQLite seeks each slot by
   // account, post and member instead of scanning all missing slots per file.
   return yield* app.db.rows(

@@ -2961,6 +2961,251 @@
         }
       },
       {
+        "name": "preview_party_downloads",
+        "description": "Preview mapped posts without queuing downloads. Intersect partyIds, accountIds and listings from get_party_health. Empty arrays match all values. Choose new, missing, partial or all outstanding posts and filter by media. Review counts, sizes and destinations before confirming start_party_downloads.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+              }
+            },
+            "accountIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+              }
+            },
+            "listings": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+              }
+            },
+            "policy": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1DownloadPolicy"
+            },
+            "media": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1DownloadMedia"
+            }
+          },
+          "required": ["partyIds", "accountIds", "listings", "policy", "media"],
+          "additionalProperties": false,
+          "title": "DownloadScope",
+          "description": "Intersect owner, account and listing selections. Empty lists allow all values.",
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Search": {
+              "type": "string",
+              "maxLength": 256,
+              "title": "Search",
+              "description": "A bounded label or search string for the party directory."
+            },
+            "vidbee/shared/Parties.model/DownloadPolicy": {
+              "type": "string",
+              "enum": ["new", "missing", "partial", "all"],
+              "title": "DownloadPolicy",
+              "description": "Choose whether to acquire new posts, recover loss or complete galleries."
+            },
+            "vidbee/shared/Parties.model/DownloadMedia": {
+              "type": "string",
+              "enum": ["all", "image", "video"],
+              "title": "DownloadMedia",
+              "description": "Select whole posts whose known media matches this filter."
+            },
+            "vidbee/shared/Parties.model/DownloadScope": {
+              "type": "object",
+              "properties": {
+                "partyIds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                  }
+                },
+                "accountIds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                  }
+                },
+                "listings": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+                  }
+                },
+                "policy": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1DownloadPolicy"
+                },
+                "media": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1DownloadMedia"
+                }
+              },
+              "required": [
+                "partyIds",
+                "accountIds",
+                "listings",
+                "policy",
+                "media"
+              ],
+              "additionalProperties": false,
+              "title": "DownloadScope",
+              "description": "Intersect owner, account and listing selections. Empty lists allow all values."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "start_party_downloads",
+        "description": "Start a batch only after confirmation using the one-use token from preview_party_downloads. Track progress with list_party_download_batches.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "token": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "required": ["token"],
+          "additionalProperties": false,
+          "title": "ActionToken",
+          "description": "A single preview token scoped to the requesting document.",
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/ActionToken": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+                }
+              },
+              "required": ["token"],
+              "additionalProperties": false,
+              "title": "ActionToken",
+              "description": "A single preview token scoped to the requesting document."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "list_party_download_batches",
+        "description": "Read batch progress, scope and pause reasons across all parties or for one partyId.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            }
+          },
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "control_party_downloads",
+        "description": "Pause, resume or cancel a batch by id, or retry failed downloads. Pause and cancel stop new admissions. Tasks already in the download queue stay there.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "action": {
+              "type": "string",
+              "enum": ["pause", "resume", "cancel", "retry"]
+            }
+          },
+          "required": ["id", "action"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
         "name": "list_party_sources",
         "description": "List source associations for a party's files, filtered by account and review state. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
         "inputSchema": {

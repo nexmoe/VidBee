@@ -1,4 +1,5 @@
 import * as A from "effect/Array";
+import { downloadSchema } from "./PartyDownloadSchema.js";
 import { graphSchema } from "./PartyGraph.js";
 /**
  * The latest schema supported by the separate parties.db store. Newer stores must be preserved without modification.
@@ -13,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 9;
+export const schemaVersion = 10;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -665,3 +666,20 @@ export const rebuildDirty = `WITH eligible(party_id,item_id) AS (
   LEFT JOIN exclusion x ON x.party_id=e.party_id AND x.item_id=e.item_id
   WHERE EXISTS(SELECT 1 FROM occurrence WHERE item_id=e.item_id AND available=1)
     AND NOT EXISTS(SELECT 1 FROM ignored WHERE sha=i.sha)`;
+
+/**
+ * Preserve media evidence from listings and add durable download batches.
+ *
+ * **Example** (Check the terminal version of migration 10)
+ * ```ts
+ * import { tenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = tenthSchema.at(-1) === "PRAGMA user_version=10"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const tenthSchema: ReadonlyArray<string> = [
+  "ALTER TABLE mapped_post ADD COLUMN media TEXT CHECK(media IN ('image','video','mixed','unknown'))",
+  ...downloadSchema,
+  "PRAGMA user_version=10",
+];
