@@ -2,6 +2,48 @@
   "version": 1,
   "files": [
     {
+      "file": "apps/desktop/src/main/mcp/file-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/history-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/download-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/McpFiles.entry.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-files.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-history.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-downloads.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/parties/ProfileMapQueue.spec.ts",
       "partition": "legacy",
       "capability": "parties",

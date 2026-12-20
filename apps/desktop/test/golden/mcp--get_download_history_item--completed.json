@@ -1,0 +1,54 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "id": "golden-completed",
+              "title": "Golden completed field notes",
+              "type": "video",
+              "status": "completed",
+              "taskKind": "video",
+              "filePath": "<run>/userdata/golden-media/Golden field recording/Golden field recording.wav",
+              "savedFileName": "Golden field recording.wav",
+              "downloadPath": "<run>/userdata/golden-media/Golden field recording",
+              "fileSize": 120044,
+              "duration": 4,
+              "downloadedAt": 1735689595000,
+              "createdAt": 1735689600000,
+              "startedAt": 1735689595000,
+              "completedAt": 1735689600000,
+              "subtitleStatus": "downloaded",
+              "subtitleLanguages": ["en"],
+              "resolvedFormatId": "synthetic-wav"
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "id": "golden-completed",
+        "title": "Golden completed field notes",
+        "type": "video",
+        "status": "completed",
+        "taskKind": "video",
+        "filePath": "<run>/userdata/golden-media/Golden field recording/Golden field recording.wav",
+        "savedFileName": "Golden field recording.wav",
+        "downloadPath": "<run>/userdata/golden-media/Golden field recording",
+        "fileSize": 120044,
+        "duration": 4,
+        "downloadedAt": 1735689595000,
+        "createdAt": 1735689600000,
+        "startedAt": 1735689595000,
+        "completedAt": 1735689600000,
+        "subtitleStatus": "downloaded",
+        "subtitleLanguages": ["en"],
+        "resolvedFormatId": "synthetic-wav"
+      }
+    }
+  }
+}

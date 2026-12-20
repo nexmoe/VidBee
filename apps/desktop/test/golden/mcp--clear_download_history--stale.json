@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "History count changed. Review get_download_history_count before clearing."
+      }
+    ],
+    "isError": true
+  }
+}

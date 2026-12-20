@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Choose a completed library item with a media file"
+      }
+    ],
+    "isError": true
+  }
+}

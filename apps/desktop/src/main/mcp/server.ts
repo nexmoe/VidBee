@@ -14,7 +14,10 @@ import { sanitizeOutput } from '@vidbee/task-queue-legacy'
 import { app } from 'electron'
 import type { DesktopMcpCapabilityGroup } from '../../shared/mcp'
 import { createMcpAiTools } from './ai-tools'
+import { createMcpDownloadTools } from './download-tools'
 import { createMcpExportTools } from './export-tools'
+import { createMcpFileTools } from './file-tools'
+import { createMcpHistoryTools } from './history-tools'
 import { createMcpPartyTools } from './party-tools'
 import { createMcpSettingsTools } from './settings-tools'
 import { createMcpSocialTools } from './social-tools'
@@ -25,13 +28,16 @@ import { createMcpTranscriptTools } from './transcript-tools'
 
 const toolGroups = [
   { id: 'application', tools: createMcpSettingsTools() },
-  { id: 'tasks', tools: createMcpTaskTools() },
+  {
+    id: 'tasks',
+    tools: [...createMcpTaskTools(), ...createMcpDownloadTools(), ...createMcpHistoryTools()]
+  },
   { id: 'social', tools: createMcpSocialTools() },
   { id: 'parties', tools: createMcpPartyTools() },
   { id: 'subscriptions', tools: createMcpSubscriptionTools() },
   { id: 'transcripts', tools: createMcpTranscriptTools() },
   { id: 'ai', tools: createMcpAiTools() },
-  { id: 'exports', tools: createMcpExportTools() }
+  { id: 'exports', tools: [...createMcpExportTools(), ...createMcpFileTools()] }
 ]
 export const desktopMcpTools = toolGroups.flatMap((group) => group.tools)
 const toolsByName = new Map(desktopMcpTools.map((tool) => [tool.definition.name, tool]))

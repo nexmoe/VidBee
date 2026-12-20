@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { FIXTURE_IDS as ids } from './build-fixture.mjs'
+import { DOWNLOAD_READ_TOOLS, runDownloadToolCases } from './download-tool-cases.mjs'
 import { PARTY_READ_TOOLS, runPartyCases } from './party-cases.mjs'
 
 // Conditional read operations are included even when their tool annotation also permits writes.
@@ -31,6 +32,7 @@ export const MCP_READ_TOOLS = [
   'list_instagram_profiles',
   'list_browser_profiles',
   'inspect_social_media',
+  ...DOWNLOAD_READ_TOOLS,
   ...PARTY_READ_TOOLS
 ]
 
@@ -99,6 +101,7 @@ export async function runCases({ mcp, http, profileDir, record }) {
     await record(`http/${label}`, result)
     return result
   }
+  await runDownloadToolCases(call, profileDir, mcp)
   await call('default', 'list_mapping_jobs')
   await call('missing', 'cancel_mapping_job', { id: 'golden-unknown' })
   await call('default', 'list_social_profiles')

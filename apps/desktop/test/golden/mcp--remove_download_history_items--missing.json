@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": 0
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": 0
+    }
+  }
+}

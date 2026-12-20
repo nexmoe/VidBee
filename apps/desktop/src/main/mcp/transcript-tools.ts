@@ -29,7 +29,7 @@ import {
   updateTranscriptSegment,
   upgradeAndRetranscribe
 } from '../lib/transcript-host'
-import { defineMcpTool, mcpId, mcpLimit, mcpOffset, mcpPage } from './tool'
+import { defineMcpTool, mcpExportDirectory, mcpId, mcpLimit, mcpOffset, mcpPage } from './tool'
 
 const downloadIdSchema = z.object({ downloadId: mcpId })
 const speakerCount = z.union([
@@ -247,22 +247,27 @@ export function createMcpTranscriptTools() {
     ),
     defineMcpTool(
       'export_transcript',
-      'Export the selected transcript using the detail page styles (transcript, subtitles, speaker segments, whisper), word/sentence grouping and timestamp option. Return paginated TXT/Markdown/SRT/VTT/JSON, or save the complete output to library/Exports with saveToFile=true. No dialogs or overwrites.',
+      'Export the selected transcript using the detail page styles (transcript, subtitles, speaker segments, whisper), word/sentence grouping and timestamp option. Return paginated TXT/Markdown/SRT/VTT/JSON, or set saveToFile=true to save the complete output to an optional absolute directory or library/Exports. No dialogs or overwrites.',
       downloadIdSchema.extend({
         format: exportFormat.default('txt'),
         offset: mcpOffset,
         limit: mcpLimit,
         saveToFile: z.boolean().default(false),
+        directory: mcpExportDirectory,
         style: z.enum(['transcript', 'subtitles', 'segments', 'whisper']).default('transcript'),
         grouping: z.enum(['none', 'words', 'sentences']).default('none'),
         showTimestamp: z.boolean().default(true)
       }),
-      async ({ downloadId, format, offset, limit, saveToFile, ...options }) => {
+      async ({ downloadId, format, offset, limit, saveToFile, directory, ...options }) => {
+        if (directory && !saveToFile) {
+          throw new Error('directory requires saveToFile=true')
+        }
         const record = requireTranscript(downloadId)
         if (saveToFile) {
           const file = await libraryExportPath(
             readTranscriptDetail(downloadId).title ?? 'transcript',
-            format
+            format,
+            directory
           )
           const content = exportText(record, format, 0, record.segments.length, options)
           await writeFile(file, content, { encoding: 'utf8', flag: 'wx' })
