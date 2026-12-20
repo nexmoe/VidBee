@@ -29,6 +29,19 @@ export function updateDesktopSettings(settings: Partial<AppSettings>): void {
   )
 }
 
+/** Apply the Desktop reset effects with the user's management permission retained. */
+export function resetAgentSettings(): void {
+  runSettings(
+    (service, call) =>
+      makeSettingsApplication({
+        settings: { ...service, reset: service.resetPreservingAgentPermission },
+        call,
+        native: nativeSettingsApplication({})
+      }).reset
+  )
+  broadcastSettingsChanged()
+}
+
 const nativeSettingsApplication = (settings: Partial<AppSettings>) => ({
   entries: () => Object.entries(settings),
   keys: () => Object.keys(settings),

@@ -1,0 +1,24 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "key": "agentManagementTools",
+              "value": "auto"
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "key": "agentManagementTools",
+        "value": "auto"
+      }
+    }
+  }
+}

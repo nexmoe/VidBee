@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "cancel_asr_tier failed. Check arguments and Desktop state."
+      }
+    ],
+    "isError": true
+  }
+}

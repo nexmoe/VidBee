@@ -1,0 +1,26 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "downloadId": "golden-unknown",
+              "listState": "none",
+              "transcriptId": null
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "downloadId": "golden-unknown",
+        "listState": "none",
+        "transcriptId": null
+      }
+    }
+  }
+}

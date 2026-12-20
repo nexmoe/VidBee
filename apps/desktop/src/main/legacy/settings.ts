@@ -72,7 +72,11 @@ foundationHosts.settings.install({
       set: (key, value) => {
         store.set(key, value)
       },
-      replace: (value) => {
+      replace: (value, mode) => {
+        if (mode === 'overwrite') {
+          store.store = value
+          return
+        }
         store.set(value)
       },
       clear: () => store.clear()

@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "get_cloud_transcription_models failed. Check arguments and Desktop state."
+      }
+    ],
+    "isError": true
+  }
+}

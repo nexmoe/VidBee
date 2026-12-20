@@ -14,6 +14,7 @@ import { sanitizeOutput } from '@vidbee/task-queue-legacy'
 import { app } from 'electron'
 import type { DesktopMcpCapabilityGroup } from '../../shared/mcp'
 import { createMcpAiTools } from './ai-tools'
+import { createMcpBrowserCookieTools } from './browser-cookie-tools'
 import { createMcpDownloadTools } from './download-tools'
 import { createMcpExportTools } from './export-tools'
 import { createMcpFileTools } from './file-tools'
@@ -27,7 +28,7 @@ import { mcpId } from './tool'
 import { createMcpTranscriptTools } from './transcript-tools'
 
 const toolGroups = [
-  { id: 'application', tools: createMcpSettingsTools() },
+  { id: 'application', tools: [...createMcpSettingsTools(), ...createMcpBrowserCookieTools()] },
   {
     id: 'tasks',
     tools: [...createMcpTaskTools(), ...createMcpDownloadTools(), ...createMcpHistoryTools()]
