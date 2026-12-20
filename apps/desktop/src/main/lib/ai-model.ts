@@ -56,6 +56,7 @@ const OPENAI_COMPLETIONS_PRESETS = new Set<AiProviderPresetId>([
   'openai',
   'openrouter',
   'ppio',
+  'rapidmlx',
   'siliconflow',
   'stepfun',
   'together',

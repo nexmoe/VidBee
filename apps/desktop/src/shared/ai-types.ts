@@ -20,6 +20,7 @@ export type AiProviderPresetId =
   | 'openai'
   | 'openrouter'
   | 'ppio'
+  | 'rapidmlx'
   | 'siliconflow'
   | 'stepfun'
   | 'together'
