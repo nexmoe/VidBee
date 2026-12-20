@@ -1,9 +1,25 @@
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { it } from '@effect/vitest'
 import { afterEach, beforeEach, describe, expect, vi } from 'vitest'
 import { createMcpFileTools } from '../src/main/mcp/file-tools'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs/promises')>()
+  return { ...fs, rename: vi.fn(fs.rename) }
+})
+vi.mock('../src/main/settings.compatibility', () => ({ settingsManager: {} }))
 
 const files = vi.hoisted(() => ({
   defaultPath: vi.fn(),
@@ -112,16 +128,62 @@ describe('Desktop file tools', () => {
 
   it('keeps history if removal fails and reports partial cleanup after successful deletion', async () => {
     const input = await deletion()
-    files.remove.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    files.remove.mockResolvedValueOnce(false).mockImplementationOnce(async (claimed) => {
+      await writeFile(filePath, 'replacement')
+      await unlink(claimed)
+      return true
+    })
     await expect(invoke('delete_download_file', input)).rejects.toThrow('History retained')
     expect(history.removeHistoryItem).not.toHaveBeenCalled()
+    expect(await readFile(filePath, 'utf8')).toBe('image')
+    const retried = await deletion()
     history.removeHistoryItem.mockRejectedValue(new Error('busy'))
-    expect(await invoke('delete_download_file', input)).toEqual({
+    expect(await invoke('delete_download_file', retried)).toEqual({
       fileDeleted: true,
       historyRemoved: false
     })
-    expect(files.remove).toHaveBeenCalledWith(filePath)
+    expect(files.remove).not.toHaveBeenCalledWith(filePath)
+    expect(await readFile(filePath, 'utf8')).toBe('replacement')
     expect(history.removeHistoryItem).toHaveBeenCalledExactlyOnceWith(downloadId)
+  })
+
+  it('restores a replacement swapped in after validation without deleting it or history', async () => {
+    const input = await deletion()
+    const fs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')
+    vi.mocked(rename).mockImplementationOnce(async (from, to) => {
+      await fs.rename(from, path.join(directory, 'original.png'))
+      await writeFile(from, 'other')
+      await fs.rename(from, to)
+    })
+    await expect(invoke('delete_download_file', input)).rejects.toThrow('File changed')
+    expect(await readFile(filePath, 'utf8')).toBe('other')
+    expect(files.remove).not.toHaveBeenCalled()
+    expect(history.removeHistoryItem).not.toHaveBeenCalled()
+  })
+
+  it('keeps both files and reports the recovery path when restoration would overwrite a new file', async () => {
+    const input = await deletion()
+    let recovery = ''
+    files.remove.mockImplementationOnce(async (claimed: string) => {
+      recovery = claimed
+      await writeFile(filePath, 'replacement')
+      return false
+    })
+    await expect(invoke('delete_download_file', input)).rejects.toThrow('Could not restore')
+    expect(await readFile(recovery, 'utf8')).toBe('image')
+    expect(await readFile(filePath, 'utf8')).toBe('replacement')
+    expect(history.removeHistoryItem).not.toHaveBeenCalled()
+  })
+
+  it('allocates under the physical parent of a directory symlink', async () => {
+    const child = path.join(directory, 'elsewhere', 'child')
+    await mkdir(child, { recursive: true })
+    const link = path.join(directory, 'link')
+    await symlink(child, link, 'junction')
+    const { libraryExportPath } = await import('../src/main/lib/legacy/library-export')
+    const output = await libraryExportPath('test', 'txt', `${link}${path.sep}..${path.sep}out`)
+    expect(path.dirname(output)).toBe(await realpath(path.join(directory, 'elsewhere', 'out')))
+    await writeFile(output, 'ok', { flag: 'wx' })
   })
 
   it('opens the recorded media and sends decoded image bytes to exclusive copy creation', async () => {

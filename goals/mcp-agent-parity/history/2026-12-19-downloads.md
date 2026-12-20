@@ -24,7 +24,7 @@ Each row names the procedure after its group prefix in `apps/desktop/src/shared/
 | UpdateDownloadInfo | `manage_task` rename persists title changes. The compatibility patch handler only logs and drops input. No renderer action currently calls it. |
 | GetVideoInfo | `get_video_info` pages formats and returns selected metadata. |
 | GetVideoInfoWithCommand | `get_video_info` with diagnostics uses the command probe. Raw commands, logs and credentials stay private. |
-| GetPlaylistInfo | `get_playlist_info` pages entries for selection by ID or index. |
+| GetPlaylistInfo | `get_playlist_info` pages entries for selection by ID or original index. Ranges match those indexes even when unresolved entries leave gaps. |
 | ResolveUrl | `resolve_download_url` expands TikTok short links and returns the public URL with selected video and playlist query fields. |
 | ListMappingJobs | `list_mapping_jobs` lists queued and running Instagram and social category jobs. |
 | CancelMappingJob | `cancel_mapping_job` stops one job by opaque ID. |
@@ -92,6 +92,8 @@ Each page reflects the live queue. An earlier job leaving can shift a later job 
 ### File and history safeguards
 
 All history removals require confirmation. They can remove dependent transcripts and prompt runs while retaining media. When a user requests physical deletion, review the exact path first, especially for imported originals or files shared by multiple records. The tool rejects non-regular files, symlinks and stale previews. It reports a failed history cleanup separately after a successful file deletion. A missing file can be handled with history-only removal.
+
+Deletion moves the selected directory entry into a private sibling folder and checks its identity again before removal. If deletion fails or the moved file differs, restoration uses a hard link to avoid overwriting a new arrival. If that fails, the error gives the recovery path and history stays intact. After an interrupted operation, check for a sibling `.vidbee-delete-*` folder before removing history.
 
 Text, PDF and share-image exporters accept an optional absolute directory and keep their existing unique names. Without a directory they use the library Exports folder. The image editor always saves beside the source. Native file pickers, clipboard actions, notifications and OS share sheets stay in the window.
 

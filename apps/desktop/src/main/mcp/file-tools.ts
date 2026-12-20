@@ -1,4 +1,5 @@
-import { lstat, writeFile } from 'node:fs/promises'
+import type { BigIntStats } from 'node:fs'
+import { link, lstat, mkdtemp, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import * as S from 'effect/Schema'
 import { nativeImage } from 'electron'
@@ -28,6 +29,42 @@ async function regularFile(file: string) {
   return stats
 }
 
+// A rename updates ctime. Compare the other revision fields after claiming the directory entry.
+function identity(stats: BigIntStats) {
+  return [stats.dev, stats.ino, stats.birthtimeNs, stats.size, stats.mtimeNs].join('-')
+}
+
+async function removePreviewed(file: string, revision: string) {
+  const folder = await mkdtemp(path.join(path.dirname(file), '.vidbee-delete-'))
+  const claimed = path.join(folder, 'media')
+  try {
+    await rename(file, claimed)
+    try {
+      const stats = await regularFile(claimed)
+      if (!revision.startsWith(`${identity(stats)}-`)) {
+        throw new Error('File changed. Preview deletion again.')
+      }
+      if (!(await mcpFiles.remove(claimed))) {
+        throw new Error('Could not delete the file. History retained.')
+      }
+    } catch (error) {
+      // Restore without overwriting a new arrival. Keep the claimed file if restoration fails.
+      try {
+        await link(claimed, file)
+        await unlink(claimed)
+      } catch {
+        throw new Error(
+          `History retained. Could not restore the file automatically. Inspect ${claimed}`
+        )
+      }
+      throw error
+    }
+  } finally {
+    // Never recursively remove a directory that may hold a recovery file.
+    await rmdir(folder).catch(() => undefined)
+  }
+}
+
 // Only a completed library record can select a target. Never take a deletion path from the caller.
 async function mediaFile(downloadId: string) {
   const item = await historyManager.getHistoryById(downloadId)
@@ -48,7 +85,7 @@ async function mediaFile(downloadId: string) {
     downloadId,
     filePath: file,
     bytes: Number(stats.size),
-    revision: [stats.dev, stats.ino, stats.size, stats.ctimeNs].join('-')
+    revision: `${identity(stats)}-${stats.ctimeNs}`
   }
 }
 
@@ -107,9 +144,7 @@ export function createMcpFileTools() {
           throw new Error('File changed. Preview deletion again.')
         }
         signal.throwIfAborted()
-        if (!(await mcpFiles.remove(current.filePath))) {
-          throw new Error('Could not delete the file. History retained.')
-        }
+        await removePreviewed(current.filePath, revision)
         const historyRemoved = await historyManager.removeHistoryItem(downloadId).catch(() => false)
         return { fileDeleted: true, historyRemoved }
       },

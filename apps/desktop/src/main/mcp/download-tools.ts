@@ -215,12 +215,26 @@ export function createMcpDownloadTools() {
         ) {
           throw new Error('Invalid destination')
         }
-        const result = await downloadEngine.startPlaylistDownload({
-          ...options,
-          url: webUrl(url),
-          customDownloadPath,
-          ...(entryIds ? { entryIds: [...entryIds] } : { startIndex, endIndex })
-        })
+        const result = await downloadEngine.startSelectedPlaylistDownload(
+          {
+            ...options,
+            url: webUrl(url),
+            customDownloadPath,
+            ...(entryIds ? { entryIds: [...entryIds] } : { startIndex, endIndex })
+          },
+          (entries) => {
+            // Filter the same snapshot the host queues. Unresolvable entries leave gaps.
+            const selected = entries.filter((entry) =>
+              entryIds
+                ? entryIds.includes(entry.id)
+                : entry.index >= (startIndex ?? 1) && entry.index <= (endIndex ?? 0)
+            )
+            if (selected.length > 50) {
+              throw new Error('Playlist selection exceeds 50 entries')
+            }
+            return selected
+          }
+        )
         return {
           groupId: result.groupId,
           playlistId: publicText(result.playlistId),

@@ -12,7 +12,7 @@ const engine = vi.hoisted(() => ({
   getVideoInfo: vi.fn(),
   getVideoInfoWithCommand: vi.fn(),
   getPlaylistInfo: vi.fn(),
-  startPlaylistDownload: vi.fn()
+  startSelectedPlaylistDownload: vi.fn()
 }))
 vi.mock('../src/main/lib/download-facade', () => ({ downloadEngine: engine }))
 
@@ -140,7 +140,7 @@ describe('Downloads MCP', () => {
       total: 1,
       nextOffset: null
     })
-    engine.startPlaylistDownload.mockResolvedValue({
+    engine.startSelectedPlaylistDownload.mockResolvedValue({
       groupId: 'group',
       playlistId: 'p',
       totalCount: 1,
@@ -150,7 +150,10 @@ describe('Downloads MCP', () => {
     for (const selection of [{ entryIds: ['e'] }, { startIndex: 1, endIndex: 50 }]) {
       const input = { url, type: 'video', customDownloadPath: '/tmp/media', ...selection }
       const result = await invoke('start_playlist_download', input)
-      expect(engine.startPlaylistDownload).toHaveBeenLastCalledWith(input)
+      expect(engine.startSelectedPlaylistDownload).toHaveBeenLastCalledWith(
+        input,
+        expect.any(Function)
+      )
       expect(result).toMatchObject({
         groupId: 'group',
         playlistId: 'p',
@@ -159,6 +162,29 @@ describe('Downloads MCP', () => {
       })
       expect(JSON.stringify(result)).not.toContain(secret)
     }
+  })
+
+  it('selects original indexes from the queued snapshot, including gaps and absent ranges', async () => {
+    const a = { id: 'a', index: 2 }
+    const b = { id: 'b', index: 3 }
+    engine.startSelectedPlaylistDownload.mockImplementation((_, select) => {
+      const entries = select([a, b])
+      return { entries, totalCount: entries.length }
+    })
+    for (const [startIndex, endIndex, entries] of [
+      [2, 2, [a]],
+      [2, 3, [a, b]],
+      [1, 1, []],
+      [4, 5, []]
+    ] as const) {
+      expect(
+        await invoke('start_playlist_download', { url, type: 'video', startIndex, endIndex })
+      ).toMatchObject({
+        entries: entries.map(({ index }) => ({ index })),
+        totalCount: entries.length
+      })
+    }
+    expect(engine.getPlaylistInfo).not.toHaveBeenCalled()
   })
 
   it('checks cancellation again after asynchronous input validation', async () => {
