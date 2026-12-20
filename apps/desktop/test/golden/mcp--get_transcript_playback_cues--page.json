@@ -1,0 +1,56 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "language": "en",
+              "sourceKind": "asr",
+              "snapshotSourceKind": "asr",
+              "transcriptId": "golden-transcript",
+              "updatedAt": 1735689600000,
+              "items": [
+                {
+                  "id": "golden-segment-1",
+                  "speakerId": "golden-speaker-1",
+                  "startMs": 0,
+                  "endMs": 1250,
+                  "text": "Welcome to the synthetic field notes.",
+                  "confidence": 0.98,
+                  "sortIndex": 0
+                }
+              ],
+              "total": 3,
+              "nextOffset": 1
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "language": "en",
+        "sourceKind": "asr",
+        "snapshotSourceKind": "asr",
+        "transcriptId": "golden-transcript",
+        "updatedAt": 1735689600000,
+        "items": [
+          {
+            "id": "golden-segment-1",
+            "speakerId": "golden-speaker-1",
+            "startMs": 0,
+            "endMs": 1250,
+            "text": "Welcome to the synthetic field notes.",
+            "confidence": 0.98,
+            "sortIndex": 0
+          }
+        ],
+        "total": 3,
+        "nextOffset": 1
+      }
+    }
+  }
+}

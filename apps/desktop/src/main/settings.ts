@@ -189,6 +189,13 @@ export const makeSettings = (store: SettingsStoreOperations): SettingsOperations
     set,
     setAll,
     reset,
+    resetPreservingAgentPermission: Effect.gen(function* () {
+      const config = yield* configuration;
+      const stored = yield* store.get("agentManagementTools");
+      const permission = parseAgentPermissionMode(stored);
+      // Never persist the default permission between clearing the document and restoring it.
+      yield* store.replace({ ...config.effectiveDefaults, agentManagementTools: permission }, "overwrite");
+    }),
     freshLocale,
     shouldPromptWhatsNew,
     markWhatsNewSeen,

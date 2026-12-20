@@ -18,7 +18,7 @@ description: Census the Desktop surface, map Parties first, then the remaining d
 | 8 | Regenerate the `mcp--tools-list` golden and add Party goldens. | done | [Party goldens](history/2026-12-18-goldens.md) |
 | 9 | Decide how agents get map auto-download. Decided 2026-12-18: explicit download tools; the window loop stays window-only. | done | [Window-only](history/2026-12-16-parties.md#window-only) |
 | 10 | Map and implement Downloads, History and Files. | done | [64 procedures, tool routes and window exclusions](history/2026-12-19-downloads.md) |
-| 11 | Map and implement Transcript, Settings and BrowserCookies. | todo | |
+| 11 | Map and implement Transcript, Settings and BrowserCookies. | done | [44 procedures and verification](history/2026-12-19-settings.md) |
 | 12 | Map and implement AI, account, ShareCapture and Thumbnail; record window-only exclusions. | todo | |
 | 13 | Decide how agents receive Desktop events. | done | [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md) |
 | 14 | Add an all-domain parity guard test over RPC procedures and IPC handlers. | todo | |
@@ -26,11 +26,13 @@ description: Census the Desktop surface, map Parties first, then the remaining d
 
 ## Current boundary
 
-Downloads, History and Files have command and query routes or recorded exclusions. The two Downloads streams remain part of step 15. Steps 11 and 12 cover the remaining domains.
+Downloads, History and Files have command and query routes or recorded exclusions. Transcript, Settings and BrowserCookies now have routes for all 40 commands and queries. The two Downloads streams, three Transcript streams and Settings change stream remain part of step 15. Step 12 covers the remaining domains.
 
 Parties are mapped, implemented, rehearsed live in an isolated offline instance and covered by goldens. A networked map and live window refresh remain unproven.
 
 ## Choices
+
+- [Management permission](../../explorations/mcp-agent-parity/decisions/2026-12-19-management-permission.md) is read-only through MCP and survives an MCP settings reset.
 
 - Parties reuse their RPC schemas instead of duplicating them in Zod. Zod-based tools elsewhere stay until their domain is mapped.
 - MCP calls run as Party client `-1`. Renderer transport clients are non-negative, so agent cursors and preview tokens never collide with a window's.
@@ -54,3 +56,5 @@ Changes after `dd68cbde` touch only the golden harness, one tool description, go
 - `test:subscriptions`: all 47 probes, exit 0.
 
 Golden results are in the [Party goldens](history/2026-12-18-goldens.md).
+
+Step 11 passed code, dependency, port and packet checks. The first aggregate test run stopped after Party timeouts and unsettled work. A repeat encountered a different gallery callback timeout. The complete Party suite then passed all 294 tests at the original limits and the Python readers passed with three skips. All remaining stages of the root test command passed separately, including subscriptions. See the [step 11 ledger](history/2026-12-19-settings.md) for the 265 packaged MCP comparisons and isolated reset proof.

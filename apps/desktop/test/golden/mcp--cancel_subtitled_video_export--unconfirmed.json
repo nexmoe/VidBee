@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "cancel_subtitled_video_export failed. Check arguments and Desktop state."
+      }
+    ],
+    "isError": true
+  }
+}

@@ -70,8 +70,10 @@ export const settingsStoreLayer = (native: SettingsPrimitives) => {
       set: Effect.fn("SettingsStore.set")((key: string, value: unknown) =>
         withStore("SettingsStore.set", (store) => store.set(key, value))
       ),
-      replace: Effect.fn("SettingsStore.replace")((value: SettingsDocument) =>
-        withStore("SettingsStore.replace", (store) => store.replace(value))
+      replace: Effect.fn("SettingsStore.replace")((value: SettingsDocument, mode?: "overwrite") =>
+        withStore("SettingsStore.replace", (store) =>
+          mode === "overwrite" ? store.replace(value, mode) : store.replace(value)
+        )
       ),
       clear: withStore("SettingsStore.clear", (store) => store.clear()),
       mkdir: Effect.fn("SettingsStore.mkdir")((value: unknown) =>

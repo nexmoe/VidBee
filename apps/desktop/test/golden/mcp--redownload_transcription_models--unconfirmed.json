@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "redownload_transcription_models failed. Check arguments and Desktop state."
+      }
+    ],
+    "isError": true
+  }
+}

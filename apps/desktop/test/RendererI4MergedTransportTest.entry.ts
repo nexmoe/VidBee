@@ -398,6 +398,7 @@ const makeHosts = (trace: unknown[][], failRegistration: () => Family | undefine
         initialize: unused,
         markWhatsNewSeen: unused,
         reset: unused,
+        resetPreservingAgentPermission: unused,
         set: Effect.fnUntraced(function* () {
           return yield* unused;
         }),
