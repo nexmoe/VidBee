@@ -333,7 +333,9 @@ export const createPiPromptAgent = (input: PromptAgentCreateInput): PromptAgentL
         maxRetries: 0,
         fetch: input.fetch
       }),
-    getApiKey: () => input.apiKey || undefined,
+    // pi-ai rejects an empty key, so keyless local presets (Ollama, LM Studio) send the
+    // same placeholder the agent chat uses.
+    getApiKey: () => input.apiKey || 'vidbee-cloud',
     initialState: {
       systemPrompt: input.systemPrompt,
       model: input.model,
