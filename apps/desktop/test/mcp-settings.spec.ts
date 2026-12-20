@@ -14,6 +14,9 @@ import { defaultSettings } from '../src/shared/types'
 import { WHATS_NEW_ID } from '../src/shared/whats-new'
 
 const host = vi.hoisted(() => ({
+  runSettings: vi.fn(),
+  refresh: vi.fn(),
+  send: vi.fn(),
   get: vi.fn(),
   shouldPromptWhatsNew: vi.fn(),
   markWhatsNewSeen: vi.fn(),
@@ -21,8 +24,19 @@ const host = vi.hoisted(() => ({
   update: vi.fn(),
   patch: vi.fn()
 }))
-vi.mock('electron', () => ({ app: {} }))
-vi.mock('../src/main/settings.compatibility', () => ({ settingsManager: host }))
+vi.mock('electron', () => ({
+  app: {},
+  BrowserWindow: { getAllWindows: () => [{ webContents: { send: host.send } }] }
+}))
+vi.mock('../src/main/legacy/foundation-events', () => ({ publishFoundationSettings: vi.fn() }))
+vi.mock('../src/main/legacy/foundation-runtime', () => ({ installSettingsEffects: vi.fn() }))
+vi.mock('../src/main/utils/auto-launch', () => ({ applyAutoLaunchSetting: vi.fn() }))
+vi.mock('../src/main/utils/dock', () => ({ applyDockVisibility: vi.fn() }))
+vi.mock('../src/main/lib/app-icon-menu', () => ({ refreshAppIconMenus: host.refresh }))
+vi.mock('../src/main/settings.compatibility', () => ({
+  settingsManager: host,
+  runSettings: host.runSettings
+}))
 vi.mock('../src/main/lib/settings-host', () => ({
   resetAgentSettings: host.reset,
   updateDesktopSettings: host.update
@@ -103,6 +117,22 @@ describe('MCP settings', () => {
     await expect(invoke('set_tiktok_sign_in', { mode: 'unknown' })).rejects.toThrow()
     await invoke('set_tiktok_sign_in', { mode: 'dedicated' })
     expect(host.update).toHaveBeenCalledExactlyOnceWith({ tiktokSignIn: 'dedicated' })
+  })
+
+  it('refreshes native menu labels after reset and before notifying open windows', async () => {
+    const { resetAgentSettings } = await vi.importActual<
+      typeof import('../src/main/lib/settings-host')
+    >('../src/main/lib/settings-host')
+    host.runSettings.mockImplementationOnce(() => {
+      throw new Error('write failed')
+    })
+    expect(resetAgentSettings).toThrow('write failed')
+    expect(host.refresh).not.toHaveBeenCalled()
+    expect(host.send).not.toHaveBeenCalled()
+    resetAgentSettings()
+    expect(host.refresh).toHaveBeenCalledTimes(1)
+    expect(host.send).toHaveBeenCalledExactlyOnceWith('settings:changed')
+    expect(host.refresh).toHaveBeenCalledBefore(host.send)
   })
 
   it('requires confirmation and observes cancellation before reset', async () => {

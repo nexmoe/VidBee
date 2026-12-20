@@ -39,6 +39,7 @@ export function resetAgentSettings(): void {
         native: nativeSettingsApplication({})
       }).reset
   )
+  refreshAppIconMenus()
   broadcastSettingsChanged()
 }
 

@@ -11,11 +11,17 @@ import {
   type TranscriptExportGrouping,
   type TranscriptExportStyle
 } from '../../compatibility/shared/transcript-export'
-import { buildAssDocument, buildSrtDocument, buildVttDocument } from '../../shared/subtitle-export'
+import {
+  buildAssDocument,
+  buildGroupedAssDocument,
+  buildSrtDocument,
+  buildVttDocument
+} from '../../shared/subtitle-export'
 import { manageAgentAsr, updateAgentSettings } from '../lib/agent-capability-host'
 import { createAgentTask } from '../lib/agent-management-host'
 import { cancelVideoSubtitleExport, exportVideoWithSubtitles } from '../lib/export-video-subtitles'
 import { libraryExportPath } from '../lib/library-export'
+import { broadcastSettingsChanged } from '../lib/settings-host'
 import {
   broadcastTranscript,
   cancelAsrTier,
@@ -258,9 +264,11 @@ function transcriptOperations() {
       'set_asr_tier',
       'Ensure the tier is ready, downloading if needed, then select it and switch transcription to local.',
       S.Struct({ tier: AsrTierId }),
-      ({ tier }, signal) => {
+      async ({ tier }, signal) => {
         signal.throwIfAborted()
-        return modelState(setActiveAsrTier(tier))
+        const status = await modelState(setActiveAsrTier(tier))
+        broadcastSettingsChanged()
+        return status
       },
       { openWorldHint: true }
     ),
@@ -504,7 +512,12 @@ export function createMcpTranscriptTools() {
             defaultFileName: path.basename(outputPath),
             mode,
             sourcePath: record.sourceFilePath,
-            subtitleText: mode === 'soft' ? buildSrtDocument(units) : buildAssDocument(units)
+            subtitleText:
+              mode === 'soft'
+                ? buildSrtDocument(units)
+                : grouping === 'none'
+                  ? buildAssDocument(units)
+                  : buildGroupedAssDocument(units)
           },
           { outputPath, signal }
         )

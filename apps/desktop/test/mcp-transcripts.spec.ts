@@ -29,6 +29,7 @@ const host = vi.hoisted(() => ({
   upgradeAndRetranscribe: vi.fn()
 }))
 const drivers = vi.hoisted(() => ({
+  broadcastSettingsChanged: vi.fn(),
   loadCloudTranscriptionModels: vi.fn(),
   startDesktopTaskQueue: vi.fn(),
   cancelVideoSubtitleExport: vi.fn(),
@@ -37,6 +38,7 @@ const drivers = vi.hoisted(() => ({
   manageAgentAsr: vi.fn()
 }))
 vi.mock('../src/main/lib/transcript-host', () => host)
+vi.mock('../src/main/lib/settings-host', () => drivers)
 vi.mock('../src/main/lib/task-queue-host', () => drivers)
 vi.mock('../src/main/lib/cloud-transcription', () => drivers)
 vi.mock('../src/main/lib/export-video-subtitles', () => drivers)
@@ -246,6 +248,40 @@ describe('Desktop transcript MCP', () => {
     expect(host.ensureAsrTier).not.toHaveBeenCalled()
     expect(host.getTranscriptPartials).not.toHaveBeenCalled()
     expect(drivers.startDesktopTaskQueue).not.toHaveBeenCalled()
+  })
+
+  it('refreshes settings only after successful tier selection', async () => {
+    host.setActiveAsrTier.mockRejectedValueOnce(new Error('cancelled'))
+    await expect(invoke('set_asr_tier', tier)).rejects.toThrow()
+    await invoke('ensure_asr_tier', tier)
+    expect(drivers.broadcastSettingsChanged).not.toHaveBeenCalled()
+    const pending = Promise.withResolvers<typeof snapshot>()
+    host.setActiveAsrTier.mockReturnValueOnce(pending.promise)
+    const result = invoke('set_asr_tier', tier)
+    await vi.waitFor(() => expect(host.setActiveAsrTier).toHaveBeenCalledTimes(2))
+    expect(drivers.broadcastSettingsChanged).not.toHaveBeenCalled()
+    pending.resolve(snapshot)
+    await result
+    expect(drivers.broadcastSettingsChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps short word timings for hard subtitles while retaining the ungrouped floor', async () => {
+    host.readTranscriptDetail.mockReturnValue({
+      record: {
+        sourceFilePath: '/video.mp4',
+        segments: [{ startMs: 0, endMs: 350, text: 'One Two' }]
+      }
+    })
+    await invoke('export_subtitled_video', { ...download, mode: 'hard', grouping: 'words' })
+    const text = drivers.exportVideoWithSubtitles.mock.calls[0]?.[0].subtitleText
+    const events = text.split('\n').filter((line: string) => line.startsWith('Dialogue:'))
+    expect(events).toHaveLength(2)
+    expect(events[0].split(',')[2] <= events[1].split(',')[1]).toBe(true)
+    expect(events[1]).toContain(',0:00:00.35,Default')
+    await invoke('export_subtitled_video', { ...download, mode: 'hard' })
+    expect(drivers.exportVideoWithSubtitles.mock.calls[1]?.[0].subtitleText).toContain(
+      ',0:00:00.40,Default'
+    )
   })
 
   it('exports grouped video subtitles to a chosen absolute directory without a dialog', async () => {
