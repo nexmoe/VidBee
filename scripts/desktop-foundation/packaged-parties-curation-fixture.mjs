@@ -92,7 +92,7 @@ export async function createCurationSeed(work, main, encode) {
     verdict.run('Q', 'C', 'appears')
     db.exec(`INSERT INTO answer_version SELECT party_id,item_id,1 FROM appearance;
       INSERT INTO exclusion VALUES('P','excluded');
-      INSERT INTO reference VALUES('P','A',0);`)
+      INSERT INTO reference VALUES('P','A',0),('P','C',0),('P','F',0),('P','G',0),('P','X000',0);`)
     db.exec(schema.rebuildAccounts)
     db.exec(schema.rebuildDirty)
     db.exec('DELETE FROM dirty; UPDATE library SET revision=1; COMMIT')
