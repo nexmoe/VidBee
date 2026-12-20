@@ -25,3 +25,9 @@ The final Parties run passed 258 Vitest tests. All 45 Python reader and metadata
 The repository test chain ran in stages. Two renderer parity fixtures could not load the new component while it was untracked. Both passed after staging. Two settings tests timed out under load and all 55 service tests passed on the serial run. A Downloads subprocess test unexpectedly returned no output during a mixed run. It passed in isolation and all 42 Downloads harness tests passed together on a single worker. Test timeouts and assertions were unchanged. The browser capture suite retained three skips.
 
 The code, dependency, locale, port ownership and packet checks passed. Verification used Bun 1.4.4 and Node 22.23.4. The final build and activation require the merged tree.
+
+## Delivery
+
+[PR 48](https://github.com/kriegcloud/VidBee/pull/48) merged as `51422c76` after local checks. CodeRabbit reported a neutral review limit. The primary clone fast-forwarded to the merge and then to `719332e2` when the MCP mapping controls landed during packaging. All 22 tracked local edits survived. The first release verification process ended before its final baseline case. The new build passed all six default packaged journeys plus health and health-restart from scratch. The combined MCP and Library Health run passed 30 tests.
+
+The installed Linux x64 build is `2.4.0-library-health.719332e2`. AppImage and AppDir share application archive SHA-256 `e529d478c2bd47aac7f43e4c34a78a2301c924e867acde7dcfe6f0977c9d3809`. The installation receipt is `~/.local/opt/VidBee/workstation-install-library-health-719332e2.json`. Launcher targets, backup targets, desktop entry and hashes passed verification. The previous build remains available for rollback. Verification left the running desktop and owner profile untouched.
