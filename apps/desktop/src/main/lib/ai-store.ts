@@ -69,6 +69,7 @@ const PRESET_NAMES: Record<AiProviderPresetId, string> = {
   openai: 'OpenAI',
   openrouter: 'OpenRouter',
   ppio: 'PPIO',
+  rapidmlx: 'Rapid-MLX',
   siliconflow: 'SiliconFlow',
   stepfun: 'StepFun',
   together: 'Together',

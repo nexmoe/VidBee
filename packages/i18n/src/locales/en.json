@@ -1080,6 +1080,7 @@
         "openai": "OpenAI",
         "openrouter": "OpenRouter",
         "ppio": "PPIO",
+        "rapidmlx": "Rapid-MLX",
         "siliconflow": "SiliconFlow",
         "stepfun": "StepFun",
         "together": "Together",

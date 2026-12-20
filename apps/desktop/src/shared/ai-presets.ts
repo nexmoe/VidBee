@@ -148,6 +148,14 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     website: 'ppio.com'
   },
   {
+    id: 'rapidmlx',
+    defaultModel: '',
+    needsApiKey: false,
+    requiresBaseUrl: false,
+    baseUrl: 'http://127.0.0.1:8000/v1',
+    website: 'rapidmlx.com'
+  },
+  {
     id: 'siliconflow',
     defaultModel: 'deepseek-ai/DeepSeek-V3',
     needsApiKey: true,
