@@ -1,10 +1,14 @@
 import * as Effect from 'effect/Effect'
+import * as FetchHttpClient from 'effect/http/FetchHttpClient'
 import * as Layer from 'effect/Layer'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Option from 'effect/Option'
 import * as Redacted from 'effect/Redacted'
 import { safeStorage } from 'electron'
 import { openAiSecret, sealAiSecret } from '../ai-secrets'
-import { TubeAlfredKey } from '../TubeAlfred.service'
+import { TubeAlfredLive } from '../TubeAlfred.layer'
+import type { TubeAlfredKeyCheck } from '../TubeAlfred.model'
+import { TubeAlfred, TubeAlfredKey } from '../TubeAlfred.service'
 
 const ElectronStore = require('electron-store')
 const Store = ElectronStore.default || ElectronStore
@@ -43,9 +47,38 @@ export const saveTubeAlfredKey = (value: string): void => {
 export const tubeAlfredKeyLayer = Layer.succeed(
   TubeAlfredKey,
   TubeAlfredKey.of({
-    current: Effect.sync(() => {
-      const key = readTubeAlfredKey()
-      return key.length > 0 ? Option.some(Redacted.make(key)) : Option.none()
-    })
+    // A store that cannot open means no key: the caller keeps its yt-dlp result.
+    current: Effect.try({
+      try: () => {
+        const key = readTubeAlfredKey()
+        return key.length > 0
+          ? Option.some(Redacted.make(key))
+          : Option.none<Redacted.Redacted<string>>()
+      },
+      catch: (cause) => cause
+    }).pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning('TubeAlfred key store is unavailable', {
+          error: cause instanceof Error ? cause.message : 'unknown'
+        }).pipe(Effect.as(Option.none<Redacted.Redacted<string>>()))
+      )
+    )
   })
 )
+
+/** TubeAlfred over fetch with the saved key. */
+export const tubeAlfredLayer = TubeAlfredLive.pipe(
+  Layer.provide(FetchHttpClient.layer),
+  Layer.provide(tubeAlfredKeyLayer)
+)
+
+const keyRuntime = ManagedRuntime.make(Layer.merge(tubeAlfredLayer, tubeAlfredKeyLayer))
+
+/** Check the saved key through TubeAlfred's free usage endpoint; never rejects. */
+export const checkTubeAlfredKey = (): Promise<TubeAlfredKeyCheck> =>
+  keyRuntime.runPromise(
+    Effect.flatMap(
+      TubeAlfredKey.use((keys) => keys.current),
+      (key) => TubeAlfred.use((service) => service.check(key))
+    )
+  )

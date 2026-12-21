@@ -1816,6 +1816,9 @@ export function DownloadDialog({
                 }
               : undefined
           }
+          transcribeItems={(profileUrl, category, ids, destination) =>
+            ipcServices.ai.queueYouTubeTranscripts(profileUrl, category, ids, destination)
+          }
           url={socialProfileUrl}
         />
       )}

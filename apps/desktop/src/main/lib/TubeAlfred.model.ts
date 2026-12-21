@@ -25,6 +25,11 @@ const Milliseconds = S.Union([S.Finite, S.FiniteFromString]);
 export const TubeAlfredTrackKind = LiteralKit(["manual", "auto"]).pipe(
   $I.annoteSchema("TubeAlfredTrackKind", { description: "Whether a YouTube caption track was uploaded or generated." })
 );
+/** Caption track kind: uploaded (`manual`) or generated (`auto`).
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type TubeAlfredTrackKind = typeof TubeAlfredTrackKind.Type;
 
 /**
@@ -46,6 +51,11 @@ export const TubeAlfredSegment = S.Struct({
   start_ms: Milliseconds,
   end_ms: Milliseconds,
 }).pipe($I.annoteSchema("TubeAlfredSegment", { description: "One timed YouTube caption line." }));
+/** One decoded caption line with times in milliseconds.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type TubeAlfredSegment = typeof TubeAlfredSegment.Type;
 
 /**
@@ -66,6 +76,11 @@ export const TubeAlfredTrack = S.Struct({
   language_code: S.String,
   kind: TubeAlfredTrackKind,
 }).pipe($I.annoteSchema("TubeAlfredTrack", { description: "A YouTube caption track offered by the video." }));
+/** One decoded available caption track.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type TubeAlfredTrack = typeof TubeAlfredTrack.Type;
 
 /**
@@ -96,6 +111,11 @@ export const TubeAlfredTranscript = S.Struct({
   transcript: S.Array(TubeAlfredSegment),
   available_tracks: S.Array(TubeAlfredTrack).pipe(S.withDecodingDefault(Effect.succeed([]))),
 }).pipe($I.annoteSchema("TubeAlfredTranscript", { description: "The selected caption track of one YouTube video." }));
+/** Decoded transcript payload for one video.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type TubeAlfredTranscript = typeof TubeAlfredTranscript.Type;
 
 /**
@@ -146,6 +166,11 @@ export const TubeAlfredFailureReason = LiteralKit([
   "invalidResponse",
   "network",
 ]).pipe($I.annoteSchema("TubeAlfredFailureReason", { description: "Why TubeAlfred returned no transcript." }));
+/** Why a TubeAlfred call produced no usable transcript.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type TubeAlfredFailureReason = typeof TubeAlfredFailureReason.Type;
 
 /**
@@ -165,6 +190,11 @@ export type TubeAlfredFailureReason = typeof TubeAlfredFailureReason.Type;
 export const TubeAlfredKeyStatus = LiteralKit(["missing", "valid", "invalid", "unreachable"]).pipe(
   $I.annoteSchema("TubeAlfredKeyStatus", { description: "Result of checking the saved TubeAlfred key." })
 );
+/** Outcome of checking the saved TubeAlfred key.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type TubeAlfredKeyStatus = typeof TubeAlfredKeyStatus.Type;
 
 /**
@@ -205,4 +235,9 @@ export const TubeAlfredKeyCheck = S.Struct({
   status: TubeAlfredKeyStatus,
   balance: S.optionalKey(S.Finite),
 }).pipe($I.annoteSchema("TubeAlfredKeyCheck", { description: "Saved TubeAlfred key status and credit balance." }));
+/** Decoded key check: status and, when valid, the credit balance.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type TubeAlfredKeyCheck = typeof TubeAlfredKeyCheck.Type;

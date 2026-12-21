@@ -419,6 +419,20 @@ interface LegacyServices {
       }
     ): AiPromptRunSnapshot
     testProvider(_context: IpcContext, input: AiProviderWriteInput): Promise<AiProviderTestResult>
+    checkTubeAlfredKey(
+      _context: IpcContext
+    ): Promise<{ status: 'missing' | 'valid' | 'invalid' | 'unreachable'; balance?: number }>
+    queueYouTubeTranscripts(
+      _context: IpcContext,
+      profileUrl: string,
+      category: string,
+      ids: string[],
+      destination?: string
+    ): Promise<{ count: number }>
+    setTubeAlfredKey(
+      _context: IpcContext,
+      apiKey: string
+    ): Promise<{ status: 'missing' | 'valid' | 'invalid' | 'unreachable'; balance?: number }>
   }
   app: {
     getVersion(_context: IpcContext): string

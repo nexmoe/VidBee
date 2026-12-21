@@ -504,7 +504,9 @@
       "unavailable": "غير متاح"
     },
     "tab": "ملف Instagram الشخصي",
-    "urlPlaceholder": "https://www.instagram.com/username/"
+    "urlPlaceholder": "https://www.instagram.com/username/",
+    "transcriptsOnly": "النصوص فقط",
+    "transcriptsQueued": "أُضيف {{count}} نص إلى قائمة الانتظار"
   },
   "playlist": {
     "badgeLabel": "قائمة التشغيل",
@@ -1324,6 +1326,18 @@
         "download_and_transcribe": "تنزيل الوسائط وإنشاء نص محلي",
         "diagnose_task": "تشخيص مهمة فاشلة واقتراح الاسترداد"
       }
+    },
+    "tubeAlfred": {
+      "title": "ترجمات YouTube (TubeAlfred)",
+      "description": "عندما لا يحصل yt-dlp على ترجمات لفيديو YouTube، يطلب VidBee من TubeAlfred مسار الترجمة الخاص بـ YouTube قبل النسخ المحلي. كل نص يتم العثور عليه يستهلك رصيدًا واحدًا من TubeAlfred؛ والفيديوهات بلا ترجمات مجانية.",
+      "valid": "المفتاح يعمل · تبقى {{credits}} من الأرصدة",
+      "missing": "لا يوجد مفتاح محفوظ. تُنسخ فيديوهات YouTube بلا ترجمات محليًا مباشرة.",
+      "invalid": "رفض TubeAlfred هذا المفتاح.",
+      "unreachable": "تعذّر الوصول إلى TubeAlfred. يبقى المفتاح المحفوظ كما هو.",
+      "apiKey": "مفتاح API لـ TubeAlfred",
+      "keyKept": "يوجد مفتاح محفوظ. الصق مفتاحًا جديدًا لاستبداله.",
+      "save": "حفظ",
+      "remove": "إزالة"
     }
   },
   "subscriptions": {

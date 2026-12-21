@@ -3,6 +3,7 @@ import {
   type SettingsNavTab,
   SettingsSectionNav
 } from '@renderer/components/settings/SettingsSectionNav'
+import { TubeAlfredSettings } from '@renderer/components/settings/TubeAlfredSettings'
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
 import {
@@ -757,6 +758,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                   onOpenAccount={() => handleTabChange('account')}
                   settings={settings}
                 />
+                <TubeAlfredSettings />
                 <AsrModelPicker
                   activeTier={settings.asrTier ?? 'minimal'}
                   autoTranscribe={

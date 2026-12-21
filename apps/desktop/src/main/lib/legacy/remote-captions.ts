@@ -8,7 +8,6 @@ import {
 import type { DownloadCookieSource } from '@vidbee/task-queue-legacy'
 import { lowerChildPriority } from '@vidbee/task-queue-legacy/process'
 import * as Effect from 'effect/Effect'
-import * as FetchHttpClient from 'effect/http/FetchHttpClient'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import type {
@@ -29,7 +28,6 @@ import { applyExtensionCookieSettings } from '../extension-cookies'
 import { originalFailure } from '../OriginalFailure.errors'
 import { remoteCaptionsLayer } from '../RemoteCaptions.layer'
 import { RemoteCaptions } from '../RemoteCaptions.service'
-import { TubeAlfredLive } from '../TubeAlfred.layer'
 import { tubeAlfredCaptionsLayer } from '../TubeAlfredCaptions.layer'
 import { ytdlpManager } from '../ytdlp-manager'
 import {
@@ -37,7 +35,7 @@ import {
   finishCaptionExtraction,
   retainCaptionChild
 } from './RemoteCaptionLifetime.entry'
-import { tubeAlfredKeyLayer } from './tubealfred-key'
+import { tubeAlfredLayer } from './tubealfred-key'
 
 const EXTRACT_TIMEOUT_MS = 90_000
 
@@ -340,12 +338,6 @@ const ytDlpCaptions = remoteCaptionsLayer({
       catch: failure
     })
 })
-
-/** TubeAlfred over fetch with the saved key. */
-export const tubeAlfredLayer = TubeAlfredLive.pipe(
-  Layer.provide(FetchHttpClient.layer),
-  Layer.provide(tubeAlfredKeyLayer)
-)
 
 // yt-dlp first; YouTube videos without captions from it fall back to TubeAlfred.
 const captionRuntime = ManagedRuntime.make(

@@ -58,6 +58,8 @@ import { type AiRemoteModelsInput, listRemoteProviderModels } from '../../lib/ai
 import { aiStore } from '../../lib/ai-store'
 import { dislikeCloudResult } from '../../lib/cloud-device'
 import { loadCloudModels } from '../../lib/cloud-models'
+import { checkTubeAlfredKey, saveTubeAlfredKey } from '../../lib/legacy/tubealfred-key'
+import { queueYouTubeTranscripts } from '../../lib/legacy/youtube-transcripts'
 import { settingsManager } from '../../settings.compatibility'
 
 /** Conversations with messages, newest first. */
@@ -482,6 +484,49 @@ class AiService extends IpcService {
     input: AiProviderWriteInput
   ): Promise<AiProviderTestResult> {
     return testProviderConnection(input)
+  }
+
+  /**
+   * Check the saved TubeAlfred key through its free usage endpoint.
+   */
+  @IpcMethod()
+  async checkTubeAlfredKey(
+    _context: IpcContext
+  ): Promise<{ status: 'missing' | 'valid' | 'invalid' | 'unreachable'; balance?: number }> {
+    return checkTubeAlfredKey()
+  }
+
+  /**
+   * Seal and save a TubeAlfred key (an empty value removes it), then check it.
+   *
+   * @param apiKey Key pasted in Settings.
+   */
+  @IpcMethod()
+  async setTubeAlfredKey(
+    _context: IpcContext,
+    apiKey: string
+  ): Promise<{ status: 'missing' | 'valid' | 'invalid' | 'unreachable'; balance?: number }> {
+    saveTubeAlfredKey(apiKey)
+    return checkTubeAlfredKey()
+  }
+
+  /**
+   * Queue subtitles-only tasks for videos picked in a mapped YouTube channel.
+   *
+   * @param profileUrl Mapped channel URL.
+   * @param category Mapped tab, such as videos or shorts.
+   * @param ids Selected video ids.
+   * @param destination Optional folder for the caption files.
+   */
+  @IpcMethod()
+  async queueYouTubeTranscripts(
+    _context: IpcContext,
+    profileUrl: string,
+    category: string,
+    ids: string[],
+    destination?: string
+  ): Promise<{ count: number }> {
+    return queueYouTubeTranscripts(profileUrl, category, ids, destination)
   }
 }
 

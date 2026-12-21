@@ -504,7 +504,9 @@
       "unavailable": "사용할 수 없음"
     },
     "tab": "Instagram 프로필",
-    "urlPlaceholder": "https://www.instagram.com/사용자이름/"
+    "urlPlaceholder": "https://www.instagram.com/사용자이름/",
+    "transcriptsOnly": "자막만",
+    "transcriptsQueued": "자막 {{count}}개를 대기열에 추가했습니다"
   },
   "playlist": {
     "badgeLabel": "재생목록",
@@ -1324,6 +1326,18 @@
         "download_and_transcribe": "미디어를 다운로드하고 로컬 자막 만들기",
         "diagnose_task": "실패한 작업 진단 및 복구 방법 제안"
       }
+    },
+    "tubeAlfred": {
+      "title": "YouTube 자막(TubeAlfred)",
+      "description": "yt-dlp가 YouTube 동영상의 자막을 가져오지 못하면 VidBee는 로컬 전사 전에 TubeAlfred에 YouTube 자체 자막 트랙을 요청합니다. 찾은 자막 하나마다 TubeAlfred 크레딧 1개를 사용하며, 자막이 없는 동영상은 무료입니다.",
+      "valid": "키 사용 가능 · 크레딧 {{credits}}개 남음",
+      "missing": "저장된 키가 없습니다. 자막이 없는 YouTube 동영상은 바로 로컬에서 전사됩니다.",
+      "invalid": "TubeAlfred가 이 키를 거부했습니다.",
+      "unreachable": "TubeAlfred에 연결할 수 없습니다. 저장된 키는 유지됩니다.",
+      "apiKey": "TubeAlfred API 키",
+      "keyKept": "키가 저장되어 있습니다. 바꾸려면 새 키를 붙여 넣으세요.",
+      "save": "저장",
+      "remove": "삭제"
     }
   },
   "subscriptions": {

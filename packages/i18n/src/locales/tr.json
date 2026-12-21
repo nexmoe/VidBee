@@ -504,7 +504,9 @@
       "unavailable": "Kullanılamıyor"
     },
     "tab": "Instagram Profili",
-    "urlPlaceholder": "https://www.instagram.com/kullanici_adi/"
+    "urlPlaceholder": "https://www.instagram.com/kullanici_adi/",
+    "transcriptsOnly": "Yalnızca transkriptler",
+    "transcriptsQueued": "{{count}} transkript sıraya alındı"
   },
   "playlist": {
     "badgeLabel": "Oynatma listesi",
@@ -1324,6 +1326,18 @@
         "download_and_transcribe": "Medyayı indir ve yerel transkript oluştur",
         "diagnose_task": "Başarısız görevi tanıla ve kurtarma öner"
       }
+    },
+    "tubeAlfred": {
+      "title": "YouTube altyazıları (TubeAlfred)",
+      "description": "yt-dlp bir YouTube videosu için altyazı alamadığında VidBee, yerel transkripsiyondan önce YouTube'un kendi altyazı parçasını TubeAlfred'den ister. Bulunan her transkript bir TubeAlfred kredisi kullanır; altyazısı olmayan videolar ücretsizdir.",
+      "valid": "Anahtar çalışıyor · {{credits}} kredi kaldı",
+      "missing": "Kayıtlı anahtar yok. Altyazısı olmayan YouTube videoları doğrudan yerelde yazıya dökülür.",
+      "invalid": "TubeAlfred bu anahtarı reddetti.",
+      "unreachable": "TubeAlfred'e ulaşılamadı. Kayıtlı anahtar korunuyor.",
+      "apiKey": "TubeAlfred API anahtarı",
+      "keyKept": "Bir anahtar kayıtlı. Değiştirmek için yenisini yapıştırın.",
+      "save": "Kaydet",
+      "remove": "Kaldır"
     }
   },
   "subscriptions": {

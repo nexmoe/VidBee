@@ -504,7 +504,9 @@
       "unavailable": "Unavailable"
     },
     "tab": "Instagram Profile",
-    "urlPlaceholder": "https://www.instagram.com/username/"
+    "urlPlaceholder": "https://www.instagram.com/username/",
+    "transcriptsOnly": "Transcripts only",
+    "transcriptsQueued": "Queued {{count}} transcripts"
   },
   "playlist": {
     "badgeLabel": "Playlist",
@@ -1324,6 +1326,18 @@
         "download_and_transcribe": "Download media and create a local transcript",
         "diagnose_task": "Diagnose a failed task and suggest recovery"
       }
+    },
+    "tubeAlfred": {
+      "title": "YouTube captions (TubeAlfred)",
+      "description": "When yt-dlp gets no captions for a YouTube video, VidBee asks TubeAlfred for YouTube's own caption track before transcribing locally. Each transcript found uses one TubeAlfred credit; videos without captions cost nothing.",
+      "valid": "Key works · {{credits}} credits left",
+      "missing": "No key saved. YouTube videos without captions go straight to local transcription.",
+      "invalid": "TubeAlfred rejected this key.",
+      "unreachable": "TubeAlfred could not be reached. The saved key is kept.",
+      "apiKey": "TubeAlfred API key",
+      "keyKept": "A key is saved. Paste a new one to replace it.",
+      "save": "Save",
+      "remove": "Remove"
     }
   },
   "subscriptions": {

@@ -504,7 +504,9 @@
       "unavailable": "Tidak tersedia"
     },
     "tab": "Profil Instagram",
-    "urlPlaceholder": "https://www.instagram.com/nama_pengguna/"
+    "urlPlaceholder": "https://www.instagram.com/nama_pengguna/",
+    "transcriptsOnly": "Hanya transkrip",
+    "transcriptsQueued": "{{count}} transkrip masuk antrean"
   },
   "playlist": {
     "badgeLabel": "Playlist",
@@ -1324,6 +1326,18 @@
         "download_and_transcribe": "Unduh media dan buat transkrip lokal",
         "diagnose_task": "Diagnosis tugas gagal dan sarankan pemulihan"
       }
+    },
+    "tubeAlfred": {
+      "title": "Teks YouTube (TubeAlfred)",
+      "description": "Jika yt-dlp tidak mendapat teks untuk video YouTube, VidBee meminta trek teks milik YouTube dari TubeAlfred sebelum mentranskripsi secara lokal. Setiap transkrip yang ditemukan memakai satu kredit TubeAlfred; video tanpa teks tidak dikenai biaya.",
+      "valid": "Kunci berfungsi · sisa {{credits}} kredit",
+      "missing": "Belum ada kunci tersimpan. Video YouTube tanpa teks langsung ditranskripsi secara lokal.",
+      "invalid": "TubeAlfred menolak kunci ini.",
+      "unreachable": "TubeAlfred tidak dapat dihubungi. Kunci yang tersimpan tetap disimpan.",
+      "apiKey": "Kunci API TubeAlfred",
+      "keyKept": "Kunci sudah tersimpan. Tempel kunci baru untuk menggantinya.",
+      "save": "Simpan",
+      "remove": "Hapus"
     }
   },
   "subscriptions": {

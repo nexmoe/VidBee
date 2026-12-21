@@ -1,6 +1,6 @@
 # YouTube transcripts through TubeAlfred
 
-Status: design, 2026-12-21. Not implemented yet.
+Status: implemented, 2026-12-21.
 
 VidBee already prefers captions to speech recognition. A download writes the
 site's caption files beside the media, and auto-transcription imports them
@@ -36,16 +36,21 @@ without subtitles, or a video that was never downloaded.
   (`manual | auto`), `is_translatable`.
 - `TubeAlfredTranscript`: `video_id`, `language_code`, `is_auto_generated`,
   `transcript`, `available_tracks`, inside `{ status: "success", data }`.
-- `TubeAlfredFailure`, reason `noCaptions | unauthorized | outOfCredits |
-  restricted | rateLimited | upstream | invalidResponse | network`, from the
-  documented statuses 404, 401, 402, 403, 429, 5xx.
+- `TubeAlfredFailure`, reason `unauthorized | outOfCredits | restricted |
+  rateLimited | upstream | invalidResponse | network`, from the documented
+  statuses 401, 402, 403, 429 and 5xx. A 404 is not a failure: it means no
+  captions and decodes to `None`.
+- `TubeAlfredKeyCheck`: `status` (`missing | valid | invalid | unreachable`)
+  and the credit `balance` when valid, from the free `GET /v1/billing/usage`.
 
 ## Services
 
 - `TubeAlfred`: `transcript(videoId, languages) -> Option<Transcript>`.
   `None` is a 404 (no captions; TubeAlfred does not charge it). Uses the
   Effect HTTP client and a `Redacted` key; the key never reaches logs.
-- `TubeAlfredCredentials`: `apiKey -> Option<Redacted<string>>`.
+- `TubeAlfredKey`: `current -> Option<Redacted<string>>`, read from the
+  sealed store on every call so a key saved in Settings applies at once.
+  `TubeAlfred.check(key)` backs the Settings status line.
 - `RemoteCaptions` (existing) gains a composed layer: yt-dlp first; on
   `noCaptions`, `blocked` or `network` for a YouTube video URL with a key
   configured, TubeAlfred; `unavailable` stays final. The result keeps the
@@ -59,3 +64,13 @@ without subtitles, or a video that was never downloaded.
 
 One credit per transcript returned; none for a video without captions or a
 failed call. Free accounts get 50 credits a month.
+
+## Surfaces
+
+- Settings → Transcription: a masked key field with Save and Remove, and a
+  status line with the credit balance (`ai.checkTubeAlfredKey`,
+  `ai.setTubeAlfredKey`). The key never returns to the renderer.
+- YouTube channel mapper: "Transcripts only" beside "Download selected"
+  (`ai.queueYouTubeTranscripts`). It queues one subtitles-only task (SRT, the
+  configured subtitle languages) per selected video and skips videos already
+  queued.
