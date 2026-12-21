@@ -1,4 +1,4 @@
-import { Scissors } from 'lucide-react'
+import { Scissors, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FailureCode } from '../../../../shared/Parties.model'
@@ -53,12 +53,30 @@ function usePreview(data: Dashboard, itemId: string, crop: Crop, enabled = true)
   )
 }
 
-function Reference({ data, row }: { data: Dashboard; row: Row }) {
+const referenceLimit = 3
+
+function Reference({ data, row, remove }: { data: Dashboard; row: Row; remove: () => void }) {
+  const { t } = useTranslation()
   const preview = usePreview(data, row.source.itemId, wholeImage)
-  return preview.data ? (
-    <img alt={name(row)} className="party-review-reference" src={preview.data.image} />
-  ) : (
-    <PartyError code={preview.error} />
+  return (
+    <figure className="party-comparison-tile">
+      <figcaption>
+        <span title={name(row)}>{name(row)}</span>
+        <Button
+          aria-label={t('curation.removeReference', { file: name(row) })}
+          onClick={remove}
+          size="icon"
+          variant="ghost"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </figcaption>
+      {preview.loading && <span role="status">{t('parties.loading')}</span>}
+      {preview.data && (
+        <img alt={name(row)} className="party-review-reference" src={preview.data.image} />
+      )}
+      <PartyError code={preview.error} retry={preview.retry} />
+    </figure>
   )
 }
 
@@ -107,9 +125,15 @@ function Editor({
   )
   const [trigger, setTrigger] = useState(data.trigger)
   const [use, setUse] = useState(data.use)
-  const [ref, setRef] = useState('')
-  const references = data.rows.filter((r) => r.source.reference && !r.reserved && r !== row)
-  const reference = references.find((r) => r.source.itemId === ref)
+  const [referenceIds, setReferenceIds] = useState<string[]>([])
+  const references = changed
+    ? []
+    : data.rows.filter(
+        (r) => r.source.reference && !r.reserved && r.source.itemId !== row.source.itemId
+      )
+  const comparison = referenceIds.flatMap((id) => references.filter((r) => r.source.itemId === id))
+  const available = references.filter((r) => !referenceIds.includes(r.source.itemId))
+  const full = comparison.length >= referenceLimit
   const valid = edit.crop.left < edit.crop.right && edit.crop.top < edit.crop.bottom
   const preview = usePreview(data, edit.itemId, edit.crop, valid)
   const measures = preview.data?.rendered
@@ -129,11 +153,22 @@ function Editor({
   return (
     <div className="party-review-grid">
       <section className="party-social-panel">
-        <div className="party-review-image">
-          {preview.data && <img alt={name(row)} src={preview.data.image} />}
-          {preview.loading && <span role="status">{t('parties.loading')}</span>}
-          {!valid && <span role="alert">{t('parties.error_invalid')}</span>}
-          <PartyError code={preview.error} retry={preview.retry} />
+        <div className={comparison.length ? 'party-comparison' : undefined}>
+          <div className="party-review-image">
+            {comparison.length > 0 && <strong>{t('curation.currentCrop')}</strong>}
+            {preview.data && <img alt={name(row)} src={preview.data.image} />}
+            {preview.loading && <span role="status">{t('parties.loading')}</span>}
+            {!valid && <span role="alert">{t('parties.error_invalid')}</span>}
+            <PartyError code={preview.error} retry={preview.retry} />
+          </div>
+          {comparison.map((r) => (
+            <Reference
+              data={data}
+              key={r.source.itemId}
+              remove={() => setReferenceIds((ids) => ids.filter((id) => id !== r.source.itemId))}
+              row={r}
+            />
+          ))}
         </div>
         {measures && (
           <small>
@@ -172,11 +207,20 @@ function Editor({
           {references.length > 0 && (
             <select
               aria-label={t('parties.impact_references')}
-              onChange={(e) => setRef(e.target.value)}
-              value={ref}
+              disabled={full || !available.length}
+              onChange={(e) => {
+                const id = e.target.value
+                if (!full && available.some((r) => r.source.itemId === id)) {
+                  setReferenceIds([...comparison.map((r) => r.source.itemId), id])
+                }
+              }}
+              value=""
             >
-              <option value="">{t('parties.impact_references')}</option>
-              {references.map((r) => (
+              <option value="">
+                {t('curation.compare')} · {comparison.length}/
+                {Math.min(referenceLimit, references.length)}
+              </option>
+              {available.map((r) => (
                 <option key={r.source.itemId} value={r.source.itemId}>
                   {name(r)}
                 </option>
@@ -184,7 +228,6 @@ function Editor({
             </select>
           )}
         </div>
-        {reference && <Reference data={data} row={reference} />}
         {row.source.groupShot && <p className="party-notice">{t('curation.group')}</p>}
         {row.duplicate && (
           <p className="party-notice">
