@@ -24,6 +24,8 @@ export interface InstagramProfileInspectorOptions {
   admission?: SourceAdmission
   missingDownload?: (url: string, category: string, assetCount: number) => boolean
   completedDownloads?: () => { url: string; category: string; assetCount: number }[]
+  /** Receives the signed picture URL each time a scan reads the profile record. */
+  profilePicture?: (picture: { profileUrl: string; pictureUrl: string }) => void
   storageDir?: string
   resolveBinaryPath: () => string
   resolveExtraArgs?: (settings?: DownloadRuntimeSettings) => readonly string[]

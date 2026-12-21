@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { vi } from 'vitest'
-import { makePartyPortraits } from '../../src/main/lib/legacy/PartyPortrait.driver.js'
+import {
+  makeAccountPictures,
+  makePartyPortraits
+} from '../../src/main/lib/legacy/PartyPortrait.driver.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
 
 const native = vi.hoisted(() => ({
@@ -56,6 +59,23 @@ it.live('reads a confirmed file and normalizes its centered square into a small 
       expect(toJPEG).toHaveBeenCalledWith(80)
     })
   )
+)
+
+it.effect('reads an account picture from the cache and downloads it only for a fresh map', () =>
+  Effect.gen(function* () {
+    const jpeg = 'data:image/jpeg;base64,/9j/2Q=='
+    const read = vi.fn(() => Effect.succeed(jpeg))
+    const getThumbnailUrl = vi.fn(async () => 'vidbee://thumbnails/a.jpg')
+    const cachedPath = vi.fn(async () => null)
+    const pictures = makeAccountPictures({ read }, { getThumbnailUrl, cachedPath })
+    expect(yield* pictures.read('https://cdn.invalid/a', 'cache')).toBeNull()
+    expect(getThumbnailUrl).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
+    cachedPath.mockResolvedValue('/thumbnails/a.jpg')
+    expect(yield* pictures.read('https://cdn.invalid/a', 'network')).toBe(jpeg)
+    expect(getThumbnailUrl).toHaveBeenCalledWith('https://cdn.invalid/a')
+    expect(read).toHaveBeenCalledWith('/thumbnails/a.jpg')
+  })
 )
 
 it.live('rejects changed, oversized, missing, and unsupported files', () =>

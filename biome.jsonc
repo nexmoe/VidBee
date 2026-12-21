@@ -24,6 +24,7 @@
       "apps/desktop/src/main/lib/parties/PartyLibrary.ts",
       "apps/desktop/src/main/lib/parties/PartyMedia.ts",
       "apps/desktop/src/main/lib/parties/PartyOperations.ts",
+      "apps/desktop/src/main/lib/parties/AccountPictures.ts",
       "apps/desktop/src/main/lib/parties/PartyChosenPath.ts",
       "apps/desktop/src/main/lib/parties/PartyRecovery.ts",
       "apps/desktop/src/main/lib/parties/PartyScan.ts",

@@ -312,6 +312,8 @@ for (const order of ['author first', 'author last']) {
           yield* app.db.exec('DROP TABLE health_probe')
           yield* app.db.exec('DROP TABLE party_portrait')
           yield* app.db.exec('DROP TABLE mapped_member')
+          yield* app.db.exec('DROP TABLE account_picture')
+          yield* app.db.exec('DROP TABLE party_portrait_removed')
           yield* app.db.exec('PRAGMA user_version=5')
           yield* app.db.advance()
         })

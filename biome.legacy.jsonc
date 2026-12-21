@@ -106,6 +106,7 @@
       "!**/src/main/lib/parties/PartyLibrary.ts",
       "!**/src/main/lib/parties/PartyMedia.ts",
       "!**/src/main/lib/parties/PartyOperations.ts",
+      "!**/src/main/lib/parties/AccountPictures.ts",
       "!**/src/main/lib/parties/PartyChosenPath.ts",
       "!**/src/main/lib/parties/PartyRecovery.ts",
       "!**/src/main/lib/parties/PartyScan.ts",

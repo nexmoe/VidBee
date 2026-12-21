@@ -7322,6 +7322,12 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/parties/AccountPictures.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/parties/PartyChosenPath.ts",
       "partition": "strict",
       "capability": "parties",

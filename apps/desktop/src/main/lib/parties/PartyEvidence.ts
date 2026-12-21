@@ -8,6 +8,7 @@ import { SourceProfile } from "../../../shared/PartySources.model.js";
 import { readPost } from "./PartyCollection.model.js";
 import { makeSocial } from "./PartySocial.js";
 import { fail, key, TextId } from "./PartyStore.js";
+import type { Portrait } from "../../../shared/Parties.model.js";
 import type { SourceFile, SourcePost } from "../../../shared/PartySources.model.js";
 import type { MemberReport } from "./GalleryReports.js";
 import type { SocialMetadata } from "./PartyCollection.model.js";
@@ -265,6 +266,33 @@ export const makeEvidence = (db: Store) => {
         if ((yield* changed) !== before) yield* db.advance();
       })
     );
+  const hasPicture = (profile: SourceProfile) =>
+    db.number(
+      `SELECT EXISTS(SELECT 1 FROM account a JOIN account_picture t ON t.account_id=a.id
+        WHERE a.site=? AND a.handle=?) n`,
+      profile.site,
+      locator(profile.account)
+    );
+  // A recycled handle cannot say which of its accounts the picture shows.
+  const writePicture = (profile: SourceProfile, picture: Portrait, replace: boolean) =>
+    db.write(
+      Effect.gen(function* () {
+        const before = yield* changed;
+        const { account, ambiguous } = yield* ensure(profile);
+        if (ambiguous) return;
+        yield* db.exec(
+          `INSERT INTO account_picture(account_id,picture) VALUES(?,?)
+          ON CONFLICT(account_id) DO UPDATE SET picture=excluded.picture WHERE ? AND picture<>excluded.picture`,
+          account.id,
+          picture,
+          replace ? 1 : 0
+        );
+        if ((yield* changed) !== before) yield* db.advance();
+      })
+    );
+  const savePicture = (profile: SourceProfile, picture: Portrait) => writePicture(profile, picture, true);
+  // A fresh map can save a newer picture while a scan reads its cached one, so a backfill never replaces.
+  const fillPicture = (profile: SourceProfile, picture: Portrait) => writePicture(profile, picture, false);
   const location = (path: string) => db.first(Location, `${locationQuery} WHERE o.path=? AND o.current=1`, path);
   const current = (id: string) => db.first(Location, `${locationQuery} WHERE o.id=? AND o.current=1`, id);
   const ignored = (sha: string) => db.number("SELECT EXISTS(SELECT 1 FROM ignored WHERE sha=?) n", sha);
@@ -704,6 +732,9 @@ export const makeEvidence = (db: Store) => {
     known,
     linked,
     importInventory,
+    hasPicture,
+    savePicture,
+    fillPicture,
     remember,
     record,
     social,

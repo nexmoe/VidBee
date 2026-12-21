@@ -46,6 +46,42 @@ console.log(JSON.stringify(result))
   assert.equal(result.categories.find((x) => x.category === 'stories')?.errorCode, 'rate-limited')
 })
 
+test('a scan announces the profile picture even when it finds no new posts', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'vidbee-instagram-picture-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const launcher = join(dir, 'gallery')
+  const user = {
+    username: 'fixture',
+    profile_pic_url: 'https://cdn.invalid/150.jpg',
+    hd_profile_pic_url_info: { url: 'https://cdn.invalid/full.jpg' }
+  }
+  writeFileSync(
+    launcher,
+    `#!${NODE}
+console.log(JSON.stringify(process.argv.at(-1).includes('/posts/') ? [[2, ${JSON.stringify({ user })}]] : []))
+`,
+    { mode: 0o755 }
+  )
+  const pictures: { profileUrl: string; pictureUrl: string }[] = []
+  const inspector = new InstagramProfileInspector({
+    resolveBinaryPath: () => launcher,
+    resolveExtraArgs: () => [],
+    profilePicture: (picture) => pictures.push(picture)
+  })
+  const mapped = await inspector.inspect('https://www.instagram.com/Fixture/?source=share')
+  assert.deepEqual(pictures, [
+    {
+      profileUrl: mapped.profile.profileUrl,
+      pictureUrl: 'https://cdn.invalid/full.jpg'
+    }
+  ])
+  assert.equal(mapped.profile.avatarUrl, 'https://cdn.invalid/full.jpg')
+  const posts = mapped.categories.find((category) => category.category === 'posts')
+  assert.deepEqual([posts?.state, posts?.sourceCount, posts?.assetCount], ['empty', 0, 0])
+  await inspector.inspect('https://www.instagram.com/fixture/', undefined, [])
+  assert.equal(pictures.length, 1)
+})
+
 test('a throttled scan pauses further gallery-dl launches until the cooldown passes', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'vidbee-instagram-cooldown-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

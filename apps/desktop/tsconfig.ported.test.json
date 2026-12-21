@@ -527,6 +527,7 @@
     "test/transcription/Transcript.model.test.ts",
     "src/main/ipc/PartyRpc.layer.ts",
     "src/main/lib/parties/PartyOperations.ts",
+    "src/main/lib/parties/AccountPictures.ts",
     "src/main/lib/parties/PartyChosenPath.ts",
     "src/main/lib/parties/GalleryReports.ts",
     "src/main/lib/parties/PartyDirectory.ts",

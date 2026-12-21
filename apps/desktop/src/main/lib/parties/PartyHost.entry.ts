@@ -3,8 +3,11 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as MutableHashMap from "effect/MutableHashMap";
+import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
 import { curate, curationSource, previewCuration } from "./PartyCuration.js";
 import { makeDownloadBatches } from "./PartyDownloadBatches.js";
 import { readHealth } from "./PartyHealth.js";
@@ -14,7 +17,8 @@ import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
 import { fail } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
-import type { PartyFailure, Request, Status } from "../../../shared/Parties.model.js";
+import type { PartyFailure, Portrait, Request, Status } from "../../../shared/Parties.model.js";
+import type { AccountPicture } from "./AccountPictures.js";
 import type { MemberReport } from "./GalleryReports.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
 import type { CurationDraft, CurationReview, TrainingExport } from "./PartyCuration.service.js";
@@ -51,6 +55,10 @@ export interface PartyDesktop {
   readonly downloads?: DownloadPort;
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
   readonly observeReports: (listener: (report: MemberReport) => void) => () => void;
+  readonly pictures?: {
+    readonly observe: (listener: (picture: AccountPicture) => void) => () => void;
+    readonly read: (url: string, source: "network" | "cache") => Effect.Effect<Portrait | null, PartyFailure>;
+  };
   readonly portraits?: Parameters<PartyServices["media"]["portrait"]>[1];
   readonly previewDownload?: (
     task: Readonly<Task>,
@@ -146,7 +154,14 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       // All requests received during the debounce or store open are already
       // covered by this scan. Only later events require another pass.
       requested = false;
-      yield* scanLibrary({ userData, files, queue, services: app });
+      const pictures = desktop.pictures;
+      yield* scanLibrary({
+        userData,
+        files,
+        queue,
+        services: app,
+        picture: pictures && ((url) => pictures.read(url, "cache")),
+      });
       if (desktop.destinations !== undefined) yield* desktop.destinations.nameImages(app.db);
     }).pipe(Effect.catchDefect(() => fail("unavailable")));
     const fiber = Effect.runFork(job);
@@ -442,6 +457,35 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       })
     );
   });
+  const pictures = desktop.pictures;
+  const savedPictures = MutableHashMap.empty<string, number>();
+  let announced = 0;
+  const detachPictures = pictures?.observe(({ profileUrl, pictureUrl }) => {
+    const profile = parsePartyProfile(profileUrl);
+    if (stopped || profile === null) return;
+    const key = `${profile.site}:${profile.account}`;
+    const order = ++announced;
+    // Download before taking a permit, even while the library is unopened: its first scan then finds the picture in
+    // the cache. A missing picture is cosmetic and never marks the library partial.
+    Effect.runFork(
+      pictures.read(pictureUrl, "network").pipe(
+        Effect.tap((picture) =>
+          Effect.sync(() => {
+            if (picture === null || (services === undefined && !storage.initialized())) return;
+            observe((app) =>
+              Effect.suspend(() => {
+                // Downloads can finish out of order. Keep the picture that was announced last.
+                if (order < Option.getOrElse(MutableHashMap.get(savedPictures, key), () => 0)) return Effect.void;
+                MutableHashMap.set(savedPictures, key, order);
+                return app.evidence.savePicture(profile, picture).pipe(Effect.ignore);
+              })
+            );
+          })
+        ),
+        Effect.catchCause((cause) => Effect.logWarning("Account picture could not be saved", cause))
+      )
+    );
+  });
   const reconciliationPaths = (task: Readonly<Task>) =>
     gate.withPermit(
       Effect.suspend(() =>
@@ -501,6 +545,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     if (stopped) return;
     stopped = true;
     detach();
+    detachPictures?.();
     unsubscribe?.();
     if (downloadWorker !== undefined) yield* Fiber.interrupt(downloadWorker);
     if (reconciliation !== undefined) yield* Fiber.interrupt(reconciliation);

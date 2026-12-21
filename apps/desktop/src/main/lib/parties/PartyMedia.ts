@@ -203,9 +203,18 @@ export const makeMedia = ({
           "SELECT picture FROM party_portrait WHERE party_id=?",
           input.partyId
         );
-        if ((current?.picture ?? null) === picture) return { revision: (yield* db.metadata).revision };
-        if (picture === null) yield* db.exec("DELETE FROM party_portrait WHERE party_id=?", input.partyId);
-        else {
+        const removed = yield* db.number(
+          "SELECT EXISTS(SELECT 1 FROM party_portrait_removed WHERE party_id=?) n",
+          input.partyId
+        );
+        if ((current?.picture ?? null) === picture && (picture === null) === (removed === 1))
+          return { revision: (yield* db.metadata).revision };
+        // Remember a removal so an account's own picture does not take its place.
+        if (picture === null) {
+          yield* db.exec("DELETE FROM party_portrait WHERE party_id=?", input.partyId);
+          yield* db.exec("INSERT OR IGNORE INTO party_portrait_removed(party_id) VALUES(?)", input.partyId);
+        } else {
+          yield* db.exec("DELETE FROM party_portrait_removed WHERE party_id=?", input.partyId);
           yield* db.exec(
             `INSERT INTO party_portrait(party_id,picture) VALUES(?,?)
             ON CONFLICT(party_id) DO UPDATE SET picture=excluded.picture`,

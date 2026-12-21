@@ -22,6 +22,8 @@ KNOWN_RUN_STOP = 12
 HIGHLIGHT_CHUNK = 5
 PINNED_KEYS = ("pinned_for_users", "is_pinned", "timeline_pinned_user_ids", "clips_tab_pinned_user_ids")
 
+PROFILE_KEYS = ("username", "full_name", "profile_pic_url", "profile_pic_url_hd", "hd_profile_pic_url_info")
+
 
 def emit_map(payload):
     print("VIDBEE_MAP:" + json.dumps(payload, default=str), file=sys.stderr, flush=True)
@@ -96,9 +98,30 @@ class InstagramWebMixin:
         return bool(self.config("vidbee-inspection", False))
 
     def items(self):
-        inspecting = self._inspecting()
+        if not self._inspecting():
+            yield from super().items()
+            return
+        described = False
+        try:
+            for message in self._inspected_items():
+                described = described or message[0] == 2
+                yield message
+        except Exception:
+            if not described:
+                yield from self._profile_record()
+            raise
+        if not described:
+            yield from self._profile_record()
+
+    def _profile_record(self):
+        """Describe the profile when no post did: nothing new, nothing posted or nothing visible."""
+        user = getattr(self, "_user", None)
+        if user:
+            yield 2, "", {"user": {key: user[key] for key in PROFILE_KEYS if user.get(key)}}
+
+    def _inspected_items(self):
         for message in super().items():
-            if inspecting and message[0] == 3:
+            if message[0] == 3:
                 metadata = message[2]
                 version = getattr(self, "_highlight_versions", {}).get(str(metadata.get("post_id")))
                 if version:

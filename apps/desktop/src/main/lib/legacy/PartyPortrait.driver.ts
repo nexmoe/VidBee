@@ -8,8 +8,10 @@ import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import { BrowserWindow, dialog, nativeImage, type OpenDialogOptions } from 'electron'
 import { PartyFailure, Portrait } from '../../../shared/Parties.model'
+import { observeAccountPictures } from '../parties/AccountPictures'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
+import type { PartyDesktop } from '../parties/PartyHost.entry'
 
 const maxSourceBytes = 20n * 1024n * 1024n
 const portraitSize = 192
@@ -215,4 +217,25 @@ const read = (resolveFfmpeg: () => Promise<string>, path: string, expectedStamp?
 export const makePartyPortraits = (resolveFfmpeg: () => Promise<string>) => ({
   pick,
   read: (path: string, expectedStamp?: string) => read(resolveFfmpeg, path, expectedStamp)
+})
+
+/** Normalize an account's own picture through the shared thumbnail cache. Only a fresh map may use the network. */
+export const makeAccountPictures = (
+  portraits: Pick<ReturnType<typeof makePartyPortraits>, 'read'>,
+  cache: {
+    readonly getThumbnailUrl: (url: string) => Promise<string | null>
+    readonly cachedPath: (url: string) => Promise<string | null>
+  }
+): NonNullable<PartyDesktop['pictures']> => ({
+  observe: observeAccountPictures,
+  read: (url, source) =>
+    Effect.tryPromise({
+      try: async () => {
+        if (source === 'network') {
+          await cache.getThumbnailUrl(url)
+        }
+        return cache.cachedPath(url)
+      },
+      catch: () => PartyFailure.make({ code: 'unavailable' })
+    }).pipe(Effect.flatMap((path) => (path === null ? Effect.succeed(null) : portraits.read(path))))
 })
