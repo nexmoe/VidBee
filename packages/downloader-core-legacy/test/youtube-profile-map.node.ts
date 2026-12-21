@@ -70,6 +70,11 @@ test('YouTube channel URLs resolve to a three-tab mapped profile', () => {
   const unicode = resolveMappedProfileSource('https://www.youtube.com/@%E3%83%86%E3%82%B9%E3%83%88')
   assert.equal(unicode?.owner, 'テスト')
   assert.equal(unicode?.profileUrl, 'https://www.youtube.com/@%E3%83%86%E3%82%B9%E3%83%88')
+  // Han and Hangul handles may be one character long, kana handles two.
+  assert.equal(resolveMappedProfileSource('https://www.youtube.com/@料')?.owner, '料')
+  assert.equal(resolveMappedProfileSource('https://www.youtube.com/@한')?.owner, '한')
+  assert.equal(resolveMappedProfileSource('https://www.youtube.com/@テス')?.owner, 'テス')
+  assert.equal(resolveMappedProfileSource('https://www.youtube.com/@テ'), null)
 
   for (const rejected of [
     'https://www.youtube.com/@YouTube/playlists',

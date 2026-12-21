@@ -8,8 +8,12 @@ import type { YouTubeUrlKind } from "./DownloadLiterals.model.js";
 
 const CHANNEL_HOSTS = MutableHashSet.fromIterable(["youtube.com", "www.youtube.com", "m.youtube.com"]);
 const SHORT_HOST = "youtu.be";
-/** Handles are 3 to 30 letters, digits, `_`, `-`, `.` or `·`, in any script. */
-const HANDLE = /^[\p{L}\p{M}\p{N}_.\-·]{3,30}$/u;
+/** Handles are up to 30 letters, digits, `_`, `-`, `.` or `·`, in any script. */
+const HANDLE = /^[\p{L}\p{M}\p{N}_.\-·]{1,30}$/u;
+const HAN_OR_HANGUL = /[\p{Script=Han}\p{Script=Hangul}]/u;
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+/** YouTube's shortest handle: 1 character with Han or Hangul, 2 with kana, otherwise 3. */
+const shortestHandle = (handle: string): number => (HAN_OR_HANGUL.test(handle) ? 1 : KANA.test(handle) ? 2 : 3);
 const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 /** The channel's home page; a map of it lists the Videos tab. */
@@ -105,7 +109,12 @@ export const normalizeYouTubeUrl = (value: string): NormalizedYouTubeUrl | null 
     const handle = decodeSegment(Str.slice(1)(first));
     // A channel id written as a handle is never a real handle; refusing it keeps
     // an id from becoming a `/@UC…` URL that names no channel.
-    if (handle === null || !HANDLE.test(handle) || CHANNEL_ID.test(handle)) {
+    if (
+      handle === null ||
+      !HANDLE.test(handle) ||
+      A.fromIterable(handle).length < shortestHandle(handle) ||
+      CHANNEL_ID.test(handle)
+    ) {
       return null;
     }
     owner = handle;
