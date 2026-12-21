@@ -15,6 +15,8 @@ const MAX_RUNNING = 2
 const REQUEST_ID = /^[a-f0-9-]{36}$/i
 
 interface Job {
+  /** Aborted when the job is cancelled or dropped, so the caption fallback stops too. */
+  abort?: AbortController
   expiresAt: number
   language: string
   origin: string
@@ -82,6 +84,7 @@ async function readInput(req: IncomingMessage): Promise<ExtensionTranscriptInput
 
 /** Stop an in-flight extract without throwing. */
 function stopJob(job: Job): void {
+  job.abort?.abort()
   try {
     job.process?.kill()
   } catch {
@@ -103,8 +106,10 @@ function pruneJobs(): void {
 
 /** Start yt-dlp in the background and publish the snapshot when it finishes. */
 function startExtract(job: Job): void {
+  job.abort = new AbortController()
   void extractRemoteCaptions(job.sourceUrl, {
     language: job.language,
+    signal: job.abort.signal,
     onProcess: (child) => {
       job.process = child
     }

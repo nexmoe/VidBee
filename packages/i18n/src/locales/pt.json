@@ -504,7 +504,9 @@
       "unavailable": "Indisponível"
     },
     "tab": "Perfil do Instagram",
-    "urlPlaceholder": "https://www.instagram.com/usuario/"
+    "urlPlaceholder": "https://www.instagram.com/usuario/",
+    "transcriptsOnly": "Somente transcrições",
+    "transcriptsQueued": "{{count}} transcrições na fila"
   },
   "playlist": {
     "badgeLabel": "Lista de reprodução",
@@ -1324,6 +1326,19 @@
         "download_and_transcribe": "Baixar mídia e criar uma transcrição local",
         "diagnose_task": "Diagnosticar uma tarefa com falha e sugerir recuperação"
       }
+    },
+    "tubeAlfred": {
+      "title": "Legendas do YouTube (TubeAlfred)",
+      "description": "Quando o yt-dlp não obtém legendas de um vídeo do YouTube, o VidBee pede ao TubeAlfred a faixa de legendas do próprio YouTube antes de transcrever localmente. Cada transcrição encontrada usa um crédito do TubeAlfred; vídeos sem legendas não custam nada.",
+      "valid": "A chave funciona · {{credits}} créditos restantes",
+      "missing": "Nenhuma chave salva. A transcrição automática de um vídeo do YouTube sem legendas é feita localmente; uma tarefa só de transcrição para ele termina sem transcrição.",
+      "invalid": "O TubeAlfred recusou esta chave.",
+      "unreachable": "Não foi possível acessar o TubeAlfred. A chave salva é mantida.",
+      "apiKey": "Chave de API do TubeAlfred",
+      "keyKept": "Há uma chave salva. Cole uma nova para substituí-la.",
+      "save": "Salvar",
+      "remove": "Remover",
+      "notSaved": "A chave não foi salva porque o armazenamento seguro não está disponível neste sistema."
     }
   },
   "subscriptions": {

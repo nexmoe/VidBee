@@ -1180,6 +1180,13 @@ const batchConsumer = (site: CensusAnchor) => {
   }
   return shiftBatchDialog(site);
 };
+// 2026-12-21 (feat/tubealfred-transcripts): the TubeAlfred settings import and panel, and the
+// mapper's transcribeItems prop. No download call changed.
+const shiftTubeAlfredSite = shiftSite([
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 6, 759, 1],
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 760, 99_999, 2],
+  [mappingDialogSite, 1819, 99_999, 3],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1608,7 +1615,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  batchConsumer(shiftTikTokSignInSite(shiftPartySite(site)))
+                  shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
                 )
               ),
             };

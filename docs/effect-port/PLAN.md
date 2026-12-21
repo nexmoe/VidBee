@@ -600,3 +600,13 @@ Asked for by the owner (a YouTube channel mapper; a pasted channel URL opens it 
 | Plan | Changed to |
 | --- | --- |
 | `MappedProfilePlatform` admits the platforms mapped at freeze time plus `linkedin` | Admits `youtube`, and the legacy zod schema that reads saved maps admits it too. The wrong-shape saved-profile error payload (`file-error-wrong-shape.json`) was re-recorded and differs only by that enum member. The MCP tool-list golden carries the two social tool descriptions that name the mapped sites. `standards/identity-parity.json` keeps its freeze-time record of the old expression. No task kind is added: mapped videos download as ordinary yt-dlp video tasks. A `youtube.com/@handle` or `/channel/UC…` URL (home, Videos, Shorts or Live tab) now opens the mapper wherever a mapped profile URL is routed first; `/playlist?list=`, `/c/` and `/user/` URLs still take the playlist downloader. |
+
+## Amendments (2026-12-21, YouTube transcripts)
+
+Asked for by the owner: for YouTube, use YouTube's own captions through TubeAlfred before local speech recognition, keep the key in Settings, and add a "Transcripts only" action to the YouTube channel mapper. Design: `docs/features/youtube-transcripts.md`.
+
+| Plan | Changed to |
+| --- | --- |
+| Frozen legacy IPC surface (`scripts/desktop-foundation/fixtures/frozen-ipc`) | Admits three additions to the `ai` group (owner decisions 2026-12-21, "Settings field" and "Add 'Transcript only'"): `ai.checkTubeAlfredKey` and `ai.setTubeAlfredKey`, which return only `{ status, balance? }` and never the key; and `ai.queueYouTubeTranscripts`, which queues the existing subtitles-only task for selected mapped YouTube videos. Existing signatures are unchanged. The `ai-service.ts` fixture, its manifest digest, the shared ledger and `audit.expected.json` were updated together. |
+| RemoteCaptions is yt-dlp only | A `TubeAlfred` fallback wraps it for YouTube video URLs when yt-dlp returns `noCaptions`, `blocked` or `network`. Every caller of RemoteCaptions sees the same result shape. A TubeAlfred 404 (no captions) is free and counts as no transcript; other TubeAlfred failures are logged and the yt-dlp result is returned. |
+| Post-download caption import reads sidecar and embedded tracks only | For a finished YouTube video with neither, it asks RemoteCaptions (yt-dlp, then TubeAlfred) before the coordinator runs local speech recognition. |

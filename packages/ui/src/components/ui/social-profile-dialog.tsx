@@ -31,6 +31,16 @@ interface Props {
     destination?: string
   ) => Promise<{ count: number }>
   /**
+   * Queue caption-only transcripts for the selected videos instead of downloading them.
+   * Shown for YouTube channels when given.
+   */
+  transcribeItems?: (
+    url: string,
+    category: string,
+    ids: string[],
+    destination?: string
+  ) => Promise<{ count: number }>
+  /**
    * Queued and running jobs for this profile, by category. When given, categories queue
    * independently instead of one map at a time.
    */
@@ -68,6 +78,7 @@ export function SocialProfileDialog({
   mapProfile,
   stopProfile,
   downloadItems,
+  transcribeItems,
   onSubscribe,
   subscribed = false,
   jobs,
@@ -158,6 +169,36 @@ export function SocialProfileDialog({
     'auth-required': 'instagramProfile.states.auth-required',
     error: 'instagramProfile.states.unavailable'
   } as const
+
+  const queueSelected = async (
+    queue: (
+      url: string,
+      category: string,
+      ids: string[],
+      destination?: string
+    ) => Promise<{ count: number }>,
+    message: (count: number) => string
+  ) => {
+    const submitted = [...selected]
+    setBusy(true)
+    setError('')
+    try {
+      const result = await queue(url, category, submitted, directory.trim() || undefined)
+      setNotice(message(result.count))
+      // Keep anything selected while the request was pending.
+      setSelected((current) => {
+        const next = new Set(current)
+        for (const id of submitted) {
+          next.delete(id)
+        }
+        return next
+      })
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t('notifications.downloadFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <Dialog
@@ -345,32 +386,31 @@ export function SocialProfileDialog({
               value={directory}
             />
           </label>
-          <Button
-            className="w-full"
-            disabled={busy || mapping || selected.size === 0}
-            onClick={async () => {
-              setBusy(true)
-              setError('')
-              try {
-                const result = await downloadItems(
-                  url,
-                  category,
-                  [...selected],
-                  directory.trim() || undefined
-                )
-                setNotice(t('onlyFans.queued', { count: result.count }))
-                setSelected(new Set())
-              } catch (failure) {
-                setError(
-                  failure instanceof Error ? failure.message : t('notifications.downloadFailed')
-                )
-              } finally {
-                setBusy(false)
+          <div className="flex gap-2">
+            <Button
+              className="flex-1"
+              disabled={busy || mapping || selected.size === 0}
+              onClick={() =>
+                void queueSelected(downloadItems, (count) => t('onlyFans.queued', { count }))
               }
-            }}
-          >
-            {t('instagramProfile.downloadSelected')}
-          </Button>
+            >
+              {t('instagramProfile.downloadSelected')}
+            </Button>
+            {transcribeItems && source?.platform === 'youtube' ? (
+              <Button
+                className="flex-1"
+                disabled={busy || mapping || selected.size === 0}
+                onClick={() =>
+                  void queueSelected(transcribeItems, (count) =>
+                    t('instagramProfile.transcriptsQueued', { count })
+                  )
+                }
+                variant="outline"
+              >
+                {t('instagramProfile.transcriptsOnly')}
+              </Button>
+            ) : null}
+          </div>
         </div>
       </DialogContent>
     </Dialog>

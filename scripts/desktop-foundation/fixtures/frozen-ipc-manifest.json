@@ -17,7 +17,7 @@
       "file": "scripts/desktop-foundation/fixtures/frozen-ipc/services/ai-service.ts",
       "source": "apps/desktop/src/main/ipc/services/ai-service.ts",
       "sourceDigest": "0b1ada4448f6a7ca2c288f834a387577f6a378a96cf8a6602e5d8a594b415caa",
-      "digest": "be671e0d6a17653e9431f6325c43c7e9020f948e11181eba4cf806ae725d0e73"
+      "digest": "8577025ce15db9806768b973fd8df65d1a7c78f8d2f47274ded76ff5a35ad5ae"
     },
     {
       "file": "scripts/desktop-foundation/fixtures/frozen-ipc/services/app-service.ts",

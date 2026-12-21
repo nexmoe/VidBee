@@ -4572,7 +4572,7 @@
       "decision": "D1",
       "deletionPhase": 10,
       "executable": true,
-      "digest": "fdb258e45454f49a4946c4aa5ba5e0755c633d3c6ab319119f665c9a2becb3c1",
+      "digest": "a7e6ff1084c2c1bff11be40416888f7e1689c035ac607befb5ef3b652ea3c6e0",
       "consumers": [
         "apps/desktop/src/main/legacy/settings-service.ts",
         "apps/desktop/src/renderer/src/lib/ipc.ts",
@@ -4635,7 +4635,7 @@
       "decision": "D1",
       "deletionPhase": 10,
       "executable": true,
-      "digest": "be671e0d6a17653e9431f6325c43c7e9020f948e11181eba4cf806ae725d0e73",
+      "digest": "8577025ce15db9806768b973fd8df65d1a7c78f8d2f47274ded76ff5a35ad5ae",
       "consumers": [
         "scripts/desktop-foundation/fixtures/frozen-ipc/index.ts"
       ],

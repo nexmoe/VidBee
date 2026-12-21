@@ -504,7 +504,9 @@
       "unavailable": "Indisponible"
     },
     "tab": "Profil Instagram",
-    "urlPlaceholder": "https://www.instagram.com/nom_utilisateur/"
+    "urlPlaceholder": "https://www.instagram.com/nom_utilisateur/",
+    "transcriptsOnly": "Transcriptions uniquement",
+    "transcriptsQueued": "{{count}} transcriptions en file d'attente"
   },
   "playlist": {
     "badgeLabel": "Liste de lecture",
@@ -1324,6 +1326,19 @@
         "download_and_transcribe": "Télécharger un média et créer une transcription locale",
         "diagnose_task": "Diagnostiquer une tâche échouée et proposer une reprise"
       }
+    },
+    "tubeAlfred": {
+      "title": "Sous-titres YouTube (TubeAlfred)",
+      "description": "Quand yt-dlp n'obtient aucun sous-titre pour une vidéo YouTube, VidBee demande à TubeAlfred la piste de sous-titres de YouTube avant de transcrire en local. Chaque transcription trouvée utilise un crédit TubeAlfred ; les vidéos sans sous-titres ne coûtent rien.",
+      "valid": "La clé fonctionne · {{credits}} crédits restants",
+      "missing": "Aucune clé enregistrée. La transcription automatique d'une vidéo YouTube sans sous-titres se fait en local ; une tâche de transcription seule pour cette vidéo se termine sans transcription.",
+      "invalid": "TubeAlfred a refusé cette clé.",
+      "unreachable": "Impossible de joindre TubeAlfred. La clé enregistrée est conservée.",
+      "apiKey": "Clé API TubeAlfred",
+      "keyKept": "Une clé est enregistrée. Collez-en une nouvelle pour la remplacer.",
+      "save": "Enregistrer",
+      "remove": "Supprimer",
+      "notSaved": "La clé n'a pas été enregistrée, car le stockage sécurisé n'est pas disponible sur ce système."
     }
   },
   "subscriptions": {

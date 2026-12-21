@@ -213,7 +213,7 @@ const importFinished = (downloadTaskId: string, sourceFilePath: string) =>
     const record = yield* captionOperation('importCaptionsForFinishedDownload', (service) =>
       service.download({ downloadTaskId, sourceFilePath, preferredLanguages }, () =>
         Effect.tryPromise({
-          try: () => host.extractEmbeddedCaptions(sourceFilePath),
+          try: () => host.extractCaptionsForDownload(downloadTaskId, sourceFilePath),
           catch: (cause) =>
             HostFailure.make({
               operation: 'caption-embedded-hook',

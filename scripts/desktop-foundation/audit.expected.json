@@ -3990,6 +3990,30 @@
     ],
     [
       "remove",
+      "ai.checkTubeAlfredKey"
+    ],
+    [
+      "handle",
+      "ai.checkTubeAlfredKey"
+    ],
+    [
+      "remove",
+      "ai.setTubeAlfredKey"
+    ],
+    [
+      "handle",
+      "ai.setTubeAlfredKey"
+    ],
+    [
+      "remove",
+      "ai.queueYouTubeTranscripts"
+    ],
+    [
+      "handle",
+      "ai.queueYouTubeTranscripts"
+    ],
+    [
+      "remove",
       "app.getVersion"
     ],
     [

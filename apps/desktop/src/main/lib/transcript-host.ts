@@ -21,6 +21,7 @@ export const {
   deleteTranscriptsForDownload,
   emptyTranscriptSnapshot,
   ensureAsrTier,
+  extractCaptionsForDownload,
   extractEmbeddedCaptions,
   flushDeferredAutoTranscriptions,
   flushTranscriptPartials,

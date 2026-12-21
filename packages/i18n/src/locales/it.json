@@ -504,7 +504,9 @@
       "unavailable": "Non disponibile"
     },
     "tab": "Profilo Instagram",
-    "urlPlaceholder": "https://www.instagram.com/nomeutente/"
+    "urlPlaceholder": "https://www.instagram.com/nomeutente/",
+    "transcriptsOnly": "Solo trascrizioni",
+    "transcriptsQueued": "{{count}} trascrizioni in coda"
   },
   "playlist": {
     "badgeLabel": "Playlist",
@@ -1324,6 +1326,19 @@
         "download_and_transcribe": "Scarica contenuti e crea una trascrizione locale",
         "diagnose_task": "Diagnostica un’attività non riuscita e suggerisci il ripristino"
       }
+    },
+    "tubeAlfred": {
+      "title": "Sottotitoli YouTube (TubeAlfred)",
+      "description": "Quando yt-dlp non ottiene sottotitoli per un video YouTube, VidBee chiede a TubeAlfred la traccia di sottotitoli di YouTube prima di trascrivere in locale. Ogni trascrizione trovata usa un credito TubeAlfred; i video senza sottotitoli non costano nulla.",
+      "valid": "La chiave funziona · {{credits}} crediti rimasti",
+      "missing": "Nessuna chiave salvata. La trascrizione automatica di un video YouTube senza sottotitoli avviene in locale; un'attività di sola trascrizione per quel video termina senza trascrizione.",
+      "invalid": "TubeAlfred ha rifiutato questa chiave.",
+      "unreachable": "Impossibile raggiungere TubeAlfred. La chiave salvata viene mantenuta.",
+      "apiKey": "Chiave API TubeAlfred",
+      "keyKept": "Una chiave è salvata. Incollane una nuova per sostituirla.",
+      "save": "Salva",
+      "remove": "Rimuovi",
+      "notSaved": "La chiave non è stata salvata perché l'archiviazione sicura non è disponibile su questo sistema."
     }
   },
   "subscriptions": {
