@@ -8,6 +8,8 @@ import {
 import type { DownloadCookieSource } from '@vidbee/task-queue-legacy'
 import { lowerChildPriority } from '@vidbee/task-queue-legacy/process'
 import * as Effect from 'effect/Effect'
+import * as FetchHttpClient from 'effect/http/FetchHttpClient'
+import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import type {
   ExtensionTranscriptSnapshot,
@@ -27,12 +29,15 @@ import { applyExtensionCookieSettings } from '../extension-cookies'
 import { originalFailure } from '../OriginalFailure.errors'
 import { remoteCaptionsLayer } from '../RemoteCaptions.layer'
 import { RemoteCaptions } from '../RemoteCaptions.service'
+import { TubeAlfredLive } from '../TubeAlfred.layer'
+import { tubeAlfredCaptionsLayer } from '../TubeAlfredCaptions.layer'
 import { ytdlpManager } from '../ytdlp-manager'
 import {
   beginCaptionExtraction,
   finishCaptionExtraction,
   retainCaptionChild
 } from './RemoteCaptionLifetime.entry'
+import { tubeAlfredKeyLayer } from './tubealfred-key'
 
 const EXTRACT_TIMEOUT_MS = 90_000
 
@@ -286,56 +291,65 @@ const failure = (original: unknown) =>
     original,
     legacyMessage: 'Caption extract failed'
   })
-const captionRuntime = ManagedRuntime.make(
-  remoteCaptionsLayer({
-    createDirectory: Effect.tryPromise({
-      try: () => mkdtemp(path.join(os.tmpdir(), 'vidbee-subs-')),
+const ytDlpCaptions = remoteCaptionsLayer({
+  createDirectory: Effect.tryPromise({
+    try: () => mkdtemp(path.join(os.tmpdir(), 'vidbee-subs-')),
+    catch: failure
+  }),
+  removeDirectory: (directory) =>
+    Effect.tryPromise({
+      try: () => rm(directory, { force: true, recursive: true }),
       catch: failure
     }),
-    removeDirectory: (directory) =>
-      Effect.tryPromise({
-        try: () => rm(directory, { force: true, recursive: true }),
-        catch: failure
+  prepare: (url, options, directory) =>
+    Effect.tryPromise({ try: () => settingsForUrl(url), catch: failure }).pipe(
+      Effect.flatMap((settings) =>
+        Effect.try({
+          try: () => prepareCommand(url, options, directory, settings),
+          catch: failure
+        })
+      )
+    ),
+  run: (command, options) =>
+    Effect.tryPromise({ try: () => execCaptionExtract(command.args, options), catch: failure }),
+  readInfo: (directory) =>
+    Effect.tryPromise({ try: () => readInfoJson(directory), catch: failure }),
+  readTracks: (directory) =>
+    Effect.tryPromise({ try: () => readSidecarTracks(directory), catch: failure }),
+  select: (command, info, tracks) =>
+    Effect.try({ try: () => selectCaptions(command, info, tracks), catch: failure }),
+  failedExit: (stderr) =>
+    Effect.try({
+      try: () => ({
+        ...emptyCaptionSnapshot('error'),
+        error: stderr.trim().split('\n').at(-1) || 'Caption extract failed',
+        errorCode: classifyCaptionExtractError(stderr)
       }),
-    prepare: (url, options, directory) =>
-      Effect.tryPromise({ try: () => settingsForUrl(url), catch: failure }).pipe(
-        Effect.flatMap((settings) =>
-          Effect.try({
-            try: () => prepareCommand(url, options, directory, settings),
-            catch: failure
-          })
-        )
-      ),
-    run: (command, options) =>
-      Effect.tryPromise({ try: () => execCaptionExtract(command.args, options), catch: failure }),
-    readInfo: (directory) =>
-      Effect.tryPromise({ try: () => readInfoJson(directory), catch: failure }),
-    readTracks: (directory) =>
-      Effect.tryPromise({ try: () => readSidecarTracks(directory), catch: failure }),
-    select: (command, info, tracks) =>
-      Effect.try({ try: () => selectCaptions(command, info, tracks), catch: failure }),
-    failedExit: (stderr) =>
-      Effect.try({
-        try: () => ({
+      catch: failure
+    }),
+  classify: (error) =>
+    Effect.try({
+      try: () => {
+        const message = error instanceof Error ? error.message : 'Caption extract failed'
+        return {
           ...emptyCaptionSnapshot('error'),
-          error: stderr.trim().split('\n').at(-1) || 'Caption extract failed',
-          errorCode: classifyCaptionExtractError(stderr)
-        }),
-        catch: failure
-      }),
-    classify: (error) =>
-      Effect.try({
-        try: () => {
-          const message = error instanceof Error ? error.message : 'Caption extract failed'
-          return {
-            ...emptyCaptionSnapshot('error'),
-            error: message,
-            errorCode: classifyCaptionExtractError(message)
-          }
-        },
-        catch: failure
-      })
-  })
+          error: message,
+          errorCode: classifyCaptionExtractError(message)
+        }
+      },
+      catch: failure
+    })
+})
+
+/** TubeAlfred over fetch with the saved key. */
+export const tubeAlfredLayer = TubeAlfredLive.pipe(
+  Layer.provide(FetchHttpClient.layer),
+  Layer.provide(tubeAlfredKeyLayer)
+)
+
+// yt-dlp first; YouTube videos without captions from it fall back to TubeAlfred.
+const captionRuntime = ManagedRuntime.make(
+  tubeAlfredCaptionsLayer.pipe(Layer.provide(ytDlpCaptions), Layer.provide(tubeAlfredLayer))
 )
 
 /** Borrow the application's admission counter for a queued or direct caption extraction. */

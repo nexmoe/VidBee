@@ -6854,6 +6854,36 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/TubeAlfred.errors.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TubeAlfred.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TubeAlfred.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TubeAlfred.service.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TubeAlfredCaptions.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/RemoteCaptions.service.ts",
       "partition": "strict",
       "capability": "9.3-transcription",
@@ -6885,6 +6915,12 @@
     },
     {
       "file": "apps/desktop/test/transcription/AsrModelTasks.test.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/transcription/TubeAlfred.test.ts",
       "partition": "strict",
       "capability": "9.3-transcription",
       "environments": ["test"]

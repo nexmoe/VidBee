@@ -1,4 +1,5 @@
 import { basename, join } from 'node:path'
+import { normalizeYouTubeUrl } from '@vidbee/downloader-core/youtube'
 import type { TaskCreationMetadata } from '@vidbee/task-queue-legacy'
 import { type Task, TRANSCRIBABLE_TASK_KINDS } from '@vidbee/task-queue-legacy'
 import {
@@ -56,6 +57,7 @@ import { preferChinaMirrors } from '@vidbee/transcription-legacy/download-mirror
 import * as HashMap from 'effect/HashMap'
 import * as O from 'effect/Option'
 import { app, BrowserWindow } from 'electron'
+import { buildVttDocument } from '../../../shared/subtitle-export'
 import { downloadRecipientDelivery } from '../../ipc/DownloadsDelivery.service'
 import { settingsManager } from '../../settings.compatibility'
 import { scopedLoggers } from '../../utils/logger'
@@ -72,6 +74,7 @@ import { ffmpegManager } from '../ffmpeg-manager'
 import { type ImportLocalMediaResult, importLocalMediaFiles } from '../import-local-media'
 import { createKeyedCoalescer, PROGRESS_IPC_INTERVAL_MS } from '../ipc-coalescer'
 import { getDesktopTaskQueueRef, peekDesktopTaskQueueRef } from '../queue-ref'
+import { extractRemoteCaptions } from '../remote-captions'
 import { resolveTaskSourceFile } from '../source-file'
 import { readElectronLocaleHints } from '../system-locale'
 import {
@@ -281,6 +284,53 @@ export const extractEmbeddedCaptions = async (
 }
 
 /**
+ * Embedded caption streams, or for a YouTube video download the site's captions.
+ *
+ * When the file carries no caption stream, a YouTube video asks yt-dlp again
+ * and then TubeAlfred (see `TubeAlfredCaptions.layer.ts`) before
+ * auto-transcription falls back to speech recognition. Other sites keep the
+ * embedded-only behavior. Any failure yields an empty list.
+ *
+ * @param downloadTaskId Parent download id, used to find the source URL.
+ * @param sourceFilePath Resolved media path.
+ */
+export const extractCaptionsForDownload = async (
+  downloadTaskId: string,
+  sourceFilePath: string
+): Promise<ExtractedCaptionTrack[]> => {
+  const embedded = await extractEmbeddedCaptions(sourceFilePath)
+  if (embedded.length > 0) {
+    return embedded
+  }
+  const url = peekDesktopTaskQueueRef()?.get(downloadTaskId)?.input.url
+  if (url === undefined || normalizeYouTubeUrl(url)?.kind !== 'video') {
+    return []
+  }
+  try {
+    const snapshot = await extractRemoteCaptions(url, { languages: preferredCaptionLanguages() })
+    if (snapshot.status !== 'completed' || snapshot.segments.length === 0) {
+      return []
+    }
+    const language = snapshot.tracks.find(
+      (track) => track.id === snapshot.selectedTrackId
+    )?.language
+    const text = buildVttDocument(
+      snapshot.segments.map((segment) => ({
+        startMs: Math.round(segment.start * 1000),
+        endMs: Math.round(segment.end * 1000),
+        text: segment.text
+      }))
+    )
+    return [
+      { language: language ?? null, text, ...(snapshot.title ? { title: snapshot.title } : {}) }
+    ]
+  } catch (error) {
+    logger.warn('remote caption fallback skipped', error)
+    return []
+  }
+}
+
+/**
  * Import sidecar or embedded captions for a finished download.
  *
  * @param downloadTaskId Parent download id.
@@ -292,7 +342,7 @@ const legacyImportCaptionsForFinishedDownload = async (
 ): Promise<boolean> => {
   const record = await importCaptionsForDownload({
     downloadTaskId,
-    extractEmbedded: () => extractEmbeddedCaptions(sourceFilePath),
+    extractEmbedded: () => extractCaptionsForDownload(downloadTaskId, sourceFilePath),
     preferredLanguages: preferredCaptionLanguages(),
     sourceFilePath,
     store: getTranscriptStore()
