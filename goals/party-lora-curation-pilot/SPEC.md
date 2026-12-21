@@ -23,7 +23,7 @@ No production export, new automatic judgments, face matching, training, generati
 
 - Work in a disposable, local environment. Leave the owner's application, profile and library alone. Use synthetic fixtures until Benjamin supplies [one person’s stills](../../explorations/party-lora-curation/decisions/2026-12-16-pilot-input.md) in the [private intake folder](../../explorations/party-lora-curation/decisions/2026-12-16-pilot-handoff.md). He judges appearances before curation. Preserve missing social provenance as unknown. Keep media, paths, names, identifiers, hashes, free text, captions and permission records out of reports and version control.
 - Start from the complete [curation snapshot](../../apps/desktop/src/main/lib/parties/PartyCuration.ts) for one person. Count available occurrences separately from distinct verified, non-excluded stills judged `appears`. Keep graph evidence intact.
-- Preserve [manual review](../../explorations/party-lora-curation/decisions/2026-12-16-review-automation.md) and [the evaluation rule](../../explorations/party-lora-curation/decisions/2026-12-16-evaluation-shortfall.md). Report unmeasured data, small denominators and incomplete review. Use [Benjamin’s local worksheet](../../explorations/party-lora-curation/decisions/2026-12-16-pilot-effort.md) per batch for effort and corrections.
+- Preserve [manual review](../../explorations/party-lora-curation/decisions/2026-12-16-review-automation.md) and [the evaluation rule](../../explorations/party-lora-curation/decisions/2026-12-16-evaluation-shortfall.md). [Derive worksheet totals from saved decisions](../../explorations/party-lora-curation/decisions/2026-12-16-pilot-tally.md). Preserve any measured effort and corrections separately. Report unknowns, small denominators and incomplete review.
 
 ## Acceptance
 
@@ -32,7 +32,7 @@ No production export, new automatic judgments, face matching, training, generati
 - [ ] **Parties → LoRA curation.** Document the input and review protocol. For an authorized isolated sample, reconcile a resumed review with aggregate counts. Record known co-appearances, crops, measured technical warnings, duplicate flags, selection coverage and evaluation availability. Verify the original files and social evidence remain unchanged by review.
 - [ ] **Review effort.** Record focused time, primary skip reasons and separate H3 Image and Krea 2 Raw caption corrections with their denominators or explicit gaps. Distinguish writing a caption from correcting it.
 - [ ] **Pilot findings.** Record aggregate observations, limitations and a ranked follow-up or explain why evidence is insufficient. Keep rehearsal results separate.
-- [x] **Repository checks.** Run `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check`. Record the results in the [plan](PLAN.md#repository-checks). All test components passed across runs. The aggregate command exited 1.
+- [x] **Repository checks.** Run `bun run check`, `bun run test`, `bun run deps:check`, `bun run port:check` and `bun run packets:check`. Record the results in the [plan](PLAN.md#repository-checks). The aggregate command passed in one invocation on `20cf6d68`.
 
 ## Decisions
 

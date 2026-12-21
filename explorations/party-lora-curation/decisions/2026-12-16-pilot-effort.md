@@ -9,6 +9,7 @@ chose: benjamin
 asked: dialog
 answer: "Use a short local worksheet. I’ll record focused minutes, skip reasons and caption corrections for each batch. This avoids changing the desktop or recording activity."
 decides: goals/party-lora-curation-pilot#3
+superseded_by: ["explorations/party-lora-curation/decisions/2026-12-16-pilot-tally"]
 ---
 
 ## Question

@@ -4,7 +4,7 @@ title: From a party’s social map to a character LoRA dataset
 description: Which evidence, selection rules and trainer contracts yield a reviewable character dataset while preserving the social map?
 status: graduated
 stage: graduated
-next: "When Benjamin supplies the authorized sample, prepare unjudged stills and measure the isolated review with the batch worksheet."
+next: "Reconcile Benjamin’s saved curation decisions with the resumed review and report any gaps in measured effort."
 ---
 
 # From a party’s social map to a character LoRA dataset
@@ -39,6 +39,7 @@ The [confirmed brief](BRIEF.md) graduated into [party-lora-still-export](../../g
 - [Use a separate folder and judge appearances before the pilot](decisions/2026-12-16-pilot-input.md).
 - [Record effort and caption corrections on a local worksheet per batch](decisions/2026-12-16-pilot-effort.md).
 - [Provide a private empty folder for the pilot](decisions/2026-12-16-pilot-handoff.md).
+- [Derive worksheet totals from saved decisions and leave unmeasured effort unknown](decisions/2026-12-16-pilot-tally.md).
 
 ## Review and stopping point
 
@@ -128,3 +129,4 @@ ec473391f285  VidBee/apps/desktop/src/shared/Parties.model.ts
 - 2026-12-16 — Benjamin opened [the curation pilot](../../goals/party-lora-curation-pilot/SPEC.md) after [packaged acceptance](../../goals/party-lora-packaged-acceptance/SPEC.md) and chose a [separate folder for one person](decisions/2026-12-16-pilot-input.md).
 - 2026-12-16 — Benjamin chose a [local batch worksheet](decisions/2026-12-16-pilot-effort.md) for review effort, skips and corrections.
 - 2026-12-16 — The packaged folder rehearsal passed both launches. Benjamin chose an [empty private intake folder](decisions/2026-12-16-pilot-handoff.md) for the later real sample.
+- 2026-12-16 — After confirming 150 appearances, Benjamin [delegated the worksheet and verification](decisions/2026-12-16-pilot-tally.md) while keeping the curation decisions.
