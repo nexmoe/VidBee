@@ -82,11 +82,17 @@ def service_token(op, reference):
                            'Check service-account access to BEEP_SECRETS; no Desktop fallback.') from None
 
 
+class Offline(RuntimeError):
+    """VidBee is closed or its MCP server is switched off; not a configuration fault."""
+
+
 def endpoint(config):
     document = json.loads(config.read_text())
     if not document.get('enabled'):
-        raise RuntimeError('VidBee MCP is disabled. Enable it in VidBee Settings.')
+        raise Offline('VidBee MCP is disabled. Enable it in VidBee Settings.')
     url = document.get('url')
+    if url is None:
+        raise Offline('Start VidBee: no loopback MCP endpoint is published.')
     parsed = urllib.parse.urlsplit(url or '')
     if (parsed.scheme != 'http' or parsed.hostname != '127.0.0.1'
             or parsed.port not in range(27100, 27121) or parsed.path != '/mcp'
@@ -118,15 +124,40 @@ def rpc(config, token, message):
     except urllib.error.HTTPError as error:
         raise RuntimeError('VidBee MCP HTTP ' + str(error.code)) from None
     except urllib.error.URLError:
-        raise RuntimeError('VidBee MCP connection failed; start VidBee and retry.') from None
+        raise Offline('VidBee MCP connection failed; start VidBee and retry.') from None
+
+
+# While VidBee is closed the bridge still completes the MCP handshake with an empty tool list, so
+# every agent session that starts meanwhile does not report a failed server. Tool calls explain
+# the state. Credential and endpoint-validation faults still fail the handshake.
+OFFLINE_RESULTS = {'ping': {}, 'tools/list': {'tools': []}, 'resources/list': {'resources': []},
+                   'resources/templates/list': {'resourceTemplates': []}, 'prompts/list': {'prompts': []}}
+
+
+def offline_response(message):
+    method = message.get('method')
+    if method == 'initialize':
+        params = message.get('params') or {}
+        version = params.get('protocolVersion') if isinstance(params, dict) else None
+        result = {'protocolVersion': version if isinstance(version, str) else '2025-03-26',
+                  'capabilities': {'tools': {}},
+                  'serverInfo': {'name': 'vidbee (VidBee is not running)', 'version': '0'},
+                  'instructions': 'VidBee is not running, so no tools are available. '
+                                  'Start VidBee and restart the session to load its tools.'}
+    elif method in OFFLINE_RESULTS:
+        result = OFFLINE_RESULTS[method]
+    else:
+        return {'jsonrpc': '2.0', 'id': message.get('id'), 'error': {
+            'code': -32000, 'message': 'VidBee is not running. Start VidBee and restart this session.'}}
+    return {'jsonrpc': '2.0', 'id': message.get('id'), 'result': result}
 
 
 def bridge(check=False):
     settings = json.loads(CONNECTION.read_text())
     token = service_token(settings['op'], settings['reference'])
     config = Path(settings['mcpConfig'])
-    endpoint(config)
     if check:
+        endpoint(config)
         init = rpc(config, token, {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
             'protocolVersion': '2025-03-26', 'capabilities': {},
             'clientInfo': {'name': 'vidbee-vault-check', 'version': '1.0.0'}
@@ -144,6 +175,8 @@ def bridge(check=False):
     def forward(message):
         try:
             response = rpc(config, token, message)
+        except Offline:
+            response = offline_response(message)
         except Exception:
             response = {'jsonrpc': '2.0', 'id': message.get('id'), 'error': {
                 'code': -32000, 'message': 'VidBee MCP unavailable or credential rejected; run setup.sh --check.'
