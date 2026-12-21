@@ -113,10 +113,11 @@ export const tubeAlfredCaptionsLayer = Layer.effect(
           return first;
         }
         const video = normalizeYouTubeUrl(url);
-        if (video === null || video.kind !== "video" || options.signal?.aborted === true) return first;
+        const aborted = () => options.signal?.aborted === true;
+        if (video === null || video.kind !== "video" || aborted()) return first;
         const language = options.language ?? "";
         const languages = language.length > 0 ? [language] : (options.languages ?? []);
-        const found = yield* tubeAlfred.transcript(video.id, languages).pipe(
+        const lookup = tubeAlfred.transcript(video.id, languages).pipe(
           Effect.catchTag("TubeAlfredFailure", (error) =>
             Effect.logWarning("TubeAlfred returned no transcript", {
               reason: error.reason,
@@ -124,7 +125,16 @@ export const tubeAlfredCaptionsLayer = Layer.effect(
             }).pipe(Effect.as(Option.none<TubeAlfredTranscript>()))
           )
         );
-        if (Option.isNone(found)) return first;
+        // Callers cancel through `signal` or by killing the child `onProcess` gave them.
+        // The lookup stands in for that child, so either one interrupts the request.
+        const cancelled = Effect.callback<Option.Option<TubeAlfredTranscript>>((resume) => {
+          const stop = () => resume(Effect.succeedNone);
+          options.onProcess?.({ kill: stop });
+          options.signal?.addEventListener("abort", stop, { once: true });
+          return Effect.sync(() => options.signal?.removeEventListener("abort", stop));
+        });
+        const found = yield* Effect.raceFirst(lookup, cancelled);
+        if (Option.isNone(found) || aborted()) return first;
         const now = yield* Clock.currentTimeMillis;
         return Option.getOrElse(tubeAlfredSnapshot(first, found.value, now), () => first);
       }),

@@ -61,12 +61,16 @@ export const TubeAlfredLive = Layer.effect(
         )
         .pipe(
           Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-          Effect.mapError((error) => failure("network", error.message)),
-          Effect.timeoutOrElse({
-            duration: TIMEOUT,
-            orElse: () => Effect.fail(failure("network", "TubeAlfred did not answer within 30 seconds")),
-          })
+          Effect.mapError((error) => failure("network", error.message))
         );
+    // The limit covers the response body too: fetch resolves once headers arrive.
+    const bounded = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.timeoutOrElse({
+          duration: TIMEOUT,
+          orElse: () => Effect.fail(failure("network", "TubeAlfred did not answer within 30 seconds")),
+        })
+      );
     return TubeAlfred.of({
       transcript: Effect.fn("TubeAlfred.transcript")(function* (videoId, languages) {
         const key = yield* keys.current;
@@ -85,7 +89,7 @@ export const TubeAlfredLive = Layer.effect(
           Effect.mapError(() => failure("invalidResponse", "TubeAlfred sent a transcript VidBee cannot read", 200))
         );
         return Option.some(body.data);
-      }),
+      }, bounded),
       check: Effect.fn("TubeAlfred.check")(function* (key) {
         if (Option.isNone(key)) return { status: "missing" } satisfies TubeAlfredKeyCheck;
         return yield* send(key.value, "/billing/usage", {}).pipe(
@@ -98,6 +102,7 @@ export const TubeAlfredLive = Layer.effect(
               Effect.map((body): TubeAlfredKeyCheck => ({ status: "valid", balance: body.data.balance }))
             );
           }),
+          bounded,
           Effect.orElseSucceed((): TubeAlfredKeyCheck => ({ status: "unreachable" }))
         );
       }),

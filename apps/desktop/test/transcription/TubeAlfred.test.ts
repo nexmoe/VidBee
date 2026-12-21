@@ -1,18 +1,20 @@
 import { expect, layer } from "@effect/vitest";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Str from "effect/String";
+import * as TestClock from "effect/testing/TestClock";
 import { RemoteCaptions } from "../../src/main/lib/RemoteCaptions.service.js";
 import { TubeAlfredFailure } from "../../src/main/lib/TubeAlfred.errors.js";
 import { TubeAlfredLive } from "../../src/main/lib/TubeAlfred.layer.js";
 import { TubeAlfred, TubeAlfredKey } from "../../src/main/lib/TubeAlfred.service.js";
 import { tubeAlfredCaptionsLayer } from "../../src/main/lib/TubeAlfredCaptions.layer.js";
-import type { ExtractedCaptions } from "../../src/main/lib/RemoteCaptions.service.js";
+import type { CaptionExtractOptions, ExtractedCaptions } from "../../src/main/lib/RemoteCaptions.service.js";
 import type { TubeAlfredTranscript } from "../../src/main/lib/TubeAlfred.model.js";
 
 const KEY = "ta_live_fixture";
@@ -22,6 +24,8 @@ const api = {
   status: 200,
   body: {} as unknown,
   key: Option.some(KEY) as Option.Option<string>,
+  /** Send headers, then never finish the body. */
+  stall: false,
   seen: [] as Array<{ url: string; authorization: string | undefined }>,
 };
 const answer = (status: number, body: unknown, key: Option.Option<string> = Option.some(KEY)) =>
@@ -29,13 +33,17 @@ const answer = (status: number, body: unknown, key: Option.Option<string> = Opti
     api.status = status;
     api.body = body;
     api.key = key;
+    api.stall = false;
     api.seen = [];
   });
 
 const transport = HttpClient.make((request, url) =>
   Effect.sync(() => {
     api.seen.push({ url: url.toString(), authorization: request.headers.authorization });
-    return HttpClientResponse.fromWeb(request, Response.json(api.body, { status: api.status }));
+    const body = api.stall
+      ? new Response(new ReadableStream({ start: () => undefined }), { status: 200 })
+      : Response.json(api.body, { status: api.status });
+    return HttpClientResponse.fromWeb(request, body);
   })
 );
 const fakeKey = TubeAlfredKey.of({ current: Effect.sync(() => Option.map(api.key, (key) => Redacted.make(key))) });
@@ -102,6 +110,19 @@ layer(
     })
   );
 
+  it.effect("times out a body that stalls after the headers", () =>
+    Effect.gen(function* () {
+      yield* answer(200, transcriptBody);
+      api.stall = true;
+      const fiber = yield* Effect.forkChild(
+        TubeAlfred.use((service) => service.transcript("jNQXAC9IVRw", ["en"])).pipe(Effect.flip)
+      );
+      yield* TestClock.adjust("31 seconds");
+      const error = yield* Fiber.join(fiber);
+      expect([error.reason, error.message]).toEqual(["network", "TubeAlfred did not answer within 30 seconds"]);
+    })
+  );
+
   it.effect("checks a key through the free usage endpoint", () =>
     Effect.gen(function* () {
       const key = Option.some(Redacted.make(KEY));
@@ -154,7 +175,10 @@ const given = (
     fallback.answer = result;
     fallback.asked = [];
   });
-const extract = (url: string) => RemoteCaptions.use((service) => service.extract(url, { languages: ["en"] }));
+/** Aborted by the cancellation test; built outside Effect code because the caller owns it. */
+const controller = new AbortController();
+const extract = (url: string, options: CaptionExtractOptions = {}) =>
+  RemoteCaptions.use((service) => service.extract(url, { languages: ["en"], ...options }));
 
 layer(
   tubeAlfredCaptionsLayer.pipe(
@@ -222,6 +246,26 @@ layer(
       const failed = yield* extract("https://www.youtube.com/watch?v=jNQXAC9IVRw");
       expect(failed).toEqual(inner);
       expect(fallback.asked).toEqual(["jNQXAC9IVRw"]);
+    })
+  );
+
+  it.effect("stops the lookup when the caller kills its child or aborts", () =>
+    Effect.gen(function* () {
+      const inner = ytDlpResult("network");
+      const url = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
+      yield* given(inner, Effect.never);
+      const children: Array<{ kill: () => void }> = [];
+      const killed = yield* Effect.forkChild(extract(url, { onProcess: (child) => children.push(child) }));
+      while (A.isReadonlyArrayEmpty(children)) yield* Effect.yieldNow;
+      for (const child of children) child.kill();
+      const afterKill = yield* Fiber.join(killed);
+      expect(afterKill).toEqual(inner);
+
+      const aborted = yield* Effect.forkChild(extract(url, { signal: controller.signal }));
+      while (A.isReadonlyArrayEmpty(fallback.asked) || fallback.asked.length < 2) yield* Effect.yieldNow;
+      controller.abort();
+      const afterAbort = yield* Fiber.join(aborted);
+      expect(afterAbort).toEqual(inner);
     })
   );
 });
