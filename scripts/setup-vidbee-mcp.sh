@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time vault enrollment and MCP configuration; runtime uses the agent service account.
+# One-time vault enrollment and MCP configuration; runtime reads it through the op shim.
 set +x
 set -euo pipefail
 exec python3 /dev/fd/3 "$0" "$@" 3<<'PY'
@@ -173,7 +173,7 @@ def bridge(check=False):
         tools = rpc(config, token, {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {}})
         if not tools or 'error' in tools:
             raise RuntimeError('VidBee MCP tools/list failed')
-        print('Service-account authentication OK; VidBee exposes '
+        print('Credential OK; VidBee exposes '
               + str(len(tools['result']['tools'])) + ' tools.')
         return
     lock = threading.Lock()
@@ -370,7 +370,7 @@ def setup(install):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Enroll VidBee MCP once; resolve its credential with the service account at session startup.')
+    parser = argparse.ArgumentParser(description='Enroll VidBee MCP once; resolve its credential through the op shim at session startup.')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--install', action='store_true')
     group.add_argument('--dry-run', action='store_true')
