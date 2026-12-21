@@ -14,6 +14,13 @@ import type { TubeAlfredTranscript } from "./TubeAlfred.model.js";
 
 /** yt-dlp outcomes TubeAlfred can still answer. A private or removed video (`unavailable`) stays final. */
 const RECOVERABLE = HashSet.make("noCaptions", "blocked", "network");
+// The shared classifier reads "Sign in to confirm you're not a bot" as unavailable because of
+// "sign in"; that is a bot challenge on this connection, which TubeAlfred's fetchers avoid.
+const BOT_CHALLENGE = /confirm you['\u2019]re not a bot/i;
+const recoverable = (result: ExtractedCaptions) =>
+  result.errorCode !== null &&
+  (HashSet.has(RECOVERABLE, result.errorCode) ||
+    (result.errorCode === "unavailable" && result.error !== null && BOT_CHALLENGE.test(result.error)));
 
 const trackId = (language: string, auto: boolean) => `tubealfred:${language}:${auto ? "auto" : "manual"}`;
 
@@ -109,9 +116,7 @@ export const tubeAlfredCaptionsLayer = Layer.effect(
     return RemoteCaptions.of({
       extract: Effect.fnUntraced(function* (url, options) {
         const first = yield* inner.extract(url, options);
-        if (first.status === "completed" || first.errorCode === null || !HashSet.has(RECOVERABLE, first.errorCode)) {
-          return first;
-        }
+        if (first.status === "completed" || !recoverable(first)) return first;
         const video = normalizeYouTubeUrl(url);
         const aborted = () => options.signal?.aborted === true;
         if (video === null || video.kind !== "video" || aborted()) return first;

@@ -236,6 +236,25 @@ layer(
     })
   );
 
+  it.effect("treats a bot challenge as blocked but keeps private videos final", () =>
+    Effect.gen(function* () {
+      const url = "https://www.youtube.com/watch?v=jNQXAC9IVRw";
+      for (const message of [
+        "ERROR: [youtube] jNQXAC9IVRw: Sign in to confirm you're not a bot. Use --cookies-from-browser",
+        "ERROR: [youtube] jNQXAC9IVRw: Sign in to confirm you\u2019re not a bot",
+      ]) {
+        yield* given({ ...ytDlpResult("unavailable"), error: message }, Effect.succeedSome(transcript));
+        const filled = yield* extract(url);
+        expect(filled.status).toBe("completed");
+      }
+      const privateVideo = { ...ytDlpResult("unavailable"), error: "ERROR: [youtube] jNQXAC9IVRw: Private video" };
+      yield* given(privateVideo, Effect.succeedSome(transcript));
+      const kept = yield* extract(url);
+      expect(kept).toEqual(privateVideo);
+      expect(fallback.asked).toEqual([]);
+    })
+  );
+
   it.effect("returns the yt-dlp result when TubeAlfred has nothing or fails", () =>
     Effect.gen(function* () {
       const inner = ytDlpResult("blocked");
