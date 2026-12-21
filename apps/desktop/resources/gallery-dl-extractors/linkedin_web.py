@@ -131,6 +131,18 @@ def ld_nodes(data):
             yield node
 
 
+def owner_card(page):
+    """The profile owner's name and photo URL. Other members' photos appear on the page too."""
+    person = next((node for data in ld_json(page) for node in ld_nodes(data)
+                   if node.get("@type") == "Person"), None)
+    if person is None:
+        return "", ""
+    image = person.get("image") or {}
+    match = ASSET.search(image.get("contentUrl") or image.get("url") or "")
+    photos = dict(best_images(page, ("profile-displayphoto",)))
+    return person.get("name") or "", photos.get(match.group(1), "") if match else ""
+
+
 class VidBeeLinkedInExtractor(Extractor):
     category = "linkedin"
     root = ROOT
@@ -171,24 +183,13 @@ class VidBeeLinkedInProfileExtractor(VidBeeLinkedInExtractor):
         user = self.groups[0].lower()
         only = self.groups[1]
         page = self._page(f"{self.root}/in/{user}/")
-        name = user
-        photo_asset = None
-        person = next((node for data in ld_json(page) for node in ld_nodes(data)
-                       if node.get("@type") == "Person"), None)
-        if person is not None:
-            name = person.get("name") or user
-            image = person.get("image") or {}
-            match = ASSET.search(image.get("contentUrl") or image.get("url") or "")
-            photo_asset = match.group(1) if match else None
-        profile = {"user": user, "user_title": name, "vidbee_category": "photos"}
+        name, photo = owner_card(page)
+        profile = {"user": user, "user_title": name or user, "vidbee_category": "photos", "avatar": photo}
         yield Message.Directory, "", profile
 
         wanted = []
-        if only in (None, "photo") and photo_asset:
-            photos = [url for asset, url in best_images(page, ("profile-displayphoto",))
-                      if asset == photo_asset]
-            if photos:
-                wanted.append(("photo", photos[0]))
+        if only in (None, "photo") and photo:
+            wanted.append(("photo", photo))
         if only in (None, "background-image"):
             # The top card renders the owner's banner first; later covers belong to others.
             banners = best_images(page, ("profile-displaybackgroundimage",))
@@ -220,6 +221,7 @@ class VidBeeLinkedInActivityExtractor(VidBeeLinkedInExtractor):
     def items(self):
         user = self.groups[0].lower()
         page = self._page(f"{self.root}/in/{user}/")
+        photo = owner_card(page)[1]
         seen = set()
         for card in page.split("profile-activity-card ")[1:]:
             # Every card of the Posts tab carries its tracking prefix; Reactions
@@ -243,6 +245,7 @@ class VidBeeLinkedInActivityExtractor(VidBeeLinkedInExtractor):
             yield Message.Queue, activity_url(activity_id), {
                 "_extractor": VidBeeLinkedInPostExtractor,
                 "user": user,
+                "avatar": photo,
                 "vidbee_category": "posts",
                 "post_id": activity_id,
                 "images": len(images),

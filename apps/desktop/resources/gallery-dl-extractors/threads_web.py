@@ -331,6 +331,8 @@ class ThreadsWebExtractor(Extractor):
                         "count": len(assets)}
             if isinstance(post.get("taken_at"), int):
                 metadata["taken_at"] = post["taken_at"]
+            if self.subcategory == "profile":
+                metadata["avatar"] = (post.get("user") or {}).get("profile_pic_url") or ""
             yield Message.Directory, f"{self.root}/@{self.username}/post/{shortcode}", metadata
             for num, (url, extension) in enumerate(assets, 1):
                 count += 1

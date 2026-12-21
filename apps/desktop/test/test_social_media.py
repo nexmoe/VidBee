@@ -253,6 +253,47 @@ class SocialMediaTest(unittest.TestCase):
         self.assertEqual(Handler.requests, 0)
         self.assertEqual(list(Path(self.temp.name).rglob('*.png')), [])
 
+    def test_mapping_reports_only_the_mapped_profile_picture_once(self):
+        def pictures(category, records, map_items=True):
+            Fixture.category = category
+            config.set(('extractor', 'vidbee-social'), 'inspect', True)
+            config.set(('extractor', 'vidbee-social'), 'map-items', map_items)
+            ie = social.VidBeeSocialExtractor.from_url('vidbee-social:https://x.com/fixture/status/1')
+            ie.initialize()
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                for record in records:
+                    ie.picture(Fixture, record)
+            return [json.loads(line[len(social.PREFIX):])['picture'] for line in output.getvalue().splitlines()]
+
+        self.addCleanup(setattr, Fixture, 'category', Fixture.category)
+        own, other = 'https://cdn.invalid/own.jpg', 'https://cdn.invalid/other.jpg'
+        x = [{'user': {'name': 'someone', 'profile_image': other}}, {'user': None}, {},
+             {'user': {'name': 'Fixture', 'profile_image': own}, 'author': {'name': 'someone', 'profile_image': other}},
+             {'user': {'name': 'fixture', 'profile_image': other}}]
+        self.assertEqual(pictures('twitter', x), [own])
+        self.assertEqual(pictures('twitter', x, map_items=False), [])
+        tiktok_posts = [{'author': 'fixture'}, {'author': {'uniqueId': 'someone', 'avatarLarger': other}},
+                        {'author': {'uniqueId': 'fixture', 'avatarLarger': '', 'avatarMedium': own}}]
+        self.assertEqual(pictures('tiktok', tiktok_posts), [own])
+
+    def test_mapping_picture_reaches_the_protocol_from_a_real_walk(self):
+        config.set(('extractor', 'vidbee-social'), 'inspect', True)
+        config.set(('extractor', 'vidbee-social'), 'map-items', True)
+        items = Fixture.items
+
+        def with_user(child):
+            for kind, url, data in items(child):
+                yield kind, url, {**data, 'user': {'name': 'fixture', 'profile_image': 'https://cdn.invalid/own.jpg'}}
+
+        lines, write = [], print
+        with patch.object(Fixture, 'items', with_user), \
+                patch('builtins.print', lambda line, **options: (lines.append(line), write(line, **options))):
+            status, result = self.run_download()
+        self.assertEqual((status, result['posts']), (0, 2))
+        self.assertEqual([line for line in lines if '"type": "profile"' in line],
+                         [social.PREFIX + '{"type": "profile", "picture": "https://cdn.invalid/own.jpg"}'])
+
     def test_author_scope_and_date_limits(self):
         Fixture.alternate_authors = True
         _, result = self.run_download(authorOnly=True, scope='thread')

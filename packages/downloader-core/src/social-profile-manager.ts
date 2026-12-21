@@ -232,6 +232,7 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
               url: job.categoryUrl,
               category: job.category,
               owner: job.owner,
+              profileUrl: job.profileUrl,
               settings: job.settings,
               signal: controller.signal,
               knownIds,

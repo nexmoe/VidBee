@@ -268,7 +268,13 @@ export const layer = Layer.effect(
                 return;
               }
               const value = decoded.value;
-              if (value !== null && typeof value === "object" && "type" in value && value.type === "item") return;
+              if (
+                value !== null &&
+                typeof value === "object" &&
+                "type" in value &&
+                (value.type === "item" || value.type === "profile")
+              )
+                return;
               if (value !== null && typeof value === "object" && "type" in value && value.type === "asset") {
                 const asset = readSocialAsset(value);
                 if (asset !== null && !A.some(socialAssets, (known) => known.path === asset.path))

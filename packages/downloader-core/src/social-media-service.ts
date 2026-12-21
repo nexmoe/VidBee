@@ -32,6 +32,8 @@ export {
 export type { SocialMappedItem, SocialMappedProfile, SocialProfileCategory } from "./ProfilePersistence.model.js";
 export interface ProfileMapOptions {
   knownIds?: readonly string[] | undefined;
+  /** Receives the signed profile picture URL at most once per map. */
+  profilePicture?: ((pictureUrl: string) => void) | undefined;
 }
 export interface SocialMediaDownloadRequest {
   categories?: ReadonlyArray<string> | undefined;
@@ -295,6 +297,7 @@ const socialItemEvent = S.fromJsonString(
     }),
   })
 );
+const socialProfileEvent = S.fromJsonString(S.Struct({ type: S.Literal("profile"), picture: S.String }));
 const socialPrefix = "__VIDBEE_SOCIAL__\t";
 const rateLimitDiagnostic = /\b429\b|Too Many Requests|rate.?limit/i;
 const tikTokLoginMessage = (mode: import("./social-media.js").TikTokSignIn | undefined) => {
@@ -356,8 +359,13 @@ export const mapSocialMediaProfile = Effect.fn("SocialMedia.map")(function* (
             return;
           }
           if (event.type !== "std" || !Str.startsWith(socialPrefix)(event.line)) return;
-          const parsed = S.decodeOption(socialItemEvent)(Str.slice(socialPrefix.length)(event.line));
-          if (Option.isNone(parsed)) return;
+          const payload = Str.slice(socialPrefix.length)(event.line);
+          const parsed = S.decodeOption(socialItemEvent)(payload);
+          if (Option.isNone(parsed)) {
+            const profile = S.decodeOption(socialProfileEvent)(payload);
+            if (Option.isSome(profile)) options.profilePicture?.(profile.value.picture);
+            return;
+          }
           const entry = parsed.value.item;
           if (!/^\d+$/.test(entry.id)) return;
           const post = resolveSocialSource(entry.url);

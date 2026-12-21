@@ -7,6 +7,8 @@ import type { DownloadRuntimeSettings } from './types.js'
 import type { SourceAdmission } from '@vidbee/task-queue-legacy/source-admission'
 export interface GalleryDlProfileMapRuntime {
   admission?: SourceAdmission
+  /** Receives the signed profile picture URL at most once per map. */
+  profilePicture?: (pictureUrl: string) => void
   resolveGalleryDlPath: () => string
   resolveYtDlpPath: () => string
   resolveGalleryDlArgs?: (settings?: DownloadRuntimeSettings, url?: string) => readonly string[]

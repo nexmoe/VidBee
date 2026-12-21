@@ -5,6 +5,7 @@ import type { GalleryDlProfileMapRuntime } from './gallery-dl-json-run.js'
 
 /** Preserve the host's admission lease while native mapping owns the traversal. */
 export const nativeProfileRuntime = (runtime: GalleryDlProfileMapRuntime): NativeRuntime => ({
+  profilePicture: runtime.profilePicture,
   resolveGalleryDlPath: runtime.resolveGalleryDlPath,
   resolveYtDlpPath: runtime.resolveYtDlpPath,
   resolveGalleryDlArgs: runtime.resolveGalleryDlArgs,

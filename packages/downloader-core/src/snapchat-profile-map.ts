@@ -1,6 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as Str from "effect/String";
-import { GALLERY_DL_MAP_ARGS, galleryDlUrlMetadata, runGalleryDlJson } from "./gallery-dl-json-run.js";
+import {
+  GALLERY_DL_MAP_ARGS,
+  galleryDlUrlMetadata,
+  profilePictureReader,
+  runGalleryDlJson,
+} from "./gallery-dl-json-run.js";
 import { buildGalleryDlRuntimeArgs } from "./gallery-runtime-args.js";
 import { DataFirst as ProfileFinalizationFunctions } from "./ProfileFinalization.js";
 import { DataFirst as SnapchatFunctions } from "./snapchat.js";
@@ -29,7 +34,9 @@ const mapSnapchatProfileUnchecked = Effect.fn("snapchat-profile-map.mapSnapchatP
   onItem: (item: SocialMappedItem) => Effect.Effect<void>
 ) {
   const url = SnapchatFunctions.snapchatCategoryUrl(owner, category);
+  const readPicture = profilePictureReader({ report: runtime.profilePicture });
   const onLine = Effect.fn("snapchat-profile-map.onLine")(function* (line: string) {
+    readPicture(line);
     const metadata = galleryDlUrlMetadata(line);
     if (!(metadata !== null) || metadata.vidbee_category !== category) {
       return;

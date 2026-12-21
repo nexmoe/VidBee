@@ -94,6 +94,8 @@ export interface ProfileMapOptions {
    * consecutive known posts instead of walking the whole timeline again.
    */
   knownIds?: readonly string[]
+  /** Receives the signed profile picture URL at most once per map. */
+  profilePicture?: (pictureUrl: string) => void
 }
 
 export interface SocialMediaDownloadRequest {
