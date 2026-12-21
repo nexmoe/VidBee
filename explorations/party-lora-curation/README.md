@@ -40,6 +40,7 @@ The [confirmed brief](BRIEF.md) graduated into [party-lora-still-export](../../g
 - [Use a separate folder and judge appearances before the pilot](decisions/2026-12-16-pilot-input.md).
 - [Record effort and caption corrections on a local worksheet per batch](decisions/2026-12-16-pilot-effort.md).
 - [Provide a private empty folder for the pilot](decisions/2026-12-16-pilot-handoff.md).
+- [Derive worksheet totals from saved decisions and leave unmeasured effort unknown](decisions/2026-12-16-pilot-tally.md).
 
 ## Review and stopping point
 
@@ -129,4 +130,5 @@ ec473391f285  VidBee/apps/desktop/src/shared/Parties.model.ts
 - 2026-12-16 — Benjamin opened [the curation pilot](../../goals/party-lora-curation-pilot/SPEC.md) after [packaged acceptance](../../goals/party-lora-packaged-acceptance/SPEC.md) and chose a [separate folder for one person](decisions/2026-12-16-pilot-input.md).
 - 2026-12-16 — Benjamin chose a [local batch worksheet](decisions/2026-12-16-pilot-effort.md) for review effort, skips and corrections.
 - 2026-12-16 — The packaged folder rehearsal passed both launches. Benjamin chose an [empty private intake folder](decisions/2026-12-16-pilot-handoff.md) for the later real sample.
+- 2026-12-16 — After confirming 150 appearances, Benjamin [delegated the worksheet and verification](decisions/2026-12-16-pilot-tally.md) while keeping the curation decisions.
 - 2026-12-19 — Benjamin chose [manual reference comparison](decisions/2026-12-19-reference-comparison.md) after integration.

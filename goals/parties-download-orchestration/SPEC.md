@@ -2,7 +2,7 @@
 type: Goal
 title: Persistent download plans for Parties
 description: Plan outstanding downloads from saved mappings and feed the existing desktop queue in bounded batches.
-status: active
+status: done
 from: explorations/parties-media
 carriedFrom: goals/parties-library-health
 ---
@@ -44,7 +44,7 @@ Preserve manual control, existing destination rules and the global queue’s own
 - [x] Exercise at least 50,000 synthetic mapped posts.
 - [x] Pass translation checks for all 14 locales.
 - [x] Pass repository checks and isolated packaged restart acceptance.
-- [ ] Merge one fork PR, fast-forward main, rebuild and verify the workstation installation.
+- [x] Merge one fork PR, fast-forward main, rebuild and verify the workstation installation.
 
 ## Decisions
 

@@ -23,3 +23,11 @@ The unpacked Linux candidate with application archive SHA-256 `fd9974d6ef5d7e3a9
 The downloader was deliberately disabled. Existing tasks can occupy all four slots while the queue retries them. The test waits through that backoff and waits for idle transfers before requesting a normal quit. The curation and measurement fixture builders now include migration 10. Both fixture suites passed 12 tests in total. No live provider, personal session, running owner application or real media library was used.
 
 The complete repository test command passed, including the subscriptions characterization. The final Parties and packaged fixture suites also passed separately after the browser admission and fixture adjustments.
+
+## Delivery
+
+[PR 52](https://github.com/kriegcloud/VidBee/pull/52) merged as `26aa49924f3c42508a22c0b17ac428eb01e6eb7f`. The hosted CodeRabbit check was neutral due to its review limit. The primary clone fast-forwarded with unrelated edits preserved.
+
+The Linux x64 rebuild produced an AppImage, AppDir and Debian package. The packaged speech runtime check passed. All 12 isolated journeys passed again against the merged build. The AppImage and installed AppDir share archive SHA-256 `e6eb5644de3db3c8419b0ce3d5d45d7ac98c98f6c276813e1a80cd1282cd62ca`. The collection environment passed 40 reader tests and skipped five optional tests. The full reader environment passed all 45.
+
+The installation receipt is `~/.local/opt/VidBee/workstation-install-download-batches-26aa4992.json`. Launcher, archive, manifest, executable and desktop entry hashes, rollback links and desktop entry validation passed. The previous launchers remain under `~/.local/opt/VidBee/backups/pre-download-batches-26aa4992`. The installed build takes effect on a fresh launch.
