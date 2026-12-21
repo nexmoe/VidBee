@@ -2,6 +2,78 @@
   "version": 1,
   "files": [
     {
+      "file": "apps/desktop/src/main/lib/legacy/McpBrowserCookies.entry.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/browser-cookie-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-browser-cookies.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-transcripts.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-settings.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/file-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/history-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/download-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/McpFiles.entry.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-files.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-history.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-downloads.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/parties/ProfileMapQueue.spec.ts",
       "partition": "legacy",
       "capability": "parties",
@@ -15,6 +87,12 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyHealth.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyDownloads.tsx",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["web"]
@@ -7214,6 +7292,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/legacy/PartyDownloads.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/PartyStorage.driver.ts",
       "partition": "legacy",
       "capability": "parties",
@@ -7251,6 +7335,30 @@
     },
     {
       "file": "apps/desktop/src/main/lib/parties/PartyHealthScan.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyDownloadPort.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyDownloadCandidates.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyDownloadBatches.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyDownloadSchema.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "test"]

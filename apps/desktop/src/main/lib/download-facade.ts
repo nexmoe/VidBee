@@ -240,6 +240,8 @@ export const prepareDownloadTaskInput = async (
   return buildTaskInput(id, resolved)
 }
 
+const playlistSelector = Symbol('playlistSelector')
+
 class DownloadFacade extends EventEmitter {
   openSocialProfileLogin(url: string) {
     return socialSessionManager.open(url)
@@ -850,6 +852,14 @@ class DownloadFacade extends EventEmitter {
     return true
   }
 
+  startSelectedPlaylistDownload(
+    options: PlaylistDownloadOptions,
+    selectEntries: (entries: PlaylistInfo['entries']) => PlaylistInfo['entries']
+  ) {
+    const request = { ...options, [playlistSelector]: selectEntries }
+    return this.startPlaylistDownload(request)
+  }
+
   async startPlaylistDownload(options: PlaylistDownloadOptions): Promise<PlaylistDownloadResult> {
     this.subscribeOnce()
     await startDesktopTaskQueue()
@@ -881,6 +891,10 @@ class DownloadFacade extends EventEmitter {
       const rangeStart = Math.min(requestedStart, requestedEnd)
       const rangeEnd = Math.max(requestedStart, requestedEnd)
       selected = playlist.entries.slice(rangeStart, rangeEnd + 1)
+    }
+    // MCP selects by original index on this same snapshot, before any queue writes.
+    if (playlistSelector in options && typeof options[playlistSelector] === 'function') {
+      selected = options[playlistSelector](playlist.entries)
     }
 
     const settings = settingsManager.getAll()

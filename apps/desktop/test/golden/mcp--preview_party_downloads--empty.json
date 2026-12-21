@@ -1,0 +1,36 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "token": "<id:1>",
+              "eligible": 0,
+              "knownBytes": 0,
+              "unknownSizes": 0,
+              "excluded": 0,
+              "unavailable": 0,
+              "duplicates": 0,
+              "destinations": []
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "token": "<id:1>",
+        "eligible": 0,
+        "knownBytes": 0,
+        "unknownSizes": 0,
+        "excluded": 0,
+        "unavailable": 0,
+        "duplicates": 0,
+        "destinations": []
+      }
+    }
+  }
+}

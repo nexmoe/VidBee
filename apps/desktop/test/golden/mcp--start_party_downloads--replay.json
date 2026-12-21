@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Party stalePreview: The preview token expired or the library changed; run the preview tool again."
+      }
+    ],
+    "isError": true
+  }
+}

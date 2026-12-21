@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Missing key\n  at [\"confirm\"]"
+      }
+    ],
+    "isError": true
+  }
+}

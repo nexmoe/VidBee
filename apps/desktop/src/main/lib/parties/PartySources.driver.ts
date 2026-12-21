@@ -230,6 +230,7 @@ const readSocial = Effect.fnUntraced(function* (index: PartySourceIndex, text: s
             post: source.post,
             url: source.url,
             expected: item.images + item.videos,
+            media: item.images > 0 ? (item.videos > 0 ? "mixed" : "image") : item.videos > 0 ? "video" : "unknown",
             ...(author === undefined ? {} : { author }),
             ...(item.publishedAt === undefined ? {} : { publishedAt: item.publishedAt }),
           },
@@ -275,7 +276,14 @@ const rememberBrowserPosts = (
         : site === "onlyfans"
           ? `https://onlyfans.com/${item.postId}/${profile.account}`
           : `https://fansly.com/post/${item.postId}`;
-    const observation = { profile, listing, post, url, expected: null };
+    const observation: SourcePost = {
+      profile,
+      listing,
+      post,
+      url,
+      expected: null,
+      media: item.category === "photos" ? "image" : "video",
+    };
     const key = observationKey(observation);
     const prior = at(postGroups, key);
     if (prior === undefined) M.set(postGroups, key, { observation, members: [item.id] });

@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { curate, curationSource, previewCuration } from "./PartyCuration.js";
+import { makeDownloadBatches } from "./PartyDownloadBatches.js";
 import { readHealth } from "./PartyHealth.js";
 import { makeHealthRecovery } from "./PartyHealthRecovery.js";
 import { healthScan } from "./PartyHealthScan.js";
@@ -18,6 +19,7 @@ import type { MemberReport } from "./GalleryReports.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
 import type { CurationDraft, CurationReview, TrainingExport } from "./PartyCuration.service.js";
 import type { Directory } from "./PartyDirectory.js";
+import type { DownloadPort } from "./PartyDownloadPort.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { StorageOwner } from "./PartyRecovery.js";
 import type { PartyQueue } from "./PartyScan.js";
@@ -46,6 +48,7 @@ export interface PartyDesktop {
     ) => Effect.Effect<{ moved: number; cancelled: boolean; incomplete?: number }, PartyFailure>;
     readonly nameImages: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
+  readonly downloads?: DownloadPort;
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
   readonly observeReports: (listener: (report: MemberReport) => void) => () => void;
   readonly portraits?: Parameters<PartyServices["media"]["portrait"]>[1];
@@ -84,6 +87,9 @@ export interface PartyDesktop {
  */
 export const makePartyHost = (desktop: PartyDesktop) => {
   const { storage, files, userData } = desktop;
+  const batches = desktop.downloads === undefined ? undefined : makeDownloadBatches(desktop.downloads);
+  const admissions = Semaphore.makeUnsafe(1);
+  let downloadWorker: Fiber.Fiber<void> | undefined;
   const healthRecovery = makeHealthRecovery(desktop);
   const healthCommands = Semaphore.makeUnsafe(1);
   let healthWorker: Fiber.Fiber<void, PartyFailure> | undefined;
@@ -120,6 +126,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       // Opening a store (including a restored backup) must never resume network access.
       yield* instance.collections.interrupted;
       yield* healthScan(instance).pause;
+      if (batches !== undefined) yield* batches.interrupt(instance);
       // Draft recovery must not prevent browsing the graph. Resume independently
       // rejects a draft from a different database or cleanup generation.
       if (desktop.curation !== undefined) yield* desktop.curation.reconcile(db).pipe(Effect.ignore);
@@ -169,6 +176,9 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         return yield* run(app);
       })
     );
+  const withDownloads = <A>(
+    run: (app: PartyServices, manager: ReturnType<typeof makeDownloadBatches>) => Effect.Effect<A, PartyFailure>
+  ) => (batches === undefined ? fail("unavailable") : admissions.withPermit(read((app) => run(app, batches))));
   const interruptHealth = Effect.gen(function* () {
     const active = healthWorker;
     healthWorker = undefined;
@@ -338,6 +348,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       Effect.gen(function* () {
         if (action === "restore") {
           yield* stopReader;
+          batches?.clear();
           healthRecovery.clear();
           services?.session.clear();
           services = undefined;
@@ -348,6 +359,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         } else if (action === "backup") yield* storage.backup;
         else {
           yield* stopReader;
+          batches?.clear();
           healthRecovery.clear();
           services?.session.clear();
           services = undefined;
@@ -362,7 +374,12 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     maintain(
       Effect.flatMap(acquire, (app) =>
         app.recovery.forget(client, token).pipe(
-          Effect.tap(() => Effect.sync(healthRecovery.clear)),
+          Effect.tap(() =>
+            Effect.sync(() => {
+              healthRecovery.clear();
+              batches?.clear();
+            })
+          ),
           Effect.tap(() => desktop.curation?.reconcile(app.db) ?? Effect.void)
         )
       )
@@ -436,6 +453,16 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   const ready = () => {
     if (stopped || queue !== undefined) return;
     queue = desktop.queue;
+    if (batches !== undefined) {
+      // Always let startup finish opening the queue. An unopened library has no admitted work.
+      downloadWorker = Effect.gen(function* () {
+        yield* Effect.sleep("1 second");
+        if (services === undefined || stopped || maintaining) return;
+        yield* withDownloads((app, manager) => manager.step(app)).pipe(
+          Effect.catchCause((cause) => Effect.logWarning("Party download scheduling failed", cause))
+        );
+      }).pipe(Effect.forever, Effect.runFork);
+    }
     const reconcileDownloads = desktop.reconcileDownloads;
     if (reconcileDownloads !== undefined) {
       let after = "";
@@ -475,6 +502,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     stopped = true;
     detach();
     unsubscribe?.();
+    if (downloadWorker !== undefined) yield* Fiber.interrupt(downloadWorker);
     if (reconciliation !== undefined) yield* Fiber.interrupt(reconciliation);
     yield* cancelScan;
     yield* stopReader;
@@ -482,6 +510,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     yield* files.close;
     yield* Effect.gen(function* () {
       if (services !== undefined) yield* services.collections.interrupted.pipe(Effect.ignore);
+      batches?.clear();
       healthRecovery.clear();
       services?.session.clear();
       services = undefined;
@@ -490,6 +519,13 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   });
   return {
     read,
+    previewDownloads: (input: Request<"PreviewDownloads">, clientId: number) =>
+      withDownloads((app, manager) => manager.preview(app, input, clientId)),
+    startDownloads: (input: Request<"StartDownloads">, clientId: number) =>
+      withDownloads((app, manager) => manager.start(app, input, clientId)),
+    downloadBatches: (input: Request<"DownloadBatches">) => withDownloads((app, manager) => manager.list(app, input)),
+    controlDownloads: (input: Request<"ControlDownloads">) =>
+      withDownloads((app, manager) => manager.control(app, input)),
     health: (input: Request<"Health">) =>
       read((app) => Effect.flatMap(healthScan(app).status, (scan) => readHealth(app, input, scan))),
     scanHealth,

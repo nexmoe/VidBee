@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import * as Effect from 'effect/Effect'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
@@ -42,10 +42,12 @@ export const libraryExportLive = libraryExportLayer({
       Effect.tryPromise({ try: () => mkdir(directory, { recursive: true }), catch: failure })
     ),
   filename: (directory, title, extension) =>
-    Effect.try({
-      try: () => {
+    Effect.tryPromise({
+      try: async () => {
+        // Resolve symlinks before path.join can collapse a following parent segment.
+        const target = await realpath(directory)
         const name = exportStem(path.basename(title))
-        return path.join(directory, `${name}-${randomUUID()}.${extension}`)
+        return path.join(target, `${name}-${randomUUID()}.${extension}`)
       },
       catch: failure
     })

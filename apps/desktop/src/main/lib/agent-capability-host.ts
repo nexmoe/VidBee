@@ -43,7 +43,7 @@ function publicEndpoint(value: string): string {
 }
 
 /** Read only declared public settings, masking proxy credentials before model access. */
-export function getAgentSettings(): Record<string, unknown> {
+export function getAgentSettings(): { settings: Record<string, unknown> } {
   const all = settingsManager.getAll()
   const settings = Object.fromEntries(
     Object.keys(agentSettingsSchema.shape).map((key) => [key, all[key as keyof typeof all]])
@@ -153,7 +153,7 @@ export async function updateAgentSettings(
     }
   }
   updateDesktopSettings(patch)
-  const { settings } = getAgentSettings() as { settings: Record<string, unknown> }
+  const { settings } = getAgentSettings()
   return {
     updated: Object.keys(patch),
     settings: Object.fromEntries(Object.keys(patch).map((key) => [key, settings[key]]))

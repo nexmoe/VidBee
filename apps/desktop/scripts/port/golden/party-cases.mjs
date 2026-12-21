@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 export const PARTY_READ_TOOLS = [
   'get_party_status',
   'get_party_health',
+  'list_party_download_batches',
   'preview_party_recovery',
   'find_parties',
   'get_party',
@@ -44,7 +45,7 @@ export function normalizePartyDigests(value) {
   )
 }
 
-/** Wait for the boot scan so revisions and counts do not depend on timing. */
+/** Wait for the current scan so revisions and counts do not depend on timing. */
 async function settle(mcp) {
   for (let attempt = 0; attempt < 120; attempt++) {
     const status = (await mcp('get_party_status')).result?.structuredContent?.result
@@ -73,6 +74,7 @@ export async function runPartyCases({ mcp, call }) {
   }
   await call('empty', 'apply_party_recovery', { token: recovery.token })
   await call('replay', 'apply_party_recovery', { token: recovery.token })
+  await runPartyDownloadCases(call)
   await call('invalid-limit', 'find_parties', { limit: 500 })
 
   const create = { name: 'Golden Party', kind: 'person', requestId: 'golden-party' }
@@ -138,5 +140,28 @@ export async function runPartyCases({ mcp, call }) {
     itemId: 'golden-unknown',
     crop: { left: 50, top: 0, right: 50, bottom: 100 }
   })
+  await settle(mcp)
   await call('after-journey', 'get_party_status')
+}
+
+/** Exercise batch admission only after verifying the synthetic preview is empty. */
+export async function runPartyDownloadCases(call) {
+  const emptyScope = { partyId: 'golden-unknown' }
+  const downloads = await call('empty', 'preview_party_downloads', {
+    partyIds: [emptyScope.partyId],
+    accountIds: [],
+    listings: [],
+    policy: 'all',
+    media: 'all'
+  })
+  if (typeof downloads?.token !== 'string' || downloads.eligible !== 0) {
+    throw new Error('Expected an empty download preview for the synthetic scope')
+  }
+  await call('empty', 'list_party_download_batches', emptyScope)
+  const batch = await call('empty', 'start_party_downloads', { token: downloads.token })
+  if (typeof batch?.id !== 'string' || batch.total !== 0 || batch.phase !== 'complete') {
+    throw new Error('Expected a completed empty download batch')
+  }
+  await call('replay', 'start_party_downloads', { token: downloads.token })
+  await call('complete', 'control_party_downloads', { id: batch.id, action: 'pause' })
 }

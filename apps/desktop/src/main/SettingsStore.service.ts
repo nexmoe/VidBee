@@ -22,7 +22,7 @@ export interface SettingsPrimitives {
     readonly get: (key: string) => unknown;
     readonly document: () => unknown;
     readonly set: (key: string, value: unknown) => void;
-    readonly replace: (value: SettingsDocument) => void;
+    readonly replace: (value: SettingsDocument, mode?: "overwrite") => void;
     readonly clear: () => void;
   };
   readonly relative: (from: unknown, to: unknown) => string;
@@ -53,7 +53,7 @@ export interface SettingsStoreOperations {
   readonly marker: Effect.Effect<void, OriginalFailure>;
   readonly mkdir: (value: unknown) => Effect.Effect<void, OriginalFailure>;
   readonly relative: (from: unknown, to: unknown) => Effect.Effect<string, OriginalFailure>;
-  readonly replace: (value: SettingsDocument) => Effect.Effect<void, OriginalFailure>;
+  readonly replace: (value: SettingsDocument, mode?: "overwrite") => Effect.Effect<void, OriginalFailure>;
   readonly resolve: (value: unknown) => Effect.Effect<string, OriginalFailure>;
   readonly set: (key: string, value: unknown) => Effect.Effect<void, OriginalFailure>;
   readonly trim: (value: unknown) => Effect.Effect<string, OriginalFailure>;

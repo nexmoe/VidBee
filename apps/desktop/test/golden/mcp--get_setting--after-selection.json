@@ -1,0 +1,24 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "key": "tiktokSignIn",
+              "value": "auto"
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "key": "tiktokSignIn",
+        "value": "auto"
+      }
+    }
+  }
+}

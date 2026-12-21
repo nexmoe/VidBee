@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Browser cookie operation failed. Check the arguments and refresh extension sources."
+      }
+    ],
+    "isError": true
+  }
+}

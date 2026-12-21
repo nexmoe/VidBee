@@ -1,0 +1,32 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "connected": false,
+              "sites": {
+                "total": 0,
+                "expired": 0
+              },
+              "sources": []
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "connected": false,
+        "sites": {
+          "total": 0,
+          "expired": 0
+        },
+        "sources": []
+      }
+    }
+  }
+}

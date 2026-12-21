@@ -1,0 +1,18 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": "https://example.org/watch?v=abc"
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": "https://example.org/watch?v=abc"
+    }
+  }
+}

@@ -187,6 +187,25 @@ export function escapeAssText(text: string): string {
  * @since 0.0.0
  */
 export function buildAssDocument(units: SubtitleCue[]): string {
+  return renderAssDocument(units, false);
+}
+
+/** Preserve interpolated endpoints so short consecutive groups do not overlap.
+ *
+ * **Example** (Render grouped burn-in captions)
+ * ```ts
+ * import { buildGroupedAssDocument } from './subtitle-export.js'
+ * buildGroupedAssDocument([{ startMs: 0, endMs: 150, text: 'One' }])
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export function buildGroupedAssDocument(units: SubtitleCue[]): string {
+  return renderAssDocument(units, true);
+}
+
+function renderAssDocument(units: SubtitleCue[], preserveEndTimes: boolean): string {
   const header = [
     "[Script Info]",
     "ScriptType: v4.00+",
@@ -205,7 +224,7 @@ export function buildAssDocument(units: SubtitleCue[]): string {
   const events = Sparse.map({
     items: units,
     map: (unit) =>
-      `Dialogue: 0,${formatAssClock(unit.startMs)},${formatAssClock(Math.max(unit.endMs, unit.startMs + 400))},Default,,0,0,0,,${escapeAssText(unit.text)}`,
+      `Dialogue: 0,${formatAssClock(unit.startMs)},${formatAssClock(preserveEndTimes ? unit.endMs : Math.max(unit.endMs, unit.startMs + 400))},Default,,0,0,0,,${escapeAssText(unit.text)}`,
   });
   return A.join([...header, ...events], "\n");
 }

@@ -21,6 +21,7 @@ import { Input } from '../components/ui/input'
 import { partyClient } from '../runtime/PartyClient.entry'
 import { PartyAccounts } from './parties/PartyAccounts'
 import { PartyCuration } from './parties/PartyCuration'
+import { PartyDownloads } from './parties/PartyDownloads'
 import { PartyHealth } from './parties/PartyHealth'
 import {
   ForgetPartyItem,
@@ -226,6 +227,7 @@ function Directory({
             <Plus aria-hidden="true" />
             {t('parties.create')}
           </Button>
+          <PartyDownloads />
         </div>
       </header>
       <ProfileMapBatchStatus scope="directory" />
@@ -664,6 +666,7 @@ function PartyDetail({
                   revision={index.revision}
                 />
               )}
+              <PartyDownloads name={data.name} partyId={partyId} />
             </div>
           </header>
           <nav aria-label={t('parties.views')} className="party-tabs">

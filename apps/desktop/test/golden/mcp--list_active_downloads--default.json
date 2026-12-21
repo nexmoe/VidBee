@@ -1,0 +1,82 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "items": [
+                {
+                  "id": "golden-retry",
+                  "title": "Golden retry-scheduled field notes",
+                  "type": "video",
+                  "status": "pending",
+                  "createdAt": 1735689600007,
+                  "progress": {
+                    "percent": 25,
+                    "indeterminate": false
+                  }
+                },
+                {
+                  "id": "golden-paused",
+                  "title": "Golden paused field notes",
+                  "type": "video",
+                  "status": "pending",
+                  "createdAt": 1735689600001,
+                  "progress": {
+                    "percent": 25,
+                    "indeterminate": false
+                  }
+                }
+              ],
+              "total": 2,
+              "nextOffset": null,
+              "pending": {
+                "items": [],
+                "total": 0,
+                "nextOffset": null
+              }
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "items": [
+          {
+            "id": "golden-retry",
+            "title": "Golden retry-scheduled field notes",
+            "type": "video",
+            "status": "pending",
+            "createdAt": 1735689600007,
+            "progress": {
+              "percent": 25,
+              "indeterminate": false
+            }
+          },
+          {
+            "id": "golden-paused",
+            "title": "Golden paused field notes",
+            "type": "video",
+            "status": "pending",
+            "createdAt": 1735689600001,
+            "progress": {
+              "percent": 25,
+              "indeterminate": false
+            }
+          }
+        ],
+        "total": 2,
+        "nextOffset": null,
+        "pending": {
+          "items": [],
+          "total": 0,
+          "nextOffset": null
+        }
+      }
+    }
+  }
+}

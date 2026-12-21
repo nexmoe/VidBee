@@ -902,3 +902,71 @@
     inline-size: 100%;
   }
 }
+
+.party-download-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 0.8rem;
+}
+.party-download-options fieldset,
+.party-download-card {
+  min-inline-size: 0;
+  border: 1px solid var(--party-line);
+  border-radius: 0.6rem;
+  padding: 0.75rem;
+}
+.party-download-options legend {
+  padding-inline: 0.3rem;
+  font-weight: 600;
+}
+.party-download-options fieldset > div {
+  max-block-size: 10rem;
+  overflow: auto;
+}
+.party-download-options label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.35rem;
+  cursor: pointer;
+}
+.party-download-options label:focus-within,
+.party-download-options label:hover {
+  background: var(--party-raised);
+}
+.party-download-options input {
+  flex-shrink: 0;
+  accent-color: var(--party-good);
+}
+.party-download-options + .party-row label {
+  flex-basis: 14rem;
+  display: grid;
+  gap: 0.3rem;
+}
+.party-download-options + .party-row select {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.party-download-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  background: var(--party-ground);
+}
+.party-download-card progress {
+  inline-size: 100%;
+  accent-color: var(--party-good);
+}
+.party-download-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 0.5rem;
+}
+.party-download-stats dt {
+  font-size: 0.8rem;
+  color: var(--party-dim);
+}
+.party-download-stats dd {
+  font-size: 1rem;
+  font-weight: 600;
+}

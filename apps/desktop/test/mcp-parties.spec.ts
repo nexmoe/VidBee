@@ -36,6 +36,13 @@ const invoke = (name: string, input: unknown) => {
   }
   return tool.execute(input, new AbortController().signal)
 }
+const downloadScope = {
+  partyIds: ['p'],
+  accountIds: ['a'],
+  listings: ['posts'],
+  policy: 'missing',
+  media: 'video'
+}
 const digest = 'a'.repeat(64)
 const crop = { left: 0, top: 0, right: 100, bottom: 100 }
 const snapshot = { partyId: 'p', generation: 1, revision: 2 }
@@ -62,6 +69,10 @@ const calls: Record<string, readonly [string, unknown]> = {
   ScanHealth: ['scan_party_health', { action: 'start', partyId: 'p' }],
   PreviewRecovery: ['preview_party_recovery', { mappedId: 'm' }],
   ApplyRecovery: ['apply_party_recovery', { token: 't' }],
+  PreviewDownloads: ['preview_party_downloads', downloadScope],
+  StartDownloads: ['start_party_downloads', { token: 't' }],
+  DownloadBatches: ['list_party_download_batches', { partyId: 'p' }],
+  ControlDownloads: ['control_party_downloads', { id: 'b', action: 'pause' }],
   Sources: ['list_party_sources', { partyId: 'p' }],
   Details: ['get_party_item_details', { partyId: 'p', itemId: 'i', section: 'sources' }],
   OpenMedia: ['get_party_media', item],
@@ -143,6 +154,69 @@ describe('Party MCP parity', () => {
     expect(mocks.operations.Find).not.toHaveBeenCalled()
     expect(mocks.operations.Get).not.toHaveBeenCalled()
     expect(mocks.operations.ExportGraph).not.toHaveBeenCalled()
+  })
+
+  it('marks only batch listing as read-only because previews stage a selection', () => {
+    for (const name of [
+      'preview_party_downloads',
+      'start_party_downloads',
+      'list_party_download_batches',
+      'control_party_downloads'
+    ]) {
+      const tool = tools.find((entry) => entry.definition.name === name)
+      expect(tool?.definition.annotations?.readOnlyHint, name).toBe(
+        name === 'list_party_download_batches'
+      )
+    }
+  })
+
+  it('keeps batch inspection separate from token-only admission', async () => {
+    const preview = {
+      token: 'preview',
+      eligible: 2,
+      excluded: 1,
+      unavailable: 0,
+      duplicates: 0,
+      knownBytes: 120,
+      unknownSizes: 1,
+      destinations: [{ path: '/media', free: null }]
+    }
+    mocks.operations.PreviewDownloads.mockReturnValueOnce(Effect.succeed(preview))
+    expect(await invoke('preview_party_downloads', downloadScope)).toEqual(preview)
+    expect(mocks.operations.PreviewDownloads).toHaveBeenCalledWith(downloadScope, MCP_PARTY_CLIENT)
+    await invoke('list_party_download_batches', {})
+    expect(mocks.operations.DownloadBatches).toHaveBeenCalledWith({}, MCP_PARTY_CLIENT)
+    const input = { token: preview.token }
+    await expect(invoke('start_party_downloads', downloadScope)).rejects.toThrow()
+    await expect(invoke('start_party_downloads', { ...downloadScope, ...input })).rejects.toThrow()
+    expect(mocks.operations.StartDownloads).not.toHaveBeenCalled()
+    expect(mocks.operations.ControlDownloads).not.toHaveBeenCalled()
+    await invoke('start_party_downloads', input)
+    expect(mocks.operations.StartDownloads).toHaveBeenCalledWith(input, MCP_PARTY_CLIENT)
+    mocks.operations.StartDownloads.mockReturnValueOnce(
+      Effect.fail(PartyFailure.make({ code: 'stalePreview' }))
+    )
+    await expect(invoke('start_party_downloads', input)).rejects.toThrow(
+      /run the preview tool again/
+    )
+    expect(mocks.operations.PreviewDownloads).toHaveBeenCalledTimes(1)
+  })
+
+  it('requires an explicit batch action and rejects invalid download filters', async () => {
+    for (const change of [{ policy: 'recent' }, { media: 'mixed' }, { partyIds: 'p' }]) {
+      await expect(
+        invoke('preview_party_downloads', { ...downloadScope, ...change })
+      ).rejects.toThrow()
+    }
+    await expect(invoke('control_party_downloads', { id: 'b', action: 'start' })).rejects.toThrow()
+    expect(mocks.operations.PreviewDownloads).not.toHaveBeenCalled()
+    expect(mocks.operations.ControlDownloads).not.toHaveBeenCalled()
+    for (const action of ['pause', 'resume', 'cancel', 'retry']) {
+      const input = { id: 'b', action }
+      await invoke('control_party_downloads', input)
+      expect(mocks.operations.ControlDownloads).toHaveBeenLastCalledWith(input, MCP_PARTY_CLIENT)
+    }
+    expect(mocks.operations.StartDownloads).not.toHaveBeenCalled()
   })
 
   it('keeps health reads and scans separate from recovery', async () => {

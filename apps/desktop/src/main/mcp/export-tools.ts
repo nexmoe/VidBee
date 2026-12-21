@@ -27,9 +27,10 @@ import { saveSplitShareImageFiles } from '../lib/share-image-split'
 import { getDesktopTaskQueue } from '../lib/task-queue-host'
 import { readTranscriptDetail } from '../lib/transcript-host'
 import { settingsManager } from '../settings.compatibility'
-import { defineMcpTool, mcpId, mcpLimit, mcpOffset, mcpPage } from './tool'
+import { defineMcpTool, mcpExportDirectory, mcpId, mcpLimit, mcpOffset, mcpPage } from './tool'
 
 const imageOptions = {
+  directory: mcpExportDirectory,
   imageMode: z.enum(['long', 'pages']).default('long'),
   imageCount: z.number().int().min(1).max(50).optional(),
   includeCover: z.boolean().default(true),
@@ -115,14 +116,14 @@ function resolveSkillResult(input: z.output<typeof resultSelector>) {
 async function exportShareImage(
   payload: ShareCardPayload,
   title: string,
-  options: { imageMode: 'long' | 'pages'; imageCount?: number },
+  options: { imageMode: 'long' | 'pages'; imageCount?: number; directory?: string },
   signal: AbortSignal
 ) {
   if (options.imageMode !== 'pages' && options.imageCount !== undefined) {
     throw new Error('imageCount requires imageMode=pages')
   }
   signal.throwIfAborted()
-  const outputPath = await libraryExportPath(title, 'png')
+  const outputPath = await libraryExportPath(title, 'png', options.directory)
   let files: string[]
   let savedPath = outputPath
   if (options.imageMode === 'pages') {
@@ -208,7 +209,7 @@ export function createMcpExportTools() {
     ),
     defineMcpTool(
       'export_skill_result',
-      'Export one assistant reply as Markdown, PDF or a branded PNG share image. Requires threadId and an optional messageId from an agent_reply in list_skill_results. downloadId+promptId skill records are not exportable: their screenshots are text placeholders. Embedded screenshots, source links and attribution match Desktop. PNG supports long posters or paginated images. Writes unique files under library/Exports; opens no dialogs or foreground windows.',
+      'Export one assistant reply as Markdown, PDF or a branded PNG share image. Requires threadId and an optional messageId from an agent_reply in list_skill_results. downloadId+promptId skill records are not exportable: their screenshots are text placeholders. Embedded screenshots, source links and attribution match Desktop. PNG supports long posters or paginated images. Writes unique files to an optional absolute directory or library/Exports without dialogs.',
       resultSelector.extend({ format: z.enum(['md', 'pdf', 'png']), ...imageOptions }),
       async (input, signal) => {
         const result = resolveSkillResult(input)
@@ -234,7 +235,8 @@ export function createMcpExportTools() {
         }
         const outputPath = await libraryExportPath(
           `${result.title} ${result.promptTitle}`,
-          input.format
+          input.format,
+          input.directory
         )
         if (input.format === 'pdf') {
           await writeMarkdownPdf(outputPath, { ...result, title: result.title }, signal, false)
@@ -319,7 +321,7 @@ export function createMcpExportTools() {
     ),
     defineMcpTool(
       'export_caption_share_image',
-      'Export selected stored caption segments as the same branded quote image used on the transcript detail page. Supply owned segment IDs. Supports long or paginated PNG images and never opens a share sheet or touches the clipboard.',
+      'Export selected stored caption segments as the same branded quote image used on the transcript detail page. Supply owned segment IDs. Save long or paginated PNG images to an optional absolute directory or library/Exports without using the clipboard or share sheet.',
       z.object({ downloadId: mcpId, segmentIds: z.array(mcpId).min(1).max(100), ...imageOptions }),
       async ({ downloadId, segmentIds, ...options }, signal) => {
         const record = readTranscriptDetail(downloadId).record

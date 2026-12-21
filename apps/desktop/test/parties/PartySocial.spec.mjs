@@ -304,6 +304,9 @@ for (const order of ['author first', 'author last']) {
           yield* app.db.exec(
             "UPDATE observation SET state='dismissed',version=2 WHERE reason='collection-publisher' AND member='2'"
           )
+          yield* app.db.exec('DROP TABLE download_item')
+          yield* app.db.exec('DROP TABLE download_batch')
+          yield* app.db.exec('ALTER TABLE mapped_post DROP COLUMN media')
           yield* app.db.exec('DROP TRIGGER health_forget')
           yield* app.db.exec('DROP TABLE health_scan')
           yield* app.db.exec('DROP TABLE health_probe')
