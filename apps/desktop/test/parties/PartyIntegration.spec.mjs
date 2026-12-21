@@ -109,7 +109,7 @@ beforeAll(async () => {
 })
 
 const fixture = Effect.fnUntraced(
-  function* (reader, portraits, recoverDownload, previewDownload, downloads) {
+  function* (reader, portraits, recoverDownload, previewDownload, downloads, pictures) {
     const root = mkdtempSync(join(tmpdir(), 'vidbee-party-integration-'))
     yield* Effect.addFinalizer(() =>
       fromPromise(async () => {
@@ -134,6 +134,7 @@ const fixture = Effect.fnUntraced(
         userData: root,
         storage: makePartyStorage(root),
         portraits,
+        pictures,
         recoverDownload,
         previewDownload,
         downloads,
@@ -602,6 +603,121 @@ it.effect('stores a library photo or picked file as a party profile picture acro
         expect(await call('Get', { partyId })).toMatchObject({ portrait: null, cover: b })
         await call('Recovery', { action: 'restore' })
         expect(await call('Get', { partyId })).toMatchObject({ portrait: fromDisk, cover: b })
+      })
+    })
+  )
+)
+
+it.effect('shows the first linked account picture until the owner chooses or removes one', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const picture = (text) => `data:image/jpeg;base64,${Buffer.from(text).toString('base64')}`
+      const second = 'https://www.instagram.com/southline/'
+      const third = 'https://www.instagram.com/eastline/'
+      const cached = new Map([['https://cdn.invalid/old', picture('old')]])
+      const reads = []
+      let announce
+      const f = yield* fixture(
+        undefined,
+        { pick: Effect.succeed('/chosen.png'), read: () => Effect.succeed(picture('chosen')) },
+        undefined,
+        undefined,
+        undefined,
+        {
+          observe: (listener) => {
+            announce = listener
+            return () => {
+              announce = undefined
+            }
+          },
+          read: (url, source) =>
+            Effect.sync(() => {
+              reads.push([url, source])
+              return source === 'network' ? picture(url) : (cached.get(url) ?? null)
+            })
+        }
+      )
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const portrait = async () => (await call('Get', { partyId })).portrait
+        const shows = (value) => vi.waitFor(async () => expect(await portrait()).toBe(value))
+        const mapped = (profileUrl, pictureUrl) => announce({ profileUrl, pictureUrl })
+
+        // An empty party adopts the first linked account that has a picture.
+        await link(call, partyId, [instagram, second])
+        expect(await portrait()).toBeNull()
+        mapped(second, 'south')
+        await shows(picture('south'))
+        expect((await call('Find')).rows[0].portrait).toBe(picture('south'))
+        mapped(instagram, 'north')
+        await shows(picture('north'))
+
+        // Mapping the same picture again publishes nothing. A new one replaces the default.
+        const { revision } = await call('Status')
+        mapped(instagram, 'north')
+        await vi.waitFor(() => expect(reads.filter(([url]) => url === 'north')).toHaveLength(2))
+        await settled(call)
+        expect((await call('Status')).revision).toBe(revision)
+        mapped(instagram, 'north-new')
+        await shows(picture('north-new'))
+
+        // A chosen picture wins over later maps, and a removal survives them.
+        await call('SetPortrait', { partyId, action: 'file' })
+        mapped(instagram, 'north-later')
+        await vi.waitFor(() =>
+          expect(f.inspectStore('SELECT picture FROM account_picture')).toContainEqual({
+            picture: picture('north-later')
+          })
+        )
+        expect(await portrait()).toBe(picture('chosen'))
+        const removed = await call('SetPortrait', { partyId, action: 'remove' })
+        expect(await call('SetPortrait', { partyId, action: 'remove' })).toEqual(removed)
+        expect(await portrait()).toBeNull()
+        mapped(instagram, 'north-last')
+        await vi.waitFor(() =>
+          expect(f.inspectStore('SELECT picture FROM account_picture')).toContainEqual({
+            picture: picture('north-last')
+          })
+        )
+        await f.restart()
+        await settled(call)
+        expect(await portrait()).toBeNull()
+        await call('SetPortrait', { partyId, action: 'file' })
+        expect(await portrait()).toBe(picture('chosen'))
+
+        // A map saved earlier supplies its cached picture when the account is linked later.
+        const { id: later } = await create(call, 'Later', 'person')
+        f.json('instagram-profiles', {
+          inspectionId: 'east',
+          expiresAt: 9_000_000_000_000_000,
+          complete: true,
+          profile: {
+            username: 'eastline',
+            profileUrl: third,
+            avatarUrl: 'https://cdn.invalid/old'
+          },
+          categories: [],
+          totalSourceCount: 0,
+          totalAssetCount: 0
+        })
+        await refresh(call)
+        expect((await call('Get', { partyId: later })).portrait).toBeNull()
+        await link(call, later, [third])
+        expect((await call('Get', { partyId: later })).portrait).toBe(picture('old'))
+        await refresh(call)
+        expect(reads.filter(([url]) => url === 'https://cdn.invalid/old')).toEqual([
+          ['https://cdn.invalid/old', 'cache']
+        ])
+
+        // Unlinking takes the default away with the account.
+        const { rows } = await call('Profiles', { partyId: later })
+        const draft = { action: 'unlink', partyId: later, accountId: rows[0].accountId }
+        const { token } = await call('PreviewAccounts', draft)
+        await call('ApplyAccounts', { token })
+        expect((await call('Get', { partyId: later })).portrait).toBeNull()
       })
     })
   )

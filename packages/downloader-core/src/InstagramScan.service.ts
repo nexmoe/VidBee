@@ -67,6 +67,11 @@ export const resolveUserRecord = (metadata: Record<string, unknown> | undefined)
   }
   return asRecord(metadata.user) ?? asRecord(metadata.owner) ?? metadata;
 };
+/** Prefer the full-size picture. The REST user record names it separately from its 150-pixel `profile_pic_url`. */
+export const readProfilePicture = (user: Record<string, unknown> | null): string | undefined =>
+  readString(user, "profile_pic_url_hd") ??
+  readString(asRecord(user?.hd_profile_pic_url_info), "url") ??
+  readString(user, "profile_pic_url");
 export const resolveSourceId = (metadata: Record<string, unknown>): string | undefined =>
   readString(metadata, "post_id", "post_shortcode", "media_id", "id", "pk");
 const parseGalleryJsonMessageDataFirst = (message: unknown, result: GalleryJsonResult): void => {

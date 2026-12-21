@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 11;
+export const schemaVersion = 12;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -700,4 +700,27 @@ export const eleventhSchema: ReadonlyArray<string> = [
   "DROP VIEW IF EXISTS party_graph",
   ...graphSchema,
   "PRAGMA user_version=11",
+];
+
+/**
+ * Keep each account's own profile picture, plus the parties whose owner removed their picture. A party without a
+ * chosen portrait shows the picture of its first linked account that has one.
+ *
+ * **Example** (Check the terminal version of migration 12)
+ * ```ts
+ * import { twelfthSchema } from "./PartySchema.js"
+ * export const advancesVersion = twelfthSchema.at(-1) === "PRAGMA user_version=12"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const twelfthSchema: ReadonlyArray<string> = [
+  `CREATE TABLE account_picture (
+    account_id TEXT PRIMARY KEY REFERENCES account(id) ON DELETE CASCADE,
+    picture TEXT NOT NULL
+  ) STRICT`,
+  `CREATE TABLE party_portrait_removed (
+    party_id TEXT PRIMARY KEY REFERENCES party(id) ON DELETE CASCADE
+  ) STRICT`,
+  "PRAGMA user_version=12",
 ];

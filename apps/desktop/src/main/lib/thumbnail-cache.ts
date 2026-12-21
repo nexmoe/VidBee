@@ -155,6 +155,12 @@ export class ThumbnailCache {
     return task
   }
 
+  /** Find an already downloaded image without contacting its host. */
+  async cachedPath(originalUrl: string): Promise<string | null> {
+    const { basePath, defaultExtension } = this.getBasePath(this.ensureCacheDir(), originalUrl)
+    return this.findExistingPath(basePath, defaultExtension)
+  }
+
   private async fetchAndCache(originalUrl: string): Promise<string | null> {
     try {
       const cacheDir = this.ensureCacheDir()

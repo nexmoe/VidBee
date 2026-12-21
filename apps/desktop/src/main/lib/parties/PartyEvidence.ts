@@ -8,6 +8,7 @@ import { SourceProfile } from "../../../shared/PartySources.model.js";
 import { readPost } from "./PartyCollection.model.js";
 import { makeSocial } from "./PartySocial.js";
 import { fail, key, TextId } from "./PartyStore.js";
+import type { Portrait } from "../../../shared/Parties.model.js";
 import type { SourceFile, SourcePost } from "../../../shared/PartySources.model.js";
 import type { MemberReport } from "./GalleryReports.js";
 import type { SocialMetadata } from "./PartyCollection.model.js";
@@ -262,6 +263,29 @@ export const makeEvidence = (db: Store) => {
         const before = yield* changed;
         for (const profile of profiles) yield* ensure(profile);
         for (const post of posts) yield* remember(post);
+        if ((yield* changed) !== before) yield* db.advance();
+      })
+    );
+  const hasPicture = (profile: SourceProfile) =>
+    db.number(
+      `SELECT EXISTS(SELECT 1 FROM account a JOIN account_picture t ON t.account_id=a.id
+        WHERE a.site=? AND a.handle=?) n`,
+      profile.site,
+      locator(profile.account)
+    );
+  // A recycled handle cannot say which of its accounts the picture shows.
+  const savePicture = (profile: SourceProfile, picture: Portrait) =>
+    db.write(
+      Effect.gen(function* () {
+        const before = yield* changed;
+        const { account, ambiguous } = yield* ensure(profile);
+        if (ambiguous) return;
+        yield* db.exec(
+          `INSERT INTO account_picture(account_id,picture) VALUES(?,?)
+          ON CONFLICT(account_id) DO UPDATE SET picture=excluded.picture WHERE picture<>excluded.picture`,
+          account.id,
+          picture
+        );
         if ((yield* changed) !== before) yield* db.advance();
       })
     );
@@ -704,6 +728,8 @@ export const makeEvidence = (db: Store) => {
     known,
     linked,
     importInventory,
+    hasPicture,
+    savePicture,
     remember,
     record,
     social,

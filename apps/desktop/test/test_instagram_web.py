@@ -100,6 +100,41 @@ class TestInstagramWeb(unittest.TestCase):
                 self.assertEqual(list(ie.items()), records)
         self.assertEqual(stream.getvalue(), '')
 
+    def test_mapping_describes_the_profile_when_no_post_does(self):
+        picture = {'url': 'https://cdn.invalid/full.jpg'}
+        user = {'id': '7', 'username': 'fixture', 'profile_pic_url': 'https://cdn.invalid/150.jpg',
+                'hd_profile_pic_url_info': picture, 'biography': 'not needed'}
+        record = (2, '', {'user': {'username': 'fixture', 'profile_pic_url': 'https://cdn.invalid/150.jpg',
+                                   'hd_profile_pic_url_info': picture}})
+        post = (2, '', {'post_id': '1', 'user': user})
+
+        def run(messages, inspecting=True, user=user, error=None):
+            ie = object.__new__(VidBeeInstagramPostsExtractor)
+            ie.config = Mock(return_value=inspecting)
+            ie._user = user
+            seen = []
+
+            def upstream():
+                yield from messages
+                if error:
+                    raise error
+
+            with patch('instagram_web.InstagramPostsExtractor.items', return_value=upstream()):
+                if error:
+                    with self.assertRaises(type(error)):
+                        for message in ie.items():
+                            seen.append(message)
+                else:
+                    seen.extend(ie.items())
+            return seen
+
+        self.assertEqual(run([]), [record])
+        self.assertEqual(run([post]), [post])
+        self.assertEqual(run([], user=None), [])
+        self.assertEqual(run([], inspecting=False), [])
+        self.assertEqual(run([], error=RuntimeError('private')), [record])
+        self.assertEqual(run([post], error=RuntimeError('throttled')), [post])
+
     def test_highlight_query_includes_story_viewer_provider(self):
         reel = highlight()
         api = highlight_api([reel])

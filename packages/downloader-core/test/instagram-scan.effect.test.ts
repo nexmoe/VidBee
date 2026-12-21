@@ -12,6 +12,7 @@ import { DownloadTiming } from "../src/DownloadTiming.service.js";
 import {
   galleryItems,
   parseGalleryJsonMessage,
+  readProfilePicture,
   runGalleryJson,
   toCategorySummary,
 } from "../src/InstagramScan.service.js";
@@ -75,6 +76,16 @@ it("preserves source-ID conversion, item insertion order and duplicate asset acc
   expect(result.parseError).toBe(false);
   parseGalleryJsonMessage(null, result);
   expect(result.parseError).toBe(true);
+});
+
+it("prefers the full-size profile picture over the 150-pixel one", () => {
+  const small = "https://cdn.invalid/150";
+  const full = { url: "https://cdn.invalid/full", width: 1080 };
+  expect(readProfilePicture({ profile_pic_url: small })).toBe(small);
+  expect(readProfilePicture({ profile_pic_url: small, hd_profile_pic_url_info: full })).toBe(full.url);
+  expect(readProfilePicture({ profile_pic_url_hd: "web", hd_profile_pic_url_info: full })).toBe("web");
+  expect(readProfilePicture({ username: "northline" })).toBeUndefined();
+  expect(readProfilePicture(null)).toBeUndefined();
 });
 
 it("reports a hidden private story as a sign-in problem, not an expired story", () => {

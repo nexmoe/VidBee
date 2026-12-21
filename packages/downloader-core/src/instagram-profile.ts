@@ -20,6 +20,7 @@ import {
   buildInstagramCategoryUrl,
   galleryItems,
   DataFirst as InstagramScanServiceFunctions,
+  readProfilePicture,
   readString,
   resolveUserRecord,
   runGalleryJson,
@@ -58,6 +59,8 @@ export interface InstagramProfileInspectorOptions {
   readonly completedDownloads?: (() => { url: string; category: string; assetCount: number }[]) | undefined;
   readonly maxCacheEntries?: number | undefined;
   readonly missingDownload?: (url: string, category: string, assetCount: number) => boolean;
+  /** Receives the signed picture URL each time a scan reads the profile record. */
+  readonly profilePicture?: ((picture: { profileUrl: string; pictureUrl: string }) => void) | undefined;
   readonly resolveBinaryPath: () => string;
   readonly resolveExtraArgs?: ((settings?: DownloadRuntimeSettings) => readonly string[]) | undefined;
   readonly storageDir?: string | undefined;
@@ -470,8 +473,9 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
               const user = resolveUserRecord(result.directoryMetadata[0]);
               inspection.profile.displayName =
                 readString(user, "full_name", "fullname") ?? inspection.profile.displayName;
-              inspection.profile.avatarUrl =
-                readString(user, "profile_pic_url_hd", "profile_pic_url") ?? inspection.profile.avatarUrl;
+              const pictureUrl = readProfilePicture(user);
+              inspection.profile.avatarUrl = pictureUrl ?? inspection.profile.avatarUrl;
+              if (pictureUrl !== undefined) options.profilePicture?.({ profileUrl: normalized.profileUrl, pictureUrl });
               return next;
             });
             const outcome = yield* Effect.suspend(() => {

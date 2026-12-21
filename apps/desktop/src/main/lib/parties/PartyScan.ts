@@ -8,6 +8,7 @@ import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import { loadPartySourceIndex, matchPartySourceTasks, partySourceInventory } from "./PartySources.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
+import type { PartyFailure, Portrait } from "../../../shared/Parties.model.js";
 import type { SourceProfile } from "../../../shared/PartySources.model.js";
 import type { ObservationInput } from "./PartyEvidence.js";
 import type { PartyFiles } from "./PartyMedia.js";
@@ -44,6 +45,8 @@ export interface PartyQueue {
  */
 export interface ScanInputs {
   readonly files: PartyFiles;
+  /** Read an account picture that is already on this computer. */
+  readonly picture?: ((url: string) => Effect.Effect<Portrait | null, PartyFailure>) | undefined;
   readonly queue: PartyQueue | undefined;
   readonly services: PartyServices;
   readonly userData: string;
@@ -223,6 +226,18 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
   return partial;
 });
 
+// Maps saved before the library kept pictures still name one. Its signed URL has
+// usually expired, so use only a copy that this computer already downloaded.
+const savePictures = Effect.fnUntraced(function* ({ picture, services }: ScanInputs, index: PartySourceIndex) {
+  if (picture === undefined) return;
+  for (const { profile, url } of M.values(index.pictures)) {
+    if ((yield* services.evidence.hasPicture(profile)) === 1) continue;
+    const saved = yield* Effect.result(picture(url));
+    if (Result.isSuccess(saved) && saved.success !== null) yield* services.evidence.savePicture(profile, saved.success);
+    yield* pause;
+  }
+});
+
 /**
  * Refresh from saved maps and completed tasks, then verify linked files in the background. Scanning cannot enqueue a download or initiate mapping.
  *
@@ -252,6 +267,7 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
     yield* evidence.importInventory([], batch);
     yield* pause;
   }
+  yield* savePictures(input, index);
   const taskPartial = queue === undefined ? true : yield* matchCompleted(input, queue, index);
   const locationPartial = yield* refreshLocations(input);
   let partial = inventory.partial || taskPartial || locationPartial;

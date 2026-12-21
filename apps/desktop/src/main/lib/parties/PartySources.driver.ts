@@ -95,6 +95,7 @@ const observationKey = (post: SourcePost): string => `${profileKey(post.profile)
 
 const createIndex = () => ({
   profiles: M.empty<string, SourceProfile>(),
+  pictures: M.empty<string, { readonly profile: SourceProfile; readonly url: string }>(),
   observations: M.empty<string, IndexedPost>(),
   byPost: M.empty<string, string[]>(),
   byNativePost: M.empty<string, string[]>(),
@@ -173,6 +174,8 @@ const readInstagram = Effect.fnUntraced(function* (index: PartySourceIndex, text
   const profile = parsePartyProfile(inventory.profile.profileUrl);
   if (profile?.site !== "instagram" || profile.account !== Str.toLowerCase(inventory.profile.username)) return false;
   rememberProfile(index, profile);
+  const url = inventory.profile.avatarUrl;
+  if (url !== undefined) M.set(index.pictures, profileKey(profile), { profile, url });
   if (!inventory.complete) index.issues.push({ kind: "coverage", reference });
   for (const category of inventory.categories) {
     if (category.state !== "ready" && category.state !== "empty") index.issues.push({ kind: "coverage", reference });

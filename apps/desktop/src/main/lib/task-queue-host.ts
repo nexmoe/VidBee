@@ -76,6 +76,7 @@ import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
 import { prepareVideoPublication } from './legacy/PartyCollection.driver'
 import { routePartyTask } from './legacy/PartyDestinations.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
+import { announceAccountPicture } from './parties/AccountPictures'
 import {
   detachGalleryReports,
   observeGalleryDispatches,
@@ -272,6 +273,7 @@ export const getDesktopInstagramProfileInspector = (): InstagramProfileInspector
         } while (cursor)
         return completed
       },
+      profilePicture: announceAccountPicture,
       admission: sourceAdmission,
       storageDir: path.join(app.getPath('userData'), 'instagram-profiles'),
       resolveBinaryPath: () => galleryDlManager.getPath(),

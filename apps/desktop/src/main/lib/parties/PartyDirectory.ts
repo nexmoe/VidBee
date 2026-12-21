@@ -14,7 +14,11 @@ import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
 
 const summaryColumns = `p.id,p.name,p.kind,
-  (SELECT picture FROM party_portrait WHERE party_id=p.id) portrait,
+  coalesce((SELECT picture FROM party_portrait WHERE party_id=p.id),
+    (SELECT t.picture FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
+      JOIN account_picture t ON t.account_id=a.id
+      WHERE c.party_id=p.id AND NOT EXISTS(SELECT 1 FROM party_portrait_removed WHERE party_id=p.id)
+      ORDER BY c.rowid,a.rowid LIMIT 1)) portrait,
   (SELECT count(*) FROM claim c WHERE c.party_id=p.id) accounts,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND ${showTile}) items,
   (SELECT count(*) FROM gallery g WHERE g.party_id=p.id AND g.excluded=0 AND g.verdict='appears') confirmed,

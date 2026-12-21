@@ -16,6 +16,7 @@ import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { makePartyFiles } from '../parties/PartyFiles.driver'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { getDesktopTaskQueueRef } from '../queue-ref'
+import { thumbnailCache } from '../thumbnail-cache'
 import { ytdlpManager } from '../ytdlp-manager'
 import {
   previewSavedDownload,
@@ -32,7 +33,7 @@ import {
 } from './PartyDestinations.driver'
 import { makePartyDownloads } from './PartyDownloads.driver'
 import { exportPartyGraph } from './PartyExport.driver'
-import { makePartyPortraits } from './PartyPortrait.driver'
+import { makeAccountPictures, makePartyPortraits } from './PartyPortrait.driver'
 import { makePartyStorage } from './PartyStorage.driver'
 
 const urls = S.decodeUnknownSync(S.Array(S.Struct({ url: S.String })))
@@ -41,10 +42,12 @@ const urls = S.decodeUnknownSync(S.Array(S.Struct({ url: S.String })))
 export const makePartyDesktop = (userData: string): PartyDesktop => {
   const files = makePartyFiles()
   const storage = makePartyStorage(userData)
+  const portraits = makePartyPortraits(() => ffmpegManager.ensureInitialized())
   return {
     userData,
     downloads: makePartyDownloads(userData),
-    portraits: makePartyPortraits(() => ffmpegManager.ensureInitialized()),
+    portraits,
+    pictures: makeAccountPictures(portraits, thumbnailCache),
     curation: makeCuration(
       userData,
       () => ffmpegManager.ensureInitialized(),
