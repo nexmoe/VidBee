@@ -2303,7 +2303,10 @@
       "reposts": "إعادات النشر",
       "stories": "القصص",
       "timeline": "الخط الزمني",
-      "spotlight": "Spotlight"
+      "spotlight": "Spotlight",
+      "videos": "الفيديوهات",
+      "shorts": "Shorts",
+      "streams": "البث المباشر"
     }
   },
   "profileCollections": {

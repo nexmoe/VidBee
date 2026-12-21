@@ -8,6 +8,7 @@ import { normalizeSnapchatUrl } from "@vidbee/downloader-core/snapchat";
 import { resolveSocialSource } from "@vidbee/downloader-core/social-media";
 import { normalizeThreadsUrl } from "@vidbee/downloader-core/threads";
 import { normalizeVscoUrl } from "@vidbee/downloader-core/vsco";
+import { normalizeYouTubeUrl } from "@vidbee/downloader-core/youtube";
 import * as R from "effect/Record";
 import * as Str from "effect/String";
 import type { SourceProfile } from "./PartySources.model.js";
@@ -77,6 +78,7 @@ const profileTemplates: Readonly<Record<string, string>> = {
   pinterest: "https://www.pinterest.com/{account}/",
   facebook: "https://www.facebook.com/{account}",
   redgifs: "https://www.redgifs.com/users/{account}",
+  youtube: "https://www.youtube.com/@{account}",
   onlyfans: "https://onlyfans.com/{account}",
   fansly: "https://fansly.com/{account}",
 };
@@ -238,6 +240,10 @@ export const parsePartyPost = (value: string): PostUrl | null => {
       url: linkedIn.url,
       author: linkedIn.username,
     };
+  }
+  const youtube = normalizeYouTubeUrl(href);
+  if (youtube?.kind === "video") {
+    return { site: "youtube", post: youtube.id, url: youtube.url };
   }
   const vsco = normalizeVscoUrl(href);
   if (vsco?.kind === "media" || vsco?.kind === "video") {

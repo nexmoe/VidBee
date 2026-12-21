@@ -7,6 +7,7 @@ import { normalizeSnapchatUrl, DataFirst as SnapchatFunctions } from "./snapchat
 import { resolveSocialSource } from "./social-media.js";
 import { normalizeThreadsUrl } from "./threads.js";
 import { normalizeVscoUrl } from "./vsco.js";
+import { normalizeYouTubeUrl, youTubeChannelTabUrl } from "./youtube.js";
 
 export type MappedProfilePlatform =
   | "x"
@@ -17,7 +18,8 @@ export type MappedProfilePlatform =
   | "threads"
   | "pinterest"
   | "snapchat"
-  | "linkedin";
+  | "linkedin"
+  | "youtube";
 
 export interface MappedProfileSource {
   categories: { key: string; url: string; requiresAuth: boolean }[];
@@ -38,6 +40,7 @@ export const MAPPED_PROFILE_SITE_LABELS: Record<MappedProfilePlatform, string> =
   pinterest: "Pinterest",
   snapchat: "Snapchat",
   linkedin: "LinkedIn",
+  youtube: "YouTube",
 };
 
 /**
@@ -83,6 +86,10 @@ const isMappedProfilePostUrlDataFirst = (platform: MappedProfilePlatform, value:
   if (platform === "threads") {
     const threads = normalizeThreadsUrl(value);
     return threads?.kind === "post" && threads.url === value;
+  }
+  if (platform === "youtube") {
+    const youtube = normalizeYouTubeUrl(value);
+    return youtube?.kind === "video" && youtube.url === value;
   }
   if (platform === "facebook") {
     try {
@@ -192,6 +199,20 @@ export const resolveMappedProfileSource = (value: string): MappedProfileSource |
           url: LinkedInFunctions.linkedInCategoryUrl(linkedIn.username, "photos"),
           requiresAuth: false,
         },
+      ],
+    };
+  }
+  const youtube = normalizeYouTubeUrl(value);
+  if (youtube?.kind === "channel") {
+    return {
+      platform: "youtube",
+      owner: youtube.owner,
+      profileUrl: youtube.profileUrl,
+      category: youtube.tab ?? "videos",
+      categories: [
+        { key: "videos", url: youTubeChannelTabUrl(youtube.profileUrl, "videos"), requiresAuth: false },
+        { key: "shorts", url: youTubeChannelTabUrl(youtube.profileUrl, "shorts"), requiresAuth: false },
+        { key: "streams", url: youTubeChannelTabUrl(youtube.profileUrl, "streams"), requiresAuth: false },
       ],
     };
   }

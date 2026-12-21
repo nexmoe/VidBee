@@ -2303,7 +2303,10 @@
       "reposts": "Posting ulang",
       "stories": "Cerita",
       "timeline": "Linimasa",
-      "spotlight": "Spotlight"
+      "spotlight": "Spotlight",
+      "videos": "Video",
+      "shorts": "Shorts",
+      "streams": "Live"
     }
   },
   "profileCollections": {

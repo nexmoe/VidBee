@@ -2303,7 +2303,10 @@
       "reposts": "Republicações",
       "stories": "Stories",
       "timeline": "Linha do tempo",
-      "spotlight": "Spotlight"
+      "spotlight": "Spotlight",
+      "videos": "Vídeos",
+      "shorts": "Shorts",
+      "streams": "Ao vivo"
     }
   },
   "profileCollections": {

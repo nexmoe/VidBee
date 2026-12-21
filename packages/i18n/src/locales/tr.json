@@ -2303,7 +2303,10 @@
       "reposts": "Yeniden paylaşımlar",
       "stories": "Hikâyeler",
       "timeline": "Zaman akışı",
-      "spotlight": "Spotlight"
+      "spotlight": "Spotlight",
+      "videos": "Videolar",
+      "shorts": "Shorts",
+      "streams": "Canlı"
     }
   },
   "profileCollections": {

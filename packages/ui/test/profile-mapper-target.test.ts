@@ -83,3 +83,18 @@ test('LinkedIn members open the mapper; a post names no member', () => {
     null
   )
 })
+
+test('YouTube channels open the mapper; a video names no channel', () => {
+  for (const url of [
+    'https://www.youtube.com/@FixtureChannel',
+    'https://m.youtube.com/@FixtureChannel/shorts',
+    'https://youtube.com/@FixtureChannel/streams'
+  ]) {
+    assert.deepEqual(resolveProfileMapperTarget(url), {
+      profileUrl: 'https://www.youtube.com/@FixtureChannel',
+      siteLabel: 'YouTube'
+    })
+  }
+  assert.equal(resolveProfileMapperTarget('https://www.youtube.com/watch?v=89N5SRdfMGA'), null)
+  assert.equal(resolveProfileMapperTarget('https://www.youtube.com/playlist?list=PL123'), null)
+})

@@ -2303,7 +2303,10 @@
       "reposts": "再投稿",
       "stories": "ストーリー",
       "timeline": "タイムライン",
-      "spotlight": "Spotlight"
+      "spotlight": "Spotlight",
+      "videos": "動画",
+      "shorts": "ショート",
+      "streams": "ライブ"
     }
   },
   "profileCollections": {

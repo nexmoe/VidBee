@@ -2303,7 +2303,10 @@
       "reposts": "Репосты",
       "stories": "Истории",
       "timeline": "Лента",
-      "spotlight": "Spotlight"
+      "spotlight": "Spotlight",
+      "videos": "Видео",
+      "shorts": "Shorts",
+      "streams": "Трансляции"
     }
   },
   "profileCollections": {

@@ -2303,7 +2303,10 @@
       "reposts": "轉發",
       "stories": "限時動態",
       "timeline": "時間軸",
-      "spotlight": "Spotlight"
+      "spotlight": "Spotlight",
+      "videos": "影片",
+      "shorts": "Shorts",
+      "streams": "直播"
     }
   },
   "profileCollections": {

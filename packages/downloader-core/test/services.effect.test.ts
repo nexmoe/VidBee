@@ -19,6 +19,7 @@ import {
   instagramProfileInspectorLayer,
 } from "../src/instagram-profile.js";
 import { mapRedGifsProfile } from "../src/redgifs-profile-service.js";
+import { mapYouTubeChannel } from "../src/youtube-profile-map.js";
 import type { ProcessSink } from "../src/DownloadProcess.service.js";
 
 class Fixture extends Context.Service<
@@ -211,6 +212,47 @@ layer(dependencies)((it) => {
         expect(failure.failure.legacyMessage).toBe("Cannot read properties of null (reading 'id')");
       }
       expect(state.signals).toEqual(["SIGTERM"]);
+    })
+  );
+  it.effect("reads a YouTube bot check split across stderr chunks as a sign-in request", () =>
+    Effect.gen(function* () {
+      const state = yield* Fixture;
+      const seen: string[] = [];
+      const host = yield* DownloadHost;
+      const controller = host.makeAbortController();
+      const fiber = yield* mapYouTubeChannel(
+        "https://www.youtube.com/@fixture/videos",
+        "fixture",
+        () => "fake",
+        undefined,
+        undefined,
+        controller.signal,
+        Effect.fn("test.youtubeItem")((item) =>
+          Effect.sync(() => {
+            seen.push(item.url);
+          })
+        )
+      ).pipe(Effect.forkChild({ startImmediately: true }));
+      const sink = state.sinks[state.sinks.length - 1];
+      if (sink === undefined) return yield* Effect.die("missing process sink");
+      const encode = (text: string) => new TextEncoder().encode(text);
+      yield* sink.emit({ _tag: "stdout", chunk: encode('{"ie_key":"Youtube","id":"89N5SRdfMGA"}\n') });
+      yield* sink.emit({
+        _tag: "stderr",
+        chunk: encode("WARNING: retrying\nERROR: [youtube:tab] @fixture: Sign in to"),
+      });
+      yield* sink.emit({ _tag: "stderr", chunk: encode(" confirm you're not a bot") });
+      yield* sink.emit({ _tag: "stdoutEnd" });
+      yield* sink.emit({ _tag: "stderrEnd" });
+      yield* sink.emit({ _tag: "rawExit", code: 1, signal: null });
+      yield* sink.emit({ _tag: "complete", outcome: { _tag: "Raw", code: 1, signal: null, killed: false } });
+      const completed = yield* Fiber.join(fiber);
+      expect(seen).toEqual(["https://www.youtube.com/watch?v=89N5SRdfMGA"]);
+      expect(completed).toEqual({
+        complete: false,
+        authRequired: true,
+        error: "@fixture: Sign in to confirm you're not a bot",
+      });
     })
   );
 });

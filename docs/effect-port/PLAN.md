@@ -592,3 +592,11 @@ The [agent parity goal](../../goals/mcp-agent-parity/SPEC.md) extends the frozen
 The [Downloads, History and Files ledger](../../goals/mcp-agent-parity/history/2026-12-19-downloads.md) admits 22 additional Desktop MCP tools and an optional absolute export directory on `export_skill_result`, `export_caption_share_image` and `export_transcript`. The frozen discovery list and 22 focused golden responses cover the new routes. The harness names its synthetic home separately when normalizing the default Downloads path. Existing renderer and IPC signatures remain unchanged.
 
 The [Transcript, Settings and BrowserCookies ledger](../../goals/mcp-agent-parity/history/2026-12-19-settings.md) adds 23 MCP tools and extends subtitle video export with grouping and a destination directory. Discovery and isolated response fixtures cover these changes. The MCP settings reset preserves the built-in agent permission in one document write. Desktop reset and wire signatures remain unchanged.
+
+## Amendments (2026-12-21)
+
+Asked for by the owner (a YouTube channel mapper; a pasted channel URL opens it instead of the playlist downloader).
+
+| Plan | Changed to |
+| --- | --- |
+| `MappedProfilePlatform` admits the platforms mapped at freeze time plus `linkedin` | Admits `youtube`, and the legacy zod schema that reads saved maps admits it too. The wrong-shape saved-profile error payload (`file-error-wrong-shape.json`) was re-recorded and differs only by that enum member. The MCP tool-list golden carries the two social tool descriptions that name the mapped sites. `standards/identity-parity.json` keeps its freeze-time record of the old expression. No task kind is added: mapped videos download as ordinary yt-dlp video tasks. A `youtube.com/@handle` or `/channel/UC…` URL (home, Videos, Shorts or Live tab) now opens the mapper wherever a mapped profile URL is routed first; `/playlist?list=`, `/c/` and `/user/` URLs still take the playlist downloader. |

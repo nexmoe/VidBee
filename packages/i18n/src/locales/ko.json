@@ -2303,7 +2303,10 @@
       "reposts": "재게시",
       "stories": "스토리",
       "timeline": "타임라인",
-      "spotlight": "Spotlight"
+      "spotlight": "Spotlight",
+      "videos": "동영상",
+      "shorts": "Shorts",
+      "streams": "라이브"
     }
   },
   "profileCollections": {

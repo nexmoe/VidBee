@@ -67,6 +67,7 @@ export function OriginLabel({ origin }: { origin: Origin }) {
     pinterest: 'Pinterest',
     facebook: 'Facebook',
     redgifs: 'RedGIFs',
+    youtube: 'YouTube',
     onlyfans: 'OnlyFans',
     fansly: 'Fansly'
   }

@@ -17,6 +17,7 @@ import {
 import { mapThreadsProfile } from './threads-profile-map'
 import type { DownloadRuntimeSettings } from './types'
 import { mapVscoProfile } from './vsco-profile-map'
+import { mapYouTubeChannel } from './youtube-profile-map'
 
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
@@ -91,6 +92,18 @@ function runtimeFor(options: SocialProfileManagerOptions) {
         settings,
         signal,
         onItem
+      )
+    }
+    if (platform === 'youtube') {
+      return mapYouTubeChannel(
+        url,
+        owner,
+        options.resolveYtDlpPath,
+        options.runtime.admission,
+        settings,
+        signal,
+        onItem,
+        mapOptions
       )
     }
     if (platform === 'redgifs') {
