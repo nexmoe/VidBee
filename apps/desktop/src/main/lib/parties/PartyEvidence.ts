@@ -274,7 +274,7 @@ export const makeEvidence = (db: Store) => {
       locator(profile.account)
     );
   // A recycled handle cannot say which of its accounts the picture shows.
-  const savePicture = (profile: SourceProfile, picture: Portrait) =>
+  const writePicture = (profile: SourceProfile, picture: Portrait, replace: boolean) =>
     db.write(
       Effect.gen(function* () {
         const before = yield* changed;
@@ -282,13 +282,17 @@ export const makeEvidence = (db: Store) => {
         if (ambiguous) return;
         yield* db.exec(
           `INSERT INTO account_picture(account_id,picture) VALUES(?,?)
-          ON CONFLICT(account_id) DO UPDATE SET picture=excluded.picture WHERE picture<>excluded.picture`,
+          ON CONFLICT(account_id) DO UPDATE SET picture=excluded.picture WHERE ? AND picture<>excluded.picture`,
           account.id,
-          picture
+          picture,
+          replace ? 1 : 0
         );
         if ((yield* changed) !== before) yield* db.advance();
       })
     );
+  const savePicture = (profile: SourceProfile, picture: Portrait) => writePicture(profile, picture, true);
+  // A fresh map can save a newer picture while a scan reads its cached one, so a backfill never replaces.
+  const fillPicture = (profile: SourceProfile, picture: Portrait) => writePicture(profile, picture, false);
   const location = (path: string) => db.first(Location, `${locationQuery} WHERE o.path=? AND o.current=1`, path);
   const current = (id: string) => db.first(Location, `${locationQuery} WHERE o.id=? AND o.current=1`, id);
   const ignored = (sha: string) => db.number("SELECT EXISTS(SELECT 1 FROM ignored WHERE sha=?) n", sha);
@@ -730,6 +734,7 @@ export const makeEvidence = (db: Store) => {
     importInventory,
     hasPicture,
     savePicture,
+    fillPicture,
     remember,
     record,
     social,

@@ -233,7 +233,7 @@ const savePictures = Effect.fnUntraced(function* ({ picture, services }: ScanInp
   for (const { profile, url } of M.values(index.pictures)) {
     if ((yield* services.evidence.hasPicture(profile)) === 1) continue;
     const saved = yield* Effect.result(picture(url));
-    if (Result.isSuccess(saved) && saved.success !== null) yield* services.evidence.savePicture(profile, saved.success);
+    if (Result.isSuccess(saved) && saved.success !== null) yield* services.evidence.fillPicture(profile, saved.success);
     yield* pause;
   }
 });

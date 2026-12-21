@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as MutableHashMap from "effect/MutableHashMap";
+import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
@@ -456,15 +458,28 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     );
   });
   const pictures = desktop.pictures;
+  const savedPictures = MutableHashMap.empty<string, number>();
+  let announced = 0;
   const detachPictures = pictures?.observe(({ profileUrl, pictureUrl }) => {
     const profile = parsePartyProfile(profileUrl);
-    if (stopped || profile === null || (services === undefined && !storage.initialized())) return;
-    // Download before taking a permit. A missing picture is cosmetic and never marks the library partial.
+    if (stopped || profile === null) return;
+    const key = `${profile.site}:${profile.account}`;
+    const order = ++announced;
+    // Download before taking a permit, even while the library is unopened: its first scan then finds the picture in
+    // the cache. A missing picture is cosmetic and never marks the library partial.
     Effect.runFork(
       pictures.read(pictureUrl, "network").pipe(
         Effect.tap((picture) =>
           Effect.sync(() => {
-            if (picture !== null) observe((app) => app.evidence.savePicture(profile, picture).pipe(Effect.ignore));
+            if (picture === null || (services === undefined && !storage.initialized())) return;
+            observe((app) =>
+              Effect.suspend(() => {
+                // Downloads can finish out of order. Keep the picture that was announced last.
+                if (order < Option.getOrElse(MutableHashMap.get(savedPictures, key), () => 0)) return Effect.void;
+                MutableHashMap.set(savedPictures, key, order);
+                return app.evidence.savePicture(profile, picture).pipe(Effect.ignore);
+              })
+            );
           })
         ),
         Effect.catchCause((cause) => Effect.logWarning("Account picture could not be saved", cause))

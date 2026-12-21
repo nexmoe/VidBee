@@ -2,6 +2,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -718,6 +719,98 @@ it.effect('shows the first linked account picture until the owner chooses or rem
         const { token } = await call('PreviewAccounts', draft)
         await call('ApplyAccounts', { token })
         expect((await call('Get', { partyId: later })).portrait).toBeNull()
+      })
+    })
+  )
+)
+
+it.effect('keeps the newest account picture when maps, scans and the first open overlap', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const picture = (text) => `data:image/jpeg;base64,${Buffer.from(text).toString('base64')}`
+      const cdn = (name) => `https://cdn.invalid/${name}.jpg`
+      const second = 'https://www.instagram.com/southline/'
+      const cached = new Map([[cdn('stale'), picture(cdn('stale'))]])
+      const held = new Map()
+      const reads = []
+      const hold = (url) => {
+        const gate = Promise.withResolvers()
+        held.set(url, gate.promise)
+        return gate.resolve
+      }
+      let announce
+      const f = yield* fixture(undefined, undefined, undefined, undefined, undefined, {
+        observe: (listener) => {
+          announce = listener
+          return () => undefined
+        },
+        read: (url, source) =>
+          fromPromise(async () => {
+            reads.push(url)
+            await held.get(url)
+            if (source === 'network') {
+              cached.set(url, picture(url))
+            }
+            return cached.get(url) ?? null
+          })
+      })
+      const saveMap = (username, profileUrl, avatarUrl) =>
+        f.json('instagram-profiles', {
+          inspectionId: username,
+          expiresAt: 9_000_000_000_000_000,
+          complete: true,
+          profile: { username, profileUrl, avatarUrl },
+          categories: [],
+          totalSourceCount: 0,
+          totalAssetCount: 0
+        })
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        // A map made before the library was ever opened fills the cache without creating the store.
+        announce({ profileUrl: instagram, pictureUrl: cdn('early') })
+        await vi.waitFor(() => expect(cached.get(cdn('early'))).toBe(picture(cdn('early'))))
+        expect(readdirSync(f.root)).not.toContain('parties.db')
+        saveMap('northline', instagram, cdn('early'))
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const portrait = async () => (await call('Get', { partyId })).portrait
+        const stored = (text) =>
+          vi.waitFor(() =>
+            expect(f.inspectStore('SELECT picture FROM account_picture')).toContainEqual({
+              picture: picture(text)
+            })
+          )
+        await link(call, partyId, [instagram])
+        await refresh(call)
+        expect(await portrait()).toBe(picture(cdn('early')))
+
+        // An older download that finishes last does not replace the newer picture.
+        const releaseSlow = hold(cdn('slow'))
+        announce({ profileUrl: instagram, pictureUrl: cdn('slow') })
+        announce({ profileUrl: instagram, pictureUrl: cdn('fast') })
+        await stored(cdn('fast'))
+        releaseSlow()
+        await vi.waitFor(() => expect(cached.has(cdn('slow'))).toBe(true))
+        announce({ profileUrl: second, pictureUrl: cdn('south') })
+        await stored(cdn('south'))
+        expect(await portrait()).toBe(picture(cdn('fast')))
+
+        // A fresh map that lands while a scan reads the cached picture wins as well.
+        const { id: later } = await create(call, 'Later', 'person')
+        const third = 'https://www.instagram.com/eastline/'
+        await link(call, later, [third])
+        await settled(call)
+        saveMap('eastline', third, cdn('stale'))
+        const releaseStale = hold(cdn('stale'))
+        const scanned = refresh(call)
+        await vi.waitFor(() => expect(reads).toContain(cdn('stale')))
+        announce({ profileUrl: third, pictureUrl: cdn('live') })
+        await stored(cdn('live'))
+        releaseStale()
+        await scanned
+        await settled(call)
+        expect((await call('Get', { partyId: later })).portrait).toBe(picture(cdn('live')))
       })
     })
   )
