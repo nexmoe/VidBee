@@ -80,7 +80,7 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'list_social_profiles',
-      'List saved Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat and LinkedIn maps with per-category counts and progress. Read get_social_profile for item pages.',
+      'List saved Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn and YouTube maps with per-category counts and progress. Read get_social_profile for item pages.',
       z.object(page),
       ({ offset, limit }) =>
         mcpPage(downloadEngine.listSocialProfiles().map(profileSummary), offset, limit),
@@ -105,7 +105,7 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'map_social_profile',
-      'Start a saved profile category map for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat or LinkedIn. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. Existing site authentication is reused; stop_social_profile cancels traversal and preserves mapped items.',
+      'Start a saved profile category map for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn or YouTube. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. Existing site authentication is reused; stop_social_profile cancels traversal and preserves mapped items.',
       z.object({ url: mcpWebUrl, category }),
       ({ url, category: key }) => profileSummary(downloadEngine.mapSocialProfile(url, key)),
       { openWorldHint: true }

@@ -2303,7 +2303,10 @@
       "reposts": "转发",
       "stories": "快拍",
       "timeline": "时间线",
-      "spotlight": "Spotlight"
+      "spotlight": "Spotlight",
+      "videos": "视频",
+      "shorts": "Shorts",
+      "streams": "直播"
     }
   },
   "profileCollections": {

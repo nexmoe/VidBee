@@ -69,7 +69,7 @@ export async function createCurationSeed(work, main, encode) {
   try {
     db.exec('PRAGMA foreign_keys=ON; BEGIN')
     for (const statements of [schema.initialSchema, schema.secondSchema, schema.thirdSchema,
-      schema.fourthSchema, schema.fifthSchema, schema.sixthSchema, schema.seventhSchema, schema.eighthSchema, schema.ninthSchema, schema.tenthSchema]) {
+      schema.fourthSchema, schema.fifthSchema, schema.sixthSchema, schema.seventhSchema, schema.eighthSchema, schema.ninthSchema, schema.tenthSchema, schema.eleventhSchema]) {
       for (const ddl of statements) db.exec(ddl)
     }
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, schema.schemaVersion)

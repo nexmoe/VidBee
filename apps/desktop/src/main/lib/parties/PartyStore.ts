@@ -6,6 +6,7 @@ import * as Client from "effect/sql/SqlClient";
 import { PartyFailure } from "../../../shared/Parties.model.js";
 import {
   eighthSchema,
+  eleventhSchema,
   fifthSchema,
   fourthSchema,
   initialSchema,
@@ -172,7 +173,8 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 7 ? seventhSchema : []),
         ...(current < 8 ? eighthSchema : []),
         ...(current < 9 ? ninthSchema : []),
-        ...tenthSchema,
+        ...(current < 10 ? tenthSchema : []),
+        ...eleventhSchema,
       ];
       yield* write(
         Effect.gen(function* () {

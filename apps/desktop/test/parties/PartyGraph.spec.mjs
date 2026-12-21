@@ -299,6 +299,33 @@ it('filters URL envelopes and treats staged, ignored and quarantined data as inv
     const nodes = index(doc)
     expect(nodes.get(id('post', 'post')).page).toBe('https://www.facebook.com/photo/?fbid=42')
     expect(nodes.get(id('post', 'gone'))).not.toHaveProperty('page')
+    db.exec(
+      `UPDATE social_post SET page='https://www.youtube.com/watch?v=Demo_123-45',site='youtube' WHERE id='post'`
+    )
+    expect(index(read()).get(id('post', 'post')).page).toBe(
+      'https://www.youtube.com/watch?v=Demo_123-45'
+    )
+    for (const page of [
+      'https://www.youtube.com/watch?v=Demo_123-45&t=1',
+      'https://www.youtube.com/watch?v=Demo_123-4',
+      'https://www.youtube.com/watch?v=Demo_123-4!'
+    ]) {
+      db.exec(`UPDATE social_post SET page='${page}' WHERE id='post'`)
+      expect(index(read()).get(id('post', 'post'))).not.toHaveProperty('page')
+    }
+    // A handle in another script is stored percent-encoded, the way the URL model writes it.
+    const encoded = 'https://www.youtube.com/@%E6%96%99%E7%90%86'
+    db.exec(`UPDATE social_post SET page='${encoded}' WHERE id='post'`)
+    expect(index(read()).get(id('post', 'post')).page).toBe(encoded)
+    for (const page of [
+      'https://www.youtube.com/@%E6%96%99%E7%90%8',
+      'https://www.youtube.com/@%E6%96%99%G7%90%86',
+      'https://www.youtube.com/@%E6%96%99/../x',
+      'https://www.youtube.com/@%E6%96%99?x=1'
+    ]) {
+      db.exec(`UPDATE social_post SET page='${page}' WHERE id='post'`)
+      expect(index(read()).get(id('post', 'post'))).not.toHaveProperty('page')
+    }
     expect(nodes.get(id('account', 'unsafe'))).not.toHaveProperty('page')
     expect(nodes.get(id('account', 'selected'))).not.toHaveProperty('page')
     expect(nodes.get(id('run', 'comments'))).not.toHaveProperty('page')

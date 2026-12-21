@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 10;
+export const schemaVersion = 11;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -682,4 +682,22 @@ export const tenthSchema: ReadonlyArray<string> = [
   "ALTER TABLE mapped_post ADD COLUMN media TEXT CHECK(media IN ('image','video','mixed','unknown'))",
   ...downloadSchema,
   "PRAGMA user_version=10",
+];
+
+/**
+ * Rebuild the graph view, which `CREATE VIEW IF NOT EXISTS` never replaces, so
+ * stores created before the LinkedIn and YouTube hosts export their pages.
+ *
+ * **Example** (Check the terminal version of migration 11)
+ * ```ts
+ * import { eleventhSchema } from "./PartySchema.js"
+ * export const advancesVersion = eleventhSchema.at(-1) === "PRAGMA user_version=11"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const eleventhSchema: ReadonlyArray<string> = [
+  "DROP VIEW IF EXISTS party_graph",
+  ...graphSchema,
+  "PRAGMA user_version=11",
 ];

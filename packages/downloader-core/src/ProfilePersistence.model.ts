@@ -19,6 +19,7 @@ export const MappedProfilePlatform = LiteralKit([
   "pinterest",
   "snapchat",
   "linkedin",
+  "youtube",
 ]);
 export type MappedProfilePlatform = typeof MappedProfilePlatform.Type;
 export const SocialProfileState = LiteralKit(["unscanned", "mapping", "partial", "complete", "auth-required", "error"]);

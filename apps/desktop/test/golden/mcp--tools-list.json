@@ -2080,7 +2080,7 @@
       },
       {
         "name": "list_social_profiles",
-        "description": "List saved Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat and LinkedIn maps with per-category counts and progress. Read get_social_profile for item pages.",
+        "description": "List saved Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn and YouTube maps with per-category counts and progress. Read get_social_profile for item pages.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2163,7 +2163,7 @@
       },
       {
         "name": "map_social_profile",
-        "description": "Start a saved profile category map for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat or LinkedIn. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. Existing site authentication is reused; stop_social_profile cancels traversal and preserves mapped items.",
+        "description": "Start a saved profile category map for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn or YouTube. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. Existing site authentication is reused; stop_social_profile cancels traversal and preserves mapped items.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",

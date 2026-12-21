@@ -79,7 +79,8 @@ export const SocialMappedProfileSchema = z.object({
     'threads',
     'pinterest',
     'snapchat',
-    'linkedin'
+    'linkedin',
+    'youtube'
   ]),
   owner: z.string(),
   categories: z.record(z.string(), SocialProfileCategorySchema),

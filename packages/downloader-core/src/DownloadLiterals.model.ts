@@ -9,6 +9,9 @@ export const LinkedInUrlKind = LiteralKit(["profile", "photo", "background", "po
 export const LinkedInMapCategory = LiteralKit(["posts", "photos"]);
 export const ThreadsUrlKind = LiteralKit(["post", "profile"]);
 export const VscoUrlKind = LiteralKit(["gallery", "media", "video"]);
+export const YouTubeUrlKind = LiteralKit(["channel", "video"]);
+/** Channel tabs a map can list. YouTube names the Live tab `streams` in its URLs. */
+export const YouTubeChannelTab = LiteralKit(["videos", "shorts", "streams"]);
 export const SubtitleSkipReason = LiteralKit(["auth-required", "automatic-captions-disabled"]);
 export const ProcessOutputEnd = LiteralKit(["stdoutEnd", "stderrEnd"]);
 export const TerminationSignal = LiteralKit(["SIGTERM", "SIGKILL"]);

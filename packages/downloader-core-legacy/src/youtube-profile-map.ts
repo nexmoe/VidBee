@@ -1,0 +1,12 @@
+import * as Effect from 'effect/Effect'
+import type { SourceAdmission } from '@vidbee/task-queue-legacy/source-admission'
+import { runLegacyPromise } from '@vidbee/task-queue-legacy/runtime'
+import { mapYouTubeChannel as nativeMap } from '../../downloader-core/src/youtube-profile-map.js'
+import { HostFailure } from '../../downloader-core/src/Downloader.errors.js'
+import type { YouTubeChannelMapOptions } from '../../downloader-core/src/youtube-profile-map.js'
+import type { SocialMappedItem } from './social-media-service.js'
+import type { DownloadRuntimeSettings } from './types'
+import { mapperRuntime } from './mapper-runtime.js'
+import { argumentError } from './arguments-runtime.js'
+export type { YouTubeChannelMapOptions, YouTubeChannelMapResult } from '../../downloader-core/src/youtube-profile-map.js'
+export const mapYouTubeChannel = (url: string, owner: string, resolveYtDlpPath: () => string, admission: SourceAdmission | undefined, settings: DownloadRuntimeSettings | undefined, signal: AbortSignal, onItem: (item: SocialMappedItem) => void, options: YouTubeChannelMapOptions = {}) => runLegacyPromise(mapperRuntime, nativeMap(url, owner, resolveYtDlpPath, admission === undefined ? undefined : { acquire: (url, signal) => Effect.tryPromise({ try: async () => { const release = await admission.acquire(url, signal); return release === null ? undefined : Effect.sync(release) }, catch: cause => HostFailure.make({ operation: 'youtube.admission', legacyMessage: cause instanceof Error ? cause.message : String(cause), cause }) }) }, settings, signal, item => Effect.sync(() => onItem(item)), options), argumentError)

@@ -101,6 +101,7 @@ const socialHosts = [
   ["pinterest", "www.pinterest.com"],
   ["facebook", "www.facebook.com"],
   ["redgifs", "www.redgifs.com"],
+  ["youtube", "www.youtube.com"],
   ["onlyfans", "onlyfans.com"],
   ["fansly", "fansly.com"],
 ] as const;
@@ -109,6 +110,18 @@ const facebookPost = (url: string, route: string) => {
   const glob = Str.replace("?", "[?]")(prefix);
   const suffix = `substr(${url},${prefix.length + 1})`;
   return `(${url} GLOB '${glob}[0-9]*' AND ${suffix} NOT GLOB '*[^0-9]*')`;
+};
+/** A handle in another script is percent-encoded: `@` and then only `%XX`, letters, digits, `.`, `_`, `-`. */
+const youTubeEncodedHandle = (url: string) => {
+  const prefix = "https://www.youtube.com/@";
+  const suffix = `substr(${url},${prefix.length + 1})`;
+  return `(substr(${url},1,${prefix.length})='${prefix}' AND ${suffix} GLOB '*%*' AND length(${suffix})<=270 AND ${suffix} NOT GLOB '*[^a-zA-Z0-9%._-]*' AND ${suffix} NOT GLOB '*%' AND ${suffix} NOT GLOB '*%?' AND ${suffix} NOT GLOB '*%[^0-9A-F]*' AND ${suffix} NOT GLOB '*%?[^0-9A-F]*')`;
+};
+/** A YouTube video page is `watch?v=` and an 11-character id. */
+const youTubeWatch = (url: string) => {
+  const prefix = "https://www.youtube.com/watch?v=";
+  const suffix = `substr(${url},${prefix.length + 1})`;
+  return `(substr(${url},1,${prefix.length})='${prefix}' AND length(${suffix})=11 AND ${suffix} NOT GLOB '*[^a-zA-Z0-9_-]*')`;
 };
 const safePage = (site: string, url: string) => `CASE
   WHEN instr(${url},char(0))<>0 THEN NULL
@@ -121,7 +134,8 @@ const safePage = (site: string, url: string) => `CASE
       " OR "
     )}) THEN ${url}
   WHEN ${site}='facebook' AND (${facebookPost(url, "photo/?fbid")} OR ${facebookPost(url, "watch/?v")})
-    THEN ${url} END`;
+    THEN ${url}
+  WHEN ${site}='youtube' AND (${youTubeWatch(url)} OR ${youTubeEncodedHandle(url)}) THEN ${url} END`;
 
 /**
  * Create the live party_graph(node) view. Each row is one JSON-LD node, with no filesystem locations.
