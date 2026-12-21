@@ -741,8 +741,43 @@
   max-block-size: 46vh;
   object-fit: contain;
 }
-.party-review-reference {
-  max-block-size: 12rem;
+.party-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.party-comparison-tile,
+.party-comparison .party-review-image {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin: 0;
+  background: var(--party-ground);
+  border: 1px solid var(--party-line);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+.party-comparison .party-review-image {
+  border-color: var(--primary);
+}
+.party-comparison-tile figcaption,
+.party-comparison .party-review-image strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 2.5rem;
+  padding-inline: 0.5rem;
+  min-inline-size: 0;
+}
+.party-comparison-tile figcaption span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.party-comparison img {
+  inline-size: 100%;
+  block-size: clamp(8rem, 23vh, 16rem);
   object-fit: contain;
 }
 .party-curation textarea,

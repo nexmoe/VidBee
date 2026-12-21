@@ -4,7 +4,7 @@ title: From a party’s social map to a character LoRA dataset
 description: Which evidence, selection rules and trainer contracts yield a reviewable character dataset while preserving the social map?
 status: graduated
 stage: graduated
-next: "Reconcile Benjamin’s saved curation decisions with the resumed review and report any gaps in measured effort."
+next: "Manual comparison passed synthetic verification. Keep real review on hold until Benjamin reopens it."
 ---
 
 # From a party’s social map to a character LoRA dataset
@@ -27,6 +27,7 @@ The [confirmed brief](BRIEF.md) graduated into [party-lora-still-export](../../g
 
 ## Decisions
 
+- [Compare a crop with multiple references manually](decisions/2026-12-19-reference-comparison.md).
 - [Start with verified files judged appears for this party](decisions/2026-12-16-candidate-pool.md).
 - [Export one reviewed still set for H3 Image and Krea 2 Raw](decisions/2026-12-16-first-slice.md).
 - [Use AI Toolkit for H3 Image and musubi for Krea 2 Raw](decisions/2026-12-16-still-trainers.md).
@@ -130,3 +131,4 @@ ec473391f285  VidBee/apps/desktop/src/shared/Parties.model.ts
 - 2026-12-16 — Benjamin chose a [local batch worksheet](decisions/2026-12-16-pilot-effort.md) for review effort, skips and corrections.
 - 2026-12-16 — The packaged folder rehearsal passed both launches. Benjamin chose an [empty private intake folder](decisions/2026-12-16-pilot-handoff.md) for the later real sample.
 - 2026-12-16 — After confirming 150 appearances, Benjamin [delegated the worksheet and verification](decisions/2026-12-16-pilot-tally.md) while keeping the curation decisions.
+- 2026-12-19 — Benjamin chose [manual reference comparison](decisions/2026-12-19-reference-comparison.md) after integration.

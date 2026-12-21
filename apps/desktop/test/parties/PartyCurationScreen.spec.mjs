@@ -568,3 +568,98 @@ it.live(
     ),
   20_000
 )
+
+it.live(
+  'compares up to three eligible originals without changing the draft or losing crop edits',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const host = document.createElement('div')
+        document.body.append(host)
+        const root = createRoot(host)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            root.unmount()
+            host.remove()
+          })
+        )
+        const state = {
+          partyId: 'P',
+          generation: 0,
+          revision: 1,
+          draftVersion: 1,
+          rows: [
+            row('C', true, false),
+            row('F', true, true),
+            row('N', false, false),
+            ...['A', 'B', 'G', 'H'].map((id) => row(id, true, false))
+          ],
+          trigger: 'abc',
+          use: 'test',
+          issues: ['empty'],
+          history: [],
+          confirmed: false
+        }
+        const before = structuredClone(state)
+        let unavailable = true
+        calls.curate.mockReset().mockResolvedValue(state)
+        calls.preview.mockReset().mockImplementation(async ({ itemId }) => {
+          if (itemId === 'B' && unavailable) {
+            unavailable = false
+            throw new Error('Reference unavailable')
+          }
+          return {
+            image: 'data:image/png;base64,AA==',
+            rendered: { width: 1024, height: 1024, detail: 10, light: 120, sha256: '1'.repeat(64) }
+          }
+        })
+        root.render(createElement(PartyCuration, { partyId: 'P', name: 'Fixture', revision: 1 }))
+        yield* until(() => expect(button('title')).toBeDefined())
+        button('title').click()
+        const select = (field, value) => {
+          field.value = value
+          field.dispatchEvent(new Event('change', { bubbles: true }))
+        }
+        const picker = () => document.querySelector('select[aria-label="parties.appearances"]')
+        const refs = () => document.querySelector('select[aria-label="parties.impact_references"]')
+        const images = () =>
+          [...document.querySelectorAll('img.party-review-reference')].map((img) => img.alt)
+        yield* until(() => expect(refs()).toBeTruthy())
+        expect([...refs().options].map((o) => o.value)).toEqual(['', 'A', 'B', 'G', 'H'])
+        for (const id of ['A', 'B', 'G']) {
+          select(refs(), id)
+          yield* until(() => expect([...refs().options].some((o) => o.value === id)).toBe(false))
+        }
+        expect(refs().disabled).toBe(true)
+        yield* until(() => expect(images()).toEqual(['A.png', 'G.png']))
+        document.querySelector('.party-comparison-tile [role=alert] button').click()
+        yield* until(() => expect(images()).toEqual(['A.png', 'B.png', 'G.png']))
+        document.querySelectorAll('.party-comparison-tile figcaption button')[1].click()
+        yield* until(() => expect(refs().disabled).toBe(false))
+        expect(images()).toEqual(['A.png', 'G.png'])
+        select(refs(), 'H')
+        yield* until(() => expect(images()).toEqual(['A.png', 'G.png', 'H.png']))
+        expect(picker().disabled).toBe(false)
+        select(picker(), 'N')
+        yield* until(() => expect(images()).toEqual([]))
+        change(document.querySelectorAll('input[type=number]')[2], '50')
+        yield* until(() => expect(picker().disabled).toBe(true))
+        select(refs(), 'A')
+        yield* until(() => expect(images()).toEqual(['A.png']))
+        expect(document.querySelectorAll('input[type=number]')[2].value).toBe('50')
+        expect(calls.preview).toHaveBeenLastCalledWith({
+          partyId: 'P',
+          generation: 0,
+          revision: 1,
+          itemId: 'A',
+          crop: wholeImage
+        })
+        expect(calls.curate.mock.calls).toEqual([[{ partyId: 'P', action: 'resume' }]])
+        expect(state).toEqual(before)
+        root.render(createElement(PartyCuration, { partyId: 'P', name: 'Fixture', revision: 2 }))
+        yield* until(() => expect(refs()).toBeNull())
+        expect(images()).toEqual([])
+      })
+    ),
+  20_000
+)

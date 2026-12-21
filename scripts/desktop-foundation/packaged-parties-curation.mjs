@@ -197,13 +197,29 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
       assert(!(await u.text(dialog)).includes(c.group))
     } else {
       await u.expectText(dialog, c.group)
-      await u.select('.party-review-grid section:first-child select', 'A')
-      await u.first('img.party-review-reference[alt="A.png"]')
+      const references = '.party-review-grid section:first-child select'
+      const before = await draft()
+      assert.deepEqual(await u.evaluate(sel => Array.from(document.querySelector(sel).options, o => o.value), references),
+        ['', 'A', 'G', 'X000'])
+      for (const id of ['A', 'G', 'X000']) {
+        await u.select(references, id)
+        await u.first('img.party-review-reference[alt="' + filename(id) + '"]')
+      }
+      assert.deepEqual(await draft(), before)
+      await checkEvidence()
     }
     await u.expectText(dialog, '2048 × 1024')
     await u.field(right, '50')
     await u.expectText(dialog, '1024 × 1024')
     await ready('C')
+    if (!pilot) {
+      await capture('comparison-narrow', 680, 750)
+      assert(await u.evaluate(() => {
+        const images = [...document.querySelectorAll('.party-comparison img')]
+        return images.length === 4 && images.every(img => img.complete && img.naturalWidth > 0) &&
+          images[0].getBoundingClientRect().top === images[1].getBoundingClientRect().top
+      }))
+    }
     await capture('crop', 1280, 820)
     await fillTraining('C')
     await u.expectText(dialog, c.confirm)
