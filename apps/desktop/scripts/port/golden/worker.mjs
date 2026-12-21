@@ -148,6 +148,7 @@ let count = 0
 let failures = 0
 const roots = [
   [(await readFile(path.join(runDir, 'tmp-root'), 'utf8')).trim(), '<run>/tmp'],
+  [path.join(runDir, 'home'), '<fixture-home>'],
   [runDir, '<run>'],
   [path.dirname(runDir), '<work>'],
   [build, '<build>'],

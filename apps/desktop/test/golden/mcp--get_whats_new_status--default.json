@@ -1,0 +1,24 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "id": "ai-transcripts",
+              "shouldPrompt": false
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "id": "ai-transcripts",
+        "shouldPrompt": false
+      }
+    }
+  }
+}

@@ -13,19 +13,19 @@ Each row names the procedure after its group prefix in `apps/desktop/src/shared/
 | Procedure | Agent route or gap |
 | --- | --- |
 | StartDownload | `download_media` or `create_task` |
-| StartPlaylistDownload | Gap. `download_batch` queues individual URLs without playlist identity. |
-| GetActiveDownloads | `list_tasks` with status filters |
-| GetQueueStatus | `get_queue_stats` |
+| StartPlaylistDownload | `start_playlist_download` preserves grouping. Supply 1–50 entry IDs or a one-based inclusive range of up to 50 positions. Compare selected count and admissions before retrying. |
+| GetActiveDownloads | `list_active_downloads` pages live tasks and pending metadata IDs independently. Restart paging when a job appears to be missing. |
+| GetQueueStatus | `get_download_queue_status` returns the host’s running and queued counts. |
 | PauseDownload | `manage_task` pause |
 | ResumeDownload | `manage_task` resume |
 | RetryDownload | `manage_task` retry |
-| CancelDownload | Partial. `manage_task` cancel requires a persisted queue task. The window can also cancel a pending ID while metadata loads, before queue admission. |
-| CancelAllDownloads | Gap. Cancelling individual IDs can miss a concurrent admission. |
-| UpdateDownloadInfo | Partial. `manage_task` rename covers title changes. |
-| GetVideoInfo | Partial. `inspect_media_engine` formats |
-| GetVideoInfoWithCommand | Partial. Keep execution arguments and credentials out of agent replies. |
-| GetPlaylistInfo | `inspect_media_engine` playlist |
-| ResolveUrl | Gap. No standalone resolution tool. |
+| CancelDownload | `cancel_download` handles both queue tasks and IDs awaiting metadata. |
+| CancelAllDownloads | `cancel_all_downloads` requires explicit confirmation and uses the host snapshot. |
+| UpdateDownloadInfo | `manage_task` rename persists title changes. The compatibility patch handler only logs and drops input. No renderer action currently calls it. |
+| GetVideoInfo | `get_video_info` pages formats and returns selected metadata. |
+| GetVideoInfoWithCommand | `get_video_info` with diagnostics uses the command probe. Raw commands, logs and credentials stay private. |
+| GetPlaylistInfo | `get_playlist_info` pages entries for selection by ID or original index. Ranges match those indexes even when unresolved entries leave gaps. |
+| ResolveUrl | `resolve_download_url` expands TikTok short links and returns the public URL with selected video and playlist query fields. |
 | ListMappingJobs | `list_mapping_jobs` lists queued and running Instagram and social category jobs. |
 | CancelMappingJob | `cancel_mapping_job` stops one job by opaque ID. |
 | ListSocialProfiles | `list_social_profiles` |
@@ -46,8 +46,8 @@ Each row names the procedure after its group prefix in `apps/desktop/src/shared/
 | ListFanslyProfiles | `list_browser_profiles` fansly |
 | FanslyProfileCommand | `browser_profile_command` fansly |
 | DownloadFanslyProfile | `download_browser_profile` fansly |
-| Watch | Partial. Poll `get_task` or `list_tasks` for current state. Intermediate events can be lost. |
-| WatchDeeplink | Gap. Window receives single or playlist URLs. No replay channel. |
+| Watch | `get_task` and `list_active_downloads` provide current state. Event replay remains in step 15. |
+| WatchDeeplink | Event replay in step 15. This transient event cannot be recovered by reading queue state. |
 
 Each page reflects the live queue. An earlier job leaving can shift a later job behind the offset. Restart at offset 0 before concluding a job is missing. After `map_party_account`, match profile URL and category before cancelling a job. A job disappearing can mean completion, cancellation or failure. Read the saved map for the outcome. Browser maps use `browser_profile_command` get or stop. The restartable batch queue added in PR #45 belongs to the renderer. Its saved checkpoints and deferred downloads remain a separate gap. Agents still queue downloads explicitly per the [Party decision](2026-12-16-parties.md#window-only).
 
@@ -56,22 +56,22 @@ Each page reflects the live queue. An earlier job leaving can shift a later job 
 | Procedure | Agent route or gap |
 | --- | --- |
 | GetHistory | `list_download_history` paginates and omits raw commands and logs. |
-| GetHistoryCount | Partial. Unfiltered `list_download_history` returns a total for projected items. Read filtered totals for `completed`, `error` and `cancelled`. The host also returns `active`, currently zero because it counts only terminal library rows before projection. Separate filtered reads can drift. |
-| GetHistoryById | Partial. Search by ID and verify exact equality across pages. |
-| AddHistoryItem | Host persistence. No independent window action found. |
-| RemoveHistoryItem | Partial. `manage_task` remove retains files for queue tasks. Check history-only records separately. |
-| RemoveHistoryItems | Gap. No bulk history operation. |
-| RemoveHistoryByPlaylistId | Gap. Preserve playlist grouping. |
-| ClearHistory | Gap. Keep removal separate from deleting files. |
+| GetHistoryCount | `get_download_history_count` reads active, completed, error, cancelled and total together before projection. |
+| GetHistoryById | `get_download_history_item` returns exact terminal metadata, omitting source URLs, commands and logs. |
+| AddHistoryItem | Host no-op. The queue persists library items and the compatibility handler only warns. |
+| RemoveHistoryItem | `remove_download_history_item` removes a terminal record and keeps its media. |
+| RemoveHistoryItems | `remove_download_history_items` handles up to 100 IDs per call. |
+| RemoveHistoryByPlaylistId | `remove_download_history_by_playlist` uses the exact playlist ID. |
+| ClearHistory | `clear_download_history` requires confirmation and the current total. A same-count replacement cannot be detected by this check. |
 
 ## Files
 
 | Procedure | Agent route or gap |
 | --- | --- |
-| GetDefaultDownloadPath | Verify resolved fallback separately from the saved preference. |
-| FileExists | Gap. No standalone check. |
-| DeleteFile | Gap. Keep physical deletion distinct from removing history. |
-| OpenFile | Window launch. Review allowed media types before exposing external handlers. |
+| GetDefaultDownloadPath | `get_default_download_path` resolves the platform or portable default independently of the saved preference. |
+| FileExists | `file_exists` checks an absolute local path. |
+| DeleteFile | `preview_delete_download_file` then `delete_download_file` with the returned filePath as expectedPath, revision and explicit confirmation. Repeat per file for selections. Physical deletion precedes history cleanup. |
+| OpenFile | `open_download_file` launches the default handler for a completed library media file at the user’s request. |
 | OpenFileLocation | Window-only file manager selection. |
 | OpenExternal | Window-only browser launch. |
 | OpenMacFilesAndFoldersSettings | Window-only OS permissions surface. |
@@ -79,18 +79,36 @@ Each page reflects the live queue. An earlier job leaving can shift a later job 
 | ReadClipboardFilePaths | Window-only clipboard. Agents supply paths directly. |
 | SelectDirectory | Window-only picker. Accept absolute paths on consuming actions. |
 | SelectFile | Window-only picker. Accept absolute paths on consuming actions. |
-| SelectMediaFiles | Window-only picker. Verify multi-file admission separately. |
-| SaveTextFile | Partial. Content-specific exports exist. Check remaining text sources. |
-| SaveMarkdownPdf | Gap. Verify PDF rendering and explicit destination. |
-| SaveBinaryFile | Gap. Inventory producing actions before exposing writes. |
-| SaveImageCopy | Gap. Verify source and destination safeguards. |
-| SaveSplitShareImage | Partial. Check split output against `export_caption_share_image`. |
+| SelectMediaFiles | Window-only picker. `import_media` accepts up to 50 absolute audio or video paths. |
+| SaveTextFile | `export_transcript` with saveToFile, `export_skill_result` as Markdown and `export_skill_document` for configured skills. |
+| SaveMarkdownPdf | `export_skill_result` as PDF for a saved assistant reply. |
+| SaveBinaryFile | `export_caption_share_image` or `export_skill_result` in long PNG mode. |
+| SaveImageCopy | `save_edited_image_copy` takes an edited PNG/JPEG path, re-encodes the image and saves a numbered copy next to the original. |
+| SaveSplitShareImage | `export_caption_share_image` or `export_skill_result` with imageMode pages writes numbered PNGs to a new folder. |
 | ShareFile | Window-only native share target selection. |
 | ShowDownloadCompletedNotification | Window notification. Agent can inspect task completion. |
-| ValidateCookiesFile | Gap. Return validation state only, never cookie contents. |
+| ValidateCookiesFile | `validate_cookies_file` returns validity and an optional reason without contents. |
 
-## Verification
+### File and history safeguards
+
+All history removals require confirmation. They can remove dependent transcripts and prompt runs while retaining media. When a user requests physical deletion, review the exact path first, especially for imported originals or files shared by multiple records. The tool rejects non-regular files, symlinks and stale previews. It reports a failed history cleanup separately after a successful file deletion. A missing file can be handled with history-only removal.
+
+Deletion moves the selected directory entry into a private sibling folder and checks its identity again before removal. If deletion fails or the moved file differs, restoration uses a hard link to avoid overwriting a new arrival. If that fails, the error gives the recovery path and history stays intact. After an interrupted operation, check for a sibling `.vidbee-delete-*` folder before removing history.
+
+Text, PDF and share-image exporters accept an optional absolute directory and keep their existing unique names. Without a directory they use the library Exports folder. The image editor always saves beside the source. Native file pickers, clipboard actions, notifications and OS share sheets stay in the window.
+
+## Mapping queue verification (earlier slice)
 
 Compared the ledger against distinct procedure names in each RPC source. The rows match all 36 Downloads, 8 History and 20 Files names exactly once. The social MCP spec exercises paging, selected-ID cancellation, a stale ID, invalid input and pre-aborted requests with a stubbed host.
 
 Two fresh, offline Linux unpacked profiles ran a focused probe using the golden launcher, client and normalizer. The first recorded three responses and the second matched them. The tool list grew from 105 to 107 with all previous definitions unchanged. The fixture returned an empty page and false for a missing job. A running network map was outside this check.
+
+## Downloads, History and Files verification
+
+The ledger test checks each of the 64 RPC names exactly once and verifies the referenced tools against packaged discovery. Discovery grew from 111 to 133 tools. Three existing export tools gained an optional destination directory.
+
+An isolated Linux unpacked profile matched discovery and 22 new response fixtures. A separate loopback exercise read video metadata with both probe modes, admitted and completed two playlist entries, removed their grouped history and cancelled two active jobs with zero failures. Disposable media checks covered history removal with the file retained, rejection of a stale file revision, confirmed deletion with history cleanup and clearing history with the current count.
+
+The same exercise wrote a transcript, a skill document, a Markdown reply, a PDF and paginated caption PNGs to a supplied directory. Native application launch, successful image editing and authenticated remote services were outside this packaged check. The clear guard checks the total only. A replacement that preserves the count is invisible to it.
+
+The packaged Linux MCP subset passed all 236 comparisons after waiting for the synthetic queue and Party scan to settle. Local ASR models were outside this subset.

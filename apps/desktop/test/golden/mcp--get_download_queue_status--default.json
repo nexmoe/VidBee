@@ -1,0 +1,24 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "active": 0,
+              "pending": 0
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "active": 0,
+        "pending": 0
+      }
+    }
+  }
+}

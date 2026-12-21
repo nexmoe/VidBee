@@ -588,3 +588,7 @@ Asked for by the owner (every Desktop action available to agents over MCP, Parti
 ## Amendments (2026-12-19)
 
 The [agent parity goal](../../goals/mcp-agent-parity/SPEC.md) extends the frozen MCP tool list with `list_mapping_jobs` and `cancel_mapping_job` in the social group. The offline cases cover an empty queue and cancellation of an absent ID. Both use the existing Downloads mapping job owners. No renderer RPC changes.
+
+The [Downloads, History and Files ledger](../../goals/mcp-agent-parity/history/2026-12-19-downloads.md) admits 22 additional Desktop MCP tools and an optional absolute export directory on `export_skill_result`, `export_caption_share_image` and `export_transcript`. The frozen discovery list and 22 focused golden responses cover the new routes. The harness names its synthetic home separately when normalizing the default Downloads path. Existing renderer and IPC signatures remain unchanged.
+
+The [Transcript, Settings and BrowserCookies ledger](../../goals/mcp-agent-parity/history/2026-12-19-settings.md) adds 23 MCP tools and extends subtitle video export with grouping and a destination directory. Discovery and isolated response fixtures cover these changes. The MCP settings reset preserves the built-in agent permission in one document write. Desktop reset and wire signatures remain unchanged.

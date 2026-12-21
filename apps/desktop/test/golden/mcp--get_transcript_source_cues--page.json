@@ -1,0 +1,38 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "items": [
+                {
+                  "endMs": 1250,
+                  "startMs": 0,
+                  "text": "Welcome to the synthetic field notes."
+                }
+              ],
+              "total": 2,
+              "nextOffset": 1
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "items": [
+          {
+            "endMs": 1250,
+            "startMs": 0,
+            "text": "Welcome to the synthetic field notes."
+          }
+        ],
+        "total": 2,
+        "nextOffset": 1
+      }
+    }
+  }
+}

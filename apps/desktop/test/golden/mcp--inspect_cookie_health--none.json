@@ -1,0 +1,32 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "status": "unconfigured",
+              "source": "none",
+              "sites": {
+                "total": 0,
+                "expired": 0
+              }
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "status": "unconfigured",
+        "source": "none",
+        "sites": {
+          "total": 0,
+          "expired": 0
+        }
+      }
+    }
+  }
+}

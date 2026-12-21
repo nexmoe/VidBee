@@ -1,0 +1,24 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "valid": false,
+              "reason": "binary"
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "valid": false,
+        "reason": "binary"
+      }
+    }
+  }
+}

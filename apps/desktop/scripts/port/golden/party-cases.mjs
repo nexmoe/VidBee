@@ -45,7 +45,7 @@ export function normalizePartyDigests(value) {
   )
 }
 
-/** Wait for the boot scan so revisions and counts do not depend on timing. */
+/** Wait for the current scan so revisions and counts do not depend on timing. */
 async function settle(mcp) {
   for (let attempt = 0; attempt < 120; attempt++) {
     const status = (await mcp('get_party_status')).result?.structuredContent?.result
@@ -140,6 +140,7 @@ export async function runPartyCases({ mcp, call }) {
     itemId: 'golden-unknown',
     crop: { left: 50, top: 0, right: 50, bottom: 100 }
   })
+  await settle(mcp)
   await call('after-journey', 'get_party_status')
 }
 

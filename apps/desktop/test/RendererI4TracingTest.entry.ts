@@ -341,6 +341,7 @@ const settingsTraffic = Effect.fnUntraced(function* (
             initialize: unused,
             markWhatsNewSeen: unused,
             reset: unused,
+            resetPreservingAgentPermission: unused,
             set: () => unused,
             setAll: () => unused,
             setTyped: () => unused,

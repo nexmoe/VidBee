@@ -49,6 +49,194 @@
         }
       },
       {
+        "name": "get_setting",
+        "description": "Read one Desktop preference. agentManagementTools is read-only. For source removal revisions use get_extension_connection. Proxy credentials stay redacted.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "key": {
+              "$ref": "#/$defs/vidbee~1shared~1Settings.model~1SettingKey"
+            }
+          },
+          "required": ["key"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Settings.model/SettingKey": {
+              "type": "string",
+              "enum": [
+                "downloadPath",
+                "maxConcurrentDownloads",
+                "downloadWithoutChannelSubfolders",
+                "browserForCookies",
+                "tiktokSignIn",
+                "cookiesPath",
+                "extensionCookieSources",
+                "proxy",
+                "configPath",
+                "language",
+                "theme",
+                "oneClickDownload",
+                "oneClickDownloadType",
+                "oneClickQuality",
+                "oneClickContainer",
+                "closeToTray",
+                "hideDockIcon",
+                "launchAtLogin",
+                "subscriptionOnlyLatestDefault",
+                "enableDownloadNotifications",
+                "rememberLastAudioLanguage",
+                "preferredAudioLanguage",
+                "downloadSubtitles",
+                "subtitleLanguages",
+                "embedSubs",
+                "writeAutoSubs",
+                "embedThumbnail",
+                "embedMetadata",
+                "embedChapters",
+                "filenameStyle",
+                "filenameViaVidBee",
+                "shareWatermark",
+                "sequentialFilenames",
+                "autoTranscribeAfterDownload",
+                "maxConcurrentTranscriptions",
+                "asrTier",
+                "ttsModelId",
+                "transcriptionProvider",
+                "cloudTranscriptionModelId",
+                "downloadMirror",
+                "lastSeenWhatsNew",
+                "agentManagementTools"
+              ],
+              "title": "SettingKey",
+              "description": "Known application setting key."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "set_tiktok_sign_in",
+        "description": "Select which existing sign-in to use for TikTok downloads. No credentials are accepted and this does not open a sign-in window.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["auto", "settings", "dedicated"]
+            }
+          },
+          "required": ["mode"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_whats_new_status",
+        "description": "Check whether Desktop should show the current release card.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "mark_whats_new_seen",
+        "description": "Dismiss the current release card using the ID from get_whats_new_status.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["ai-transcripts"]
+            }
+          },
+          "required": ["id"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "reset_settings",
+        "description": "Reset Desktop preferences including paths, login, cookie sources and queue defaults. Preserves the built-in agent management permission. Review get_settings first and supply confirm=true. Does not remove downloaded media.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
         "name": "update_settings",
         "description": "Patch declared Desktop preferences, including download/subtitle defaults, language/theme, concurrency and ASR tier. Unspecified fields are preserved. Paths must be absolute; the ASR tier must be installed.",
         "inputSchema": {
@@ -410,6 +598,257 @@
           "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": true
+        }
+      },
+      {
+        "name": "list_installed_browsers",
+        "description": "List detected browser IDs and whether Desktop supports reading their cookies.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_extension_connection",
+        "description": "Read extension sources in priority order, connection state, site counts and removal revisions.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "set_extension_source_order",
+        "description": "Prioritize source IDs from get_extension_connection. Omitted sources keep their relative order after these IDs.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "sourceIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 64,
+              "uniqueItems": true
+            }
+          },
+          "required": ["sourceIds"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "remove_extension_source",
+        "description": "Forget one offline extension source. Read get_extension_connection first and confirm its ID and revision. Refresh after a reconnect.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "sourceId": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            },
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["sourceId", "revision", "confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "inspect_cookie_health",
+        "description": "Check extension, absolute local cookie file, then browser in Desktop priority order. Use empty strings for unused fields. Returns status and site counts only. Never supply cookies.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "browser": {
+                  "type": "string",
+                  "enum": [
+                    "chrome",
+                    "chromium",
+                    "firefox",
+                    "edge",
+                    "safari",
+                    "brave",
+                    "opera",
+                    "vivaldi",
+                    "whale",
+                    "none",
+                    ""
+                  ]
+                },
+                "profile": {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                "cookiesPath": {
+                  "type": "string",
+                  "maxLength": 4096,
+                  "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+                }
+              },
+              "required": ["browser", "profile", "cookiesPath"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["input"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_browser_profile_path",
+        "description": "Resolve the default browser profile directory. An empty string means none was found.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "browser": {
+              "type": "string",
+              "enum": [
+                "chrome",
+                "chromium",
+                "firefox",
+                "edge",
+                "safari",
+                "brave",
+                "opera",
+                "vivaldi",
+                "whale"
+              ]
+            }
+          },
+          "required": ["browser"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "validate_browser_profile_path",
+        "description": "Check a browser profile name or path and return validity and a reason code.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "browser": {
+              "type": "string",
+              "enum": [
+                "chrome",
+                "chromium",
+                "firefox",
+                "edge",
+                "safari",
+                "brave",
+                "opera",
+                "vivaldi",
+                "whale"
+              ]
+            },
+            "profilePath": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "required": ["browser", "profilePath"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
         }
       },
       {
@@ -1083,6 +1522,496 @@
           "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "list_active_downloads",
+        "description": "Page through the window’s active downloads, newest first. Pending metadata IDs are separate. Follow both nextOffset values. The queue is live, so restart at offset 0 if a task is missing.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_download_queue_status",
+        "description": "Read the window’s active and pending queue counts.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "cancel_download",
+        "description": "Cancel one download by ID, including a pending metadata start. Returns false for missing IDs or failed cancellation. Partial files may be removed.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": ["id"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "cancel_all_downloads",
+        "description": "Cancel the current snapshot of active downloads and pending starts. Partial files may be removed. Requires explicit confirm: true.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "resolve_download_url",
+        "description": "Expand TikTok short links as Desktop does. Returns a public HTTP(S) URL with only v, list, index and t query parameters.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "required": ["url"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "get_video_info",
+        "description": "Read video metadata and page through formats. Set diagnostics to use the window diagnostic probe and report success without commands, logs or credentials.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "diagnostics": {
+              "type": "boolean"
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": ["url"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "get_playlist_info",
+        "description": "Inspect playlist identity and page through entry IDs and indexes for start_playlist_download.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": ["url"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "start_playlist_download",
+        "description": "Queue a playlist group. Specify 1–50 entryIds or an inclusive one-based startIndex and endIndex spanning at most 50 positions. Use an absolute customDownloadPath. Compare totalCount with admitted entries before retrying.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "type": {
+              "type": "string",
+              "enum": ["video", "audio"]
+            },
+            "entryIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "minItems": 1,
+              "maxItems": 50
+            },
+            "startIndex": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "endIndex": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "format": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "containerFormat": {
+              "type": "string",
+              "enum": ["auto", "mp4", "mkv", "webm", "original"]
+            },
+            "customDownloadPath": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "required": ["url", "type"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "get_download_history_item",
+        "description": "Read terminal history metadata and local paths by exact ID, or null if absent. Omits URLs, logs, commands and raw errors.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+            }
+          },
+          "required": ["id"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_download_history_count",
+        "description": "Count terminal library tasks before history projection by status. Active is currently zero. Use total as expectedTotal for clear_download_history.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "remove_download_history_item",
+        "description": "Remove one terminal record by ID. Returns whether it was removed. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+            },
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["id", "confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "remove_download_history_items",
+        "description": "Remove up to 100 terminal records by ID. Returns the number removed, counting duplicates once. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            },
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["ids", "confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "remove_download_history_by_playlist",
+        "description": "Remove terminal history for one exact playlist ID. Returns the number removed. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "playlistId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+            },
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["playlistId", "confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "clear_download_history",
+        "description": "Clear all terminal library history. Pass the current total from get_download_history_count. The guard checks count only, not identity. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "expectedTotal": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["expectedTotal", "confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
           "openWorldHint": false
         }
       },
@@ -5188,6 +6117,401 @@
         }
       },
       {
+        "name": "get_cloud_transcription_models",
+        "description": "Read speech models, credit prices per second and audio limits using the signed-in Desktop account.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "prepare_transcript",
+        "description": "Open a download as Desktop does. May import captions and queue speaker labeling. Read the result with get_transcript.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "downloadId": {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": ["downloadId"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_transcript_playback_cues",
+        "description": "Read selected playback cues without word timestamps, or null if absent. Follow nextOffset.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "downloadId": {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": ["downloadId"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_transcript_source_cues",
+        "description": "Read cues by source key from get_transcript without changing selection or importing captions. Follow nextOffset.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "downloadId": {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "key": {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": ["downloadId", "key"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_transcript_partials",
+        "description": "Read provisional segments from a running transcription. Follow nextOffset. Refresh from zero when the transcript changes.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "downloadId": {
+              "type": "string",
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": ["downloadId"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_transcription_model_prep",
+        "description": "Read readiness and download progress for the current transcription configuration.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "redownload_transcription_models",
+        "description": "Replace local transcription models by downloading them again. Requires confirm=true.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "ensure_asr_tier",
+        "description": "Download or resume a local speech model if needed and wait for completion without selecting it.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "tier": {
+              "type": "string",
+              "enum": [
+                "minimal",
+                "whisper-base",
+                "balanced",
+                "whisper-medium",
+                "whisper-turbo",
+                "sense-voice",
+                "sense-voice-2025",
+                "fire-red-asr",
+                "parakeet-v2",
+                "parakeet-v3",
+                "orukeet",
+                "quality",
+                "qwen3-1.7b"
+              ]
+            }
+          },
+          "required": ["tier"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "set_asr_tier",
+        "description": "Ensure the tier is ready, downloading if needed, then select it and switch transcription to local.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "tier": {
+              "type": "string",
+              "enum": [
+                "minimal",
+                "whisper-base",
+                "balanced",
+                "whisper-medium",
+                "whisper-turbo",
+                "sense-voice",
+                "sense-voice-2025",
+                "fire-red-asr",
+                "parakeet-v2",
+                "parakeet-v3",
+                "orukeet",
+                "quality",
+                "qwen3-1.7b"
+              ]
+            }
+          },
+          "required": ["tier"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "cancel_asr_tier",
+        "description": "Cancel pending downloads for one speech model and discard partial files. Requires confirm=true.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "tier": {
+              "type": "string",
+              "enum": [
+                "minimal",
+                "whisper-base",
+                "balanced",
+                "whisper-medium",
+                "whisper-turbo",
+                "sense-voice",
+                "sense-voice-2025",
+                "fire-red-asr",
+                "parakeet-v2",
+                "parakeet-v3",
+                "orukeet",
+                "quality",
+                "qwen3-1.7b"
+              ]
+            },
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["tier", "confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "cancel_subtitled_video_export",
+        "description": "Request cancellation of the current Desktop subtitle video export, including one started in the window. Requires confirm=true.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
         "name": "list_transcripts",
         "description": "List transcript states and available caption/ASR sources. Query matches source ID or title; follow nextOffset.",
         "inputSchema": {
@@ -5672,7 +6996,7 @@
       },
       {
         "name": "export_transcript",
-        "description": "Export the selected transcript using the detail page styles (transcript, subtitles, speaker segments, whisper), word/sentence grouping and timestamp option. Return paginated TXT/Markdown/SRT/VTT/JSON, or save the complete output to library/Exports with saveToFile=true. No dialogs or overwrites.",
+        "description": "Export the selected transcript using the detail page styles (transcript, subtitles, speaker segments, whisper), word/sentence grouping and timestamp option. Return paginated TXT/Markdown/SRT/VTT/JSON, or set saveToFile=true to save the complete output to an optional absolute directory or library/Exports. No dialogs or overwrites.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -5702,6 +7026,10 @@
             "saveToFile": {
               "default": false,
               "type": "boolean"
+            },
+            "directory": {
+              "type": "string",
+              "maxLength": 4096
             },
             "style": {
               "default": "transcript",
@@ -5737,7 +7065,7 @@
       },
       {
         "name": "export_subtitled_video",
-        "description": "Export a completed local video with the selected transcript: soft muxes selectable subtitles into MKV; hard burns captions into MP4. Writes a unique file in the library Exports folder without dialogs. Wait for the result; concurrent exports are rejected.",
+        "description": "Export a completed local video with the selected transcript: soft muxes selectable subtitles into MKV; hard burns captions into MP4. Choose word/sentence grouping and an absolute directory, or use the library Exports folder. Writes a unique file without dialogs. Wait for the result; concurrent exports are rejected.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -5751,6 +7079,15 @@
               "default": "soft",
               "type": "string",
               "enum": ["soft", "hard"]
+            },
+            "grouping": {
+              "default": "none",
+              "type": "string",
+              "enum": ["none", "words", "sentences"]
+            },
+            "directory": {
+              "type": "string",
+              "maxLength": 4096
             }
           },
           "required": ["downloadId"],
@@ -6328,7 +7665,7 @@
       },
       {
         "name": "export_skill_result",
-        "description": "Export one assistant reply as Markdown, PDF or a branded PNG share image. Requires threadId and an optional messageId from an agent_reply in list_skill_results. downloadId+promptId skill records are not exportable: their screenshots are text placeholders. Embedded screenshots, source links and attribution match Desktop. PNG supports long posters or paginated images. Writes unique files under library/Exports; opens no dialogs or foreground windows.",
+        "description": "Export one assistant reply as Markdown, PDF or a branded PNG share image. Requires threadId and an optional messageId from an agent_reply in list_skill_results. downloadId+promptId skill records are not exportable: their screenshots are text placeholders. Embedded screenshots, source links and attribution match Desktop. PNG supports long posters or paginated images. Writes unique files to an optional absolute directory or library/Exports without dialogs.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -6346,6 +7683,10 @@
             "format": {
               "type": "string",
               "enum": ["md", "pdf", "png"]
+            },
+            "directory": {
+              "type": "string",
+              "maxLength": 4096
             },
             "imageMode": {
               "default": "long",
@@ -6436,7 +7777,7 @@
       },
       {
         "name": "export_caption_share_image",
-        "description": "Export selected stored caption segments as the same branded quote image used on the transcript detail page. Supply owned segment IDs. Supports long or paginated PNG images and never opens a share sheet or touches the clipboard.",
+        "description": "Export selected stored caption segments as the same branded quote image used on the transcript detail page. Supply owned segment IDs. Save long or paginated PNG images to an optional absolute directory or library/Exports without using the clipboard or share sheet.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -6455,6 +7796,10 @@
                 "minLength": 1,
                 "maxLength": 200
               }
+            },
+            "directory": {
+              "type": "string",
+              "maxLength": 4096
             },
             "imageMode": {
               "default": "long",
@@ -6477,6 +7822,272 @@
             }
           },
           "required": ["downloadId", "segmentIds"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_default_download_path",
+        "description": "Resolve the Desktop default download folder, including portable mode and platform fallbacks. Read get_settings for the configured folder.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "file_exists",
+        "description": "Check an absolute local path using the Desktop file service. Returns a boolean without reading file contents.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "filePath": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          "required": ["filePath"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "validate_cookies_file",
+        "description": "Check a local Netscape cookie file by absolute path. Returns only valid and an optional reason. Never send cookie contents.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "filePath": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          "required": ["filePath"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "open_download_file",
+        "description": "Open a completed media item in its default desktop application. Only use when the user requests a local launch.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "downloadId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+            }
+          },
+          "required": ["downloadId"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "preview_delete_download_file",
+        "description": "Inspect the exact local media file before irreversible deletion. Review filePath and bytes, including for local imports. Deletion also removes history, transcripts and prompt runs.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "downloadId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+            }
+          },
+          "required": ["downloadId"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "delete_download_file",
+        "description": "Permanently delete the previewed media file and its history, transcripts and prompt runs. Supply expectedPath and revision from preview_delete_download_file and confirm=true. To keep the file use remove_download_history_item.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "downloadId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+            },
+            "expectedPath": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "revision": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+            },
+            "confirm": {
+              "type": "boolean",
+              "enum": [true]
+            }
+          },
+          "required": ["downloadId", "expectedPath", "revision", "confirm"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "save_edited_image_copy",
+        "description": "Save an edited local PNG or JPEG beside a completed library image, using the editor’s non-overwriting numbered names. Supply the absolute path to the edited image and the desired format.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "downloadId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+            },
+            "editedPath": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "format": {
+              "type": "string",
+              "enum": ["png", "jpg"]
+            }
+          },
+          "required": ["downloadId", "editedPath", "format"],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "export_skill_document",
+        "description": "Save a configured skill by name as a new Markdown file. Supply an optional absolute directory or use the library Exports folder.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$"
+            },
+            "directory": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          "required": ["name"],
           "additionalProperties": false
         },
         "outputSchema": {

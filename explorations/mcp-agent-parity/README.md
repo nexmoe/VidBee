@@ -15,3 +15,4 @@ Benjamin asked by name for a goal that maps every window action to an MCP tool, 
 
 - 2026-12-16: Request captured and graduated directly into `goals/mcp-agent-parity`.
 - 2026-12-19 — Benjamin chose [polling with bounded event replay](decisions/2026-12-19-event-replay.md).
+- 2026-12-19 — Benjamin chose [read-only agent permissions preserved on reset](decisions/2026-12-19-management-permission.md).

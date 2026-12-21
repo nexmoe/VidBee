@@ -32,6 +32,7 @@ export interface SettingsOperations {
   readonly initialize: Effect.Effect<void, OriginalFailure>;
   readonly markWhatsNewSeen: Effect.Effect<void, OriginalFailure>;
   readonly reset: Effect.Effect<void, OriginalFailure>;
+  readonly resetPreservingAgentPermission: Effect.Effect<void, OriginalFailure>;
   readonly set: (key: string, value: unknown) => Effect.Effect<void, OriginalFailure>;
   readonly setAll: (entries: ReadonlyArray<readonly [string, unknown]>) => Effect.Effect<void, OriginalFailure>;
   readonly setTyped: (updates: SettingsPatch) => Effect.Effect<void, OriginalFailure>;
