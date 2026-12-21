@@ -1331,13 +1331,14 @@
       "title": "YouTube captions (TubeAlfred)",
       "description": "When yt-dlp gets no captions for a YouTube video, VidBee asks TubeAlfred for YouTube's own caption track before transcribing locally. Each transcript found uses one TubeAlfred credit; videos without captions cost nothing.",
       "valid": "Key works · {{credits}} credits left",
-      "missing": "No key saved. YouTube videos without captions go straight to local transcription.",
+      "missing": "No key saved. Auto-transcription of a YouTube video without captions uses local transcription; a transcript-only task for it ends without a transcript.",
       "invalid": "TubeAlfred rejected this key.",
       "unreachable": "TubeAlfred could not be reached. The saved key is kept.",
       "apiKey": "TubeAlfred API key",
       "keyKept": "A key is saved. Paste a new one to replace it.",
       "save": "Save",
-      "remove": "Remove"
+      "remove": "Remove",
+      "notSaved": "The key was not saved because secure storage is unavailable on this system."
     }
   },
   "subscriptions": {

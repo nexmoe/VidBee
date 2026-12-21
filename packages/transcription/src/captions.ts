@@ -267,13 +267,13 @@ export const parseCaptionCues = (text: string): CaptionCue[] => {
   for (const block of blocks) {
     const lines = Arr.filter(
       Arr.map(Str.split(/\r?\n/)(block), (line) => Str.trim(line)),
-      (line) => line.length > 0 && !/^WEBVTT\b/i.test(line) && !/^NOTE\b/i.test(line)
+      (line) => line.length > 0
     );
-    if (lines.length === 0) {
-      continue;
-    }
+    // WEBVTT headers and NOTE comments precede a cue's timing line. Cue text after it
+    // keeps every line, so a caption such as "Note that..." is not dropped.
+    const metadata = (line: string) => /^WEBVTT\b/i.test(line) || /^NOTE\b/i.test(line);
     const stampIndex = Option.getOrElse(
-      Arr.findFirstIndex(lines, (line) => VTT_ARROW.test(line)),
+      Arr.findFirstIndex(lines, (line) => !metadata(line) && VTT_ARROW.test(line)),
       () => -1
     );
     if (stampIndex < 0) {

@@ -1331,13 +1331,14 @@
       "title": "YouTube-Untertitel (TubeAlfred)",
       "description": "Wenn yt-dlp für ein YouTube-Video keine Untertitel erhält, fragt VidBee vor der lokalen Transkription TubeAlfred nach YouTubes eigener Untertitelspur. Jedes gefundene Transkript kostet ein TubeAlfred-Guthaben; Videos ohne Untertitel kosten nichts.",
       "valid": "Schlüssel funktioniert · {{credits}} Guthaben übrig",
-      "missing": "Kein Schlüssel gespeichert. YouTube-Videos ohne Untertitel werden direkt lokal transkribiert.",
+      "missing": "Kein Schlüssel gespeichert. Die automatische Transkription eines YouTube-Videos ohne Untertitel läuft lokal; eine reine Transkript-Aufgabe dafür endet ohne Transkript.",
       "invalid": "TubeAlfred hat diesen Schlüssel abgelehnt.",
       "unreachable": "TubeAlfred ist nicht erreichbar. Der gespeicherte Schlüssel bleibt erhalten.",
       "apiKey": "TubeAlfred-API-Schlüssel",
       "keyKept": "Ein Schlüssel ist gespeichert. Füge einen neuen ein, um ihn zu ersetzen.",
       "save": "Speichern",
-      "remove": "Entfernen"
+      "remove": "Entfernen",
+      "notSaved": "Der Schlüssel wurde nicht gespeichert, weil auf diesem System kein sicherer Speicher verfügbar ist."
     }
   },
   "subscriptions": {

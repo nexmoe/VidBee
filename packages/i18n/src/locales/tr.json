@@ -1331,13 +1331,14 @@
       "title": "YouTube altyazıları (TubeAlfred)",
       "description": "yt-dlp bir YouTube videosu için altyazı alamadığında VidBee, yerel transkripsiyondan önce YouTube'un kendi altyazı parçasını TubeAlfred'den ister. Bulunan her transkript bir TubeAlfred kredisi kullanır; altyazısı olmayan videolar ücretsizdir.",
       "valid": "Anahtar çalışıyor · {{credits}} kredi kaldı",
-      "missing": "Kayıtlı anahtar yok. Altyazısı olmayan YouTube videoları doğrudan yerelde yazıya dökülür.",
+      "missing": "Kayıtlı anahtar yok. Altyazısı olmayan bir YouTube videosunun otomatik transkripsiyonu yerelde yapılır; o video için yalnızca transkript görevi transkriptsiz biter.",
       "invalid": "TubeAlfred bu anahtarı reddetti.",
       "unreachable": "TubeAlfred'e ulaşılamadı. Kayıtlı anahtar korunuyor.",
       "apiKey": "TubeAlfred API anahtarı",
       "keyKept": "Bir anahtar kayıtlı. Değiştirmek için yenisini yapıştırın.",
       "save": "Kaydet",
-      "remove": "Kaldır"
+      "remove": "Kaldır",
+      "notSaved": "Bu sistemde güvenli depolama olmadığı için anahtar kaydedilmedi."
     }
   },
   "subscriptions": {

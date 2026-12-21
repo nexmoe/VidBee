@@ -1331,13 +1331,14 @@
       "title": "YouTube 字幕（TubeAlfred）",
       "description": "当 yt-dlp 无法获取 YouTube 视频的字幕时，VidBee 会在本地转写之前向 TubeAlfred 请求 YouTube 自带的字幕轨道。每找到一份字幕消耗 1 个 TubeAlfred 额度；没有字幕的视频不收费。",
       "valid": "密钥可用 · 剩余 {{credits}} 个额度",
-      "missing": "未保存密钥。没有字幕的 YouTube 视频将直接在本地转写。",
+      "missing": "未保存密钥。没有字幕的 YouTube 视频会在本地自动转写；针对它的仅字幕任务将在没有字幕的情况下结束。",
       "invalid": "TubeAlfred 拒绝了此密钥。",
       "unreachable": "无法连接 TubeAlfred。已保存的密钥会保留。",
       "apiKey": "TubeAlfred API 密钥",
       "keyKept": "已保存密钥。粘贴新密钥即可替换。",
       "save": "保存",
-      "remove": "移除"
+      "remove": "移除",
+      "notSaved": "此系统上没有可用的安全存储，因此未保存密钥。"
     }
   },
   "subscriptions": {

@@ -1331,13 +1331,14 @@
       "title": "Subtítulos de YouTube (TubeAlfred)",
       "description": "Cuando yt-dlp no obtiene subtítulos de un vídeo de YouTube, VidBee pide a TubeAlfred la pista de subtítulos de YouTube antes de transcribir en local. Cada transcripción encontrada usa un crédito de TubeAlfred; los vídeos sin subtítulos no cuestan nada.",
       "valid": "La clave funciona · quedan {{credits}} créditos",
-      "missing": "No hay ninguna clave guardada. Los vídeos de YouTube sin subtítulos se transcriben directamente en local.",
+      "missing": "No hay ninguna clave guardada. La transcripción automática de un vídeo de YouTube sin subtítulos se hace en local; una tarea solo de transcripción para él termina sin transcripción.",
       "invalid": "TubeAlfred rechazó esta clave.",
       "unreachable": "No se pudo conectar con TubeAlfred. La clave guardada se conserva.",
       "apiKey": "Clave de API de TubeAlfred",
       "keyKept": "Hay una clave guardada. Pega una nueva para reemplazarla.",
       "save": "Guardar",
-      "remove": "Quitar"
+      "remove": "Quitar",
+      "notSaved": "La clave no se guardó porque el almacenamiento seguro no está disponible en este sistema."
     }
   },
   "subscriptions": {

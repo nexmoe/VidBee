@@ -1331,13 +1331,14 @@
       "title": "Teks YouTube (TubeAlfred)",
       "description": "Jika yt-dlp tidak mendapat teks untuk video YouTube, VidBee meminta trek teks milik YouTube dari TubeAlfred sebelum mentranskripsi secara lokal. Setiap transkrip yang ditemukan memakai satu kredit TubeAlfred; video tanpa teks tidak dikenai biaya.",
       "valid": "Kunci berfungsi · sisa {{credits}} kredit",
-      "missing": "Belum ada kunci tersimpan. Video YouTube tanpa teks langsung ditranskripsi secara lokal.",
+      "missing": "Belum ada kunci tersimpan. Transkripsi otomatis video YouTube tanpa teks dilakukan secara lokal; tugas khusus transkrip untuk video itu selesai tanpa transkrip.",
       "invalid": "TubeAlfred menolak kunci ini.",
       "unreachable": "TubeAlfred tidak dapat dihubungi. Kunci yang tersimpan tetap disimpan.",
       "apiKey": "Kunci API TubeAlfred",
       "keyKept": "Kunci sudah tersimpan. Tempel kunci baru untuk menggantinya.",
       "save": "Simpan",
-      "remove": "Hapus"
+      "remove": "Hapus",
+      "notSaved": "Kunci tidak disimpan karena penyimpanan aman tidak tersedia di sistem ini."
     }
   },
   "subscriptions": {

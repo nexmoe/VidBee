@@ -1331,13 +1331,14 @@
       "title": "YouTube 字幕（TubeAlfred）",
       "description": "yt-dlp が YouTube 動画の字幕を取得できなかったとき、VidBee はローカルで文字起こしする前に TubeAlfred から YouTube 自身の字幕トラックを取得します。見つかった文字起こし 1 件につき TubeAlfred のクレジットを 1 消費し、字幕のない動画は無料です。",
       "valid": "キーは有効です · 残り {{credits}} クレジット",
-      "missing": "キーが保存されていません。字幕のない YouTube 動画はそのままローカルで文字起こしされます。",
+      "missing": "キーが保存されていません。字幕のない YouTube 動画の自動文字起こしはローカルで行われます。その動画の文字起こしのみのタスクは文字起こしなしで終了します。",
       "invalid": "TubeAlfred がこのキーを拒否しました。",
       "unreachable": "TubeAlfred に接続できません。保存済みのキーはそのまま残ります。",
       "apiKey": "TubeAlfred API キー",
       "keyKept": "キーは保存済みです。置き換えるには新しいキーを貼り付けてください。",
       "save": "保存",
-      "remove": "削除"
+      "remove": "削除",
+      "notSaved": "このシステムでは安全なストレージを利用できないため、キーは保存されませんでした。"
     }
   },
   "subscriptions": {

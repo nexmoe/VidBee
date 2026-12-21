@@ -1331,13 +1331,14 @@
       "title": "YouTube 자막(TubeAlfred)",
       "description": "yt-dlp가 YouTube 동영상의 자막을 가져오지 못하면 VidBee는 로컬 전사 전에 TubeAlfred에 YouTube 자체 자막 트랙을 요청합니다. 찾은 자막 하나마다 TubeAlfred 크레딧 1개를 사용하며, 자막이 없는 동영상은 무료입니다.",
       "valid": "키 사용 가능 · 크레딧 {{credits}}개 남음",
-      "missing": "저장된 키가 없습니다. 자막이 없는 YouTube 동영상은 바로 로컬에서 전사됩니다.",
+      "missing": "저장된 키가 없습니다. 자막이 없는 YouTube 동영상의 자동 전사는 로컬에서 실행되며, 해당 동영상의 자막 전용 작업은 자막 없이 끝납니다.",
       "invalid": "TubeAlfred가 이 키를 거부했습니다.",
       "unreachable": "TubeAlfred에 연결할 수 없습니다. 저장된 키는 유지됩니다.",
       "apiKey": "TubeAlfred API 키",
       "keyKept": "키가 저장되어 있습니다. 바꾸려면 새 키를 붙여 넣으세요.",
       "save": "저장",
-      "remove": "삭제"
+      "remove": "삭제",
+      "notSaved": "이 시스템에서는 보안 저장소를 사용할 수 없어 키를 저장하지 않았습니다."
     }
   },
   "subscriptions": {

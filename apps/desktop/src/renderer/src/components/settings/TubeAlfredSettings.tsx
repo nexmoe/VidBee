@@ -8,11 +8,13 @@ import {
   ItemGroup,
   ItemTitle
 } from '@renderer/components/ui/item'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ipcServices } from '../../lib/ipc'
 
-type KeyState = Awaited<ReturnType<typeof ipcServices.ai.checkTubeAlfredKey>>
+type KeyState =
+  | Awaited<ReturnType<typeof ipcServices.ai.checkTubeAlfredKey>>
+  | { status: 'notSaved'; balance?: undefined }
 
 /**
  * Save the TubeAlfred key that lets YouTube videos without yt-dlp captions
@@ -24,33 +26,42 @@ export function TubeAlfredSettings() {
   const [state, setState] = useState<KeyState | null>(null)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  // Each check or save takes a new number; only the latest one may set the status.
+  const latest = useRef(0)
 
   useEffect(() => {
-    let active = true
+    const request = ++latest.current
     void ipcServices.ai
       .checkTubeAlfredKey()
       .then((next) => {
-        if (active) {
+        if (latest.current === request) {
           setState(next)
         }
       })
       .catch(() => {
-        if (active) {
+        if (latest.current === request) {
           setState({ status: 'unreachable' })
         }
       })
     return () => {
-      active = false
+      latest.current++
     }
   }, [])
 
   const save = useCallback(async (value: string) => {
+    const request = ++latest.current
     setBusy(true)
     try {
-      setState(await ipcServices.ai.setTubeAlfredKey(value))
-      setDraft('')
+      const next = await ipcServices.ai.setTubeAlfredKey(value)
+      if (latest.current === request) {
+        setState(next)
+        setDraft('')
+      }
     } catch {
-      setState({ status: 'unreachable' })
+      // Saving throws only when the key could not be stored securely.
+      if (latest.current === request) {
+        setState({ status: 'notSaved' })
+      }
     } finally {
       setBusy(false)
     }
@@ -63,7 +74,7 @@ export function TubeAlfredSettings() {
       : state.status === 'valid'
         ? t('settings.tubeAlfred.valid', { credits: number.format(state.balance ?? 0) })
         : t(`settings.tubeAlfred.${state.status}`)
-  const saved = state !== null && state.status !== 'missing'
+  const saved = state !== null && state.status !== 'missing' && state.status !== 'notSaved'
 
   return (
     <ItemGroup>

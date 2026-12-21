@@ -40,6 +40,10 @@ export const hasTubeAlfredKey = (): boolean => tubeAlfredStore().get('apiKeySeal
 
 /** Seal and save a key with OS encryption when available; an empty value removes it. */
 export const saveTubeAlfredKey = (value: string): void => {
+  // Unlike AI provider keys, a TubeAlfred key is never kept as plain text.
+  if (value.length > 0 && !safeStorage.isEncryptionAvailable()) {
+    throw new Error('Secure storage is unavailable, so the TubeAlfred key was not saved.')
+  }
   tubeAlfredStore().set('apiKeySealed', sealAiSecret(value, safeStorage))
 }
 

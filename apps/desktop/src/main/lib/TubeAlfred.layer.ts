@@ -8,11 +8,13 @@ import * as Option from "effect/Option";
 import { TubeAlfredFailure } from "./TubeAlfred.errors.js";
 import { TubeAlfredTranscriptResponse, TubeAlfredUsageResponse } from "./TubeAlfred.model.js";
 import { TubeAlfred, TubeAlfredKey } from "./TubeAlfred.service.js";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import type * as Redacted from "effect/Redacted";
 import type { TubeAlfredFailureReason, TubeAlfredKeyCheck } from "./TubeAlfred.model.js";
 
 const API = "https://api.tubealfred.com/v1";
 const TIMEOUT = "30 seconds";
+const DISCARD_TIMEOUT = "5 seconds";
 
 /** Map a documented error status to a failure reason. */
 const reasonFor = (status: number): TubeAlfredFailureReason => {
@@ -63,6 +65,9 @@ export const TubeAlfredLive = Layer.effect(
           Effect.provideService(HttpClient.TracerPropagationEnabled, false),
           Effect.mapError((error) => failure("network", error.message))
         );
+    // Status-only answers still release their body, within a short limit of their own.
+    const discard = (response: HttpClientResponse.HttpClientResponse) =>
+      response.text.pipe(Effect.timeout(DISCARD_TIMEOUT), Effect.ignore);
     // The limit covers the response body too: fetch resolves once headers arrive.
     const bounded = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
@@ -81,6 +86,7 @@ export const TubeAlfredLive = Layer.effect(
           ...(Option.isSome(language) ? { language: language.value } : {}),
         });
         // A missing caption track is a 404, which TubeAlfred does not charge.
+        if (response.status !== 200) yield* discard(response);
         if (response.status === 404) return Option.none();
         if (response.status !== 200) {
           return yield* failure(reasonFor(response.status), `TubeAlfred answered ${response.status}`, response.status);
@@ -95,9 +101,11 @@ export const TubeAlfredLive = Layer.effect(
         return yield* send(key.value, "/billing/usage", {}).pipe(
           Effect.flatMap((response) => {
             if (response.status === 401 || response.status === 403) {
-              return Effect.succeed<TubeAlfredKeyCheck>({ status: "invalid" });
+              return discard(response).pipe(Effect.as<TubeAlfredKeyCheck>({ status: "invalid" }));
             }
-            if (response.status !== 200) return Effect.succeed<TubeAlfredKeyCheck>({ status: "unreachable" });
+            if (response.status !== 200) {
+              return discard(response).pipe(Effect.as<TubeAlfredKeyCheck>({ status: "unreachable" }));
+            }
             return HttpIncomingMessage.schemaBodyJson(TubeAlfredUsageResponse)(response).pipe(
               Effect.map((body): TubeAlfredKeyCheck => ({ status: "valid", balance: body.data.balance }))
             );

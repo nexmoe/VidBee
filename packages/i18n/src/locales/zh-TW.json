@@ -1331,13 +1331,14 @@
       "title": "YouTube 字幕（TubeAlfred）",
       "description": "當 yt-dlp 無法取得 YouTube 影片的字幕時，VidBee 會在本機轉寫之前向 TubeAlfred 請求 YouTube 自帶的字幕軌。每找到一份字幕會使用 1 個 TubeAlfred 點數；沒有字幕的影片不收費。",
       "valid": "金鑰可用 · 剩餘 {{credits}} 點",
-      "missing": "尚未儲存金鑰。沒有字幕的 YouTube 影片會直接在本機轉寫。",
+      "missing": "尚未儲存金鑰。沒有字幕的 YouTube 影片會在本機自動轉寫；針對它的僅字幕工作會在沒有字幕的情況下結束。",
       "invalid": "TubeAlfred 拒絕了此金鑰。",
       "unreachable": "無法連線至 TubeAlfred。已儲存的金鑰會保留。",
       "apiKey": "TubeAlfred API 金鑰",
       "keyKept": "已儲存金鑰。貼上新金鑰即可取代。",
       "save": "儲存",
-      "remove": "移除"
+      "remove": "移除",
+      "notSaved": "此系統上沒有可用的安全儲存空間，因此未儲存金鑰。"
     }
   },
   "subscriptions": {

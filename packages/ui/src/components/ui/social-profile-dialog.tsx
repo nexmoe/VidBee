@@ -179,12 +179,20 @@ export function SocialProfileDialog({
     ) => Promise<{ count: number }>,
     message: (count: number) => string
   ) => {
+    const submitted = [...selected]
     setBusy(true)
     setError('')
     try {
-      const result = await queue(url, category, [...selected], directory.trim() || undefined)
+      const result = await queue(url, category, submitted, directory.trim() || undefined)
       setNotice(message(result.count))
-      setSelected(new Set())
+      // Keep anything selected while the request was pending.
+      setSelected((current) => {
+        const next = new Set(current)
+        for (const id of submitted) {
+          next.delete(id)
+        }
+        return next
+      })
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t('notifications.downloadFailed'))
     } finally {
