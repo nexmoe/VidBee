@@ -111,6 +111,7 @@ class TestLinkedInWeb(unittest.TestCase):
         self.assertIn('/PHOTOASSET/profile-displayphoto-scale_400_400/', found[0][0])
         self.assertEqual(found[0][1]['user'], 'fixture-person')
         self.assertEqual(found[0][1]['user_title'], 'Fixture Person')
+        self.assertEqual(found[0][1]['avatar'], found[0][0])
         self.assertEqual(found[0][1]['vidbee_item_url'],
                          'https://www.linkedin.com/in/fixture-person/overlay/photo/')
         self.assertEqual(found[1][1]['vidbee_item_url'],
@@ -131,6 +132,7 @@ class TestLinkedInWeb(unittest.TestCase):
         first = found[0][1]
         self.assertEqual((first['images'], first['videos'], first['title']), (2, 0, 'Fixture caption'))
         self.assertEqual(first['upload_ms'], activity_ms(OWN_POST))
+        self.assertIn('/PHOTOASSET/profile-displayphoto-scale_400_400/', first['avatar'])
         self.assertEqual((found[1][1]['images'], found[1][1]['videos']), (0, 1))
         self.assertIs(first['_extractor'], VidBeeLinkedInPostExtractor)
 

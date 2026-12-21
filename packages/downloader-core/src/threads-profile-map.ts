@@ -12,6 +12,7 @@ import {
   GALLERY_DL_MAP_ARGS,
   galleryDlFailureMessage,
   galleryDlUrlMetadata,
+  profilePictureReader,
   runGalleryDlJson,
 } from "./gallery-dl-json-run.js";
 import { buildGalleryDlRuntimeArgs } from "./gallery-runtime-args.js";
@@ -44,7 +45,9 @@ const mapThreadsProfileUnchecked = Effect.fn("threads-profile-map.mapThreadsProf
 ) {
   const posts = MutableHashMap.empty<string, SocialMappedItem>();
   let failure: string | null = null;
+  const readPicture = profilePictureReader({ report: runtime.profilePicture });
   const onLine = Effect.fn("threads-profile-map.onLine")(function* (line: string) {
+    readPicture(line);
     failure = galleryDlFailureMessage(line) ?? failure;
     const metadata = galleryDlUrlMetadata(line);
     if (!(metadata !== null)) {

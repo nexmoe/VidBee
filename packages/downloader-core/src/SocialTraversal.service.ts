@@ -10,6 +10,7 @@ export interface SocialTraversalRequest {
   readonly knownIds: readonly string[] | undefined;
   readonly owner: string;
   readonly platform: MappedProfilePlatform;
+  readonly profileUrl: string;
   readonly settings: DownloadRuntimeSettings | undefined;
   readonly signal: AbortSignal;
   readonly url: string;

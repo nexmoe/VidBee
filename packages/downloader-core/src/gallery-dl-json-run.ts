@@ -24,6 +24,8 @@ export interface GalleryDlProfileMapRuntime {
         ) => Effect.Effect<Effect.Effect<void> | undefined, HostFailure>;
       }
     | undefined;
+  /** Receives the signed profile picture URL at most once per map. */
+  readonly profilePicture?: ((pictureUrl: string) => void) | undefined;
   readonly resolveGalleryDlArgs?: ((settings?: DownloadRuntimeSettings, url?: string) => readonly string[]) | undefined;
   readonly resolveGalleryDlPath: () => string;
   readonly resolveYtDlpPath: () => string;
@@ -197,6 +199,32 @@ export const galleryDlQueueEntry = (line: string): { url: string; metadata: Reco
   const url: unknown = message.success[1];
   const metadata = Option.getOrNull(S.decodeUnknownOption(S.Record(S.String, S.Unknown))(message.success[2]));
   return typeof url === "string" && metadata !== null ? { url, metadata } : null;
+};
+
+const messageMetadata = S.Unknown.pipe(S.Array, S.fromJsonString);
+/**
+ * Reports the first profile picture in a map's output. `read` picks it from a
+ * message's metadata; VidBee's own extractors name it `avatar`.
+ */
+export const profilePictureReader = ({
+  report,
+  read = (metadata) => metadata.avatar,
+}: {
+  readonly report: ((pictureUrl: string) => void) | undefined;
+  readonly read?: (metadata: { readonly [key: string]: unknown }) => unknown;
+}): ((line: string) => void) => {
+  let reported = report === undefined;
+  return (line) => {
+    if (reported) return;
+    const metadata = Option.flatMap(S.decodeOption(messageMetadata)(line), (message) =>
+      S.decodeUnknownOption(S.Record(S.String, S.Unknown))(message.at(-1))
+    );
+    if (Option.isNone(metadata)) return;
+    const picture = read(metadata.value);
+    if (typeof picture !== "string" || !Str.startsWith("https://")(picture)) return;
+    reported = true;
+    report?.(picture);
+  };
 };
 
 const ExtractorFailure = S.Struct({ error: S.optionalKey(S.String), message: S.optionalKey(S.String) });

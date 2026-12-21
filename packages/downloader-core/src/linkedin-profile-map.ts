@@ -4,6 +4,7 @@ import {
   GALLERY_DL_MAP_ARGS,
   galleryDlQueueEntry,
   galleryDlUrlMetadata,
+  profilePictureReader,
   runGalleryDlJson,
 } from "./gallery-dl-json-run.js";
 import { buildGalleryDlRuntimeArgs } from "./gallery-runtime-args.js";
@@ -82,7 +83,9 @@ const mapLinkedInProfileUnchecked = Effect.fn("linkedin-profile-map.mapLinkedInP
   onItem: (item: SocialMappedItem) => Effect.Effect<void>
 ) {
   const url = LinkedInFunctions.linkedInCategoryUrl(owner, category);
+  const readPicture = profilePictureReader({ report: runtime.profilePicture });
   const onLine = Effect.fn("linkedin-profile-map.onLine")(function* (line: string) {
+    readPicture(line);
     const item = mappedItem(owner, category, line);
     if (item !== null) {
       yield* onItem(item);

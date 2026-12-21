@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import { pipe } from "effect/Function";
 import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -33,6 +34,8 @@ const record = S.Record(S.String, S.Unknown);
 export interface YouTubeChannelMapOptions {
   /** Video ids already saved for this tab; set only for a refresh of a complete map. */
   readonly knownIds?: readonly string[] | undefined;
+  /** Receives the signed profile picture URL at most once per map. */
+  readonly profilePicture?: ((pictureUrl: string) => void) | undefined;
 }
 
 export interface YouTubeChannelMapResult {
@@ -51,6 +54,8 @@ const listingArgs = Effect.fn("YouTube.listingArgs")(function* (
     "--flat-playlist",
     "--lazy-playlist",
     "--dump-json",
+    "--print",
+    "playlist:%(.{thumbnails})j",
     "--no-progress",
     "--encoding",
     "utf-8",
@@ -66,6 +71,18 @@ const listingArgs = Effect.fn("YouTube.listingArgs")(function* (
   args.push(url);
   return args;
 });
+
+const ChannelRecord = S.Struct({
+  thumbnails: S.Array(S.Struct({ id: S.optional(S.String), url: S.String })),
+});
+/** The channel record follows the last entry. Ask for a 400-pixel picture in place of the original upload. */
+const channelPicture = (entry: unknown): string | undefined =>
+  pipe(
+    S.decodeUnknownOption(ChannelRecord)(entry),
+    Option.flatMap(({ thumbnails }) => A.findFirst(thumbnails, ({ id }) => id === "avatar_uncropped")),
+    Option.map(({ url }) => Str.replace(/=s0$/, "=s400")(url)),
+    Option.getOrUndefined
+  );
 
 /** One flat listing entry as a mapped video, or null for anything that is not a published upload. */
 const mappedVideo = (owner: string, entry: { readonly [key: string]: unknown }): SocialMappedItem | null => {
@@ -231,7 +248,11 @@ export const mapYouTubeChannel = Effect.fn("YouTube.map")(function* (
         const entry = S.decodeUnknownOption(record)(parsed.success);
         if (Option.isNone(entry)) continue;
         const item = mappedVideo(owner, entry.value);
-        if (item === null) continue;
+        if (item === null) {
+          const picture = channelPicture(entry.value);
+          if (picture !== undefined) options.profilePicture?.(picture);
+          continue;
+        }
         yield* onItem(item);
         if (HashSet.size(known) === 0) continue;
         knownRun = HashSet.has(known, item.id) ? knownRun + 1 : 0;

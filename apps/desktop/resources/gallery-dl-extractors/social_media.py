@@ -276,6 +276,7 @@ class VidBeeSocialExtractor(Extractor):
         self.known_counted = set()
         self.asset_done = False
         self.root_author = None
+        self.picture_reported = False
         self.request_sequence = 0
         self.handler = ErrorCapture(self)
         config.set(("extractor", self.category), "postprocessors", [{
@@ -313,6 +314,23 @@ class VidBeeSocialExtractor(Extractor):
     def asset(self, path, kind):
         """Report one verified file so the host can open this post's own media."""
         print(PREFIX + json.dumps({"type": "asset", "path": path, "kind": kind}), flush=True)
+
+    def picture(self, child, data):
+        """Report the mapped profile's own picture once; other authors' pictures are ignored."""
+        if self.picture_reported or not self.inspect_mode or not self.config("map-items", False):
+            return
+        if child.category == "twitter":
+            person, name, keys = data.get("user"), "name", ("profile_image",)
+        elif child.category == "tiktok":
+            person, name, keys = data.get("author"), "uniqueId", ("avatarLarger", "avatarMedium")
+        else:
+            return
+        if not isinstance(person, dict):
+            return
+        url = next((person[key] for key in keys if person.get(key)), None)
+        if url and str(person.get(name)).lower() == str(self.source.get("owner")).lower():
+            self.picture_reported = True
+            print(PREFIX + json.dumps({"type": "profile", "picture": url}), flush=True)
 
     def record(self, data, filename):
         filename = os.path.realpath(filename)
@@ -422,6 +440,7 @@ class VidBeeSocialExtractor(Extractor):
                 data = dict(original)
                 if message == Message.Directory:
                     current = data
+                    self.picture(child, data)
                     expanded = (child.category == "twitter" and self.options.get("expandThreads")
                                 and depth == 0 and child.subcategory != "tweet")
                     if expanded:

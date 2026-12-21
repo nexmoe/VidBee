@@ -53,6 +53,15 @@ class TestThreadsWeb(unittest.TestCase):
         self.assertEqual(len(list(ie._posts())), 2)
         self.assertEqual(ie._query.call_args.args[1], {'userID': '42', 'first': 12, 'after': 'next'})
 
+    def test_profile_map_carries_the_owner_picture(self):
+        post = media()
+        post['user']['profile_pic_url'] = 'https://cdn.invalid/me.jpg'
+        ie = Harness([page([post, media('1234567891')])])
+        ie.subcategory = 'profile'
+        ie.config = Mock(return_value=None)
+        avatars = [message[2]['avatar'] for message in ie.items() if message[0] == 2]
+        self.assertEqual(avatars, ['https://cdn.invalid/me.jpg', ''])
+
     def test_profile_excludes_reposts_replies_and_thread_children(self):
         other = media(); other['user']['pk'] = '13'
         reply = media(); reply['text_post_app_info'] = {'reply_to_author': {'pk': '42'}}
