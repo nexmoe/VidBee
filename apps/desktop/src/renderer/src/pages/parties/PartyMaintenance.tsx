@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Detail, FailureCode, Request, Status, Tile } from '../../../../shared/Parties.model'
 import { PartyFailure } from '../../../../shared/Parties.model'
@@ -337,6 +337,8 @@ export function PartyMaintenance({
   const [error, setError] = useState<FailureCode>()
   const [restore, setRestore] = useState(false)
   const [ignore, setIgnore] = useState<{ id: string; revision: number }>()
+  const restoreTrigger = useRef<HTMLButtonElement>(null)
+  const ignoreTrigger = useRef<HTMLButtonElement>(null)
   const [notice, setNotice] = useState('')
   const rows = usePartyPages('ignores', revision, async (cursor) =>
     (await partyClient())['Parties.ListIgnores']({ ...(cursor ? { cursor } : {}), limit: 24 })
@@ -412,7 +414,8 @@ export function PartyMaintenance({
           <Button
             aria-expanded={restore}
             disabled={busy || status?.backup === false || status?.cleanup === true}
-            onClick={() => setRestore(true)}
+            onClick={() => setRestore(!restore)}
+            ref={restoreTrigger}
             size="sm"
             variant="outline"
           >
@@ -435,7 +438,15 @@ export function PartyMaintenance({
               </section>
             </div>
             <div className="party-actions">
-              <Button disabled={busy} onClick={() => setRestore(false)} size="sm" variant="outline">
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setRestore(false)
+                  restoreTrigger.current?.focus()
+                }}
+                size="sm"
+                variant="outline"
+              >
                 {t('parties.cancel')}
               </Button>
               <Button
@@ -462,8 +473,11 @@ export function PartyMaintenance({
               <Button
                 aria-expanded={ignore?.id === row.id}
                 disabled={busy || rows.loading}
-                onClick={() => {
-                  if (rows.data) {
+                onClick={(event) => {
+                  if (ignore?.id === row.id) {
+                    setIgnore(undefined)
+                  } else if (rows.data) {
+                    ignoreTrigger.current = event.currentTarget
                     setIgnore({ id: row.id, revision: rows.data.revision })
                   }
                 }}
@@ -487,7 +501,10 @@ export function PartyMaintenance({
                   <div className="party-actions">
                     <Button
                       disabled={busy}
-                      onClick={() => setIgnore(undefined)}
+                      onClick={() => {
+                        setIgnore(undefined)
+                        ignoreTrigger.current?.focus()
+                      }}
                       size="sm"
                       variant="outline"
                     >

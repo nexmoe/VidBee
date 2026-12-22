@@ -670,6 +670,27 @@ it.effect(
     })
 )
 
+it.effect('T9 undo previews the transfer even after a later unrelated profile link', () =>
+  Effect.gen(function* () {
+    const { app, band, rei, igId } = yield* fixture()
+    const later = 'https://www.instagram.com/northline_archive/'
+    yield* change(app, { partyId: rei, action: 'transfer', accountId: igId })
+    const { undoId } = yield* app.directory.get(rei)
+    expect(undoId).toBeTypeOf('string')
+    yield* change(app, { partyId: rei, action: 'link', urls: [later] })
+    expect((yield* app.directory.get(rei)).undoId).toBe(undoId)
+    const preview = yield* app.directory.preview(1, { partyId: rei, action: 'undo', undoId })
+    expect(preview.rows).toMatchObject([
+      { account: instagram.account, accountId: igId, owner: { id: rei } }
+    ])
+    yield* app.directory.apply(1, preview.token)
+    expect(yield* app.directory.resolve([instagram.url, later])).toMatchObject([
+      { accountId: igId, owner: { id: band } },
+      { account: 'northline_archive', owner: { id: rei } }
+    ])
+  })
+)
+
 it.effect('T9 joining a renamed account retains its original locator and can be undone', () =>
   Effect.gen(function* () {
     const { app, answer, band, rei, igId, ids, paths, observations, stamp } = yield* fixture()

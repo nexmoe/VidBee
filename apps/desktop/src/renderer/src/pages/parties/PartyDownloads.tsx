@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import { Download } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   DownloadBatch,
@@ -34,9 +34,16 @@ type Group = (typeof groups)[number]
 type Control = Request<'ControlDownloads'>
 type Labels = Readonly<Record<Group, Readonly<Record<string, string>>>>
 
-function labelsFor(sources: HealthReport['sources'], t: TFunction): Labels {
+function labelsFor(
+  sources: HealthReport['sources'],
+  t: TFunction,
+  { partyId, name }: Props
+): Labels {
   return {
-    partyIds: Object.fromEntries(sources.map((s) => [s.partyId, s.party])),
+    partyIds: {
+      ...Object.fromEntries(sources.map((s) => [s.partyId, s.party])),
+      ...(partyId && name ? { [partyId]: name } : {})
+    },
     accountIds: Object.fromEntries(
       sources.map((s) => [s.accountId, [s.party, partySite(s.site), s.account].join(' · ')])
     ),
@@ -80,7 +87,7 @@ export function PartyDownloads(props: Props) {
   )
 }
 
-function Planner({ partyId }: Props) {
+function Planner({ partyId, name }: Props) {
   const { t } = useTranslation()
   const [scope, setScope] = useState<DownloadScope>({
     partyIds: partyId ? [partyId] : [],
@@ -97,7 +104,10 @@ function Planner({ partyId }: Props) {
   const health = usePartyQuery(partyId ?? '', 0, async () =>
     (await partyClient())['Parties.Health']({ ...filter, offset: 0, limit: 1 })
   )
-  const labels = useMemo(() => labelsFor(health.data?.sources ?? [], t), [health.data, t])
+  const labels = useMemo(
+    () => labelsFor(health.data?.sources ?? [], t, { partyId, name }),
+    [health.data, t, partyId, name]
+  )
   const batches = usePartyQuery(partyId ?? '', 0, async () =>
     (await partyClient())['Parties.DownloadBatches'](filter)
   )
@@ -260,7 +270,14 @@ function Planner({ partyId }: Props) {
       <PartyError code={batches.error} retry={retry} />
       {data?.length === 0 && <p className="party-muted">{t('partyDownloads.idle')}</p>}
       {data?.map((batch) => (
-        <Batch batch={batch} busy={busy} control={run} key={batch.id} labels={labels} />
+        <Batch
+          batch={batch}
+          busy={busy}
+          control={run}
+          key={batch.id}
+          labels={labels}
+          partyId={partyId}
+        />
       ))}
     </div>
   )
@@ -274,20 +291,28 @@ function ScopeLabels({
   readonly scope: DownloadScope
 }) {
   const { t } = useTranslation()
-  if (groups.every((group) => scope[group].length === 0)) {
-    return <small>{t('partyHealth.global')}</small>
-  }
   return (
     <>
-      {groups.map(
-        (group) =>
-          scope[group].length > 0 && (
-            <small key={group}>
-              {t(`partyDownloads.${group}`)} ·{' '}
-              {scope[group].map((key) => labels[group][key] ?? key).join(', ')}
-            </small>
-          )
+      {scope.partyIds.length === 0 && scope.accountIds.length === 0 && (
+        <small>{t('partyHealth.global')}</small>
       )}
+      {groups.map((group) => {
+        const keys = scope[group]
+        if (!keys.length) {
+          return null
+        }
+        const names = keys.map((key) =>
+          group === 'listings'
+            ? partyListing(t, key)
+            : Object.hasOwn(labels[group], key) && labels[group][key]
+        )
+        return (
+          <small key={group}>
+            {t(`partyDownloads.${group}`)} ·{' '}
+            <bdi>{names.every(Boolean) ? names.join(', ') : keys.length}</bdi>
+          </small>
+        )
+      })}
     </>
   )
 }
@@ -376,14 +401,19 @@ function Review({
 
 interface BatchProps {
   readonly batch: DownloadBatch
+  readonly partyId?: string
   readonly labels: Labels
   readonly busy: boolean
   readonly control: (request: Control) => void
 }
 
-function Batch({ batch, labels, busy, control }: BatchProps) {
+function Batch({ batch, labels, busy, control, partyId }: BatchProps) {
   const { t } = useTranslation()
+  const scopeId = useId()
   const { id, phase, scope, reason } = batch
+  const shared = partyId && (scope.partyIds.length !== 1 || scope.partyIds[0] !== partyId)
+  const mayPauseOrResume = phase === 'running' || phase === 'paused'
+  const mayRetry = phase !== 'cancelled' && batch.failed > 0
   const done = batch.completed + batch.failed + batch.skipped
   const title = [
     new Date(batch.createdAt).toLocaleString(),
@@ -393,6 +423,7 @@ function Batch({ batch, labels, busy, control }: BatchProps) {
   function action(value: Control['action']) {
     return (
       <Button
+        aria-describedby={shared ? scopeId : undefined}
         data-testid={`downloads-${value}`}
         disabled={busy}
         onClick={() => control({ id, action: value })}
@@ -430,12 +461,17 @@ function Batch({ batch, labels, busy, control }: BatchProps) {
         ))}
       </dl>
       {reason && <p className="party-notice">{t(`partyDownloads.reason_${reason}`)}</p>}
+      {shared && (mayPauseOrResume || mayRetry) && (
+        <p className="party-notice" id={scopeId}>
+          {t('partyDownloads.sharedBatch')}
+        </p>
+      )}
       <div className="party-batch-queue">
         <section>
           <h5>
             {t('partyDownloads.pending')} · {batch.pending}
           </h5>
-          {(phase === 'running' || phase === 'paused') && (
+          {mayPauseOrResume && (
             <>
               <p className="party-muted">{t('partyDownloads.queue')}</p>
               <div className="party-row">
@@ -449,14 +485,12 @@ function Batch({ batch, labels, busy, control }: BatchProps) {
           <h5>
             {t('partyDownloads.active')} · {batch.active}
           </h5>
-          {(phase === 'running' || phase === 'paused' || batch.active > 0) && (
+          {(mayPauseOrResume || batch.active > 0) && (
             <p className="party-muted">{t('partyDownloads.continue')}</p>
           )}
         </section>
       </div>
-      {phase !== 'cancelled' && batch.failed > 0 && (
-        <div className="party-actions">{action('retry')}</div>
-      )}
+      {mayRetry && <div className="party-actions">{action('retry')}</div>}
     </article>
   )
 }

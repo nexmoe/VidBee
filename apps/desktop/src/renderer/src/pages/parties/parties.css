@@ -362,7 +362,12 @@ div:has(> .party-page) {
   color: var(--party-ink);
 }
 :dir(rtl)
-  :is(.party-breadcrumb, .party-viewer-controls, .party-entry)
+  :is(
+    .party-breadcrumb,
+    .party-viewer-controls,
+    .party-entry,
+    .party-health-panel
+  )
   svg:is(.lucide-chevron-left, .lucide-chevron-right) {
   transform: scaleX(-1);
 }
@@ -593,12 +598,15 @@ div:has(> .party-page) {
   padding-inline: 0.125rem;
 }
 .party-tile-label strong,
-.party-tile-origin {
+.party-tile-origin bdi {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .party-tile-origin {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
   color: var(--party-dim);
 }
 .party-tile-label .party-tile-status {
@@ -632,8 +640,13 @@ div:has(> .party-page) {
 .party-move-bar .party-grow {
   flex-basis: 14rem;
 }
+.party-view-content > .party-notice[tabindex] {
+  scroll-margin-block: 1rem;
+}
 .party-view-content:has(.party-move-bar)
-  :is(button, input, select, textarea, summary, a):not(.party-move-bar *) {
+  :is(button, input, select, textarea, summary, a, .party-notice[tabindex]):not(
+    .party-move-bar *
+  ) {
   scroll-margin-block-end: var(--party-move-clearance, 9rem);
 }
 .party-selected {
@@ -759,6 +772,7 @@ div:has(> .party-page) {
   text-align: start;
 }
 .party-target-picker {
+  min-inline-size: 0;
   margin-block: 0.75rem;
 }
 .party-target-results {
@@ -1028,6 +1042,7 @@ div:has(> .party-page) {
 .party-accounts-dialog .party-account-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  justify-items: start;
   gap: 0.5rem;
 }
 .party-accounts-dialog .party-account-impact {

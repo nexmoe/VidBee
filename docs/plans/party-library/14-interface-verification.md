@@ -13,13 +13,13 @@ It leaves storage, service contracts, file operations and the installed applicat
 | Task | Where to go |
 | --- | --- |
 | Find or add a party | Search by name or account in **Parties**. **Create party** keeps a profile link you arrived with. |
-| Check ownership | Open **Accounts**. Choose **Link profiles** to add an account or **Review sources** to decide which files belong to it. Check the named owners before a transfer. |
+| Check ownership | Open **Accounts**. Choose **Link profiles** to add an account or **Review sources** to decide which files belong to it. Check the named owners before a transfer. **Preview undo** shows the change it can reverse. A later profile link can leave an earlier transfer available to undo. |
 | Find a local file | Open **Library**. Search captions, comments, mentions and hashtags. Use **Filters** on a narrow screen. **Clear filters** restores the full library. |
-| Move files | Use the corner checkboxes, then **Move**. **Clear selection** returns to the last checkbox. **Change account folder** names the entire account it affects, including future downloads. |
+| Move files | Use the corner checkboxes, then **Move**. **Clear selection** returns to the last checkbox. **Move account files…** moves all available files for the named account, including those outside the filters. Images get new names. Future downloads use the chosen folder. |
 | Find gaps in saved posts | Open **Posts**. **Hide fully saved posts** keeps uncertain results in view. **Check files** distinguishes confirmed missing files from unavailable files and unknown totals. |
-| Review who appears | Open **Appearances** or **Review who appears** from the viewer. Check the name in the question. **Change subject** changes whose answer is edited. The queue and its counts still refer to the party you opened. |
+| Review who appears | Open **Appearances** or **Review who appears** from the viewer. **Change subject** changes whose answer is edited. The queue, references, cover and visibility still belong to the party you opened. The viewer names the owner beside those actions when you review someone else. |
 | Inspect or collect social information | Choose **Social records** from **Library**. Collection requires a separate action. The export disclosure explains that a copy includes the entire library. |
-| Review or recover downloads | Open **Download posts** or **Check files**. Read the preview before committing. Pausing or cancelling a batch leaves jobs already in Downloads alone. |
+| Review or recover downloads | Open **Download posts** or **Check files**. A batch can span several parties. Pause, resume, cancel and retry apply to the whole batch. Pausing or cancelling leaves jobs already in Downloads alone. |
 | Choose pictures | A linked account can supply the default picture. Use the camera on the picture to choose or remove it. In the viewer, cover and reference choices are separate. **Training images** is available for people. |
 | Hide, forget or recover | **Hide for this party** can be reversed from **Hidden files**. **Forget from library** affects all parties and preserves files on disk. **Find again…** permits rediscovery. It cannot restore lost answers. |
 
@@ -65,11 +65,43 @@ returns to **Create party**. With the same check on picture, account, social,
 file check, download, training, unavailable, hidden, forget and maintenance
 dialogs, focus returned to the opener in 22 of 22 cases at 390 and 1440 px.
 
+### Checks added after independent review
+
+The first three reviewers identified 11 required fixes. The following checks
+cover those changes and additional issues found while testing them.
+
+- **Keyboard navigation.** Before the fixes, 15 of 42 checks failed when
+  the window narrowed with a tool, filter or dialog in use, or when the
+  user pressed Escape in the subject results. All 42 passed after the fixes
+  in English, Arabic and German, including a forced-colors pass. A second
+  sequence of 36 checks passed too. The packaged Turkish journey crosses both
+  disclosure breakpoints with keyboard focus on a filter or inside **Check files**.
+- **Viewing and reviewing.** Deferred page responses exercise both ordinary
+  Next and returning to the previous file before the next page arrives.
+  The viewer keeps the latest choice and its focus. A simulated update from
+  another window replaces a guest's saved answer. The visible verdict, pressed
+  buttons and version sent on the next edit agree. Saving a reference for
+  the owner leaves the guest's answer visible.
+- **File and account changes.** The tests verify that moving account files
+  applies to the whole account, independent of active filters. Moving a
+  selection uses only the checked file versions. A 48-file fixture exercises
+  cancellation, success, incomplete moves and failure from the last two tiles. The result
+  receives focus and remains clear of the sticky controls. These checks use
+  simulated move results. They do not move personal files. A separate temporary
+  database verifies that undoing a transfer preserves a later, unrelated link.
+- **Shared downloads and language.** The download controls describe a batch
+  that can include other parties. Post-type filters alone still show **All
+  parties**. Unavailable names fall back to counts. In Arabic, an account title
+  keeps its separator between the title and name, the post author aligns with
+  the title and the paging arrows follow reading order. The move, batch and
+  direction checks passed in all 64 combinations of eight cases, two widths
+  and four languages.
+
 ## Language and accessibility checks
 
 - Comparing the eight related translation groups across all 14 languages
-  found 585 strings per language. All 8,190 entries had content, with all
-  1,428 substitution fields matching the English keys. This checks structure.
+  found 586 strings per language. All 8,204 entries had content, with all
+  1,442 substitution fields matching the English keys. This checks structure.
   It cannot measure how natural a translation sounds to a native speaker.
 - The narrow dark and wide light checks used Tab and Shift+Tab in 24 dialog
   states in both English and Arabic. Focus began inside the dialog in all 96
@@ -138,7 +170,11 @@ components read the library and service responses. No sample data ships with the
   renderer on a private display and session bus. The 62 baseline and 26 redesigned
   captures include repeated states, opening and dismissing dialogs, moving through
   files, selecting and clearing, switching the subject, filtering posts and managing
-  accounts. The rendered data was synthetic. This is separate from packaged proof.
+  accounts. Another 28 captures after the fixes include the owner and guest
+  descriptions, file navigation, profile linking and recovery confirmations.
+  Cancelling restored focus to **Restore backup**, **Find again…** and
+  **Create party** in the native accessibility tree. The rendered data was
+  synthetic. This is separate from packaged proof.
 - **Rendered inspection.** The real renderer and translations were exercised with
   fixture services and media. The main set covers 45 scenarios at three widths.
   The translation pass covered 26 scenarios at 390 and 1440 px in each of 14
@@ -151,12 +187,15 @@ components read the library and service responses. No sample data ships with the
   reversed name alignment, repeated notices and text showing through a newly
   opened dialog.
 - **Component inventory.** With the same scope as the original source count, the
-  redesigned renderer has 58 functions containing JSX elements, 1,007 element
-  sites, 213 event bindings and 527 translation calls. A single source site can
+  redesigned renderer has 58 functions containing JSX elements, 1,015 element
+  sites, 215 event bindings and 531 translation calls. A single source site can
   produce many rows or controls when the user opens a library.
 - **Automated behavior.** [Workspace tests](../../../apps/desktop/test/parties/PartyWorkspaceScreen.spec.mjs)
   cover pending links, zero counts, retry, duplicate messages, file selection,
   focus, account scope, filters, guest answers and stale confirmations.
+  [Download controls](../../../apps/desktop/test/parties/PartyDownloadsScreen.spec.mjs)
+  check global and shared batches. The [store tests](../../../apps/desktop/test/parties/PartyStore.spec.mjs)
+  verify which correction is available to undo after linking a profile.
   [File checks](../../../apps/desktop/test/parties/PartyHealthScreen.spec.mjs) cover
   recovery and unknown totals. [Training tests](../../../apps/desktop/test/parties/PartyCurationScreen.spec.mjs)
   cover the editor and export decisions.
@@ -167,9 +206,10 @@ components read the library and service responses. No sample data ships with the
   pilot. Personal library performance remains unmeasured. No live collection
   or installation was part of the review.
 
-## Local verification, 21 December 2026
+## First local build, 21 December 2026
 
-The five repository checks passed with Bun 1.4.4 and Node 22.23.4. The full
+The first reviewed commit was `3d78389314`. Its five repository checks
+passed with Bun 1.4.4 and Node 22.23.4. The full
 suite used byte-checked, memory-backed copies of frequently read inputs and
 disposable output directories. The commands kept their original assertions,
 timeouts and diagnostics.
@@ -235,3 +275,31 @@ disabled on each browser feature flag in a private mount. With
 `--browser-capture-only --subset browser-capture`, all 26 cases, two
 restart cases and three DNS audits passed. The host browser and the list
 of allowed names were unchanged.
+
+## After the first review
+
+All 318 Parties tests in 35 files passed. The separate reader run passed
+all 45 tests with its optional dependencies installed. These checks include
+the additional cases under [Checks added after independent review](#checks-added-after-independent-review).
+
+The new unpacked Linux build has 386 manifest entries. The SHA-256 digest
+of `resources/app.asar` is
+`b4b9f0c2c20d149dbcc89ce50b9d3e9b7924b99ad42903e6b4fc658c1b2c9a5f`.
+All 14 packaged journeys passed and produced 36 screenshots for review.
+The Turkish checks include resizing while using the keyboard. The review
+journey checks the subject and library owner separately.
+
+Using the same synthetic library size and 240 warm visits, the first
+48 tiles appeared in 83.1 ms at the median, 103.4 ms at the 95th percentile
+and 164.5 ms at the maximum. The 95th percentile remained below the 250 ms
+target. Workstation load varied, so these measurements do not establish
+a performance difference between builds.
+
+Only `resources/app.asar` differed from the control package's manifest.
+All 577 primary answers again matched the unmodified control byte for byte.
+All 44 Parties answers matched the saved JSON. The full comparison exited
+with the same four subscription differences described above. The unavailable
+browser check and all four separately run restart cases passed. This time
+the main comparison used the same isolated Chrome for Testing configuration
+as the earlier focused check. The DNS audits for startup, the main run and
+restart all passed without changing the permitted names.

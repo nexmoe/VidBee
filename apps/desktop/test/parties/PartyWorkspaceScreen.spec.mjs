@@ -205,6 +205,48 @@ it.live(
     })
 )
 
+it.live('keeps the focused tool or filter available when its group becomes collapsible', () =>
+  workspace('responsive', async ({ render }) => {
+    render()
+    await wait(() => expect(find('.party-filters select')).toBeTruthy())
+    for (const [toggle, control] of [
+      ['.party-tools-toggle', '.party-tools button'],
+      ['.party-filter-toggle', '.party-filters select']
+    ]) {
+      const trigger = find(toggle)
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+      find(control).focus()
+      await wait(() => expect(trigger.getAttribute('aria-expanded')).toBe('true'))
+      expect(document.activeElement).toBe(find(control))
+      trigger.focus()
+      trigger.click()
+      await wait(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'))
+    }
+  })
+)
+
+it.live('keeps the account and the source total for repeated and distinct origins', () =>
+  workspace('sources', async ({ client, render }) => {
+    client['Parties.Library'].mockResolvedValue(
+      page([
+        { ...photos[0], sourceCount: 2 },
+        {
+          ...photos[1],
+          sources: [source, { ...source, account: 'another' }],
+          sourceCount: 3
+        }
+      ])
+    )
+    render()
+    await wait(() => expect(document.querySelectorAll('.party-tile-origin')).toHaveLength(2))
+    const [same, distinct] = document.querySelectorAll('.party-tile-origin')
+    expect(same.textContent).toContain('Instagram · publisher')
+    expect(same.textContent).toContain('2 sources')
+    expect(distinct.textContent).toContain('Instagram · publisher')
+    expect(distinct.textContent).toContain('3 sources')
+  })
+)
+
 it.live(
   'separates preview from versioned file selection and retains the selection on cancellation',
   () =>
@@ -224,6 +266,9 @@ it.live(
         })
       )
       await wait(() => expect(button(p.clearSelection).disabled).toBe(false))
+      await wait(() =>
+        expect(document.activeElement).toBe(find('.party-move-bar button:last-child'))
+      )
       expect(checkbox.checked).toBe(true)
       button(p.clearSelection).click()
       await wait(() => expect(find('.party-move-bar')).toBeNull())
@@ -247,23 +292,111 @@ it.live(
     })
 )
 
+it.live('brings move errors and partial results into view when the action bar is far away', () =>
+  workspace('move-result', async ({ client, render }) => {
+    client['Parties.MoveMedia']
+      .mockRejectedValueOnce({ code: 'missing' })
+      .mockResolvedValueOnce({ cancelled: false, moved: 1, incomplete: 1 })
+      .mockResolvedValueOnce({ cancelled: false, moved: 1 })
+    render()
+    await wait(() => expect(find('.party-file-select')).toBeTruthy())
+    const checkboxes = document.querySelectorAll('.party-file-select')
+    checkboxes[0].click()
+    checkboxes[1].click()
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView')
+    const move = async (role, expected) => {
+      await wait(() => expect(find('.party-move-bar button:last-child')?.disabled).toBe(false))
+      const control = find('.party-move-bar button:last-child')
+      control.focus()
+      scroll.mockClear()
+      control.click()
+      await wait(() => {
+        const result = find(`.party-move-feedback[role="${role}"]`)
+        expect(result?.textContent).toBe(expected)
+        expect(document.activeElement).toBe(result)
+        expect(scroll.mock.contexts).toContain(result)
+        expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+      })
+    }
+    try {
+      await move('alert', p.error_missing)
+      expect(find('.party-move-bar')).toBeTruthy()
+      expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(2)
+      const success = p.moveDone.replace('{{count}}', '1')
+      await move('alert', `${success} ${p.moveIncomplete.replace('{{count}}', '1')}`)
+      expect(find('.party-move-bar')).toBeNull()
+      expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(0)
+      checkboxes[2].click()
+      await move('status', success)
+      expect(find('.party-move-bar')).toBeNull()
+    } finally {
+      scroll.mockRestore()
+    }
+  })
+)
+
+for (const goBack of [false, true]) {
+  it.live(
+    goBack
+      ? 'keeps the previous file and focus if the next page arrives after going back'
+      : 'advances once when the next page becomes available',
+    () =>
+      workspace(`page-${goBack}`, async ({ client, render }) => {
+        const pending = Promise.withResolvers()
+        const last = { ...photos[0], id: 'summit', path: '/fixture/summit.jpg' }
+        client['Parties.OpenMedia'] = async ({ itemId }) =>
+          [...photos, last].find((row) => row.id === itemId)
+        client['Parties.Library'].mockImplementation(async ({ cursor }) =>
+          cursor ? pending.promise : { ...page(photos), next: 'more', total: 4 }
+        )
+        render()
+        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+        document.querySelectorAll('.party-tile')[2].click()
+        const title = () => find('.party-inspector h2')?.textContent
+        await wait(() => expect(title()).toBe('ridge.jpg'))
+        button(p.next).click()
+        await wait(() => expect(button(p.next).disabled).toBe(true))
+        if (goBack) {
+          button(p.previous).click()
+          await wait(() => expect(title()).toBe('trail.jpg'))
+        }
+        pending.resolve({ ...page([last]), total: 4 })
+        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(4))
+        await wait(() => expect(title()).toBe(goBack ? 'trail.jpg' : 'summit.jpg'))
+        expect(document.activeElement).toBe(button(goBack ? p.previous : p.closeViewer))
+      })
+  )
+}
+
 it.live('scrolls a checkbox clear of newly shown move actions only if they cover it', () =>
   workspace('selection-overlap', async ({ render }) => {
     render()
     await wait(() => expect(find('.party-file-select')).toBeTruthy())
     const checkbox = find('.party-file-select')
     const scroll = vi.spyOn(checkbox, 'scrollIntoView')
-    const bounds = vi.spyOn(checkbox, 'getBoundingClientRect')
-    bounds.mockReturnValue(new DOMRect(0, -60, 44, 44))
-    checkbox.click()
-    await wait(() => expect(find('.party-move-bar')).toBeTruthy())
-    expect(scroll).not.toHaveBeenCalled()
-    checkbox.click()
-    await wait(() => expect(find('.party-move-bar')).toBeNull())
-    bounds.mockReturnValue(new DOMRect(0, -10, 44, 44))
-    checkbox.click()
-    await wait(() => expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' }))
-    expect(checkbox.checked).toBe(true)
+    const original = HTMLDivElement.prototype.getBoundingClientRect
+    const bounds = vi
+      .spyOn(HTMLDivElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function () {
+        return this.matches('.party-move-bar')
+          ? new DOMRect(16, 600, 358, 120)
+          : original.call(this)
+      })
+    try {
+      const box = vi.spyOn(checkbox, 'getBoundingClientRect')
+      box.mockReturnValue(new DOMRect(16, 556, 44, 44))
+      checkbox.click()
+      await wait(() => expect(find('.party-move-bar')).toBeTruthy())
+      expect(scroll).not.toHaveBeenCalled()
+      checkbox.click()
+      await wait(() => expect(find('.party-move-bar')).toBeNull())
+      box.mockReturnValue(new DOMRect(16, 576, 44, 44))
+      checkbox.click()
+      await wait(() => expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' }))
+      expect(checkbox.checked).toBe(true)
+    } finally {
+      bounds.mockRestore()
+    }
   })
 )
 
@@ -277,12 +410,28 @@ it.live(
       filter.value = 'one'
       filter.dispatchEvent(new Event('change', { bubbles: true }))
       await wait(() => expect(button(p.moveAccount)?.disabled).toBe(false))
+      const kind = find('.party-filters option[value="image"]').closest('select')
+      kind.value = 'image'
+      kind.dispatchEvent(new Event('change', { bubbles: true }))
+      await wait(() =>
+        expect(client['Parties.Library']).toHaveBeenLastCalledWith({
+          partyId: 'folder',
+          accountId: 'one',
+          kind: 'image',
+          limit: 48
+        })
+      )
+      expect(find('.party-file-select:checked')).toBeNull()
       expect(find('.party-filter-toggle').getAttribute('aria-expanded')).toBe('false')
       const description = document.getElementById(
         button(p.moveAccount).getAttribute('aria-describedby')
       )
       expect(description.textContent).toContain('Instagram · publisher')
       expect(description.textContent).toContain(p.moveAccountHint)
+      expect(description.textContent).toContain('Moves all available files')
+      expect(description.textContent).toContain('outside your filters')
+      expect(description.textContent).toContain('Images get new names')
+      expect(description.textContent).toContain('Future downloads use this folder')
       client['Parties.Profiles'] = async () => page([])
       button(p.moveAccount).click()
       await wait(() =>
@@ -345,53 +494,209 @@ it.live(
     })
 )
 
-it.live(
-  'labels answers with the selected subject and submits that guest’s own previous answer',
-  () =>
-    workspace('owner', async ({ client, render }) => {
-      render()
-      await wait(() => expect(find('.party-tile')).toBeTruthy())
-      find('.party-tile').click()
-      await wait(() => expect(button(p.reviewAppearances)).toBeTruthy())
-      button(p.reviewAppearances).click()
-      await wait(() =>
-        expect(document.activeElement?.textContent).toBe('Is Northline in this image?')
-      )
+it.live('describes the specific correction shown by the undo preview', () =>
+  workspace('correction', async ({ client, render }) => {
+    const a = en.partyAccounts
+    const owner = { ...(await client['Parties.Get']()), undoId: 'prior-transfer' }
+    client['Parties.Get'] = async () => owner
+    client['Parties.PreviewAccounts'] = vi.fn(async () => ({
+      rows: [{ ...source, owner, accountId: 'one', state: 'claimed' }],
+      changes: 1,
+      files: 1,
+      posts: 0,
+      lost: 1,
+      gained: 0,
+      existing: 0,
+      retainedByAccount: 0,
+      retainedByAppearance: 0,
+      uncertain: 0,
+      revision: 1,
+      token: 'preview'
+    }))
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(button(a.undo)?.disabled).toBe(false))
+    button(a.undo).click()
+    await wait(() => expect(find('.party-account-impact')).toBeTruthy())
+    const preview = find('.party-account-impact').closest('section')
+    expect(preview.textContent).toContain('publisher on Instagram')
+    expect(preview.textContent).toContain('This undoes the account change shown above.')
+    expect(client['Parties.PreviewAccounts']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'correction',
+      action: 'undo',
+      undoId: 'prior-transfer'
+    })
+  })
+)
+
+it.live('returns to the exact recovery control after cancelling an inline confirmation', () =>
+  workspace('maintenance', async ({ client, render }) => {
+    client['Parties.ListIgnores'] = async () =>
+      page([
+        { id: 'first', prefix: 'b215a389' },
+        { id: 'second', prefix: 'a903bc43' }
+      ])
+    render()
+    await wait(() => expect(button(p.maintenance)).toBeTruthy())
+    button(p.maintenance).click()
+    await wait(() => expect(find('.party-settings-list li:nth-child(2) button')).toBeTruthy())
+    for (const control of [
+      button(p.restoreBackup),
+      find('.party-settings-list li:nth-child(2) button')
+    ]) {
+      control.focus()
+      control.click()
+      await wait(() => expect(control.getAttribute('aria-expanded')).toBe('true'))
+      const cancel = button(p.cancel, find('.party-maintenance-confirm'))
+      cancel.focus()
+      cancel.click()
+      await wait(() => expect(find('.party-maintenance-confirm')).toBeNull())
+      expect(control.getAttribute('aria-expanded')).toBe('false')
+      expect(document.activeElement).toBe(control)
+    }
+  })
+)
+
+it.live('keeps guest answers current while reference, cover and hide actions name the owner', () =>
+  workspace('owner', async ({ client, render }) => {
+    let revision = 1
+    let guestAnswer = { party: guest, verdict: 'absent', version: 4 }
+    let current = photos[0]
+    const status = () => ({ revision, pending: 0 })
+    client['Parties.Status'] = async () => status()
+    client['Parties.Profiles'] = async () => page([], revision)
+    client['Parties.Library'].mockImplementation(async () => page(photos, revision))
+    client['Parties.Appearances'] = async (query) =>
+      page(!query.verdict || query.verdict === 'unjudged' ? photos : [], revision)
+    client['Parties.OpenMedia'] = async () => current
+    client['Parties.Details'] = async ({ section }) =>
+      page(section === 'parties' ? [guestAnswer] : [], revision)
+    client['Parties.Judge'].mockImplementation(async ({ verdict }) => {
+      guestAnswer = { party: guest, verdict, version: guestAnswer.version + 1 }
+      revision += 1
+      return { revision }
+    })
+    client['Parties.Refresh'] = async () => {
+      guestAnswer = { party: guest, verdict: 'absent', version: 6 }
+      revision += 1
+      return status()
+    }
+    client['Parties.SetReference'] = vi.fn(async ({ action }) => {
+      current = { ...current, reference: true, cover: action === 'cover' }
+      revision += 1
+      return { revision }
+    })
+    client['Parties.SetExcluded'] = vi.fn(async () => ({ revision: revision + 1 }))
+    render()
+    await wait(() => expect(find('.party-tile')).toBeTruthy())
+    find('.party-tile').click()
+    await wait(() => expect(button(p.reviewAppearances)).toBeTruthy())
+    button(p.reviewAppearances).click()
+    await wait(() =>
+      expect(document.activeElement?.textContent).toBe('Is Northline in this image?')
+    )
+    for (const selector of ['.party-target-picker input', '.party-target-results button']) {
       button(p.changeTarget).click()
       await wait(() => expect(document.activeElement).toBe(find('.party-target-picker input')))
+      await wait(() => expect(find(selector)).toBeTruthy())
+      find(selector).focus()
       document.activeElement.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
       )
-      await wait(() => expect(document.activeElement).toBe(button(p.changeTarget)))
-      button(p.changeTarget).click()
-      await wait(() => expect(find('.party-target-results button')).toBeTruthy())
-      find('.party-target-results button').click()
-      const group = find('.party-appearance fieldset')
-      await wait(() =>
-        expect(button(p.verdict_absent, group).getAttribute('aria-pressed')).toBe('true')
+      await wait(() => expect(find('.party-target-picker')).toBeNull())
+      expect(document.activeElement).toBe(button(p.changeTarget))
+      expect(find('.party-question').textContent).toBe('Is Northline in this image?')
+    }
+    button(p.changeTarget).click()
+    await wait(() => expect(find('.party-target-results button')).toBeTruthy())
+    find('.party-target-results button').click()
+    const group = find('.party-appearance fieldset[aria-labelledby]')
+    await wait(() =>
+      expect(button(p.verdict_absent, group).getAttribute('aria-pressed')).toBe('true')
+    )
+    expect(document.getElementById(group.getAttribute('aria-labelledby')).textContent).toBe(
+      'Is Rei in this image?'
+    )
+    expect(find('.party-heading h1').textContent).toBe('Northline')
+    expect(find('.party-origin').textContent).toContain('publisher')
+    for (const [action, heading] of [
+      [p.addReference, p.references],
+      [p.setCover, p.references],
+      [p.exclude, p.visibility]
+    ]) {
+      const description = document.getElementById(button(action).getAttribute('aria-describedby'))
+      expect(description?.textContent).toBe(`${heading} · Northline`)
+    }
+    expect(client['Parties.Judge']).not.toHaveBeenCalled()
+    button(p.verdict_appears, group).click()
+    await wait(() =>
+      expect(client['Parties.Judge']).toHaveBeenCalledWith({
+        partyId: 'owner',
+        itemId: 'lake',
+        version: 7,
+        targetId: 'guest',
+        verdict: 'appears',
+        expected: 'absent',
+        expectedVersion: 4
+      })
+    )
+    await wait(() =>
+      expect(find('.party-appearance [role="status"]')?.textContent).toBe(
+        p.saved_appears.replace('{{name}}', 'Rei')
       )
-      expect(document.getElementById(group.getAttribute('aria-labelledby')).textContent).toBe(
-        'Is Rei in this image?'
-      )
-      expect(find('.party-heading h1').textContent).toBe('Northline')
-      expect(find('.party-origin').textContent).toContain('publisher')
-      expect(client['Parties.Judge']).not.toHaveBeenCalled()
-      button(p.verdict_appears, group).click()
-      await wait(() =>
-        expect(client['Parties.Judge']).toHaveBeenCalledWith({
-          partyId: 'owner',
-          itemId: 'lake',
-          version: 7,
-          targetId: 'guest',
-          verdict: 'appears',
-          expected: 'absent',
-          expectedVersion: 4
-        })
-      )
-      await wait(() =>
-        expect(find('.party-inspector [role="status"]')?.textContent).toContain('Rei')
-      )
+    )
+    expect(button(p.verdict_appears, group).getAttribute('aria-pressed')).toBe('true')
+    const verdict = () => find('.party-appearance > p.party-muted')?.textContent
+    expect(verdict()).toBe(p.verdict_appears)
+    button(p.refresh).click()
+    await wait(() => expect(verdict()).toBe(p.verdict_absent))
+    expect(find('.party-appearance [role="status"]')).toBeNull()
+    expect(button(p.verdict_absent, group).getAttribute('aria-pressed')).toBe('true')
+    expect(button(p.verdict_appears, group).getAttribute('aria-pressed')).toBe('false')
+    await wait(() => expect(button(p.verdict_appears, group).disabled).toBe(false))
+    button(p.verdict_appears, group).click()
+    await wait(() => expect(verdict()).toBe(p.verdict_appears))
+    expect(client['Parties.Judge']).toHaveBeenLastCalledWith({
+      partyId: 'owner',
+      itemId: 'lake',
+      version: 7,
+      targetId: 'guest',
+      verdict: 'appears',
+      expected: 'absent',
+      expectedVersion: 6
     })
+    for (const [label, action, changed] of [
+      [p.addReference, 'add', p.removeReference],
+      [p.setCover, 'cover', p.clearCover]
+    ]) {
+      await wait(() => expect(button(label)?.disabled).toBe(false))
+      button(label).click()
+      await wait(() => expect(button(changed)?.disabled).toBe(false))
+      expect(client['Parties.SetReference']).toHaveBeenLastCalledWith({
+        partyId: 'owner',
+        itemId: 'lake',
+        version: 7,
+        action
+      })
+      expect(find('.party-inspector [role="status"]')?.textContent).toBe(p.referenceSaved)
+      await wait(() => expect(verdict()).toBe(p.verdict_appears))
+    }
+    button(p.exclude).click()
+    await wait(() => expect(find('.party-viewer')).toBeNull())
+    expect(client['Parties.SetExcluded']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'owner',
+      itemId: 'lake',
+      version: 7,
+      excluded: true
+    })
+    expect(find('.party-view-content').textContent).toContain(
+      p.excludedNotice.replace('{{name}}', 'Northline')
+    )
+    await wait(() =>
+      expect(document.activeElement).toBe(find('.party-view-content > .party-notice'))
+    )
+  })
 )
 
 it.live(

@@ -56,7 +56,7 @@ const preview = {
     { path: '/external', free: null }
   ]
 }
-const scenario = (props, test) =>
+const scenario = (props, test, initial = []) =>
   Effect.scoped(
     Effect.fnUntraced(function* () {
       const host = document.createElement('div')
@@ -69,7 +69,7 @@ const scenario = (props, test) =>
           vi.resetAllMocks()
         })
       )
-      let rows = []
+      let rows = initial
       calls.health.mockResolvedValue({ sources: props.partyId ? sources.slice(0, 1) : sources })
       calls.preview.mockResolvedValue(preview)
       calls.list.mockImplementation(async () => rows)
@@ -90,17 +90,16 @@ const scenario = (props, test) =>
         ]
         return rows[0]
       })
-      calls.control.mockImplementation(async ({ action }) => {
-        rows = [
-          {
-            ...rows[0],
-            phase: { pause: 'paused', resume: 'running', cancel: 'cancelled', retry: 'running' }[
-              action
-            ],
-            reason: action === 'pause' ? 'space' : null
-          }
-        ]
-        return rows[0]
+      calls.control.mockImplementation(async ({ id, action }) => {
+        const updated = {
+          ...rows.find((row) => row.id === id),
+          phase: { pause: 'paused', resume: 'running', cancel: 'cancelled', retry: 'running' }[
+            action
+          ],
+          reason: action === 'pause' ? 'space' : null
+        }
+        rows = rows.map((row) => (row.id === id ? updated : row))
+        return updated
       })
       root.render(createElement(PartyDownloads, props))
       yield* fromPromise(async () => {
@@ -149,6 +148,8 @@ it.live('locks the Party, consumes the reviewed token and controls the correct b
     expect(calls.list).toHaveBeenCalledWith({ partyId: 'A' })
     expect(calls.health).toHaveBeenCalledWith({ partyId: 'A', offset: 0, limit: 1 })
     await click('preview')
+    await vi.waitFor(() => expect(get('review')?.textContent).toContain('Alice'))
+    expect(get('review').textContent).not.toContain('partyHealth.global')
     await click('start')
     await vi.waitFor(() =>
       expect(document.activeElement?.textContent).toBe('partyDownloads.activity')
@@ -167,6 +168,8 @@ it.live('locks the Party, consumes the reviewed token and controls the correct b
     )
     expect(get('start')).toBeUndefined()
     expect(get('batch').querySelector('progress').value).toBe(1)
+    expect(get('batch').textContent).not.toContain('partyDownloads.sharedBatch')
+    expect(get('resume').hasAttribute('aria-describedby')).toBe(false)
     await click('resume')
     await vi.waitFor(() => expect(get('batch').dataset.phase).toBe('running'))
     await click('retry')
@@ -179,6 +182,62 @@ it.live('locks the Party, consumes the reviewed token and controls the correct b
       ['pause', 'resume', 'retry', 'cancel'].map((action) => [{ id: 'batch', action }])
     )
   })
+)
+
+it.live(
+  'names global post types and warns before controlling a shared batch from one party',
+  () => {
+    const batch = {
+      id: 'global',
+      createdAt: 1000,
+      phase: 'running',
+      scope: { partyIds: [], accountIds: [], listings: ['posts'], policy: 'new', media: 'all' },
+      total: 2,
+      active: 0,
+      pending: 1,
+      completed: 0,
+      failed: 1,
+      skipped: 0
+    }
+    return scenario({ partyId: 'A', name: 'Alice' }, async () => {
+      await vi.waitFor(() => expect(all('batch')).toHaveLength(2))
+      const [global, shared] = all('batch')
+      expect(global.textContent).toContain('partyHealth.global')
+      expect(global.textContent).toContain('partyDownloads.listings')
+      expect(global.textContent).toContain('posts')
+      expect(shared.textContent).not.toContain('partyHealth.global')
+      expect(shared.textContent).toContain('partyDownloads.partyIds · 2')
+      expect(shared.textContent).toContain('partyDownloads.accountIds · 2')
+      expect(shared.textContent).not.toContain('private-id')
+      for (const row of [global, shared]) {
+        for (const action of ['pause', 'retry', 'cancel']) {
+          const control = row.querySelector(`[data-testid="downloads-${action}"]`)
+          const warning = document.getElementById(control.getAttribute('aria-describedby'))
+          expect(row.contains(warning)).toBe(true)
+          expect(warning.textContent).toBe('partyDownloads.sharedBatch')
+        }
+      }
+      await click('pause', 1)
+      await vi.waitFor(() => expect(shared.dataset.phase).toBe('paused'))
+      expect(global.dataset.phase).toBe('running')
+      expect(calls.control).toHaveBeenCalledExactlyOnceWith({ id: 'joint', action: 'pause' })
+      const resume = shared.querySelector('[data-testid="downloads-resume"]')
+      expect(document.getElementById(resume.getAttribute('aria-describedby')).textContent).toBe(
+        'partyDownloads.sharedBatch'
+      )
+    }, [
+      batch,
+      {
+        ...batch,
+        id: 'joint',
+        scope: {
+          ...batch.scope,
+          partyIds: ['A', 'private-id-party'],
+          accountIds: ['A1', 'private-id-account']
+        }
+      }
+    ])
+  }
 )
 
 it.live('requires a fresh review after a stale start', () =>

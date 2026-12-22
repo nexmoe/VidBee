@@ -33,6 +33,9 @@ import {
 
 type Section = Detail['section']
 type Verdict = Tile['verdict']
+type SaveNotice =
+  | { kind: 'answer'; revision: number; itemId: string; targetId: string; verdict: Verdict }
+  | { kind: 'reference'; revision: number; itemId: string }
 const sections: readonly Section[] = ['sources', 'copies', 'parties']
 const noop = () => {}
 
@@ -175,18 +178,22 @@ function ReviewTarget({
         </div>
       </div>
       {open && (
-        <div className="party-target-picker" id={pickerId}>
+        <fieldset
+          aria-label={t('parties.changeTarget')}
+          className="party-target-picker"
+          id={pickerId}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              setOpen(false)
+              button.current?.focus()
+            }
+          }}
+        >
           <Input
             aria-label={t('parties.search')}
             maxLength={256}
             onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                setOpen(false)
-                button.current?.focus()
-              }
-            }}
             placeholder={t('parties.search')}
             ref={searchField}
             type="search"
@@ -212,7 +219,7 @@ function ReviewTarget({
             ))}
           </div>
           <PartyPageFooter loading={matches.loading} more={matches.more} page={matches.data} />
-        </div>
+        </fieldset>
       )}
     </>
   )
@@ -305,12 +312,21 @@ export function PartyViewer({
   const { t } = useTranslation()
   const zoom = useRef<ZoomPanHandle>(null)
   const questionId = useId()
+  const referencesId = useId()
+  const visibilityId = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<FailureCode>()
   const [decodeFailed, setDecodeFailed] = useState<string>()
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<SaveNotice>()
   const partyId = party.id
   const itemId = item.id
+  const showOwner = review && target.id !== partyId
+  const ownerLabel = showOwner && (
+    <>
+      {' · '}
+      <bdi>{party.name}</bdi>
+    </>
+  )
   const version = item.version
   const checked = usePartyQuery(JSON.stringify([partyId, itemId, version]), revision, async () =>
     (await partyClient())['Parties.OpenMedia']({ partyId, itemId, version })
@@ -332,6 +348,13 @@ export function PartyViewer({
   const src = current?.path ? toLocalFileSrc(current.path) : undefined
   const expected = answer.data
   const displayVerdict = expected?.expected ?? 'unjudged'
+  const saved = notice?.revision === revision && notice.itemId === itemId ? notice : undefined
+  const savedAnswer =
+    saved?.kind === 'answer' &&
+    saved.targetId === target.id &&
+    saved.verdict === expected?.expected &&
+    !answer.loading &&
+    !answer.error
   const prepare = async (): Promise<Request<'Verify'>> => {
     const identity = { partyId, itemId, version }
     if (item.verified) {
@@ -347,7 +370,7 @@ export function PartyViewer({
       return
     }
     setBusy(true)
-    setNotice('')
+    setNotice(undefined)
     setError(undefined)
     try {
       await action(await prepare())
@@ -375,14 +398,20 @@ export function PartyViewer({
         ...expected
       })
       onRevision(delta.revision)
-      setNotice(t(`parties.saved_${verdict}`, { name: target.name }))
+      setNotice({
+        kind: 'answer',
+        revision: delta.revision,
+        itemId: identity.itemId,
+        targetId: target.id,
+        verdict
+      })
     })
   }
   const reference = (action: Request<'SetReference'>['action']) => {
     void edit(async (identity) => {
       const delta = await (await partyClient())['Parties.SetReference']({ ...identity, action })
       onRevision(delta.revision)
-      setNotice(t('parties.referenceSaved'))
+      setNotice({ kind: 'reference', revision: delta.revision, itemId: identity.itemId })
     })
   }
   const exclude = () => {
@@ -543,7 +572,7 @@ export function PartyViewer({
                   busy={busy}
                   onTarget={(value) => {
                     onTarget(value)
-                    setNotice('')
+                    setNotice(undefined)
                     setError(undefined)
                   }}
                   question={t(
@@ -582,9 +611,14 @@ export function PartyViewer({
                     {t('parties.clearAnswer')}
                   </button>
                 </fieldset>
-                {!(answer.error || notice) && (
+                {!answer.error && (
                   <p className="party-muted">
                     {t(answer.loading ? 'parties.loading' : `parties.verdict_${displayVerdict}`)}
+                  </p>
+                )}
+                {savedAnswer && (
+                  <p className="party-notice" role="status">
+                    {t(`parties.saved_${displayVerdict}`, { name: target.name })}
                   </p>
                 )}
               </>
@@ -606,17 +640,16 @@ export function PartyViewer({
           </section>
         )}
         <PartyError code={error} />
-        {notice && (
-          <p className="party-notice" role="status">
-            {notice}
-          </p>
-        )}
         {review && fileInfo}
         {item.kind === 'image' && (
           <section className="party-section">
-            <h3>{t('parties.references')}</h3>
+            <h3 className="party-break" id={referencesId}>
+              {t('parties.references')}
+              {ownerLabel}
+            </h3>
             <div className="party-row">
               <Button
+                aria-describedby={showOwner ? referencesId : undefined}
                 disabled={!canEdit}
                 onClick={() => reference(current?.reference ? 'remove' : 'add')}
                 size="sm"
@@ -625,6 +658,7 @@ export function PartyViewer({
                 {t(current?.reference ? 'parties.removeReference' : 'parties.addReference')}
               </Button>
               <Button
+                aria-describedby={showOwner ? referencesId : undefined}
                 disabled={!canEdit}
                 onClick={() => reference(current?.cover ? 'uncover' : 'cover')}
                 size="sm"
@@ -633,14 +667,28 @@ export function PartyViewer({
                 {t(current?.cover ? 'parties.clearCover' : 'parties.setCover')}
               </Button>
             </div>
+            {saved?.kind === 'reference' && (
+              <p className="party-notice" role="status">
+                {t('parties.referenceSaved')}
+              </p>
+            )}
           </section>
         )}
         <ItemDetails itemId={itemId} partyId={partyId} revision={revision} />
         <section className="party-section">
-          <h3>{t('parties.visibility')}</h3>
+          <h3 className="party-break" id={visibilityId}>
+            {t('parties.visibility')}
+            {ownerLabel}
+          </h3>
           <p className="party-muted">{t('parties.hideHelp')}</p>
           <div className="party-row">
-            <Button disabled={!canEdit} onClick={exclude} size="sm" variant="outline">
+            <Button
+              aria-describedby={showOwner ? visibilityId : undefined}
+              disabled={!canEdit}
+              onClick={exclude}
+              size="sm"
+              variant="outline"
+            >
               {t('parties.exclude')}
             </Button>
             {onForget && (

@@ -214,10 +214,13 @@ export function TileLabel({ item }: { item: Tile }) {
         {fileName(item.path) || t(`parties.kind_${item.kind}`)}
       </strong>
       <small className="party-tile-origin">
-        {item.sourceCount === 1 && item.sources[0] ? (
+        {item.sources[0] ? (
           <>
             <span className="sr-only">{t(`parties.kind_${item.kind}`)} · </span>
             <OriginLabel compact origin={item.sources[0]} />
+            {item.sourceCount > 1 && (
+              <span>{t('parties.sourceCount', { count: item.sourceCount })}</span>
+            )}
           </>
         ) : (
           <>

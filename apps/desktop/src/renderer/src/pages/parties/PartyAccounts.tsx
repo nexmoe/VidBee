@@ -256,14 +256,20 @@ function AccountDialog({
   const renderProfile = (profile: Profile) => (
     <div className="min-w-0 space-y-1">
       <p className="party-break font-medium text-sm">
-        {profile.site && profile.account
-          ? t('partyAccounts.accountLabel', {
-              site: partySite(profile.site),
-              account: profile.account
-            })
-          : profile.url}
+        {profile.site && profile.account ? (
+          t('partyAccounts.accountLabel', {
+            site: partySite(profile.site),
+            account: profile.account
+          })
+        ) : (
+          <bdi dir="ltr">{profile.url}</bdi>
+        )}
       </p>
-      {profile.site && profile.account && <p className="party-break party-muted">{profile.url}</p>}
+      {profile.site && profile.account && (
+        <p className="party-break party-muted">
+          <bdi dir="ltr">{profile.url}</bdi>
+        </p>
+      )}
       {profile.site && (
         <p className="party-row party-muted">
           <span>
@@ -354,7 +360,12 @@ function AccountDialog({
         <DialogHeader>
           <DialogTitle>
             {t('partyAccounts.title')}
-            {name && <bdi> · {name}</bdi>}
+            {name && (
+              <>
+                {' · '}
+                <bdi>{name}</bdi>
+              </>
+            )}
           </DialogTitle>
           <DialogDescription>{t('partyAccounts.description')}</DialogDescription>
         </DialogHeader>
@@ -581,6 +592,7 @@ function AccountDialog({
                 </label>
                 <Textarea
                   aria-describedby={`${pasteId}-help`}
+                  dir="ltr"
                   disabled={busy}
                   id={pasteId}
                   onChange={(event) => changePaste(event.target.value)}

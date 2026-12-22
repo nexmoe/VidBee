@@ -146,7 +146,11 @@ export function PartyMapped({
                 <li className="party-post" key={post.id}>
                   <div className="party-break">
                     <strong>{post.post || t('parties.untitledPost')}</strong>
-                    {post.author && <small dir="auto">{post.author}</small>}
+                    {post.author && (
+                      <small>
+                        <bdi>{post.author}</bdi>
+                      </small>
+                    )}
                   </div>
                   <span className={post.coverage === 'saved' ? 'party-confirmed' : 'party-muted'}>
                     {post.coverage === 'unavailable'

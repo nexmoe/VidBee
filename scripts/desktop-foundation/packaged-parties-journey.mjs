@@ -447,7 +447,7 @@ async function forgetting(u, other, owned, fixture) {
   await u.cdp.send('Page.bringToFront')
   await open(u, names.a)
   await u.click(p.exclude, { scope: inspector })
-  await u.expectText(page, p.excludedNotice)
+  await u.expectText(page, fill(p.excludedNotice, { name: 'Northline' }))
   await galleryNames(u, [names.b, names.video])
   await galleryNames(other, [names.a])
   await u.click(p.exclusions, { scope: page, prefix: true })
@@ -1049,6 +1049,29 @@ async function localizedJourney(u, observer, owned) {
   await link(u, { paste: accounts.instagram }, locale)
   await u.expectText('.party-heading', fill(copy.accountCount_other, { count: 2 }))
   await localizedSocial(u, observer, locale.partySocial, tabTo, focused, checkLayout)
+  // A narrow pane must keep the focused filter and a dialog's return target visible.
+  const resize = (width) => u.cdp.send('Emulation.setDeviceMetricsOverride', {
+    width, height: 960, deviceScaleFactor: 1, mobile: false
+  })
+  const filter = '.party-filters select'
+  await resize(1600)
+  await until('wide library has no filter disclosure', () =>
+    u.view("document.querySelector('.party-filter-toggle').offsetWidth === 0"))
+  await tabTo(filter)
+  await resize(680)
+  await u.first('.party-filter-toggle')
+  await until('filter stays focused when the library narrows', () => focused(filter))
+  await resize(1600)
+  await rail(u, locale.partyAccounts.nav)
+  await nameHeading(u, copy.title)
+  const health = '.party-tools [data-testid="health-open"]'
+  await tabTo(health)
+  await u.key('Enter', 13)
+  await u.first('.party-health-panel', dialog)
+  await resize(680)
+  await dismiss(u)
+  await u.first('.party-tools-toggle')
+  await until('narrow directory returns focus to Check files', () => focused(health))
   assert.deepEqual(queue(owned), prior)
   observer.check(await observer.read())
 }
