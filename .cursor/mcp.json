@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ui-skills": {
+      "url": "https://www.ui-skills.com/mcp"
+    },
+    "paper": {
+      "command": "sh",
+      "args": ["-c", "exec \"$HOME/.paper/bin/paper\" mcp"]
+    }
+  }
+}
