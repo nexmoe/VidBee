@@ -1,5 +1,4 @@
 import { Link, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import * as HashSet from 'effect/HashSet'
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 import {
@@ -55,22 +54,15 @@ import {
 import { PartyMapProgress } from './parties/PartyMapAccounts'
 import { PartyMapped } from './parties/PartyMapped'
 import { PartyPortrait } from './parties/PartyPortrait'
-import {
-  failureCode,
-  fileName,
-  usePartyPages,
-  usePartyQuery,
-  usePartyStatus
-} from './parties/PartyQueries'
+import { failureCode, usePartyPages, usePartyQuery, usePartyStatus } from './parties/PartyQueries'
 import { PartySocial } from './parties/PartySocial'
 import {
   EmptyPartyView,
   PartyCover,
   PartyError,
+  PartyGallery,
   PartyPageFooter,
-  partySite,
-  TileLabel,
-  TilePreview
+  partySite
 } from './parties/PartyUI'
 import { PartyViewer } from './parties/PartyViewer'
 import './parties/parties.css'
@@ -482,7 +474,6 @@ function PartyDetail({
   const [filtersOpen, setFiltersOpen] = useState(false)
   const filtersId = useId()
   const moveScopeId = useId()
-  const moveHintId = useId()
   const accountSelect = useRef<HTMLSelectElement>(null)
   const librarySearch = useRef<HTMLInputElement>(null)
   const [accountsOpen, setAccountsOpen] = useState(!!link)
@@ -493,8 +484,6 @@ function PartyDetail({
   const removalFeedback = useRef<HTMLParagraphElement>(null)
   const stageHeading = useRef<HTMLButtonElement>(null)
   const tileTrigger = useRef<HTMLElement | null>(null)
-  const lastCheck = useRef<HTMLInputElement | null>(null)
-  const moveBar = useRef<HTMLDivElement>(null)
   const galleryTitle = useRef<HTMLHeadingElement>(null)
   const advance = useRef<
     { from: string; rows: readonly Tile[]; focus: Element | null } | undefined
@@ -673,11 +662,10 @@ function PartyDetail({
     }
     const heading = stageHeading.current
     const panel = heading?.closest('.party-selected')
-    const action =
-      intent === 'question'
-        ? panel?.querySelector<HTMLElement>('.party-question')
-        : panel?.querySelector<HTMLButtonElement>(`[data-step="${intent}"]:enabled`)
-    const control = action ?? heading
+    const action = panel?.querySelector<HTMLButtonElement>(`[data-step="${intent}"]`)
+    const question =
+      intent === 'question' ? panel?.querySelector<HTMLElement>('.party-question') : null
+    const control = action && !action.disabled ? action : (question ?? heading)
     control?.focus()
   }, [viewer.session])
 
@@ -710,8 +698,6 @@ function PartyDetail({
   }, [fallback, selected, viewer.session])
 
   const [toMove, setToMove] = useState<Pick<Tile, 'id' | 'version'>[]>([])
-  const moveIds = HashSet.fromIterable(toMove.map((file) => file.id))
-  const selecting = view === 'library' && toMove.length > 0 && !!party.data
   const [moving, setMoving] = useState(false)
   const [moveResult, setMoveResult] = useState<
     { error: FailureCode; account: boolean } | { moved: number; incomplete?: number }
@@ -736,39 +722,6 @@ function PartyDetail({
       moveFeedback.current.scrollIntoView({ block: 'nearest' })
     }
   }, [moving, moveResult])
-  // Allow for translated actions, the limit reminder and a failed move retry.
-  useLayoutEffect(() => {
-    const bar = moveBar.current
-    const content = bar?.parentElement
-    if (!selecting || !bar || !content) {
-      return
-    }
-    const resize = () => {
-      content.style.setProperty('--party-move-clearance', `${bar.offsetHeight + 12}px`)
-    }
-    resize()
-    const observer = new ResizeObserver(resize)
-    observer.observe(bar)
-    return () => {
-      observer.disconnect()
-      content.style.removeProperty('--party-move-clearance')
-    }
-  }, [selecting])
-  // The first check can bring the sticky actions over an already focused box.
-  // Leave the scroll position alone whenever the box is still in view.
-  useLayoutEffect(() => {
-    const box = lastCheck.current
-    const bar = moveBar.current
-    if (
-      toMove.length &&
-      box?.isConnected &&
-      bar &&
-      box.getBoundingClientRect().bottom > bar.getBoundingClientRect().top
-    ) {
-      box.scrollIntoView({ block: 'nearest' })
-    }
-  }, [toMove.length])
-
   const changeFilters = (delta: Partial<ViewFilters>, reviewItem?: Tile) => {
     setToMove([])
     setMoveResult(undefined)
@@ -790,10 +743,21 @@ function PartyDetail({
     }
   }, [notice])
   const removeFromSelection = (originalId: string, itemId: string) => {
-    if (lastCheck.current !== document.activeElement) {
-      lastCheck.current = null
-    }
     setToMove((rows) => rows.filter((row) => row.id !== originalId && row.id !== itemId))
+  }
+  const checkFile = (item: Tile, checked: boolean) => {
+    setMoveResult(undefined)
+    setToMove((rows) =>
+      checked
+        ? [...rows, { id: item.id, version: item.version }]
+        : rows.filter((row) => row.id !== item.id)
+    )
+  }
+  const clearSelection = (trigger: HTMLInputElement | null) => {
+    setToMove([])
+    setMoveResult(undefined)
+    const target = trigger?.isConnected ? trigger : galleryTitle.current
+    target?.focus()
   }
   const openTile = (item: Tile, trigger: HTMLElement) => {
     setMoveResult(undefined)
@@ -859,7 +823,8 @@ function PartyDetail({
       setMoving(false)
     }
   }
-  const selectionError = selecting && moveResult && 'error' in moveResult && !moveResult.account
+  const selectionError =
+    toMove.length > 0 && moveResult && 'error' in moveResult && !moveResult.account
   const moveMessage = moveResult && (
     <p
       className="party-notice party-move-feedback"
@@ -1280,93 +1245,34 @@ function PartyDetail({
                   )}
                 </EmptyPartyView>
               )}
-              <ul className={shown ? 'party-gallery party-gallery-compact' : 'party-gallery'}>
-                {tiles?.map((item) => (
-                  <li key={item.id}>
-                    {view === 'library' && (
-                      <input
-                        aria-label={t('parties.selectMove', {
-                          name: fileName(item.path) || t(`parties.kind_${item.kind}`)
-                        })}
-                        checked={HashSet.has(moveIds, item.id)}
-                        className="party-file-select"
-                        disabled={
-                          moving || (toMove.length >= 500 && !HashSet.has(moveIds, item.id))
-                        }
-                        onChange={(event) => {
-                          const checked = event.target.checked
-                          setMoveResult(undefined)
-                          lastCheck.current = event.currentTarget
-                          setToMove((rows) =>
-                            checked
-                              ? [...rows, { id: item.id, version: item.version }]
-                              : rows.filter((row) => row.id !== item.id)
-                          )
-                        }}
-                        type="checkbox"
-                      />
-                    )}
-                    <button
-                      aria-pressed={shown?.id === item.id}
-                      className="party-tile"
-                      onClick={(event) => openTile(item, event.currentTarget)}
-                      type="button"
-                    >
-                      <TilePreview item={item} />
-                      <TileLabel item={item} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <PartyPageFooter
-                loading={media.loading}
-                more={media.more}
-                page={media.data}
-                partial={
-                  media.data?.partial ||
-                  index.status?.partial ||
-                  (view === 'appearances' && counts.data?.partial)
-                }
-              />
-              {selecting && (
-                <div className="party-row party-move-bar" ref={moveBar}>
-                  <div className="party-grow">
-                    {selectionError && moveMessage}
-                    <span className="party-muted" id={moveHintId} role="status">
-                      {t('parties.moveHint')}
-                      {toMove.length === 500 && <strong> {t('parties.moveLimit')}</strong>}
-                    </span>
-                  </div>
-                  <Button
-                    disabled={moving}
-                    onClick={() => {
-                      setToMove([])
-                      setMoveResult(undefined)
-                      const trigger = lastCheck.current
-                      if (trigger?.isConnected) {
-                        trigger.focus()
-                      } else {
-                        galleryTitle.current?.focus()
+              <PartyGallery
+                items={tiles}
+                onOpen={openTile}
+                selection={
+                  view === 'library'
+                    ? {
+                        items: toMove,
+                        busy: moving,
+                        error: selectionError && moveMessage,
+                        onCheck: checkFile,
+                        onClear: clearSelection,
+                        onMove: (trigger) => void moveFiles(false, trigger)
                       }
-                    }}
-                    size="sm"
-                    variant="outline"
-                  >
-                    {t('parties.clearSelection')}
-                  </Button>
-                  <Button
-                    aria-describedby={moveHintId}
-                    disabled={moving}
-                    onClick={(event) => void moveFiles(false, event.currentTarget)}
-                    size="sm"
-                  >
-                    <FolderInput aria-hidden="true" />
-                    {moving
-                      ? t('parties.moving')
-                      : t('parties.moveSelected', { count: toMove.length })}
-                  </Button>
-                </div>
-              )}
+                    : undefined
+                }
+                shown={shown?.id}
+              >
+                <PartyPageFooter
+                  loading={media.loading}
+                  more={media.more}
+                  page={media.data}
+                  partial={
+                    media.data?.partial ||
+                    index.status?.partial ||
+                    (view === 'appearances' && counts.data?.partial)
+                  }
+                />
+              </PartyGallery>
             </section>
           )}
           <div className="party-row party-end party-secondary-files">

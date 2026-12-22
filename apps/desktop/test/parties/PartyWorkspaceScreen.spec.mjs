@@ -12,7 +12,11 @@ import { profileMapQueue } from '../../src/renderer/src/lib/batch-profile-mappin
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
 import { PartyMapAccounts } from '../../src/renderer/src/pages/parties/PartyMapAccounts.js'
-import { partyListing, partySite } from '../../src/renderer/src/pages/parties/PartyUI.js'
+import {
+  PartyGallery,
+  partyListing,
+  partySite
+} from '../../src/renderer/src/pages/parties/PartyUI.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
 const fixture = vi.hoisted(() => ({ client: {}, navigate: vi.fn() }))
@@ -109,11 +113,12 @@ const workspace = (id, check) =>
         excluded: 0,
         uncertain: 2
       }
+      const url = 'https://www.instagram.com/publisher/'
       const client = {
         'Parties.Status': async () => ({ revision: 1, pending: 0 }),
         'Parties.Get': async () => owner,
         'Parties.Find': async () => page([guest]),
-        'Parties.Profiles': async () => page([{ accountId: 'one', owner, ...source }]),
+        'Parties.Profiles': async () => page([{ accountId: 'one', owner, ...source, url }]),
         'Parties.Library': vi.fn(async (query) => page(query.confirmed ? [] : photos)),
         'Parties.Appearances': async (query) =>
           page(!query.verdict || query.verdict === 'unjudged' ? photos : [], 2),
@@ -474,59 +479,61 @@ it.live(
 )
 
 for (const action of ['hide', 'forget']) {
-  it.live(`removes only a successful ${action} from the checked files and keeps other versions`, () =>
-    workspace(`checked-${action}`, async ({ client, render }) => {
-      removableFiles(client)
-      render()
-      await wait(() => expect(find('.party-file-select')).toBeTruthy())
-      const boxes = document.querySelectorAll('.party-file-select')
-      boxes[0].click()
-      boxes[1].click()
-      const count = (value) => p.moveSelected.replace('{{count}}', String(value))
-      await wait(() => expect(button(count(2))).toBeTruthy())
-      find('.party-tile').click()
-      const remove = action === 'hide' ? p.exclude : p.forget
-      await wait(() => expect(button(remove)?.disabled).toBe(false))
-      if (action === 'forget') {
+  it.live(
+    `removes only a successful ${action} from the checked files and keeps other versions`,
+    () =>
+      workspace(`checked-${action}`, async ({ client, render }) => {
+        removableFiles(client)
+        render()
+        await wait(() => expect(find('.party-file-select')).toBeTruthy())
+        const boxes = document.querySelectorAll('.party-file-select')
+        boxes[0].click()
+        boxes[1].click()
+        const count = (value) => p.moveSelected.replace('{{count}}', String(value))
+        await wait(() => expect(button(count(2))).toBeTruthy())
+        find('.party-tile').click()
+        const remove = action === 'hide' ? p.exclude : p.forget
+        await wait(() => expect(button(remove)?.disabled).toBe(false))
+        if (action === 'forget') {
+          button(remove).click()
+          await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
+          button(p.cancel, find('[role="dialog"]')).click()
+          await wait(() => expect(find('[role="dialog"]')).toBeNull())
+          expect(client['Parties.Forget']).not.toHaveBeenCalled()
+        } else {
+          client['Parties.SetExcluded'].mockRejectedValueOnce({ code: 'unavailable' })
+          button(remove).click()
+          await wait(() => expect(find('.party-inspector [role="alert"]')).toBeTruthy())
+        }
+        expect(button(count(2))).toBeTruthy()
+        expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(2)
         button(remove).click()
-        await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
-        button(p.cancel, find('[role="dialog"]')).click()
-        await wait(() => expect(find('[role="dialog"]')).toBeNull())
-        expect(client['Parties.Forget']).not.toHaveBeenCalled()
-      } else {
-        client['Parties.SetExcluded'].mockRejectedValueOnce({ code: 'unavailable' })
+        if (action === 'forget') {
+          await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
+          button(p.confirmForget).click()
+        }
+        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(2))
+        expect(find('.party-viewer')).toBeNull()
+        expect(document.activeElement).toBe(find('.party-removal-feedback'))
+        expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(1)
+        button(count(1)).click()
+        await wait(() =>
+          expect(client['Parties.MoveMedia']).toHaveBeenCalledExactlyOnceWith({
+            partyId: `checked-${action}`,
+            scope: { items: [{ id: 'trail', version: 8 }] }
+          })
+        )
+        await wait(() => expect(button(count(1))?.disabled).toBe(false))
+        find('.party-tile').click()
+        await wait(() => expect(button(remove)?.disabled).toBe(false))
         button(remove).click()
-        await wait(() => expect(find('.party-inspector [role="alert"]')).toBeTruthy())
-      }
-      expect(button(count(2))).toBeTruthy()
-      expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(2)
-      button(remove).click()
-      if (action === 'forget') {
-        await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
-        button(p.confirmForget).click()
-      }
-      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(2))
-      expect(find('.party-viewer')).toBeNull()
-      expect(document.activeElement).toBe(find('.party-removal-feedback'))
-      expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(1)
-      button(count(1)).click()
-      await wait(() =>
-        expect(client['Parties.MoveMedia']).toHaveBeenCalledExactlyOnceWith({
-          partyId: `checked-${action}`,
-          scope: { items: [{ id: 'trail', version: 8 }] }
-        })
-      )
-      await wait(() => expect(button(count(1))?.disabled).toBe(false))
-      find('.party-tile').click()
-      await wait(() => expect(button(remove)?.disabled).toBe(false))
-      button(remove).click()
-      if (action === 'forget') {
-        await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
-        button(p.confirmForget).click()
-      }
-      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
-      expect(find('.party-move-bar')).toBeNull()
-    })
+        if (action === 'forget') {
+          await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
+          button(p.confirmForget).click()
+        }
+        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
+        expect(find('.party-move-bar')).toBeNull()
+      })
   )
 }
 
@@ -728,54 +735,60 @@ for (const goBack of [false, true]) {
 
 for (const boundary of ['page', 'media']) {
   for (const leave of [false, true]) {
-    it.live(`recovers from a failed ${boundary} read with focus ${leave ? 'elsewhere' : 'on Next'}`, () =>
-      workspace(`retry-${boundary}-${leave}`, async ({ client, render }) => {
-        const pending = Promise.withResolvers()
-        let failing = true
-        const pageEnd = boundary === 'page'
-        const end = { ...photos[0], id: 'summit', path: '/fixture/summit.jpg' }
-        if (pageEnd) {
-          client['Parties.Library'].mockImplementation(async ({ cursor }) => {
-            if (!cursor) {
-              return { ...page(photos), next: 'next', total: 4 }
-            }
-            return failing ? pending.promise : { ...page([end]), total: 4 }
-          })
-        } else {
-          client['Parties.OpenMedia'] = vi.fn(async ({ itemId }) =>
-            itemId === 'trail' && failing ? pending.promise : photos.find((row) => row.id === itemId)
-          )
-        }
-        render()
-        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
-        document.querySelectorAll('.party-tile')[pageEnd ? 2 : 0].click()
-        await wait(() => expect(button(p.next)?.disabled).toBe(false))
-        button(p.next).focus()
-        button(p.next).click()
-        if (pageEnd) {
-          await wait(() => expect(button(p.next)?.disabled).toBe(true))
+    it.live(
+      `recovers from a failed ${boundary} read with focus ${leave ? 'elsewhere' : 'on Next'}`,
+      () =>
+        workspace(`retry-${boundary}-${leave}`, async ({ client, render }) => {
+          const pending = Promise.withResolvers()
+          let failing = true
+          const pageEnd = boundary === 'page'
+          const end = { ...photos[0], id: 'summit', path: '/fixture/summit.jpg' }
+          if (pageEnd) {
+            client['Parties.Library'].mockImplementation(async ({ cursor }) => {
+              if (!cursor) {
+                return { ...page(photos), next: 'next', total: 4 }
+              }
+              return failing ? pending.promise : { ...page([end]), total: 4 }
+            })
+          } else {
+            client['Parties.OpenMedia'] = vi.fn(async ({ itemId }) =>
+              itemId === 'trail' && failing
+                ? pending.promise
+                : photos.find((row) => row.id === itemId)
+            )
+          }
+          render()
+          await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+          document.querySelectorAll('.party-tile')[pageEnd ? 2 : 0].click()
+          await wait(() => expect(button(p.next)?.disabled).toBe(false))
+          button(p.next).focus()
+          button(p.next).click()
+          if (pageEnd) {
+            await wait(() => expect(button(p.next)?.disabled).toBe(true))
+            expect(document.activeElement).toBe(button(p.closeViewer))
+          } else {
+            await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('trail.jpg'))
+            expect(document.activeElement).toBe(button(p.next))
+          }
+          const search = find('.party-library-search input')
+          if (leave) {
+            search.focus()
+          }
+          failing = false
+          pending.reject({ code: 'unavailable' })
+          const error = pageEnd
+            ? '.party-view-content > [role="alert"]'
+            : '.party-selected > [role="alert"]'
+          await wait(() => expect(find(error)?.textContent).toContain(p.error_unavailable))
+          expect(document.activeElement === (leave ? search : button(p.closeViewer))).toBe(true)
+          const retry = button(p.retry, find(error))
+          retry.focus()
+          retry.click()
+          await wait(() => expect(find(error)).toBeNull())
+          await wait(() => expect(button(p.next)?.disabled).toBe(false))
           expect(document.activeElement).toBe(button(p.closeViewer))
-        } else {
-          await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('trail.jpg'))
-          expect(document.activeElement).toBe(button(p.next))
-        }
-        const search = find('.party-library-search input')
-        if (leave) {
-          search.focus()
-        }
-        failing = false
-        pending.reject({ code: 'unavailable' })
-        const error = pageEnd ? '.party-view-content > [role="alert"]' : '.party-selected > [role="alert"]'
-        await wait(() => expect(find(error)?.textContent).toContain(p.error_unavailable))
-        expect(document.activeElement === (leave ? search : button(p.closeViewer))).toBe(true)
-        const retry = button(p.retry, find(error))
-        retry.focus()
-        retry.click()
-        await wait(() => expect(find(error)).toBeNull())
-        await wait(() => expect(button(p.next)?.disabled).toBe(false))
-        expect(document.activeElement).toBe(button(p.closeViewer))
-        expect(find('.party-inspector h2').textContent).toBe(pageEnd ? 'ridge.jpg' : 'trail.jpg')
-      })
+          expect(find('.party-inspector h2').textContent).toBe(pageEnd ? 'ridge.jpg' : 'trail.jpg')
+        })
     )
   }
 }
@@ -800,8 +813,9 @@ it.live('scrolls a checkbox clear of newly shown move actions only if they cover
       checkbox.click()
       await wait(() => expect(find('.party-move-bar')).toBeTruthy())
       expect(
-        document.getElementById(find('.party-move-bar button:last-child').getAttribute('aria-describedby'))
-          ?.textContent
+        document.getElementById(
+          find('.party-move-bar button:last-child').getAttribute('aria-describedby')
+        )?.textContent
       ).toBe(p.moveHint)
       expect(scroll).not.toHaveBeenCalled()
       checkbox.click()
@@ -817,20 +831,32 @@ it.live('scrolls a checkbox clear of newly shown move actions only if they cover
 )
 
 it.live('keeps move consequences and the limit visible together at 500 files', () =>
-  workspace('move-limit', async ({ client, render }) => {
+  workspace('move-limit', async ({ render }) => {
     const rows = Array.from({ length: 501 }, (_, id) => ({
       ...photos[0],
       id: String(id),
       path: `/fixture/${id}.jpg`,
       sources: []
     }))
-    client['Parties.Library'].mockResolvedValue(page(rows))
-    render()
+    const onMove = vi.fn()
+    const show = (count) =>
+      render(
+        createElement(PartyGallery, {
+          items: rows,
+          onOpen: vi.fn(),
+          selection: {
+            items: rows.slice(0, count),
+            busy: false,
+            onMove,
+            onCheck: (_, checked) => show(count + (checked ? 1 : -1)),
+            onClear: () => show(0)
+          }
+        })
+      )
+    show(499)
     await wait(() => expect(document.querySelectorAll('.party-file-select')).toHaveLength(501))
     const boxes = document.querySelectorAll('.party-file-select')
-    for (const box of [...boxes].slice(0, 499)) {
-      box.click()
-    }
+    expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(499)
     const move = () => find('.party-move-bar button:last-child')
     const hint = () => document.getElementById(move().getAttribute('aria-describedby')).textContent
     await wait(() => expect(move()?.textContent).toContain('499'))
@@ -842,6 +868,8 @@ it.live('keeps move consequences and the limit visible together at 500 files', (
     expect(move().disabled).toBe(false)
     expect(boxes[500].disabled).toBe(true)
     expect(boxes[499].disabled).toBe(false)
+    move().click()
+    expect(onMove).toHaveBeenCalledExactlyOnceWith(move())
     boxes[499].click()
     await wait(() => expect(boxes[500].disabled).toBe(false))
     expect(hint()).toBe(p.moveHint)
@@ -1072,7 +1100,9 @@ it.live('only explains a filter change when a refreshed, editable owner verdict 
     document.querySelectorAll('.party-tile')[47].click()
     await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('lake.jpg'))
     button(p.refresh).click()
-    await wait(() => expect(find('.party-gallery-heading .party-count')?.textContent.trim()).toBe('49'))
+    await wait(() =>
+      expect(find('.party-gallery-heading .party-count')?.textContent.trim()).toBe('49')
+    )
     expect(find('.party-tile[aria-pressed="true"]')).toBeNull()
     expect(find('.party-inspector h2').textContent).toBe('lake.jpg')
     const appear = () => button(p.verdict_appears, find('.party-appearance'))

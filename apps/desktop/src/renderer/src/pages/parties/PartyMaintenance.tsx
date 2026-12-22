@@ -20,11 +20,13 @@ export function PartyDialog({
   title,
   description,
   close,
+  finalFocus,
   children
 }: {
   title: string
   description: string
   close: () => void
+  finalFocus?: () => boolean
   children: ReactNode
 }) {
   return (
@@ -36,7 +38,7 @@ export function PartyDialog({
       }}
       open
     >
-      <PartyDialogContent>
+      <PartyDialogContent finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -60,6 +62,7 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
   const { t } = useTranslation()
   const [section, setSection] = useState<Detail['section']>('copies')
   const [busy, setBusy] = useState(false)
+  const forgotten = useRef(false)
   const [error, setError] = useState<FailureCode>()
   const identity = { partyId, itemId: item.id, version: item.version }
   // The owner validates the impact at commit. Freeze the reviewed token until an explicit re-preview.
@@ -100,6 +103,8 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
     setError(undefined)
     try {
       const delta = await (await partyClient())['Parties.Forget']({ token: preview.data.token })
+      // The confirmation takes focus on success, even if the opener survives.
+      forgotten.current = true
       onForgot(delta.revision)
     } catch (reason) {
       setError(failureCode(reason))
@@ -115,6 +120,7 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
         }
       }}
       description={t('parties.forgetHelp')}
+      finalFocus={() => !forgotten.current}
       title={t('parties.forget')}
     >
       <strong className="party-break">

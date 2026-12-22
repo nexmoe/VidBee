@@ -1,6 +1,14 @@
+import * as HashSet from 'effect/HashSet'
 import type { TFunction } from 'i18next'
-import { Image, Music2, Video, X } from 'lucide-react'
-import { type ComponentProps, type ReactNode, useState } from 'react'
+import { FolderInput, Image, Music2, Video, X } from 'lucide-react'
+import {
+  type ComponentProps,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FailureCode, Origin, Page, Tile } from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
@@ -241,5 +249,141 @@ export function TileLabel({ item }: { item: Tile }) {
         </small>
       )}
     </span>
+  )
+}
+
+interface FileSelection {
+  items: readonly Pick<Tile, 'id' | 'version'>[]
+  busy: boolean
+  error?: ReactNode
+  onCheck: (item: Tile, checked: boolean) => void
+  onClear: (trigger: HTMLInputElement | null) => void
+  onMove: (trigger: HTMLButtonElement) => void
+}
+
+export function PartyGallery({
+  items,
+  shown,
+  onOpen,
+  selection,
+  children
+}: {
+  items?: readonly Tile[]
+  shown?: string
+  onOpen: (item: Tile, trigger: HTMLButtonElement) => void
+  selection?: FileSelection
+  children: ReactNode
+}) {
+  const { t } = useTranslation()
+  const hintId = useId()
+  const moveBar = useRef<HTMLDivElement>(null)
+  const lastCheck = useRef<HTMLInputElement | null>(null)
+  const pendingCheck = useRef<HTMLInputElement | null>(null)
+  const count = selection?.items.length ?? 0
+  const selected = HashSet.fromIterable(selection?.items.map((item) => item.id) ?? [])
+  const atLimit = count >= 500
+  const selecting = count > 0
+
+  // The hint, retry message and translated buttons can all change the height.
+  useLayoutEffect(() => {
+    const bar = moveBar.current
+    const content = bar?.parentElement
+    if (!(selecting && bar && content)) {
+      return
+    }
+    const resize = () => {
+      content.style.setProperty('--party-move-clearance', `${bar.offsetHeight + 12}px`)
+    }
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(bar)
+    return () => {
+      observer.disconnect()
+      content.style.removeProperty('--party-move-clearance')
+    }
+  }, [selecting])
+
+  // Only a checkbox interaction should scroll the gallery. A background
+  // removal can also change the count while the user is working elsewhere.
+  useLayoutEffect(() => {
+    const box = pendingCheck.current
+    pendingCheck.current = null
+    const bar = moveBar.current
+    if (
+      count &&
+      box?.isConnected &&
+      bar &&
+      box.getBoundingClientRect().bottom > bar.getBoundingClientRect().top
+    ) {
+      box.scrollIntoView({ block: 'nearest' })
+    }
+  }, [count])
+
+  return (
+    <>
+      <ul className={shown ? 'party-gallery party-gallery-compact' : 'party-gallery'}>
+        {items?.map((item) => {
+          const checked = HashSet.has(selected, item.id)
+          return (
+            <li key={item.id}>
+              {selection && (
+                <input
+                  aria-label={t('parties.selectMove', {
+                    name: fileName(item.path) || t(`parties.kind_${item.kind}`)
+                  })}
+                  checked={checked}
+                  className="party-file-select"
+                  disabled={selection.busy || (atLimit && !checked)}
+                  onChange={(event) => {
+                    lastCheck.current = event.currentTarget
+                    pendingCheck.current = event.currentTarget
+                    selection.onCheck(item, event.currentTarget.checked)
+                  }}
+                  type="checkbox"
+                />
+              )}
+              <button
+                aria-pressed={shown === item.id}
+                className="party-tile"
+                onClick={(event) => onOpen(item, event.currentTarget)}
+                type="button"
+              >
+                <TilePreview item={item} />
+                <TileLabel item={item} />
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {children}
+      {selection && selecting && (
+        <div className="party-row party-move-bar" ref={moveBar}>
+          <div className="party-grow">
+            {selection.error}
+            <span className="party-muted" id={hintId} role="status">
+              {t('parties.moveHint')}
+              {atLimit && <strong> {t('parties.moveLimit')}</strong>}
+            </span>
+          </div>
+          <Button
+            disabled={selection.busy}
+            onClick={() => selection.onClear(lastCheck.current)}
+            size="sm"
+            variant="outline"
+          >
+            {t('parties.clearSelection')}
+          </Button>
+          <Button
+            aria-describedby={hintId}
+            disabled={selection.busy}
+            onClick={(event) => selection.onMove(event.currentTarget)}
+            size="sm"
+          >
+            <FolderInput aria-hidden="true" />
+            {selection.busy ? t('parties.moving') : t('parties.moveSelected', { count })}
+          </Button>
+        </div>
+      )}
+    </>
   )
 }
