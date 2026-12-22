@@ -1,4 +1,5 @@
 import { Button } from '@vidbee/ui/components/ui/button'
+import { type Ref, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   profileMapBusy,
@@ -6,17 +7,25 @@ import {
   useProfileMapQueue
 } from '../../lib/batch-profile-mapping'
 
-export function ProfileMapBatchStatus({ scope }: { scope: string }) {
+export function ProfileMapBatchStatus({
+  scope,
+  progressRef
+}: {
+  scope: string
+  progressRef?: Ref<HTMLDivElement>
+}) {
+  const statusId = useId()
   const { t } = useTranslation()
   const state = useProfileMapQueue()
   const busy = profileMapBusy(state)
   if (!state || (!busy && state.scope !== scope && !state.errors.length)) {
     return null
   }
-  return (
-    <div className="space-y-2 rounded-md border p-3 text-sm">
+  const className = 'space-y-2 rounded-md border p-3 text-sm'
+  const content = (
+    <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p role="status">
+        <p id={progressRef ? statusId : undefined} role="status">
           {t(`profileMapBatch.${state.stopping ? 'stopping' : state.phase}`, {
             processed: state.processed,
             total: state.total,
@@ -74,6 +83,20 @@ export function ProfileMapBatchStatus({ scope }: { scope: string }) {
           </ul>
         </details>
       )}
+    </>
+  )
+  if (!progressRef) {
+    return <div className={className}>{content}</div>
+  }
+  return (
+    <div
+      aria-labelledby={statusId}
+      className={`scroll-my-1 ${className}`}
+      ref={progressRef}
+      role="group"
+      tabIndex={-1}
+    >
+      {content}
     </div>
   )
 }

@@ -15,6 +15,7 @@ import {
   X
 } from 'lucide-react'
 import {
+  type FocusEvent,
   type FormEvent,
   type ReactNode,
   useEffect,
@@ -35,7 +36,6 @@ import type {
 } from '../../../shared/Parties.model'
 import { PartyFailure } from '../../../shared/Parties.model'
 import { DownloadDialog } from '../components/download/DownloadDialog'
-import { ProfileMapBatchStatus } from '../components/download/ProfileMapBatchStatus'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { partyClient } from '../runtime/PartyClient.entry'
@@ -50,6 +50,7 @@ import {
   PartyMaintenance,
   PartyUnavailable
 } from './parties/PartyMaintenance'
+import { PartyMapProgress } from './parties/PartyMapAccounts'
 import { PartyMapped } from './parties/PartyMapped'
 import { PartyPortrait } from './parties/PartyPortrait'
 import {
@@ -80,6 +81,21 @@ type View = (typeof views)[number]
 type Verdict = (typeof verdicts)[number]
 type IndexState = ReturnType<typeof usePartyStatus>
 
+// When the pane widens, the disclosure disappears and its controls take its place.
+function focusRevealedControl(event: FocusEvent<HTMLButtonElement>) {
+  const toggle = event.currentTarget
+  if (event.relatedTarget || !toggle.isConnected || toggle.getClientRects().length) {
+    return
+  }
+  const id = toggle.getAttribute('aria-controls')
+  if (id) {
+    document
+      .getElementById(id)
+      ?.querySelector<HTMLElement>('button:enabled, select:enabled')
+      ?.focus()
+  }
+}
+
 function PartyTools({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   // A resize must keep a focused tool (or a dialog's return target) visible.
@@ -91,6 +107,7 @@ function PartyTools({ children }: { children: ReactNode }) {
         aria-controls={toolsId}
         aria-expanded={expanded}
         className="party-tools-toggle"
+        onBlur={focusRevealedControl}
         onClick={() => setExpanded(!expanded)}
         size="sm"
         variant="outline"
@@ -273,6 +290,7 @@ function Directory({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
+  const searchField = useRef<HTMLInputElement>(null)
   const [creating, setCreating] = useState(false)
   const rows = usePartyPages(search, index.revision, async (cursor) =>
     (await partyClient())['Parties.Find']({ search, ...(cursor ? { cursor } : {}), limit: 48 })
@@ -290,7 +308,7 @@ function Directory({
           {t('parties.create')}
         </Button>
       </header>
-      <ProfileMapBatchStatus scope="directory" />
+      <PartyMapProgress returnTo={searchField} scope="directory" />
       {link && <p className="party-notice">{t('parties.chooseForLink', { url: link })}</p>}
       <div className="party-row party-between party-directory-toolbar">
         <label className="party-search">
@@ -300,6 +318,7 @@ function Directory({
             maxLength={256}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t('parties.search')}
+            ref={searchField}
             type="search"
             value={search}
           />
@@ -459,6 +478,7 @@ function PartyDetail({
   const [forget, setForget] = useState<Tile>()
   const [notice, setNotice] = useState('')
   const removalFeedback = useRef<HTMLParagraphElement>(null)
+  const closingViewer = useRef(false)
   const stageHeading = useRef<HTMLButtonElement>(null)
   const tileTrigger = useRef<HTMLElement | null>(null)
   const lastCheck = useRef<HTMLInputElement | null>(null)
@@ -659,12 +679,25 @@ function PartyDetail({
     { error: FailureCode } | { moved: number; incomplete?: number }
   >()
   const moveFeedback = useRef<HTMLParagraphElement>(null)
+  const cancelledMove = useRef<HTMLButtonElement | null>(null)
   useLayoutEffect(() => {
-    if (moveResult && moveFeedback.current) {
+    // The folder picker can close before React has enabled its button again.
+    if (moving) {
+      return
+    }
+    const trigger = cancelledMove.current
+    if (trigger) {
+      cancelledMove.current = null
+      if (trigger.isConnected && !trigger.disabled) {
+        trigger.focus()
+      } else {
+        galleryTitle.current?.focus()
+      }
+    } else if (moveResult && moveFeedback.current) {
       moveFeedback.current.focus({ preventScroll: true })
       moveFeedback.current.scrollIntoView({ block: 'nearest' })
     }
-  }, [moveResult])
+  }, [moving, moveResult])
   // The first check can bring the sticky actions over an already focused box.
   // Leave the scroll position alone whenever the box is still in view.
   useLayoutEffect(() => {
@@ -692,20 +725,25 @@ function PartyDetail({
   }
   const closeViewer = () => {
     advance.current = undefined
+    closingViewer.current = true
     setSelected(undefined)
     setSkipAutoSelect(true)
-    requestAnimationFrame(() => {
-      if (removalFeedback.current) {
-        // The original tile may disappear as soon as the library refreshes.
-        removalFeedback.current.focus({ preventScroll: true })
-        removalFeedback.current.scrollIntoView({ block: 'nearest' })
-      } else if (tileTrigger.current?.isConnected) {
-        tileTrigger.current.focus()
-      } else {
-        galleryTitle.current?.focus()
-      }
-    })
   }
+  useLayoutEffect(() => {
+    if (!closingViewer.current || shown) {
+      return
+    }
+    closingViewer.current = false
+    if (notice && removalFeedback.current) {
+      // The original tile may disappear as soon as the library refreshes.
+      removalFeedback.current.focus({ preventScroll: true })
+      removalFeedback.current.scrollIntoView({ block: 'nearest' })
+    } else if (tileTrigger.current?.isConnected) {
+      tileTrigger.current.focus()
+    } else {
+      galleryTitle.current?.focus()
+    }
+  }, [shown, notice])
   const stepTo = (item: Tile, direction: 'previous' | 'next') => {
     advance.current = undefined
     step.current = direction
@@ -745,13 +783,7 @@ function PartyDetail({
         scope: account ? { accountId } : { items: toMove }
       })
       if (result.cancelled) {
-        requestAnimationFrame(() => {
-          if (trigger.isConnected && !trigger.disabled) {
-            trigger.focus()
-          } else {
-            galleryTitle.current?.focus()
-          }
-        })
+        cancelledMove.current = trigger
       } else {
         setSelected(undefined)
         setToMove([])
@@ -920,6 +952,7 @@ function PartyDetail({
                     aria-controls={filtersId}
                     aria-expanded={filtersOpen}
                     className="party-filter-toggle"
+                    onBlur={focusRevealedControl}
                     onClick={() => setFiltersOpen(!filtersOpen)}
                     size="sm"
                     variant="outline"

@@ -892,13 +892,29 @@ div:has(> .party-page) {
   /* Keep text readable over the page while the backdrop fades. */
   opacity: 1;
   border-radius: 1rem;
+  scale: none;
+  transition: none;
 }
+/* Base UI places a focus guard between the backdrop and the dialog. */
+[data-slot="dialog-overlay"]:has(~ .party-dialog) {
+  opacity: 1;
+  transition: none;
+}
+/* Some dialogs mount already open. Give both paths the same opening feedback. */
 @media (prefers-reduced-motion: no-preference) {
   .party-dialog[data-slot="dialog-content"] {
     transition: scale 140ms ease-out;
   }
-  .party-dialog:is([data-starting-style], [data-ending-style]) {
-    scale: 0.99;
+  [data-slot="dialog-overlay"]:has(~ .party-dialog) {
+    transition: opacity 140ms ease-out;
+  }
+  @starting-style {
+    .party-dialog[data-slot="dialog-content"] {
+      scale: 0.99;
+    }
+    [data-slot="dialog-overlay"]:has(~ .party-dialog) {
+      opacity: 0;
+    }
   }
 }
 /* Base UI shares the backdrop. Keep the parent opaque so the page cannot bleed through. */
@@ -1746,7 +1762,7 @@ div:has(> .party-page) {
   .party-page :is(button, input, a, select),
   .party-dialog,
   .party-dialog :is(button, input, select, textarea),
-  [data-slot="dialog-overlay"]:has(+ .party-dialog) {
+  [data-slot="dialog-overlay"]:has(~ .party-dialog) {
     transition: none;
     animation: none;
   }

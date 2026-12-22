@@ -997,7 +997,22 @@ async function localizedJourney(u, observer, owned) {
   await openCreate()
   await dismiss(u)
   await until('focus returns to Create party', () => focused(create))
+  await u.cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
+  })
   await openCreate()
+  assert(await u.evaluate(() => {
+    const panel = document.querySelector('.party-dialog')
+    const backdrop = document.querySelector('[data-slot="dialog-overlay"]')
+    return matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      [panel, backdrop].every(node => {
+        if (!node) return false
+        const style = getComputedStyle(node)
+        return style.opacity === '1' && style.animationName === 'none' &&
+          (style.transitionProperty === 'none' || style.transitionDuration === '0s')
+      })
+  }), 'Reduced motion keeps the dialog and its backdrop visible without transitions')
+  await u.cdp.send('Emulation.setEmulatedMedia', { features: [] })
   await u.cdp.send('Input.insertText', { text: name })
   await tabTo('.party-dialog button[type="submit"]')
   await u.key('Enter', 13)
@@ -1049,15 +1064,17 @@ async function localizedJourney(u, observer, owned) {
   await link(u, { paste: accounts.instagram }, locale)
   await u.expectText('.party-heading', fill(copy.accountCount_other, { count: 2 }))
   await localizedSocial(u, observer, locale.partySocial, tabTo, focused, checkLayout)
-  // A narrow pane must keep the focused filter and a dialog's return target visible.
+  // Widening replaces each disclosure with its controls. Narrowing must preserve
+  // the focused control, including when it is the return target for a dialog.
   const resize = (width) => u.cdp.send('Emulation.setDeviceMetricsOverride', {
     width, height: 960, deviceScaleFactor: 1, mobile: false
   })
   const filter = '.party-filters select'
+  await tabTo('.party-filter-toggle')
   await resize(1600)
   await until('wide library has no filter disclosure', () =>
     u.view("document.querySelector('.party-filter-toggle').offsetWidth === 0"))
-  await tabTo(filter)
+  await until('widening moves focus from Filters to the account filter', () => focused(filter))
   await resize(680)
   await u.first('.party-filter-toggle')
   await until('filter stays focused when the library narrows', () => focused(filter))
@@ -1072,6 +1089,12 @@ async function localizedJourney(u, observer, owned) {
   await dismiss(u)
   await u.first('.party-tools-toggle')
   await until('narrow directory returns focus to Check files', () => focused(health))
+  await u.key('Tab', 9, 8)
+  await u.key('Tab', 9, 8)
+  await until('Tools has keyboard focus', () => focused('.party-tools-toggle'))
+  await resize(1600)
+  await until('widening moves focus from Tools to Download posts', () =>
+    focused('.party-tools [data-testid="downloads-open"]'))
   assert.deepEqual(queue(owned), prior)
   observer.check(await observer.read())
 }

@@ -10,6 +10,7 @@ import de from '../../../../packages/i18n/src/locales/de.json' with { type: 'jso
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
+import { PartyMapAccounts } from '../../src/renderer/src/pages/parties/PartyMapAccounts.js'
 import { partyListing, partySite } from '../../src/renderer/src/pages/parties/PartyUI.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
@@ -27,11 +28,10 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('../../src/renderer/src/components/download/DownloadDialog.js', () => ({
   DownloadDialog: () => null
 }))
-vi.mock('../../src/renderer/src/components/download/ProfileMapBatchStatus.js', () => ({
-  ProfileMapBatchStatus: () => null
-}))
-vi.mock('../../src/renderer/src/pages/parties/PartyMapAccounts.js', () => ({
-  PartyMapAccounts: () => null
+vi.mock('../../src/renderer/src/lib/batch-profile-mapping.js', () => ({
+  profileMapBusy: (state) => state?.phase === 'mapping' || state?.phase === 'paused',
+  profileMapQueue: { start: vi.fn(), pause: vi.fn(), resume: vi.fn(), cancel: vi.fn() },
+  useProfileMapQueue: () => fixture.mapping
 }))
 vi.mock('../../src/renderer/src/lib/map-auto-download.js', () => ({
   useMapAutoDownload: () => false
@@ -88,6 +88,7 @@ const workspace = (id, check) =>
           root.unmount()
           host.remove()
           fixture.navigate.mockReset()
+          fixture.mapping = undefined
         })
       )
       const owner = {
@@ -128,6 +129,74 @@ const workspace = (id, check) =>
       })
     })
   )
+
+const accountCheck = {
+  scope: 'party:owner',
+  phase: 'mapping',
+  processed: 0,
+  total: 3,
+  errors: [],
+  stopping: false
+}
+
+it.live('keeps focus on account checks when an action becomes unavailable', () =>
+  workspace('owner', async ({ render }) => {
+    const update = (state) => {
+      fixture.mapping = state
+      render(createElement(PartyMapAccounts, { partyId: 'owner', disabled: false }))
+    }
+    const copy = en.profileMapBatch
+    const onProgress = () => {
+      const status = find('p[role="status"]')
+      expect(status).toBeTruthy()
+      const group = status.closest('[role="group"]')
+      expect(document.activeElement === group).toBe(true)
+      expect(group.getAttribute('tabindex')).toBe('-1')
+      expect(status.id).not.toBe('')
+      expect(group.getAttribute('aria-labelledby')).toBe(status.id)
+    }
+    update(undefined)
+    await wait(() => expect(button(copy.mapLinked)).toBeTruthy())
+    const start = button(copy.mapLinked)
+    start.focus()
+    update(accountCheck)
+    await wait(onProgress)
+    button(copy.pause).focus()
+    update({ ...accountCheck, stopping: true })
+    await wait(() => expect(button(copy.pause).disabled).toBe(true))
+    onProgress()
+    update({ ...accountCheck, phase: 'paused' })
+    await wait(() => expect(button(copy.discard)).toBeTruthy())
+    onProgress()
+    button(copy.discard).focus()
+    update(undefined)
+    await wait(() => expect(document.activeElement === start).toBe(true))
+  })
+)
+
+it.live('returns to directory search only when the focused account check disappears', () =>
+  workspace(undefined, async ({ render }) => {
+    const copy = en.profileMapBatch
+    fixture.mapping = accountCheck
+    render()
+    await wait(() => expect(button(copy.pause)).toBeTruthy())
+    const search = find('.party-directory-toolbar input')
+    const create = button(p.create)
+    button(copy.pause).focus()
+    fixture.mapping = { ...accountCheck, phase: 'finished', processed: 3 }
+    render()
+    await wait(() => expect(document.activeElement === search).toBe(true))
+    fixture.mapping = accountCheck
+    render()
+    await wait(() => expect(button(copy.pause)).toBeTruthy())
+    button(copy.pause).focus()
+    create.focus()
+    fixture.mapping = undefined
+    render()
+    await wait(() => expect(button(copy.pause)).toBeUndefined())
+    expect(document.activeElement === create).toBe(true)
+  })
+)
 
 it.live('uses account and category labels without rewriting custom source titles', () =>
   fromPromise(async () => {
@@ -290,6 +359,33 @@ it.live(
       await wait(() => expect(document.activeElement).toBe(find('.party-tile')))
       expect(checkbox.checked).toBe(false)
     })
+)
+
+it.live('restores focus as soon as a cancelled account move enables its button again', () =>
+  workspace('cancel-account', async ({ client, render }) => {
+    const picker = Promise.withResolvers()
+    client['Parties.MoveMedia'].mockReturnValueOnce(picker.promise)
+    render()
+    await wait(() => expect(find('.party-filters option[value="one"]')).toBeTruthy())
+    const filter = find('.party-filters select')
+    filter.value = 'one'
+    filter.dispatchEvent(new Event('change', { bubbles: true }))
+    await wait(() => expect(button(p.moveAccount)?.disabled).toBe(false))
+    const trigger = button(p.moveAccount)
+    trigger.click()
+    await wait(() => expect(trigger.disabled).toBe(true))
+    expect(document.activeElement).not.toBe(trigger)
+    // A frame can arrive before React commits the enabled button, or be delayed.
+    const frame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1)
+    try {
+      picker.resolve({ cancelled: true })
+      await wait(() => expect(trigger.disabled).toBe(false))
+      expect(document.activeElement === trigger).toBe(true)
+      expect(find('.party-move-feedback')).toBeNull()
+    } finally {
+      frame.mockRestore()
+    }
+  })
 )
 
 it.live('brings move errors and partial results into view when the action bar is far away', () =>
@@ -563,12 +659,13 @@ it.live('keeps guest answers current while reference, cover and hide actions nam
     let revision = 1
     let guestAnswer = { party: guest, verdict: 'absent', version: 4 }
     let current = photos[0]
+    let visible = photos
     const status = () => ({ revision, pending: 0 })
     client['Parties.Status'] = async () => status()
     client['Parties.Profiles'] = async () => page([], revision)
-    client['Parties.Library'].mockImplementation(async () => page(photos, revision))
+    client['Parties.Library'].mockImplementation(async () => page(visible, revision))
     client['Parties.Appearances'] = async (query) =>
-      page(!query.verdict || query.verdict === 'unjudged' ? photos : [], revision)
+      page(!query.verdict || query.verdict === 'unjudged' ? visible : [], revision)
     client['Parties.OpenMedia'] = async () => current
     client['Parties.Details'] = async ({ section }) =>
       page(section === 'parties' ? [guestAnswer] : [], revision)
@@ -587,7 +684,11 @@ it.live('keeps guest answers current while reference, cover and hide actions nam
       revision += 1
       return { revision }
     })
-    client['Parties.SetExcluded'] = vi.fn(async () => ({ revision: revision + 1 }))
+    client['Parties.SetExcluded'] = vi.fn(async ({ itemId }) => {
+      visible = visible.filter((item) => item.id !== itemId)
+      revision += 1
+      return { revision }
+    })
     render()
     await wait(() => expect(find('.party-tile')).toBeTruthy())
     find('.party-tile').click()
@@ -682,20 +783,27 @@ it.live('keeps guest answers current while reference, cover and hide actions nam
       expect(find('.party-inspector [role="status"]')?.textContent).toBe(p.referenceSaved)
       await wait(() => expect(verdict()).toBe(p.verdict_appears))
     }
-    button(p.exclude).click()
-    await wait(() => expect(find('.party-viewer')).toBeNull())
+    const frame = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1)
+    try {
+      button(p.exclude).click()
+      await wait(() => expect(find('.party-viewer')).toBeNull())
+      const message = find('.party-view-content > .party-notice[role="status"]')
+      expect(document.activeElement === message).toBe(true)
+    } finally {
+      frame.mockRestore()
+    }
     expect(client['Parties.SetExcluded']).toHaveBeenCalledExactlyOnceWith({
       partyId: 'owner',
       itemId: 'lake',
       version: 7,
       excluded: true
     })
-    expect(find('.party-view-content').textContent).toContain(
-      p.excludedNotice.replace('{{name}}', 'Northline')
-    )
-    await wait(() =>
-      expect(document.activeElement).toBe(find('.party-view-content > .party-notice'))
-    )
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(2))
+    expect(find('.party-gallery').textContent).not.toContain('lake.jpg')
+    expect(find('.party-view-content > [role="alert"]')).toBeNull()
+    const confirmation = find('.party-view-content > .party-notice[role="status"]')
+    expect(confirmation.textContent).toBe(p.excludedNotice.replace('{{name}}', 'Northline'))
+    await wait(() => expect(document.activeElement).toBe(confirmation))
   })
 )
 
