@@ -1,4 +1,4 @@
-import { Network, X } from 'lucide-react'
+import { Network } from 'lucide-react'
 import { type FormEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -9,19 +9,11 @@ import {
   type Request
 } from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger
-} from '../../components/ui/dialog'
+import { Dialog, DialogHeader, DialogTitle, DialogTrigger } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { failureCode, usePartyPages } from './PartyQueries'
-import { OriginLabel, PartyError, PartyPageFooter } from './PartyUI'
+import { OriginLabel, PartyDialogContent, PartyError, PartyPageFooter, partySite } from './PartyUI'
 
 type Listing = Request<'Collect'>['listings'][number]
 type Section = Request<'SocialEvidence'>['section']
@@ -70,7 +62,7 @@ const collectionReasons: Readonly<Record<string, string>> = {
 function ProfileOptions({ profiles }: { profiles: readonly Profile[] }) {
   return profiles.map((profile) => (
     <option key={profile.accountId} value={profile.accountId ?? ''}>
-      {profile.site} · {profile.account}
+      {partySite(profile.site)} · {profile.account}
     </option>
   ))
 }
@@ -124,7 +116,6 @@ function CollectForm({
 
   return (
     <form className="party-social-panel" onSubmit={(event) => void collect(event)}>
-      <p className="party-muted">{t('partySocial.authorization')}</p>
       <div className="party-social-controls">
         <label>
           <span>{t('partySocial.linkedAccount')}</span>
@@ -189,6 +180,7 @@ function CollectForm({
       {account?.site === 'instagram' && (
         <p className="party-muted">{t('partySocial.commentScope')}</p>
       )}
+      <p className="party-muted">{t('partySocial.authorization')}</p>
       <PartyError code={error} />
       <div className="party-row party-between">
         {queued && <span role="status">{t('partySocial.queued')}</span>}
@@ -243,7 +235,7 @@ function CollectionHistory({ partyId, revision, onRevision }: CollectionProps) {
     <section className="party-social-panel">
       <div className="party-row party-between">
         <h3 ref={heading} tabIndex={-1}>
-          {t('partySocial.history')}
+          {t('partySocial.runs')}
         </h3>
         <Button
           aria-disabled={history.loading}
@@ -349,13 +341,10 @@ function EvidenceBrowser({
             </button>
           ))}
       </fieldset>
-      <p className="party-muted">
-        {t(
-          section === 'followers' || section === 'following'
-            ? 'partySocial.followsHelp'
-            : 'partySocial.evidenceHelp'
-        )}
-      </p>
+      {section === 'tags' && <p className="party-muted">{t('partySocial.evidenceHelp')}</p>}
+      {(section === 'followers' || section === 'following') && (
+        <p className="party-muted">{t('partySocial.followsHelp')}</p>
+      )}
       <div className="party-social-controls">
         <label className="party-social-search">
           <span>{t('partySocial.evidenceSearch')}</span>
@@ -408,7 +397,9 @@ function EvidenceBrowser({
               <strong>
                 <OriginLabel origin={{ site: row.site, account: row.account ?? '', listing: '' }} />
               </strong>
-              <small>{new Date(row.observedAt).toLocaleString(i18n.language)}</small>
+              <small className="party-social-date">
+                {new Date(row.observedAt).toLocaleString(i18n.language)}
+              </small>
             </div>
             {row.text && (
               <p className="party-social-text" dir="auto">
@@ -469,11 +460,12 @@ function GraphExport() {
 }
 
 export function PartySocial({
+  name,
   partyId,
   revision,
   onRevision,
   ...profiles
-}: CollectionProps & ProfileProps) {
+}: CollectionProps & ProfileProps & { name?: string }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -496,14 +488,16 @@ export function PartySocial({
           {t('partySocial.open')}
         </Button>
       </DialogTrigger>
-      <DialogContent
-        className="party-dialog party-social-dialog"
+      <PartyDialogContent
+        className="party-social-dialog"
+        closeLabel={t('partySocial.close')}
         finalFocus={trigger}
-        showCloseButton={false}
       >
         <DialogHeader>
-          <DialogTitle>{t('partySocial.open')}</DialogTitle>
-          <DialogDescription>{t('partySocial.description')}</DialogDescription>
+          <DialogTitle>
+            {t('partySocial.open')}
+            {name && <> · {name}</>}
+          </DialogTitle>
         </DialogHeader>
         <fieldset aria-label={t('partySocial.navigation')} className="party-segments">
           {panels.map((value) => (
@@ -529,17 +523,7 @@ export function PartySocial({
           <EvidenceBrowser partyId={partyId} profiles={profiles} revision={revision} />
         )}
         <GraphExport />
-        <DialogClose asChild>
-          <Button
-            aria-label={t('partySocial.close')}
-            className="party-social-close"
-            size="icon"
-            variant="ghost"
-          >
-            <X aria-hidden="true" />
-          </Button>
-        </DialogClose>
-      </DialogContent>
+      </PartyDialogContent>
     </Dialog>
   )
 }

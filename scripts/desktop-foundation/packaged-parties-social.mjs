@@ -93,6 +93,7 @@ export async function socialJourney(u, observer, owned, {
   })
   const sql=(text)=>readDb(owned,'parties.db',db=>db.prepare(text).all())
   const select=async (listings)=>{
+    await u.expand('.party-tools-toggle')
     await u.click(s.open)
     await u.click(s.collect,{scope:d})
     const picker=d+' form select'
@@ -112,6 +113,7 @@ export async function socialJourney(u, observer, owned, {
   await createParty(u,'Northline','collective')
   await link(u,{paste:'https://www.instagram.com/northline/'})
   await refresh(u)
+  await u.expand('.party-tools-toggle')
   await u.click(s.open)
   await u.click(s.history,{scope:d})
   await u.expectText(d,s.emptyHistory)
@@ -151,6 +153,7 @@ export async function socialJourney(u, observer, owned, {
   assert(!(await u.text('.party-inspector')).includes(s.kind.post))
   await u.screenshot('member-tag')
   await back(u)
+  await u.expand('.party-tools-toggle')
   await u.click(s.open)
   await u.click(s.export,{scope:d,selector:'summary'})
   await u.expectText(d,s.exportHelp)

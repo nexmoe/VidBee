@@ -11,6 +11,7 @@ import type { Profile } from '../../../../shared/Parties.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { usePartyQuery } from './PartyQueries'
 import { isPartyShortcut } from './PartyShortcuts.model'
+import { partySite } from './PartyUI'
 
 /** A history-only user has no separate library to preserve. */
 export function PartyHistoryNotice() {
@@ -67,9 +68,17 @@ export function usePartyShortcuts(values: ReadonlyArray<string | undefined>) {
     : undefined
 }
 
+function usePartyShortcutLabel(profile: Profile) {
+  const { t } = useTranslation()
+  const account = { account: profile.account, site: partySite(profile.site) }
+  return profile.owner
+    ? t('partyAccounts.openParty', { ...account, name: profile.owner.name })
+    : t('partyAccounts.linkToParty', account)
+}
+
 export function PartyShortcutItem({ profile }: { profile: Profile }) {
   const navigate = useNavigate()
-  const { t } = useTranslation()
+  const label = usePartyShortcutLabel(profile)
   return (
     <ContextMenuItem
       onSelect={() => {
@@ -81,27 +90,14 @@ export function PartyShortcutItem({ profile }: { profile: Profile }) {
       }}
     >
       <UsersRound aria-hidden="true" className="size-4" />
-      {profile.owner
-        ? t('partyAccounts.openParty', {
-            account: profile.account,
-            site: profile.site,
-            name: profile.owner.name
-          })
-        : t('partyAccounts.linkToParty', { account: profile.account, site: profile.site })}
+      {label}
     </ContextMenuItem>
   )
 }
 
 /** A keyboard-accessible shortcut for a collapsed group or selected subscription. */
 export function PartyShortcutButton({ profile }: { profile: Profile }) {
-  const { t } = useTranslation()
-  const label = profile.owner
-    ? t('partyAccounts.openParty', {
-        account: profile.account,
-        site: profile.site,
-        name: profile.owner.name
-      })
-    : t('partyAccounts.linkToParty', { account: profile.account, site: profile.site })
+  const label = usePartyShortcutLabel(profile)
   return (
     <Button aria-label={label} asChild size="icon" title={label} variant="ghost">
       {profile.owner ? (

@@ -1,10 +1,33 @@
-import { Image, Music2, Video } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import type { TFunction } from 'i18next'
+import { Image, Music2, Video, X } from 'lucide-react'
+import { type ComponentProps, type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FailureCode, Origin, Page, Tile } from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
+import { DialogClose, DialogContent } from '../../components/ui/dialog'
 import { toLocalFileSrc } from '../../lib/local-file-src'
 import { fileName } from './PartyQueries'
+
+export function PartyDialogContent({
+  children,
+  className = '',
+  closeLabel,
+  ...props
+}: ComponentProps<typeof DialogContent> & { closeLabel?: string }) {
+  const { t } = useTranslation()
+  return (
+    <DialogContent
+      {...props}
+      className={`party-dialog shadow-none ${className}`}
+      showCloseButton={false}
+    >
+      {children}
+      <DialogClose aria-label={closeLabel ?? t('parties.close')}>
+        <X aria-hidden="true" size={16} />
+      </DialogClose>
+    </DialogContent>
+  )
+}
 
 export function PartyError({ code, retry }: { code?: FailureCode; retry?: () => void }) {
   const { t } = useTranslation()
@@ -25,10 +48,12 @@ export function PartyError({ code, retry }: { code?: FailureCode; retry?: () => 
 
 export function PartyPageFooter<A>({
   page,
+  partial = page?.partial,
   loading,
   more
 }: {
   page?: Page<A>
+  partial?: boolean
   loading: boolean
   more: () => void
 }) {
@@ -36,7 +61,7 @@ export function PartyPageFooter<A>({
   return (
     <div className="party-page-footer">
       {loading && <span role="status">{t('parties.loading')}</span>}
-      {page?.partial && <span>{t('parties.partial')}</span>}
+      {partial && <span>{t('parties.partial')}</span>}
       {page?.next && (
         <Button disabled={loading} onClick={more} size="sm" variant="outline">
           {t('parties.loadMore')}
@@ -55,24 +80,46 @@ export function EmptyPartyView({ children, action }: { children: ReactNode; acti
   )
 }
 
-export function OriginLabel({ origin }: { origin: Origin }) {
-  const brands: Record<string, string> = {
-    instagram: 'Instagram',
-    x: 'X',
-    tiktok: 'TikTok',
-    threads: 'Threads',
-    snapchat: 'Snapchat',
-    linkedin: 'LinkedIn',
-    vsco: 'VSCO',
-    pinterest: 'Pinterest',
-    facebook: 'Facebook',
-    redgifs: 'RedGIFs',
-    youtube: 'YouTube',
-    onlyfans: 'OnlyFans',
-    fansly: 'Fansly'
+const brands: Record<string, string> = {
+  instagram: 'Instagram',
+  x: 'X',
+  tiktok: 'TikTok',
+  threads: 'Threads',
+  snapchat: 'Snapchat',
+  linkedin: 'LinkedIn',
+  vsco: 'VSCO',
+  pinterest: 'Pinterest',
+  facebook: 'Facebook',
+  redgifs: 'RedGIFs',
+  youtube: 'YouTube',
+  onlyfans: 'OnlyFans',
+  fansly: 'Fansly'
+}
+
+export const partySite = (site: string) => (Object.hasOwn(brands, site) ? brands[site] : site)
+
+// A saved listing may be a site-specific title. Translate known categories and
+// preserve other titles without treating them as arbitrary translation paths.
+export function partyListing(t: TFunction, listing: string) {
+  if (!/^[a-z][a-z_]*$/.test(listing)) {
+    return listing
   }
-  const site = Object.hasOwn(brands, origin.site) ? brands[origin.site] : origin.site
-  return <span>{[site, origin.account, origin.listing].filter(Boolean).join(' · ')}</span>
+  return t(
+    [
+      `partySocial.listing.${listing}`,
+      `socialMedia.categories.${listing}`,
+      `onlyFans.routes.${listing}`
+    ],
+    { defaultValue: listing }
+  )
+}
+
+export function OriginLabel({ origin, compact = false }: { origin: Origin; compact?: boolean }) {
+  const { t } = useTranslation()
+  const text = [partySite(origin.site), origin.account, !compact && partyListing(t, origin.listing)]
+    .filter(Boolean)
+    .join(' · ')
+  return <bdi title={text}>{text}</bdi>
 }
 
 const sourceReasons: Record<string, string> = {
@@ -166,21 +213,30 @@ export function TileLabel({ item }: { item: Tile }) {
       <strong title={fileName(item.path)}>
         {fileName(item.path) || t(`parties.kind_${item.kind}`)}
       </strong>
-      <small>
-        {t(`parties.kind_${item.kind}`)} · {t('parties.sourceCount', { count: item.sourceCount })}
+      <small className="party-tile-origin">
+        {item.sourceCount === 1 && item.sources[0] ? (
+          <>
+            <span className="sr-only">{t(`parties.kind_${item.kind}`)} · </span>
+            <OriginLabel compact origin={item.sources[0]} />
+          </>
+        ) : (
+          <>
+            {t(`parties.kind_${item.kind}`)} ·{' '}
+            {t('parties.sourceCount', { count: item.sourceCount })}
+          </>
+        )}
       </small>
-      {item.sources.map((source) => (
-        <small key={JSON.stringify([source.site, source.account, source.listing])}>
-          <OriginLabel origin={source} />
-        </small>
-      ))}
-      {item.verdict !== 'unjudged' && (
-        <small className={item.verdict === 'appears' ? 'party-confirmed' : ''}>
-          {t(`parties.verdict_${item.verdict}`)}
+      {(item.verdict !== 'unjudged' || item.reference || !item.verified) && (
+        <small className="party-tile-status">
+          {item.verdict !== 'unjudged' && (
+            <span className={item.verdict === 'appears' ? 'party-confirmed' : ''}>
+              {t(`parties.verdict_${item.verdict}`)}
+            </span>
+          )}
+          {item.reference && <span>{t(item.cover ? 'parties.cover' : 'parties.reference')}</span>}
+          {!item.verified && <span>{t('parties.pending')}</span>}
         </small>
       )}
-      {item.reference && <small>{t(item.cover ? 'parties.cover' : 'parties.reference')}</small>}
-      {!item.verified && <small>{t('parties.pending')}</small>}
     </span>
   )
 }

@@ -57,6 +57,7 @@ export async function orchestrationJourney(u, observer, owned, {
     await refresh(u)
   }
   await until('Party library', async () => (await observer.read()).methods.includes('Parties.Library'))
+  await u.expand('.party-tools-toggle')
   await click('open')
   if (!restart) {
     await u.select(selector('media'), 'image')

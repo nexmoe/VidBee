@@ -10,6 +10,7 @@ import {
 } from '../../lib/batch-profile-mapping'
 import type { MapAccount } from '../../lib/profile-map-queue'
 import { partyClient } from '../../runtime/PartyClient.entry'
+import { partySite } from './PartyUI'
 
 /** Snapshot the linked accounts through the same paged route as Manage accounts. */
 export async function loadLinkedMapAccounts(partyId: string, signal: AbortSignal) {
@@ -27,7 +28,7 @@ export async function loadLinkedMapAccounts(partyId: string, signal: AbortSignal
     for (const row of page.rows) {
       if (!MutableHashSet.has(seen, row.url)) {
         MutableHashSet.add(seen, row.url)
-        accounts.push({ url: row.url, label: `${row.account} · ${row.site}` })
+        accounts.push({ url: row.url, label: `${row.account} · ${partySite(row.site)}` })
       }
     }
     cursor = page.next
@@ -44,7 +45,7 @@ export function PartyMapAccounts({ partyId, disabled }: { partyId: string; disab
     profileMapQueue.start(scope, (signal) => loadLinkedMapAccounts(partyId, signal))
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="party-row party-between">
         <Button disabled={disabled || profileMapBusy(state)} onClick={mapLinked} variant="outline">
           {t('profileMapBatch.mapLinked')}
         </Button>

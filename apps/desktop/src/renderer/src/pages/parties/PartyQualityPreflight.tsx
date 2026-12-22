@@ -115,7 +115,7 @@ export function PartyQualityPreflight({
 
   const failed = results?.filter((f) => !f.metrics).length ?? 0
   return (
-    <section aria-label={t('curation.preflight')} className="party-social-panel">
+    <section aria-label={t('curation.preflight')} className="party-social-panel party-preflight">
       <div className="party-row">
         {progress === undefined ? (
           <Button
@@ -139,13 +139,14 @@ export function PartyQualityPreflight({
             {t('parties.cancel')}
           </Button>
         )}
-        <small>{t('curation.preflightHint')}</small>
+        <span className="party-muted">{t('curation.preflightHint')}</span>
       </div>
       {changed && <PartyError code="changed" />}
       {progress !== undefined && (
-        <span role="status">
+        <div role="status">
           {t('curation.preflightProgress', { done: progress, total: data.rows.length })}
-        </span>
+          <progress aria-label={t('curation.preflight')} max={data.rows.length} value={progress} />
+        </div>
       )}
       {results && (
         <>

@@ -3,16 +3,17 @@ import { useTranslation } from 'react-i18next'
 import type { Detail, FailureCode, Request, Status, Tile } from '../../../../shared/Parties.model'
 import { PartyFailure } from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '../../components/ui/dialog'
+import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { partyClient } from '../../runtime/PartyClient.entry'
-import { failureCode, usePartyPages, usePartyQuery } from './PartyQueries'
-import { EmptyPartyView, PartyError, PartyPageFooter, TileLabel, TilePreview } from './PartyUI'
+import { failureCode, fileName, usePartyPages, usePartyQuery } from './PartyQueries'
+import {
+  EmptyPartyView,
+  PartyDialogContent,
+  PartyError,
+  PartyPageFooter,
+  TileLabel,
+  TilePreview
+} from './PartyUI'
 import { DetailRow } from './PartyViewer'
 
 export function PartyDialog({
@@ -35,13 +36,13 @@ export function PartyDialog({
       }}
       open
     >
-      <DialogContent className="party-dialog max-h-[85vh] overflow-y-auto sm:max-w-xl">
+      <PartyDialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {children}
-      </DialogContent>
+      </PartyDialogContent>
     </Dialog>
   )
 }
@@ -116,12 +117,17 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
       description={t('parties.forgetHelp')}
       title={t('parties.forget')}
     >
+      <strong className="party-break">
+        <bdi>{fileName(item.path) || t(`parties.kind_${item.kind}`)}</bdi>
+      </strong>
       <PartyError code={preview.error} retry={rePreview} />
       <PartyError code={error ?? (stale ? 'stalePreview' : undefined)} retry={rePreview} />
       {preview.loading && <p role="status">{t('parties.loading')}</p>}
       {preview.data && !stale && (
         <>
-          {preview.data.partial && <p role="status">{t('parties.partial')}</p>}
+          {(preview.data.partial || impact.data?.partial) && (
+            <p role="status">{t('parties.partial')}</p>
+          )}
           <dl className="party-metrics">
             {(['copies', 'sources', 'parties', 'judgments', 'references'] as const).map((key) => (
               <div key={key}>
@@ -151,10 +157,27 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
               <DetailRow key={row.id} row={row} />
             ))}
           </ul>
-          <PartyPageFooter loading={impact.loading} more={impact.more} page={impact.data} />
+          <PartyPageFooter
+            loading={impact.loading}
+            more={impact.more}
+            page={impact.data}
+            partial={false}
+          />
+          {!(preview.loading || preview.error || impact.loading || impact.error || error) && (
+            <div className="party-impact">
+              <section>
+                <h4>{t('parties.whatChanges')}</h4>
+                <p>{t('parties.forgetChanges')}</p>
+              </section>
+              <section>
+                <h4>{t('parties.whatStays')}</h4>
+                <p>{t('parties.forgetStays')}</p>
+              </section>
+            </div>
+          )}
         </>
       )}
-      <div className="party-row party-end">
+      <div className="party-actions">
         <Button disabled={busy} onClick={close} variant="outline">
           {t('parties.cancel')}
         </Button>
@@ -163,6 +186,7 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
             busy ||
             stale ||
             !preview.data ||
+            impact.loading ||
             preview.loading ||
             !!preview.error ||
             !!error ||
@@ -205,6 +229,9 @@ export function PartyUnavailable({
       title={t('parties.unavailableFiles')}
     >
       <PartyError code={rows.error} retry={rows.retry} />
+      {rows.data?.rows.length === 0 && (
+        <EmptyPartyView>{t('parties.noUnavailable')}</EmptyPartyView>
+      )}
       <ul className="party-settings-list">
         {rows.data?.rows.map((item) => (
           <li key={item.id}>
@@ -373,7 +400,7 @@ export function PartyMaintenance({
         <p className="party-muted">
           {t(status?.cleanup ? 'parties.cleanupHelp' : 'parties.backupHelp')}
         </p>
-        <div className="party-row">
+        <div className="party-row party-maintenance-tools">
           <Button
             disabled={busy || status?.cleanup === true || !!statusError}
             onClick={() => void recover('backup')}
@@ -383,6 +410,7 @@ export function PartyMaintenance({
             {t('parties.backup')}
           </Button>
           <Button
+            aria-expanded={restore}
             disabled={busy || status?.backup === false || status?.cleanup === true}
             onClick={() => setRestore(true)}
             size="sm"
@@ -395,19 +423,30 @@ export function PartyMaintenance({
           </Button>
         </div>
         {restore && (
-          <div className="party-notice">
-            <p>{t('parties.restoreHelp')}</p>
-            <Button disabled={busy} onClick={() => setRestore(false)} size="sm" variant="outline">
-              {t('parties.cancel')}
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={() => void recover('restore')}
-              size="sm"
-              variant="destructive"
-            >
-              {t('parties.confirmRestore')}
-            </Button>
+          <div className="party-maintenance-confirm">
+            <div className="party-impact">
+              <section>
+                <h4>{t('parties.whatChanges')}</h4>
+                <p>{t('parties.restoreHelp')}</p>
+              </section>
+              <section>
+                <h4>{t('parties.whatStays')}</h4>
+                <p>{t('parties.restoreStays')}</p>
+              </section>
+            </div>
+            <div className="party-actions">
+              <Button disabled={busy} onClick={() => setRestore(false)} size="sm" variant="outline">
+                {t('parties.cancel')}
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => void recover('restore')}
+                size="sm"
+                variant="destructive"
+              >
+                {t('parties.confirmRestore')}
+              </Button>
+            </div>
           </div>
         )}
       </section>
@@ -421,6 +460,7 @@ export function PartyMaintenance({
             <li key={row.id}>
               <code>{row.prefix}</code>
               <Button
+                aria-expanded={ignore?.id === row.id}
                 disabled={busy || rows.loading}
                 onClick={() => {
                   if (rows.data) {
@@ -433,19 +473,30 @@ export function PartyMaintenance({
                 {t('parties.clearIgnore')}
               </Button>
               {ignore?.id === row.id && (
-                <div className="party-notice">
-                  <p>{t('parties.clearIgnoreHelp')}</p>
-                  <Button
-                    disabled={busy}
-                    onClick={() => setIgnore(undefined)}
-                    size="sm"
-                    variant="outline"
-                  >
-                    {t('parties.cancel')}
-                  </Button>
-                  <Button disabled={busy} onClick={() => void clear()} size="sm">
-                    {t('parties.confirmClearIgnore')}
-                  </Button>
+                <div className="party-maintenance-confirm">
+                  <div className="party-impact">
+                    <section>
+                      <h4>{t('parties.whatChanges')}</h4>
+                      <p>{t('parties.clearIgnoreHelp')}</p>
+                    </section>
+                    <section>
+                      <h4>{t('parties.whatStays')}</h4>
+                      <p>{t('parties.ignoreStays')}</p>
+                    </section>
+                  </div>
+                  <div className="party-actions">
+                    <Button
+                      disabled={busy}
+                      onClick={() => setIgnore(undefined)}
+                      size="sm"
+                      variant="outline"
+                    >
+                      {t('parties.cancel')}
+                    </Button>
+                    <Button disabled={busy} onClick={() => void clear()} size="sm">
+                      {t('parties.confirmClearIgnore')}
+                    </Button>
+                  </div>
                 </div>
               )}
             </li>

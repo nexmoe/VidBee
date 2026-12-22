@@ -12,7 +12,6 @@ import type {
 import { Button } from '../../components/ui/button'
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -21,7 +20,7 @@ import {
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyDialog } from './PartyMaintenance'
 import { failureCode, usePartyQuery } from './PartyQueries'
-import { PartyError } from './PartyUI'
+import { PartyDialogContent, PartyError, partyListing, partySite } from './PartyUI'
 
 const states = [
   'missing',
@@ -53,13 +52,13 @@ export function PartyHealth(props: HealthProps) {
           {t('partyHealth.title')}
         </Button>
       </DialogTrigger>
-      <DialogContent className="party-dialog party-health">
+      <PartyDialogContent className="party-health">
         <DialogHeader>
           <DialogTitle>{t('partyHealth.title')}</DialogTitle>
           <DialogDescription>{t('partyHealth.description')}</DialogDescription>
         </DialogHeader>
         <HealthPanel {...props} />
-      </DialogContent>
+      </PartyDialogContent>
     </Dialog>
   )
 }
@@ -224,8 +223,8 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
                 onClick={() => showPage(0, key === 'all' ? undefined : key)}
                 type="button"
               >
+                <span>{t(`partyHealth.${key}`)}</span>
                 <strong>{key === 'all' ? countPosts(report.counts) : report.counts[key]}</strong>
-                {t(`partyHealth.${key}`)}
               </button>
             ))}
           </div>
@@ -237,7 +236,8 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
               <ul className="party-health-sources">
                 {report.sources.map((source) => {
                   const { partyId, accountId, listing, party, account, site, counts } = source
-                  const profile = [party, site, account].join(' · ')
+                  const profile = [party, partySite(site), account].join(' · ')
+                  const category = partyListing(t, listing)
                   return (
                     <li
                       className="party-health-row"
@@ -245,7 +245,7 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
                     >
                       <div>
                         <strong>
-                          {profile} · {listing || t('partyHealth.noSource')}
+                          {profile} · {category || t('partyHealth.noSource')}
                         </strong>
                         <p className="party-muted">
                           {t('partyHealth.all')} {countPosts(counts)}
@@ -285,13 +285,13 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
                         </Button>
                         {listing && (
                           <Button
-                            aria-label={`${t('partyHealth.source')} · ${profile} · ${listing}`}
+                            aria-label={`${t('partyHealth.source')} · ${profile} · ${category}`}
                             data-testid="health-source"
                             disabled={busy}
                             onClick={() =>
                               change({
                                 scope: { partyId, accountId, listing },
-                                label: `${profile} · ${listing}`
+                                label: `${profile} · ${category}`
                               })
                             }
                             size="sm"
@@ -346,7 +346,14 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
             {report.rows.map((row) => {
               const { partyId, accountId, listing, mappedId } = row
               const postScope = { partyId, accountId, listing, mappedId }
-              const profile = [row.party, row.site, row.account, listing].join(' · ')
+              const profile = [
+                row.party,
+                partySite(row.site),
+                row.account,
+                partyListing(t, listing)
+              ]
+                .filter(Boolean)
+                .join(' · ')
               const post = `${profile} · ${row.post}`
               return (
                 <li className="party-health-row" key={scopeKey(postScope)}>
@@ -361,8 +368,12 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
                     <span className="party-muted">
                       {' '}
                       ·{' '}
-                      {t('partyHealth.saved', { saved: row.saved, expected: row.expected ?? '?' })}{' '}
-                      · {t('partyHealth.missingCount', { missing: row.missing })}
+                      {row.expected === null
+                        ? t('parties.savedFiles', { count: row.saved })
+                        : t('partyHealth.saved', { saved: row.saved, expected: row.expected })}
+                      {(row.expected !== null || row.missing > 0) && (
+                        <> · {t('partyHealth.missingCount', { missing: row.missing })}</>
+                      )}
                     </span>
                   </div>
                   {!scope.mappedId && (
@@ -423,7 +434,7 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
           title={t('partyHealth.preview')}
         >
           <strong className="party-break">{label}</strong>
-          <dl>
+          <dl className="party-recovery-stats">
             {(['eligible', 'retry', 'queued', 'unavailable'] as const).map((key) => (
               <div className="party-row party-between" key={key}>
                 <dt>{t(`partyHealth.${key}`)}</dt>
@@ -431,7 +442,19 @@ function HealthPanel({ partyId, name, revision }: HealthProps) {
               </div>
             ))}
           </dl>
-          <div className="party-row party-end">
+          {preview.eligible > 0 && (
+            <div className="party-impact">
+              <section>
+                <h4>{t('parties.whatChanges')}</h4>
+                <p>{t('partyHealth.changes')}</p>
+              </section>
+              <section>
+                <h4>{t('parties.whatStays')}</h4>
+                <p>{t('partyHealth.stays')}</p>
+              </section>
+            </div>
+          )}
+          <div className="party-actions">
             <Button disabled={busy} onClick={() => setPreview(undefined)} variant="outline">
               {t('parties.cancel')}
             </Button>

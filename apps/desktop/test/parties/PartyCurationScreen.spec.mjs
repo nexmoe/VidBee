@@ -225,7 +225,7 @@ it.live(
         button('skip').click()
         yield* until(() => expect(retry()).toBeDefined())
         expect(retry().closest('[role="alert"]').textContent).toContain(
-          'curation.train → curation.skip'
+          'curation.decision.train → curation.decision.skip'
         )
         expect(picker().disabled).toBe(true)
         expect(button('export').closest('fieldset').disabled).toBe(true)
@@ -240,7 +240,7 @@ it.live(
         yield* until(() => expect(button('train').disabled).toBe(false))
         retry().click()
         yield* until(() => expect(picker().disabled).toBe(false))
-        expect(picker().options[0].textContent).toContain('curation.skip')
+        expect(picker().options[0].textContent).toContain('curation.decision.skip')
         expect(retry()).toBeUndefined()
         expect(calls.curate).toHaveBeenLastCalledWith(
           expect.objectContaining({

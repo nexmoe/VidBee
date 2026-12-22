@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { Download } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,7 +13,6 @@ import type {
 import { Button } from '../../components/ui/button'
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -20,7 +20,7 @@ import {
 } from '../../components/ui/dialog'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { failureCode, usePartyQuery } from './PartyQueries'
-import { PartyError } from './PartyUI'
+import { PartyDialogContent, PartyError, partyListing, partySite } from './PartyUI'
 
 interface Props {
   readonly partyId?: string
@@ -34,14 +34,14 @@ type Group = (typeof groups)[number]
 type Control = Request<'ControlDownloads'>
 type Labels = Readonly<Record<Group, Readonly<Record<string, string>>>>
 
-function labelsFor(sources: HealthReport['sources']): Labels {
+function labelsFor(sources: HealthReport['sources'], t: TFunction): Labels {
   return {
     partyIds: Object.fromEntries(sources.map((s) => [s.partyId, s.party])),
     accountIds: Object.fromEntries(
-      sources.map((s) => [s.accountId, [s.party, s.site, s.account].join(' · ')])
+      sources.map((s) => [s.accountId, [s.party, partySite(s.site), s.account].join(' · ')])
     ),
     listings: Object.fromEntries(
-      sources.filter((s) => s.listing).map((s) => [s.listing, s.listing])
+      sources.filter((s) => s.listing).map((s) => [s.listing, partyListing(t, s.listing)])
     )
   }
 }
@@ -66,7 +66,7 @@ export function PartyDownloads(props: Props) {
           {t('partyDownloads.title')}
         </Button>
       </DialogTrigger>
-      <DialogContent className="party-dialog party-health">
+      <PartyDialogContent className="party-health">
         <DialogHeader>
           <DialogTitle className="party-break">
             {t('partyDownloads.title')}
@@ -75,7 +75,7 @@ export function PartyDownloads(props: Props) {
           <DialogDescription>{t('partyDownloads.description')}</DialogDescription>
         </DialogHeader>
         <Planner {...props} />
-      </DialogContent>
+      </PartyDialogContent>
     </Dialog>
   )
 }
@@ -97,7 +97,7 @@ function Planner({ partyId }: Props) {
   const health = usePartyQuery(partyId ?? '', 0, async () =>
     (await partyClient())['Parties.Health']({ ...filter, offset: 0, limit: 1 })
   )
-  const labels = useMemo(() => labelsFor(health.data?.sources ?? []), [health.data])
+  const labels = useMemo(() => labelsFor(health.data?.sources ?? [], t), [health.data, t])
   const batches = usePartyQuery(partyId ?? '', 0, async () =>
     (await partyClient())['Parties.DownloadBatches'](filter)
   )
@@ -162,7 +162,12 @@ function Planner({ partyId }: Props) {
               return (
                 <fieldset disabled={busy} key={group}>
                   <legend>
-                    {t(`partyDownloads.${group}`)} · {selected.length}/{options.length}
+                    {t(`partyDownloads.${group}`)}{' '}
+                    <span className="party-muted">
+                      {selected.length
+                        ? `${selected.length}/${options.length}`
+                        : t('partyDownloads.included')}
+                    </span>
                   </legend>
                   <div>
                     {options.map(([id, label]) => (
@@ -181,7 +186,7 @@ function Planner({ partyId }: Props) {
                           type="checkbox"
                           value={id}
                         />
-                        {label}
+                        <bdi>{label}</bdi>
                       </label>
                     ))}
                   </div>
@@ -232,18 +237,20 @@ function Planner({ partyId }: Props) {
             </label>
           </div>
           {scope.media !== 'all' && <small>{t('partyDownloads.specific')}</small>}
-          <div className="party-row">
+          <div className="party-actions">
             <Button
               data-testid="downloads-preview"
               disabled={busy}
               onClick={() => run('preview')}
-              variant="outline"
+              variant={preview ? 'outline' : 'default'}
             >
               {t('partyDownloads.preview')}
             </Button>
             {busy && <span role="status">{t('parties.loading')}</span>}
           </div>
-          {preview && <Review preview={preview} start={() => run('start')} />}
+          {preview && (
+            <Review labels={labels} preview={preview} scope={scope} start={() => run('start')} />
+          )}
         </>
       )}
       <PartyError code={error} />
@@ -252,7 +259,6 @@ function Planner({ partyId }: Props) {
       </h3>
       <PartyError code={batches.error} retry={retry} />
       {data?.length === 0 && <p className="party-muted">{t('partyDownloads.idle')}</p>}
-      {!!data?.length && <p className="party-muted">{t('partyDownloads.queue')}</p>}
       {data?.map((batch) => (
         <Batch batch={batch} busy={busy} control={run} key={batch.id} labels={labels} />
       ))}
@@ -260,11 +266,41 @@ function Planner({ partyId }: Props) {
   )
 }
 
+function ScopeLabels({
+  labels,
+  scope
+}: {
+  readonly labels: Labels
+  readonly scope: DownloadScope
+}) {
+  const { t } = useTranslation()
+  if (groups.every((group) => scope[group].length === 0)) {
+    return <small>{t('partyHealth.global')}</small>
+  }
+  return (
+    <>
+      {groups.map(
+        (group) =>
+          scope[group].length > 0 && (
+            <small key={group}>
+              {t(`partyDownloads.${group}`)} ·{' '}
+              {scope[group].map((key) => labels[group][key] ?? key).join(', ')}
+            </small>
+          )
+      )}
+    </>
+  )
+}
+
 function Review({
+  labels,
   preview,
+  scope,
   start
 }: {
+  readonly labels: Labels
   readonly preview: DownloadPreview
+  readonly scope: DownloadScope
   readonly start: () => void
 }) {
   const { t } = useTranslation()
@@ -280,6 +316,10 @@ function Review({
       ref={review}
       tabIndex={-1}
     >
+      <h4>
+        {t(`partyDownloads.${scope.policy}`)} · {t(`partyDownloads.media_${scope.media}`)}
+      </h4>
+      <ScopeLabels labels={labels} scope={scope} />
       <div role="status">
         <dl className="party-download-stats">
           {(['eligible', 'excluded', 'duplicates', 'unavailable'] as const).map((key) => (
@@ -288,12 +328,17 @@ function Review({
               <dd>{preview[key]}</dd>
             </div>
           ))}
+          <div>
+            <dt>{t('partyDownloads.estimate')}</dt>
+            <dd>{size(preview.knownBytes)}</dd>
+          </div>
+          <div>
+            <dt>{t('partyDownloads.unknown')}</dt>
+            <dd>{preview.unknownSizes}</dd>
+          </div>
         </dl>
-        <p>
-          {t('partyDownloads.estimate')} · {size(preview.knownBytes)} ·{' '}
-          {t('partyDownloads.unknown')} · {preview.unknownSizes}
-        </p>
       </div>
+      {preview.destinations.length > 0 && <h4>{t('partyDownloads.destinations')}</h4>}
       <ul>
         {preview.destinations.map(({ path, free }) => (
           <li className="party-row party-between" key={path}>
@@ -307,9 +352,23 @@ function Review({
         ))}
       </ul>
       {preview.eligible > 0 && (
-        <Button data-testid="downloads-start" onClick={start}>
-          {t('partyDownloads.start', { total: preview.eligible })}
-        </Button>
+        <>
+          <div className="party-impact">
+            <section>
+              <h4>{t('parties.whatChanges')}</h4>
+              <p>{t('partyDownloads.changes')}</p>
+            </section>
+            <section>
+              <h4>{t('parties.whatStays')}</h4>
+              <p>{t('partyDownloads.stays')}</p>
+            </section>
+          </div>
+          <div className="party-actions">
+            <Button data-testid="downloads-start" onClick={start}>
+              {t('partyDownloads.start', { total: preview.eligible })}
+            </Button>
+          </div>
+        </>
       )}
     </section>
   )
@@ -340,7 +399,9 @@ function Batch({ batch, labels, busy, control }: BatchProps) {
         size="sm"
         variant="outline"
       >
-        {t(`partyDownloads.${value}`)}
+        {value === 'retry' && phase === 'paused'
+          ? t('partyDownloads.retryPaused')
+          : t(`partyDownloads.${value}`)}
       </Button>
     )
   }
@@ -358,18 +419,10 @@ function Batch({ batch, labels, busy, control }: BatchProps) {
           {t(`partyDownloads.${phase}`)} · {done}/{batch.total}
         </strong>
       </div>
-      {groups.map(
-        (group) =>
-          scope[group].length > 0 && (
-            <small key={group}>
-              {t(`partyDownloads.${group}`)} ·{' '}
-              {scope[group].map((key) => labels[group][key] ?? key).join(', ')}
-            </small>
-          )
-      )}
+      <ScopeLabels labels={labels} scope={scope} />
       <progress aria-label={title} max={batch.total || 1} value={done} />
       <dl className="party-download-stats">
-        {(['pending', 'active', 'completed', 'failed', 'skipped'] as const).map((key) => (
+        {(['completed', 'failed', 'skipped'] as const).map((key) => (
           <div key={key}>
             <dt>{t(`partyDownloads.${key}`)}</dt>
             <dd>{batch[key]}</dd>
@@ -377,12 +430,33 @@ function Batch({ batch, labels, busy, control }: BatchProps) {
         ))}
       </dl>
       {reason && <p className="party-notice">{t(`partyDownloads.reason_${reason}`)}</p>}
-      <div className="party-row">
-        {phase === 'running' && action('pause')}
-        {phase === 'paused' && action('resume')}
-        {(phase === 'running' || phase === 'paused') && action('cancel')}
-        {phase !== 'cancelled' && batch.failed > 0 && action('retry')}
+      <div className="party-batch-queue">
+        <section>
+          <h5>
+            {t('partyDownloads.pending')} · {batch.pending}
+          </h5>
+          {(phase === 'running' || phase === 'paused') && (
+            <>
+              <p className="party-muted">{t('partyDownloads.queue')}</p>
+              <div className="party-row">
+                {action(phase === 'running' ? 'pause' : 'resume')}
+                {action('cancel')}
+              </div>
+            </>
+          )}
+        </section>
+        <section>
+          <h5>
+            {t('partyDownloads.active')} · {batch.active}
+          </h5>
+          {(phase === 'running' || phase === 'paused' || batch.active > 0) && (
+            <p className="party-muted">{t('partyDownloads.continue')}</p>
+          )}
+        </section>
       </div>
+      {phase !== 'cancelled' && batch.failed > 0 && (
+        <div className="party-actions">{action('retry')}</div>
+      )}
     </article>
   )
 }
