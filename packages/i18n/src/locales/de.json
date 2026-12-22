@@ -2382,6 +2382,8 @@
   },
   "profileMapBatch": {
     "mapLinked": "Alle Konten auf Beiträge prüfen",
+    "otherParty": "Diese Aktionen betreffen die Kontenprüfung eines anderen Akteurs.",
+    "otherProfile": "Diese Aktionen betreffen eine separate Profilprüfung.",
     "pause": "Pausieren",
     "resume": "Fortsetzen",
     "paused": "Pausiert · {{processed}} von {{total}} Konten geprüft",

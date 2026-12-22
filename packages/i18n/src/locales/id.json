@@ -2382,6 +2382,8 @@
   },
   "profileMapBatch": {
     "mapLinked": "Periksa postingan di semua akun",
+    "otherParty": "Tombol ini mengatur pemeriksaan akun milik entitas lain.",
+    "otherProfile": "Tombol ini mengatur pemeriksaan profil yang terpisah.",
     "pause": "Jeda",
     "resume": "Lanjutkan",
     "paused": "Dijeda · {{processed}} dari {{total}} akun diperiksa",

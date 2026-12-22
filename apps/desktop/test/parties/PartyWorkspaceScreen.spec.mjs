@@ -8,6 +8,7 @@ import { I18nextProvider } from 'react-i18next'
 import { vi } from 'vitest'
 import de from '../../../../packages/i18n/src/locales/de.json' with { type: 'json' }
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
+import { profileMapQueue } from '../../src/renderer/src/lib/batch-profile-mapping.js'
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
 import { PartyMapAccounts } from '../../src/renderer/src/pages/parties/PartyMapAccounts.js'
@@ -30,7 +31,13 @@ vi.mock('../../src/renderer/src/components/download/DownloadDialog.js', () => ({
 }))
 vi.mock('../../src/renderer/src/lib/batch-profile-mapping.js', () => ({
   profileMapBusy: (state) => state?.phase === 'mapping' || state?.phase === 'paused',
-  profileMapQueue: { start: vi.fn(), pause: vi.fn(), resume: vi.fn(), cancel: vi.fn() },
+  profileMapQueue: {
+    start: vi.fn(),
+    pause: vi.fn(),
+    resume: vi.fn(),
+    retry: vi.fn(),
+    cancel: vi.fn()
+  },
   useProfileMapQueue: () => fixture.mapping
 }))
 vi.mock('../../src/renderer/src/lib/map-auto-download.js', () => ({
@@ -139,6 +146,33 @@ const accountCheck = {
   stopping: false
 }
 
+const removableFiles = (client, rows = photos) => {
+  let visible = rows
+  let revision = 1
+  const remove = (id) => {
+    visible = visible.filter((row) => row.id !== id)
+    revision += 1
+    return { revision }
+  }
+  client['Parties.Status'] = async () => ({ revision, pending: 0 })
+  client['Parties.Profiles'] = async () => page([], revision)
+  client['Parties.Library'].mockImplementation(async () => page(visible, revision))
+  client['Parties.OpenMedia'] = async ({ itemId }) => rows.find((row) => row.id === itemId)
+  client['Parties.Details'] = async () => page([], revision)
+  client['Parties.SetExcluded'] = vi.fn(async ({ itemId }) => remove(itemId))
+  client['Parties.PreviewForget'] = vi.fn(async ({ itemId }) => ({
+    ...page([], revision),
+    token: `preview-${itemId}`,
+    copies: 1,
+    sources: 1,
+    parties: 1,
+    judgments: 0,
+    references: 0
+  }))
+  client['Parties.Forget'] = vi.fn(async ({ token }) => remove(token.slice('preview-'.length)))
+  return remove
+}
+
 it.live('keeps focus on account checks when an action becomes unavailable', () =>
   workspace('owner', async ({ render }) => {
     const update = (state) => {
@@ -149,7 +183,7 @@ it.live('keeps focus on account checks when an action becomes unavailable', () =
     const onProgress = () => {
       const status = find('p[role="status"]')
       expect(status).toBeTruthy()
-      const group = status.closest('[role="group"]')
+      const group = status.closest('fieldset')
       expect(document.activeElement === group).toBe(true)
       expect(group.getAttribute('tabindex')).toBe('-1')
       expect(status.id).not.toBe('')
@@ -182,6 +216,8 @@ it.live('returns to directory search only when the focused account check disappe
     await wait(() => expect(button(copy.pause)).toBeTruthy())
     const search = find('.party-directory-toolbar input')
     const create = button(p.create)
+    expect(button(copy.pause).hasAttribute('aria-describedby')).toBe(false)
+    expect(document.body.textContent).not.toContain(copy.otherParty)
     button(copy.pause).focus()
     fixture.mapping = { ...accountCheck, phase: 'finished', processed: 3 }
     render()
@@ -197,6 +233,82 @@ it.live('returns to directory search only when the focused account check disappe
     expect(document.activeElement === create).toBe(true)
   })
 )
+
+it.live('identifies a different account check before resuming, retrying or discarding it', () =>
+  workspace('checks', async ({ render }) => {
+    const copy = en.profileMapBatch
+    const profile = 'https://example.test/separate-account'
+    const show = async (state, action) => {
+      fixture.mapping = { ...accountCheck, ...state }
+      render(createElement(PartyMapAccounts, { partyId: 'checks', disabled: false }))
+      await wait(() => expect(button(copy[action])).toBeTruthy())
+      return button(copy[action]).closest('fieldset')
+    }
+    const describe = (panel, text) => {
+      const id = panel.getAttribute('aria-describedby')
+      expect(document.getElementById(id)?.textContent).toBe(text)
+      expect(panel.textContent).not.toContain(profile)
+      expect(panel.textContent).not.toContain(accountCheck.scope)
+      for (const action of panel.querySelectorAll('button')) {
+        expect(action.getAttribute('aria-describedby')).toBe(id)
+      }
+    }
+    const paused = await show({ phase: 'paused' }, 'resume')
+    describe(paused, copy.otherParty)
+    button(copy.resume).click()
+    expect(profileMapQueue.resume).toHaveBeenCalledTimes(1)
+    button(copy.discard).click()
+    expect(profileMapQueue.cancel).toHaveBeenCalledTimes(1)
+    const errors = [{ id: 1, label: 'Publisher', message: 'Offline' }]
+    const failed = await show({ phase: 'finished', errors }, 'retry')
+    describe(failed, copy.otherParty)
+    button(copy.retry).click()
+    expect(profileMapQueue.retry).toHaveBeenCalledTimes(1)
+    const separate = await show({ scope: profile, current: profile }, 'pause')
+    describe(separate, copy.otherProfile)
+    button(copy.pause).click()
+    expect(profileMapQueue.pause).toHaveBeenCalledTimes(1)
+    const own = await show({ phase: 'paused', scope: 'party:checks' }, 'resume')
+    expect(own.hasAttribute('aria-describedby')).toBe(false)
+    expect(own.querySelector('button[aria-describedby]')).toBeNull()
+    expect(profileMapQueue.start).not.toHaveBeenCalled()
+  })
+)
+
+for (const reason of ['empty', 'unavailable', 'background']) {
+  it.live(`keeps a keyboard destination after discarding a check with ${reason} accounts`, () =>
+    workspace(`disabled-${reason}`, async ({ client, render }) => {
+      const copy = en.profileMapBatch
+      fixture.mapping = { ...accountCheck, phase: 'paused' }
+      client['Parties.Profiles'] = async ({ limit }) => {
+        if (limit === 25 && reason === 'unavailable') {
+          throw new Error('Unavailable')
+        }
+        return page([])
+      }
+      render()
+      await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+      find('.party-accounts-trigger').click()
+      const expected = reason === 'unavailable' ? 'readFailed' : 'noLinked'
+      await wait(() =>
+        expect(find('[role="dialog"]')?.textContent).toContain(en.partyAccounts[expected])
+      )
+      expect(button(copy.mapLinked).disabled).toBe(true)
+      const title = find('[data-slot="dialog-title"]')
+      const linked = button(en.partyAccounts.linked)
+      button(copy.discard).focus()
+      if (reason === 'background') {
+        linked.focus()
+      } else {
+        button(copy.discard).click()
+      }
+      fixture.mapping = undefined
+      render()
+      await wait(() => expect(button(copy.discard)).toBeUndefined())
+      expect(document.activeElement === (reason === 'background' ? linked : title)).toBe(true)
+    })
+  )
+}
 
 it.live('uses account and category labels without rewriting custom source titles', () =>
   fromPromise(async () => {
@@ -361,6 +473,155 @@ it.live(
     })
 )
 
+for (const action of ['hide', 'forget']) {
+  it.live(`removes only a successful ${action} from the checked files and keeps other versions`, () =>
+    workspace(`checked-${action}`, async ({ client, render }) => {
+      removableFiles(client)
+      render()
+      await wait(() => expect(find('.party-file-select')).toBeTruthy())
+      const boxes = document.querySelectorAll('.party-file-select')
+      boxes[0].click()
+      boxes[1].click()
+      const count = (value) => p.moveSelected.replace('{{count}}', String(value))
+      await wait(() => expect(button(count(2))).toBeTruthy())
+      find('.party-tile').click()
+      const remove = action === 'hide' ? p.exclude : p.forget
+      await wait(() => expect(button(remove)?.disabled).toBe(false))
+      if (action === 'forget') {
+        button(remove).click()
+        await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
+        button(p.cancel, find('[role="dialog"]')).click()
+        await wait(() => expect(find('[role="dialog"]')).toBeNull())
+        expect(client['Parties.Forget']).not.toHaveBeenCalled()
+      } else {
+        client['Parties.SetExcluded'].mockRejectedValueOnce({ code: 'unavailable' })
+        button(remove).click()
+        await wait(() => expect(find('.party-inspector [role="alert"]')).toBeTruthy())
+      }
+      expect(button(count(2))).toBeTruthy()
+      expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(2)
+      button(remove).click()
+      if (action === 'forget') {
+        await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
+        button(p.confirmForget).click()
+      }
+      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(2))
+      expect(find('.party-viewer')).toBeNull()
+      expect(document.activeElement).toBe(find('.party-removal-feedback'))
+      expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(1)
+      button(count(1)).click()
+      await wait(() =>
+        expect(client['Parties.MoveMedia']).toHaveBeenCalledExactlyOnceWith({
+          partyId: `checked-${action}`,
+          scope: { items: [{ id: 'trail', version: 8 }] }
+        })
+      )
+      await wait(() => expect(button(count(1))?.disabled).toBe(false))
+      find('.party-tile').click()
+      await wait(() => expect(button(remove)?.disabled).toBe(false))
+      button(remove).click()
+      if (action === 'forget') {
+        await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
+        button(p.confirmForget).click()
+      }
+      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
+      expect(find('.party-move-bar')).toBeNull()
+    })
+  )
+}
+
+it.live('keeps the newer viewer and its focus when an earlier hide finishes', () =>
+  workspace('later-hide', async ({ client, render }) => {
+    const remove = removableFiles(client)
+    const pending = Promise.withResolvers()
+    client['Parties.SetExcluded'].mockReturnValueOnce(pending.promise)
+    render()
+    await wait(() => expect(find('.party-file-select')).toBeTruthy())
+    find('.party-file-select').click()
+    const tiles = document.querySelectorAll('.party-tile')
+    tiles[0].click()
+    await wait(() => expect(button(p.exclude)?.disabled).toBe(false))
+    button(p.exclude).click()
+    await wait(() =>
+      expect(client['Parties.SetExcluded']).toHaveBeenCalledExactlyOnceWith({
+        partyId: 'later-hide',
+        itemId: 'lake',
+        version: 7,
+        excluded: true
+      })
+    )
+    tiles[1].click()
+    await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('trail.jpg'))
+    button(p.next).focus()
+    pending.resolve(remove('lake'))
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(2))
+    expect(find('.party-move-bar')).toBeNull()
+    expect(find('.party-removal-feedback')).toBeNull()
+    expect(find('.party-inspector h2').textContent).toBe('trail.jpg')
+    expect(document.activeElement).toBe(button(p.next))
+  })
+)
+
+for (const close of [true, false]) {
+  it.live(
+    close
+      ? 'does not reopen a closed viewer after verification resolves'
+      : 'keeps a verified replacement in the same viewer until its hide completes',
+    () =>
+      workspace(`verify-${close}`, async ({ client, render }) => {
+        const original = { ...photos[0], verified: false }
+        const resolved = { ...photos[0], id: 'verified', version: 13, path: '/fixture/merged.jpg' }
+        const remove = removableFiles(client, [original, photos[1]])
+        const verified = Promise.withResolvers()
+        const hidden = Promise.withResolvers()
+        client['Parties.OpenMedia'] = async ({ itemId }) =>
+          itemId === original.id ? original : resolved
+        client['Parties.Verify'] = vi.fn(() => verified.promise)
+        client['Parties.SetExcluded'].mockReturnValueOnce(hidden.promise)
+        render()
+        await wait(() => expect(find('.party-file-select')).toBeTruthy())
+        find('.party-file-select').click()
+        find('.party-tile').click()
+        await wait(() => expect(button(p.exclude)?.disabled).toBe(false))
+        button(p.exclude).click()
+        await wait(() =>
+          expect(client['Parties.Verify']).toHaveBeenCalledExactlyOnceWith({
+            partyId: `verify-${close}`,
+            itemId: 'lake',
+            version: 7
+          })
+        )
+        if (close) {
+          button(p.closeViewer).click()
+          await wait(() => expect(find('.party-selected')).toBeNull())
+          find('.party-library-search input').focus()
+        }
+        verified.resolve(resolved)
+        await wait(() =>
+          expect(client['Parties.SetExcluded']).toHaveBeenCalledExactlyOnceWith({
+            partyId: `verify-${close}`,
+            itemId: resolved.id,
+            version: resolved.version,
+            excluded: true
+          })
+        )
+        if (close) {
+          expect(find('.party-selected')).toBeNull()
+        } else {
+          await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('merged.jpg'))
+          expect(button(p.exclude).disabled).toBe(true)
+        }
+        hidden.resolve(remove(original.id))
+        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
+        expect(find('.party-selected')).toBeNull()
+        expect(find('.party-move-bar')).toBeNull()
+        expect(document.activeElement).toBe(
+          find(close ? '.party-library-search input' : '.party-removal-feedback')
+        )
+      })
+  )
+}
+
 it.live('restores focus as soon as a cancelled account move enables its button again', () =>
   workspace('cancel-account', async ({ client, render }) => {
     const picker = Promise.withResolvers()
@@ -417,6 +678,7 @@ it.live('brings move errors and partial results into view when the action bar is
     try {
       await move('alert', p.error_missing)
       expect(find('.party-move-bar')).toBeTruthy()
+      expect(document.activeElement.closest('.party-move-bar')).toBe(find('.party-move-bar'))
       expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(2)
       const success = p.moveDone.replace('{{count}}', '1')
       await move('alert', `${success} ${p.moveIncomplete.replace('{{count}}', '1')}`)
@@ -464,6 +726,60 @@ for (const goBack of [false, true]) {
   )
 }
 
+for (const boundary of ['page', 'media']) {
+  for (const leave of [false, true]) {
+    it.live(`recovers from a failed ${boundary} read with focus ${leave ? 'elsewhere' : 'on Next'}`, () =>
+      workspace(`retry-${boundary}-${leave}`, async ({ client, render }) => {
+        const pending = Promise.withResolvers()
+        let failing = true
+        const pageEnd = boundary === 'page'
+        const end = { ...photos[0], id: 'summit', path: '/fixture/summit.jpg' }
+        if (pageEnd) {
+          client['Parties.Library'].mockImplementation(async ({ cursor }) => {
+            if (!cursor) {
+              return { ...page(photos), next: 'next', total: 4 }
+            }
+            return failing ? pending.promise : { ...page([end]), total: 4 }
+          })
+        } else {
+          client['Parties.OpenMedia'] = vi.fn(async ({ itemId }) =>
+            itemId === 'trail' && failing ? pending.promise : photos.find((row) => row.id === itemId)
+          )
+        }
+        render()
+        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+        document.querySelectorAll('.party-tile')[pageEnd ? 2 : 0].click()
+        await wait(() => expect(button(p.next)?.disabled).toBe(false))
+        button(p.next).focus()
+        button(p.next).click()
+        if (pageEnd) {
+          await wait(() => expect(button(p.next)?.disabled).toBe(true))
+          expect(document.activeElement).toBe(button(p.closeViewer))
+        } else {
+          await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('trail.jpg'))
+          expect(document.activeElement).toBe(button(p.next))
+        }
+        const search = find('.party-library-search input')
+        if (leave) {
+          search.focus()
+        }
+        failing = false
+        pending.reject({ code: 'unavailable' })
+        const error = pageEnd ? '.party-view-content > [role="alert"]' : '.party-selected > [role="alert"]'
+        await wait(() => expect(find(error)?.textContent).toContain(p.error_unavailable))
+        expect(document.activeElement === (leave ? search : button(p.closeViewer))).toBe(true)
+        const retry = button(p.retry, find(error))
+        retry.focus()
+        retry.click()
+        await wait(() => expect(find(error)).toBeNull())
+        await wait(() => expect(button(p.next)?.disabled).toBe(false))
+        expect(document.activeElement).toBe(button(p.closeViewer))
+        expect(find('.party-inspector h2').textContent).toBe(pageEnd ? 'ridge.jpg' : 'trail.jpg')
+      })
+    )
+  }
+}
+
 it.live('scrolls a checkbox clear of newly shown move actions only if they cover it', () =>
   workspace('selection-overlap', async ({ render }) => {
     render()
@@ -483,6 +799,10 @@ it.live('scrolls a checkbox clear of newly shown move actions only if they cover
       box.mockReturnValue(new DOMRect(16, 556, 44, 44))
       checkbox.click()
       await wait(() => expect(find('.party-move-bar')).toBeTruthy())
+      expect(
+        document.getElementById(find('.party-move-bar button:last-child').getAttribute('aria-describedby'))
+          ?.textContent
+      ).toBe(p.moveHint)
       expect(scroll).not.toHaveBeenCalled()
       checkbox.click()
       await wait(() => expect(find('.party-move-bar')).toBeNull())
@@ -493,6 +813,38 @@ it.live('scrolls a checkbox clear of newly shown move actions only if they cover
     } finally {
       bounds.mockRestore()
     }
+  })
+)
+
+it.live('keeps move consequences and the limit visible together at 500 files', () =>
+  workspace('move-limit', async ({ client, render }) => {
+    const rows = Array.from({ length: 501 }, (_, id) => ({
+      ...photos[0],
+      id: String(id),
+      path: `/fixture/${id}.jpg`,
+      sources: []
+    }))
+    client['Parties.Library'].mockResolvedValue(page(rows))
+    render()
+    await wait(() => expect(document.querySelectorAll('.party-file-select')).toHaveLength(501))
+    const boxes = document.querySelectorAll('.party-file-select')
+    for (const box of [...boxes].slice(0, 499)) {
+      box.click()
+    }
+    const move = () => find('.party-move-bar button:last-child')
+    const hint = () => document.getElementById(move().getAttribute('aria-describedby')).textContent
+    await wait(() => expect(move()?.textContent).toContain('499'))
+    expect(hint()).toBe(p.moveHint)
+    expect(boxes[500].disabled).toBe(false)
+    boxes[499].click()
+    await wait(() => expect(move().textContent).toContain('500'))
+    expect(hint()).toBe(`${p.moveHint} ${p.moveLimit}`)
+    expect(move().disabled).toBe(false)
+    expect(boxes[500].disabled).toBe(true)
+    expect(boxes[499].disabled).toBe(false)
+    boxes[499].click()
+    await wait(() => expect(boxes[500].disabled).toBe(false))
+    expect(hint()).toBe(p.moveHint)
   })
 )
 
@@ -654,6 +1006,175 @@ it.live('returns to the exact recovery control after cancelling an inline confir
   })
 )
 
+it.live('only explains a filter change when a refreshed, editable owner verdict confirms it', () =>
+  workspace('review-filter', async ({ client, render }) => {
+    const owner = await client['Parties.Get']()
+    const newer = Array.from({ length: 48 }, (_, index) => ({
+      ...photos[1],
+      id: `new-${index}`,
+      path: `/fixture/${index}.jpg`
+    }))
+    let revision = 1
+    let pinned = photos[0]
+    let guestVerdict = 'unjudged'
+    let unavailable = false
+    client['Parties.Status'] = async () => ({ revision, pending: 0 })
+    client['Parties.Refresh'] = async () => {
+      revision += 1
+      return { revision, pending: 0 }
+    }
+    client['Parties.Profiles'] = async () => page([], revision)
+    client['Parties.Appearances'] = async ({ verdict, limit, cursor }) => {
+      const rows = revision === 1 ? [...newer.slice(1), pinned] : [...newer, pinned]
+      const matches = rows.filter((row) => !verdict || verdict === row.verdict)
+      const start = cursor ? Number(cursor) : 0
+      return {
+        ...page(matches.slice(start, start + limit), revision),
+        total: matches.length,
+        next: matches.length > start + limit ? String(start + limit) : null
+      }
+    }
+    client['Parties.OpenMedia'] = async ({ itemId }) => {
+      if (unavailable) {
+        throw new Error('Unavailable')
+      }
+      return itemId === pinned.id ? pinned : newer.find((item) => item.id === itemId)
+    }
+    client['Parties.Details'] = async ({ section }) =>
+      page(
+        section === 'parties'
+          ? [
+              { party: owner, verdict: pinned.verdict, version: 1 },
+              { party: guest, verdict: guestVerdict, version: 2 }
+            ]
+          : [],
+        revision
+      )
+    client['Parties.Find'] = async () => page([owner, guest], revision)
+    client['Parties.Judge'].mockImplementation(async ({ targetId, verdict }) => {
+      if (targetId === guest.id) {
+        guestVerdict = verdict
+      } else {
+        pinned = { ...pinned, verdict }
+      }
+      revision += 1
+      return { revision }
+    })
+    render()
+    await wait(() => expect(button(p.appearances)).toBeTruthy())
+    button(p.appearances).click()
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(48))
+    const filter = find('.party-filters fieldset button:nth-child(2)')
+    expect(filter.textContent).toContain(p.verdict_unjudged)
+    filter.click()
+    await wait(() => expect(filter.getAttribute('aria-pressed')).toBe('true'))
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(48))
+    document.querySelectorAll('.party-tile')[47].click()
+    await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('lake.jpg'))
+    button(p.refresh).click()
+    await wait(() => expect(find('.party-gallery-heading .party-count')?.textContent.trim()).toBe('49'))
+    expect(find('.party-tile[aria-pressed="true"]')).toBeNull()
+    expect(find('.party-inspector h2').textContent).toBe('lake.jpg')
+    const appear = () => button(p.verdict_appears, find('.party-appearance'))
+    await wait(() => expect(appear().disabled).toBe(false))
+    expect(document.body.textContent).not.toContain(p.reviewedOutsideFilter)
+    const choose = async (name) => {
+      button(p.changeTarget).click()
+      const row = () =>
+        [...document.querySelectorAll('.party-target-results button')].find((option) =>
+          option.textContent.includes(name)
+        )
+      await wait(() => expect(row()).toBeTruthy())
+      row().click()
+      await wait(() => expect(find('.party-question')?.textContent).toContain(name))
+      await wait(() => expect(appear().disabled).toBe(false))
+    }
+    await choose(guest.name)
+    appear().click()
+    await wait(() => expect(appear().getAttribute('aria-pressed')).toBe('true'))
+    expect(document.body.textContent).not.toContain(p.reviewedOutsideFilter)
+    await choose(owner.name)
+    appear().click()
+    await wait(() => expect(document.body.textContent).toContain(p.reviewedOutsideFilter))
+    expect(find('.party-inspector h2').textContent).toBe('lake.jpg')
+    unavailable = true
+    button(p.refresh).click()
+    await wait(() => expect(find('.party-selected > [role="alert"]')).toBeTruthy())
+    expect(document.body.textContent).not.toContain(p.reviewedOutsideFilter)
+  })
+)
+
+for (const posts of [false, true]) {
+  it.live(`confirms consecutive unavailable file removals in ${posts ? 'Posts' : 'Library'}`, () =>
+    workspace(`unavailable-${posts}`, async ({ client, render }) => {
+      const owner = await client['Parties.Get']()
+      const remove = removableFiles(client, photos.slice(2))
+      const missing = photos.slice(0, 2)
+      client['Parties.Get'] = async () => ({ ...owner, unavailable: missing.length })
+      client['Parties.Unavailable'] = async () => page(missing, 3)
+      client['Parties.Mapped'].mockResolvedValue(page([], 3))
+      client['Parties.Forget'].mockImplementation(async ({ token }) => {
+        missing.shift()
+        return remove(token.slice('preview-'.length))
+      })
+      render()
+      await wait(() => expect(find('.party-secondary-files button')).toBeTruthy())
+      if (posts) {
+        button(p.mapped).click()
+        await wait(() => expect(find('.party-post-filters')).toBeTruthy())
+      }
+      for (const photo of photos.slice(0, 2)) {
+        const open = find('.party-secondary-files button')
+        expect(open.textContent).toContain(p.unavailableFiles)
+        open.focus()
+        open.click()
+        await wait(() => expect(button(p.forget)?.disabled).toBe(false))
+        button(p.forget).click()
+        await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
+        button(p.confirmForget).focus()
+        button(p.confirmForget).click()
+        await wait(() => expect(find('[role="dialog"]')).toBeNull())
+        expect(client['Parties.Forget']).toHaveBeenLastCalledWith({ token: `preview-${photo.id}` })
+        const result = find('.party-removal-feedback')
+        expect(result?.textContent).toBe(p.forgot)
+        expect(document.activeElement === result).toBe(true)
+      }
+      if (!posts) {
+        const search = find('.party-library-search input')
+        search.focus()
+        input(search, 'r')
+        await wait(() => expect(find('.party-removal-feedback')).toBeNull())
+        expect(document.activeElement).toBe(search)
+      }
+    })
+  )
+}
+
+it.live('returns to the question when Escape closes the subject picker during a save', () =>
+  workspace('busy-picker', async ({ client, render }) => {
+    const save = Promise.withResolvers()
+    client['Parties.Judge'].mockReturnValueOnce(save.promise)
+    render()
+    await wait(() => expect(button(p.appearances)).toBeTruthy())
+    button(p.appearances).click()
+    await wait(() => expect(button(p.changeTarget)).toBeTruthy())
+    button(p.changeTarget).click()
+    await wait(() => expect(find('.party-target-picker input')).toBeTruthy())
+    const appear = button(p.verdict_appears, find('.party-appearance'))
+    await wait(() => expect(appear.disabled).toBe(false))
+    appear.click()
+    await wait(() => expect(button(p.changeTarget).disabled).toBe(true))
+    const field = find('.party-target-picker input')
+    field.focus()
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await wait(() => expect(find('.party-target-picker')).toBeNull())
+    expect(document.activeElement === find('.party-question')).toBe(true)
+    save.resolve({ revision: 2 })
+    await wait(() => expect(button(p.changeTarget).disabled).toBe(false))
+    expect(document.activeElement).toBe(find('.party-question'))
+  })
+)
+
 it.live('keeps guest answers current while reference, cover and hide actions name the owner', () =>
   workspace('owner', async ({ client, render }) => {
     let revision = 1
@@ -787,7 +1308,7 @@ it.live('keeps guest answers current while reference, cover and hide actions nam
     try {
       button(p.exclude).click()
       await wait(() => expect(find('.party-viewer')).toBeNull())
-      const message = find('.party-view-content > .party-notice[role="status"]')
+      const message = find('.party-removal-feedback[role="status"]')
       expect(document.activeElement === message).toBe(true)
     } finally {
       frame.mockRestore()
@@ -801,7 +1322,7 @@ it.live('keeps guest answers current while reference, cover and hide actions nam
     await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(2))
     expect(find('.party-gallery').textContent).not.toContain('lake.jpg')
     expect(find('.party-view-content > [role="alert"]')).toBeNull()
-    const confirmation = find('.party-view-content > .party-notice[role="status"]')
+    const confirmation = find('.party-removal-feedback[role="status"]')
     expect(confirmation.textContent).toBe(p.excludedNotice.replace('{{name}}', 'Northline'))
     await wait(() => expect(document.activeElement).toBe(confirmation))
   })

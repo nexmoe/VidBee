@@ -43,15 +43,17 @@ export async function loadLinkedMapAccounts(partyId: string, signal: AbortSignal
 export function PartyMapProgress({
   scope,
   returnTo,
+  fallback,
   children
 }: {
   scope: string
   returnTo: RefObject<HTMLElement | null>
+  fallback?: RefObject<HTMLElement | null>
   children?: ReactNode
 }) {
   const state = useProfileMapQueue()
   const phase = state?.stopping ? 'stopping' : state?.phase
-  const progress = useRef<HTMLDivElement>(null)
+  const progress = useRef<HTMLFieldSetElement>(null)
   const focused = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     const previous = focused.current
@@ -62,8 +64,10 @@ export function PartyMapProgress({
     if (previous !== panel && previous.isConnected && !previous.matches(':disabled')) {
       return
     }
-    const target = phase && panel ? panel : returnTo.current
-    if (!target) {
+    const preferred = phase && panel ? panel : returnTo.current
+    const target =
+      preferred?.isConnected && !preferred.matches(':disabled') ? preferred : fallback?.current
+    if (!target?.isConnected || target.matches(':disabled')) {
       return
     }
     const current = document.activeElement
@@ -80,7 +84,7 @@ export function PartyMapProgress({
       target.focus({ preventScroll: true })
       target.scrollIntoView({ block: 'nearest' })
     }
-  }, [phase, returnTo])
+  }, [phase, returnTo, fallback])
   return (
     <div
       className={children ? 'grid grid-cols-1 gap-2' : 'contents'}
@@ -99,7 +103,15 @@ export function PartyMapProgress({
   )
 }
 
-export function PartyMapAccounts({ partyId, disabled }: { partyId: string; disabled: boolean }) {
+export function PartyMapAccounts({
+  partyId,
+  disabled,
+  fallback
+}: {
+  partyId: string
+  disabled: boolean
+  fallback: RefObject<HTMLElement | null>
+}) {
   const { t } = useTranslation()
   const state = useProfileMapQueue()
   const start = useRef<HTMLButtonElement>(null)
@@ -107,7 +119,7 @@ export function PartyMapAccounts({ partyId, disabled }: { partyId: string; disab
   const mapLinked = () =>
     profileMapQueue.start(scope, (signal) => loadLinkedMapAccounts(partyId, signal))
   return (
-    <PartyMapProgress returnTo={start} scope={scope}>
+    <PartyMapProgress fallback={fallback} returnTo={start} scope={scope}>
       <div className="party-row party-between">
         <Button
           disabled={disabled || profileMapBusy(state)}

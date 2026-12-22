@@ -92,6 +92,7 @@ function AccountDialog({
   const [correction, setCorrection] = useState<Correction>()
   const [target, setTarget] = useState('')
   const [preview, setPreview] = useState<Preview>()
+  const dialogTitle = useRef<HTMLHeadingElement>(null)
   const previewTitle = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (preview) {
@@ -358,7 +359,7 @@ function AccountDialog({
         initialFocus={prefill ? addressField : true}
       >
         <DialogHeader>
-          <DialogTitle>
+          <DialogTitle ref={dialogTitle} tabIndex={-1}>
             {t('partyAccounts.title')}
             {name && (
               <>
@@ -408,7 +409,11 @@ function AccountDialog({
           {!draft && section === 'linked' && !correction && (
             <>
               {readMessage(linked)}
-              <PartyMapAccounts disabled={busy || linkedRows.length === 0} partyId={partyId} />
+              <PartyMapAccounts
+                disabled={busy || linkedRows.length === 0}
+                fallback={dialogTitle}
+                partyId={partyId}
+              />
               {linkedRows.length === 0 && !linked.loading && !linked.error && (
                 <p className="text-muted-foreground text-sm">{t('partyAccounts.noLinked')}</p>
               )}

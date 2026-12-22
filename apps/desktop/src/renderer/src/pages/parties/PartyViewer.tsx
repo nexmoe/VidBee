@@ -1,6 +1,6 @@
 import { useAtomValue } from 'jotai'
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   Detail,
@@ -143,6 +143,12 @@ function ReviewTarget({
   const button = useRef<HTMLButtonElement>(null)
   const searchField = useRef<HTMLInputElement>(null)
   const pickerId = useId()
+  const closePicker = () => {
+    setOpen(false)
+    const trigger = button.current
+    const control = trigger?.disabled ? document.getElementById(questionId) : trigger
+    control?.focus()
+  }
   useEffect(() => {
     if (open) {
       searchField.current?.focus()
@@ -185,8 +191,7 @@ function ReviewTarget({
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault()
-              setOpen(false)
-              button.current?.focus()
+              closePicker()
             }
           }}
         >
@@ -208,8 +213,7 @@ function ReviewTarget({
                 key={row.id}
                 onClick={() => {
                   onTarget(row)
-                  setOpen(false)
-                  button.current?.focus()
+                  closePicker()
                 }}
                 size="sm"
                 variant="ghost"
@@ -279,6 +283,8 @@ function TranscriptLink({
 interface ViewerProps {
   party: PartyLabel
   item: Tile
+  closeButton: RefObject<HTMLButtonElement | null>
+  filter?: Verdict
   revision: number
   review: boolean
   target: Summary
@@ -287,7 +293,7 @@ interface ViewerProps {
   onTranscript: (taskId: string) => void
   onRevision: (revision: number) => void
   onItem: (item: Tile) => void
-  onExclude: () => void
+  onExclude: (itemId: string) => void
   onForget?: (item: Tile) => void
   previous?: () => void
   next?: () => void
@@ -296,6 +302,8 @@ interface ViewerProps {
 export function PartyViewer({
   party,
   item,
+  closeButton,
+  filter,
   revision,
   review,
   target,
@@ -311,6 +319,7 @@ export function PartyViewer({
 }: ViewerProps) {
   const { t } = useTranslation()
   const zoom = useRef<ZoomPanHandle>(null)
+  const focusedControl = useRef<HTMLElement | null>(null)
   const questionId = useId()
   const referencesId = useId()
   const visibilityId = useId()
@@ -339,6 +348,18 @@ export function PartyViewer({
   )
 
   const current = checked.error ? undefined : checked.data
+  useLayoutEffect(() => {
+    const previous = focusedControl.current
+    if (
+      checked.error &&
+      previous &&
+      !previous.isConnected &&
+      (document.activeElement === document.body || document.activeElement === previous)
+    ) {
+      closeButton.current?.focus()
+      focusedControl.current = null
+    }
+  }, [checked.error, closeButton])
   useEffect(() => {
     if (current && (current.id !== itemId || current.version !== version)) {
       onItem(current)
@@ -348,6 +369,17 @@ export function PartyViewer({
   const src = current?.path ? toLocalFileSrc(current.path) : undefined
   const expected = answer.data
   const displayVerdict = expected?.expected ?? 'unjudged'
+  // A missing row alone can also mean the file moved beyond the loaded page.
+  const outsideFilter =
+    filter &&
+    !showOwner &&
+    canEdit &&
+    src &&
+    decodeFailed !== src &&
+    !answer.loading &&
+    !answer.error &&
+    current.verdict === expected?.expected &&
+    current.verdict !== filter
   const saved = notice?.revision === revision && notice.itemId === itemId ? notice : undefined
   const savedAnswer =
     saved?.kind === 'answer' &&
@@ -421,14 +453,22 @@ export function PartyViewer({
         excluded: true
       })
       onRevision(delta.revision)
-      onExclude()
+      onExclude(identity.itemId)
     })
   }
 
   if (checked.error) {
     // Loss of membership, including a forget in a second window, invalidates
     // the pinned selection as well as the image or video element.
-    return <PartyError code={checked.error} retry={checked.retry} />
+    return (
+      <PartyError
+        code={checked.error}
+        retry={() => {
+          closeButton.current?.focus()
+          checked.retry()
+        }}
+      />
+    )
   }
   const fileInfo = (
     <>
@@ -453,7 +493,17 @@ export function PartyViewer({
     </>
   )
   return (
-    <div className="party-viewer">
+    <div
+      className="party-viewer"
+      onBlurCapture={(event) => {
+        if (event.relatedTarget) {
+          focusedControl.current = null
+        }
+      }}
+      onFocusCapture={(event) => {
+        focusedControl.current = event.target
+      }}
+    >
       <div className="party-stage-column">
         <div className="party-stage">
           {src && decodeFailed !== src && current?.kind === 'image' && (
@@ -568,6 +618,11 @@ export function PartyViewer({
           <section className="party-section party-appearance">
             {review ? (
               <>
+                {outsideFilter && (
+                  <p className="party-notice" role="status">
+                    {t('parties.reviewedOutsideFilter')}
+                  </p>
+                )}
                 <ReviewTarget
                   busy={busy}
                   onTarget={(value) => {
@@ -625,14 +680,7 @@ export function PartyViewer({
             ) : (
               <div className="party-row party-between">
                 <h3>{t('parties.appearances')}</h3>
-                <Button
-                  onClick={() => {
-                    onReview()
-                    requestAnimationFrame(() => document.getElementById(questionId)?.focus())
-                  }}
-                  size="sm"
-                  variant="outline"
-                >
+                <Button onClick={onReview} size="sm" variant="outline">
                   {t('parties.reviewAppearances')}
                 </Button>
               </div>

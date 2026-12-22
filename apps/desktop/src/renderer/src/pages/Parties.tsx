@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import * as HashSet from 'effect/HashSet'
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 import {
@@ -18,6 +19,7 @@ import {
   type FocusEvent,
   type FormEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -415,6 +417,14 @@ interface ViewFilters {
   verdict?: Verdict
 }
 
+interface ViewerSelection {
+  session: number
+  item?: Tile
+  originalId?: string
+}
+
+type ViewerFocus = 'previous' | 'next' | 'heading' | 'question' | 'gallery'
+
 const defaultFilters: ViewFilters = {
   view: 'library',
   search: '',
@@ -464,29 +474,42 @@ function PartyDetail({
       Option.getOrUndefined(MutableHashMap.get(recentFilters, partyId)) ??
       defaultFilters
   )
-  const [selected, setSelected] = useState<Tile>()
+  const [viewer, setViewer] = useState<ViewerSelection>({ session: 0 })
+  const selected = viewer.item
+  const activeSession = useRef(0)
   const [skipAutoSelect, setSkipAutoSelect] = useState(false)
   const [target, setTarget] = useState<Summary | undefined>(returning?.target)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const filtersId = useId()
   const moveScopeId = useId()
+  const moveHintId = useId()
   const accountSelect = useRef<HTMLSelectElement>(null)
   const librarySearch = useRef<HTMLInputElement>(null)
   const [accountsOpen, setAccountsOpen] = useState(!!link)
   const [exclusionsOpen, setExclusionsOpen] = useState(false)
   const [unavailableOpen, setUnavailableOpen] = useState(false)
-  const [forget, setForget] = useState<Tile>()
-  const [notice, setNotice] = useState('')
+  const [forget, setForget] = useState<{ item: Tile; originalId: string }>()
+  const [notice, setNotice] = useState<{ text: string }>()
   const removalFeedback = useRef<HTMLParagraphElement>(null)
-  const closingViewer = useRef(false)
   const stageHeading = useRef<HTMLButtonElement>(null)
   const tileTrigger = useRef<HTMLElement | null>(null)
   const lastCheck = useRef<HTMLInputElement | null>(null)
   const moveBar = useRef<HTMLDivElement>(null)
   const galleryTitle = useRef<HTMLHeadingElement>(null)
-  const advance = useRef<{ from: string; rows: readonly Tile[] } | undefined>(undefined)
-  const step = useRef<'previous' | 'next' | undefined>(undefined)
+  const advance = useRef<
+    { from: string; rows: readonly Tile[]; focus: Element | null } | undefined
+  >(undefined)
+  const step = useRef<ViewerFocus | undefined>(undefined)
   const { view, search, accountId, kind, confirmed, hideAbsent, references, verdict } = filters
+
+  // Each explicit navigation ends the old session. Verification may replace
+  // a file's ID within that session, even while a write is still pending.
+  const selectViewer = useCallback((item?: Tile, focus?: ViewerFocus) => {
+    advance.current = undefined
+    step.current = focus
+    activeSession.current += 1
+    setViewer({ session: activeSession.current, item, originalId: item?.id })
+  }, [])
 
   useEffect(() => {
     MutableHashMap.remove(recentFilters, partyId)
@@ -590,7 +613,7 @@ function PartyDetail({
     // The party header, gallery and selected viewer can commit separately.
     // Keep the return point until the target control is actually mounted.
     if (item && shown?.id !== item.id) {
-      setSelected(item)
+      selectViewer(item)
       return
     }
     const control = item ? stageHeading.current : galleryTitle.current
@@ -600,7 +623,7 @@ function PartyDetail({
     restore.current = undefined
     transcriptReturn = undefined
     if (!item) {
-      setSelected(undefined)
+      selectViewer()
       setSkipAutoSelect(true)
     }
     const root = galleryTitle.current.closest('.party-page')
@@ -611,7 +634,7 @@ function PartyDetail({
     tileTrigger.current =
       root?.querySelector<HTMLElement>('.party-tile[aria-pressed="true"]') ?? null
     control.focus({ preventScroll: true })
-  }, [media.data, media.loading, media.more, shown?.id])
+  }, [media.data, media.loading, media.more, shown?.id, selectViewer])
 
   const openTranscript = (taskId: string) => {
     if (!shown) {
@@ -634,19 +657,29 @@ function PartyDetail({
     })
   }
 
-  // Changing files remounts the player. Keep keyboard navigation on the same
-  // action until the end of the list, then return to the viewer header.
+  // Wait until the new controls mount. At a list boundary the same action
+  // might no longer be available, so keep the viewer heading within reach.
   useLayoutEffect(() => {
-    if (!(shown?.id && step.current && stageHeading.current)) {
+    const intent = step.current
+    if (!intent || viewer.session !== activeSession.current) {
       return
     }
-    const action = stageHeading.current
-      .closest('.party-selected')
-      ?.querySelector<HTMLButtonElement>(`[data-step="${step.current}"]`)
     step.current = undefined
-    const control = action && !action.disabled ? action : stageHeading.current
-    control.focus()
-  }, [shown?.id])
+    if (intent === 'gallery') {
+      const trigger = tileTrigger.current
+      const control = trigger?.isConnected ? trigger : galleryTitle.current
+      control?.focus()
+      return
+    }
+    const heading = stageHeading.current
+    const panel = heading?.closest('.party-selected')
+    const action =
+      intent === 'question'
+        ? panel?.querySelector<HTMLElement>('.party-question')
+        : panel?.querySelector<HTMLButtonElement>(`[data-step="${intent}"]:enabled`)
+    const control = action ?? heading
+    control?.focus()
+  }, [viewer.session])
 
   useEffect(() => {
     const pending = advance.current
@@ -661,22 +694,27 @@ function PartyDetail({
     const nextIndex = tiles?.findIndex((item) => item.id === pending.from) ?? -1
     const nextItem = nextIndex >= 0 ? tiles?.[nextIndex + 1] : undefined
     if (nextItem) {
-      step.current = 'next'
-      setSelected(nextItem)
+      selectViewer(nextItem, document.activeElement === pending.focus ? 'next' : undefined)
     }
-  }, [media.loading, tiles, shown?.id])
+  }, [media.loading, tiles, shown?.id, selectViewer])
 
   // Pin the original reviewed tile across a refreshed verdict filter.
   useEffect(() => {
     if (fallback && !selected) {
-      setSelected(fallback)
+      setViewer((previous) =>
+        previous.item || previous.session !== viewer.session
+          ? previous
+          : { ...previous, item: fallback, originalId: fallback.id }
+      )
     }
-  }, [fallback, selected])
+  }, [fallback, selected, viewer.session])
 
   const [toMove, setToMove] = useState<Pick<Tile, 'id' | 'version'>[]>([])
+  const moveIds = HashSet.fromIterable(toMove.map((file) => file.id))
+  const selecting = view === 'library' && toMove.length > 0 && !!party.data
   const [moving, setMoving] = useState(false)
   const [moveResult, setMoveResult] = useState<
-    { error: FailureCode } | { moved: number; incomplete?: number }
+    { error: FailureCode; account: boolean } | { moved: number; incomplete?: number }
   >()
   const moveFeedback = useRef<HTMLParagraphElement>(null)
   const cancelledMove = useRef<HTMLButtonElement | null>(null)
@@ -698,6 +736,24 @@ function PartyDetail({
       moveFeedback.current.scrollIntoView({ block: 'nearest' })
     }
   }, [moving, moveResult])
+  // Allow for translated actions, the limit reminder and a failed move retry.
+  useLayoutEffect(() => {
+    const bar = moveBar.current
+    const content = bar?.parentElement
+    if (!selecting || !bar || !content) {
+      return
+    }
+    const resize = () => {
+      content.style.setProperty('--party-move-clearance', `${bar.offsetHeight + 12}px`)
+    }
+    resize()
+    const observer = new ResizeObserver(resize)
+    observer.observe(bar)
+    return () => {
+      observer.disconnect()
+      content.style.removeProperty('--party-move-clearance')
+    }
+  }, [selecting])
   // The first check can bring the sticky actions over an already focused box.
   // Leave the scroll position alone whenever the box is still in view.
   useLayoutEffect(() => {
@@ -713,50 +769,57 @@ function PartyDetail({
     }
   }, [toMove.length])
 
-  const changeFilters = (delta: Partial<ViewFilters>) => {
+  const changeFilters = (delta: Partial<ViewFilters>, reviewItem?: Tile) => {
     setToMove([])
     setMoveResult(undefined)
     restore.current = undefined
-    setSelected(undefined)
+    selectViewer(reviewItem, reviewItem ? 'question' : undefined)
     setSkipAutoSelect(false)
-    setNotice('')
-    advance.current = undefined
+    setNotice(undefined)
     setFilters((previous) => ({ ...previous, ...delta }))
   }
   const closeViewer = () => {
-    advance.current = undefined
-    closingViewer.current = true
-    setSelected(undefined)
+    selectViewer(undefined, 'gallery')
     setSkipAutoSelect(true)
   }
   useLayoutEffect(() => {
-    if (!closingViewer.current || shown) {
-      return
-    }
-    closingViewer.current = false
+    // Two consecutive removals can have the same message and no open viewer.
     if (notice && removalFeedback.current) {
-      // The original tile may disappear as soon as the library refreshes.
       removalFeedback.current.focus({ preventScroll: true })
       removalFeedback.current.scrollIntoView({ block: 'nearest' })
-    } else if (tileTrigger.current?.isConnected) {
-      tileTrigger.current.focus()
-    } else {
-      galleryTitle.current?.focus()
     }
-  }, [shown, notice])
-  const stepTo = (item: Tile, direction: 'previous' | 'next') => {
-    advance.current = undefined
-    step.current = direction
-    setSelected(item)
+  }, [notice])
+  const removeFromSelection = (originalId: string, itemId: string) => {
+    if (lastCheck.current !== document.activeElement) {
+      lastCheck.current = null
+    }
+    setToMove((rows) => rows.filter((row) => row.id !== originalId && row.id !== itemId))
   }
   const openTile = (item: Tile, trigger: HTMLElement) => {
-    advance.current = undefined
     setMoveResult(undefined)
     tileTrigger.current = trigger
-    setSelected(item)
+    selectViewer(item, 'heading')
     setSkipAutoSelect(false)
-    setNotice('')
-    requestAnimationFrame(() => stageHeading.current?.focus())
+    setNotice(undefined)
+  }
+  const nextFile = () => {
+    if (after) {
+      selectViewer(after, 'next')
+    } else if (shown && tiles && media.data?.next && !media.loading) {
+      // Next becomes disabled while the page loads, including on failure.
+      if (document.activeElement?.matches('[data-step="next"]')) {
+        stageHeading.current?.focus()
+      }
+      advance.current = { from: shown.id, rows: tiles, focus: document.activeElement }
+      media.more()
+    }
+  }
+  const confirmRemoval = (text: string, close: boolean) => {
+    if (close) {
+      selectViewer()
+      setSkipAutoSelect(true)
+    }
+    setNotice({ text })
   }
   const handleAccountsOpen = (open: boolean) => {
     setAccountsOpen(open)
@@ -776,7 +839,7 @@ function PartyDetail({
     }
     setMoving(true)
     setMoveResult(undefined)
-    setNotice('')
+    setNotice(undefined)
     try {
       const result = await (await partyClient())['Parties.MoveMedia']({
         partyId,
@@ -785,17 +848,37 @@ function PartyDetail({
       if (result.cancelled) {
         cancelledMove.current = trigger
       } else {
-        setSelected(undefined)
+        selectViewer()
         setToMove([])
         setMoveResult(result)
       }
     } catch (error) {
-      setMoveResult({ error: failureCode(error) })
+      setMoveResult({ error: failureCode(error), account })
     } finally {
       refreshParty()
       setMoving(false)
     }
   }
+  const selectionError = selecting && moveResult && 'error' in moveResult && !moveResult.account
+  const moveMessage = moveResult && (
+    <p
+      className="party-notice party-move-feedback"
+      ref={moveFeedback}
+      role={'error' in moveResult || moveResult.incomplete ? 'alert' : 'status'}
+      tabIndex={-1}
+    >
+      {'error' in moveResult
+        ? t(`parties.error_${moveResult.error}`)
+        : [
+            t('parties.moveDone', { count: moveResult.moved }),
+            moveResult.incomplete
+              ? t('parties.moveIncomplete', { count: moveResult.incomplete })
+              : ''
+          ]
+            .join(' ')
+            .trim()}
+    </p>
+  )
   const data = party.data
   const reviewHint = data?.uncertain
     ? t('parties.uncertainSources', { count: data.uncertain })
@@ -1039,6 +1122,16 @@ function PartyDetail({
               )}
             </div>
           )}
+          {notice && (
+            <p
+              className="party-notice party-removal-feedback"
+              ref={removalFeedback}
+              role="status"
+              tabIndex={-1}
+            >
+              {notice.text}
+            </p>
+          )}
           {view === 'mapped' ? (
             <PartyMapped
               accountFilter={accountFilter}
@@ -1055,12 +1148,14 @@ function PartyDetail({
                 code={counts.error && view === 'appearances' ? counts.error : undefined}
                 retry={counts.retry}
               />
-              <PartyError code={media.error} retry={media.retry} />
-              {notice && (
-                <p className="party-notice" ref={removalFeedback} role="status" tabIndex={-1}>
-                  {notice}
-                </p>
-              )}
+              <PartyError
+                code={media.error}
+                retry={() => {
+                  const control = stageHeading.current ?? galleryTitle.current
+                  control?.focus()
+                  media.retry()
+                }}
+              />
               {shown && (
                 <div className="party-selected">
                   <div className="party-row party-between party-selected-heading">
@@ -1081,47 +1176,46 @@ function PartyDetail({
                       {t('parties.closeViewer')}
                     </Button>
                   </div>
-                  {view === 'appearances' &&
-                    verdict &&
-                    position < 0 &&
-                    media.data &&
-                    !media.loading && (
-                      <p className="party-notice" role="status">
-                        {t('parties.reviewedOutsideFilter')}
-                      </p>
-                    )}
                   <PartyViewer
+                    closeButton={stageHeading}
+                    filter={
+                      view === 'appearances' && position < 0 && media.data && !media.loading
+                        ? verdict
+                        : undefined
+                    }
                     item={shown}
-                    key={shown.id}
-                    next={
-                      after
-                        ? () => stepTo(after, 'next')
-                        : media.data?.next && tiles && !media.loading
-                          ? () => {
-                              advance.current = { from: shown.id, rows: tiles }
-                              media.more()
+                    key={viewer.session}
+                    next={after || (media.data?.next && !media.loading) ? nextFile : undefined}
+                    onExclude={(itemId) => {
+                      removeFromSelection(viewer.originalId ?? shown.id, itemId)
+                      if (viewer.session === activeSession.current) {
+                        confirmRemoval(t('parties.excludedNotice', { name: data.name }), true)
+                      }
+                    }}
+                    onForget={
+                      index.status && !index.status.cleanup
+                        ? (item) => {
+                            if (viewer.session === activeSession.current) {
+                              setForget({ item, originalId: viewer.originalId ?? shown.id })
                             }
-                          : undefined
+                          }
+                        : undefined
                     }
-                    onExclude={() => {
-                      closeViewer()
-                      setNotice(t('parties.excludedNotice', { name: data.name }))
-                    }}
-                    onForget={index.status && !index.status.cleanup ? setForget : undefined}
-                    onItem={(item) =>
-                      setSelected((previous) =>
-                        !previous || previous.id === shown.id ? item : previous
+                    onItem={(item) => {
+                      setViewer((previous) =>
+                        previous.session === viewer.session
+                          ? { ...previous, item, originalId: previous.originalId ?? shown.id }
+                          : previous
                       )
-                    }
-                    onReview={() => {
-                      changeFilters({ view: 'appearances', verdict: undefined })
-                      setSelected(shown)
                     }}
+                    onReview={() =>
+                      changeFilters({ view: 'appearances', verdict: undefined }, shown)
+                    }
                     onRevision={index.acceptRevision}
                     onTarget={setTarget}
                     onTranscript={openTranscript}
                     party={data}
-                    previous={before ? () => stepTo(before, 'previous') : undefined}
+                    previous={before ? () => selectViewer(before, 'previous') : undefined}
                     review={view === 'appearances'}
                     revision={index.revision}
                     target={target && target.id !== data.id ? target : data}
@@ -1164,25 +1258,7 @@ function PartyDetail({
                   </div>
                 )}
               </div>
-              {moveResult && (
-                <p
-                  className="party-notice party-move-feedback"
-                  ref={moveFeedback}
-                  role={'error' in moveResult || moveResult.incomplete ? 'alert' : 'status'}
-                  tabIndex={-1}
-                >
-                  {'error' in moveResult
-                    ? t(`parties.error_${moveResult.error}`)
-                    : [
-                        t('parties.moveDone', { count: moveResult.moved }),
-                        moveResult.incomplete
-                          ? t('parties.moveIncomplete', { count: moveResult.incomplete })
-                          : ''
-                      ]
-                        .join(' ')
-                        .trim()}
-                </p>
-              )}
+              {!selectionError && moveMessage}
               {media.data?.rows.length === 0 && !shown && (
                 <EmptyPartyView
                   action={
@@ -1212,11 +1288,10 @@ function PartyDetail({
                         aria-label={t('parties.selectMove', {
                           name: fileName(item.path) || t(`parties.kind_${item.kind}`)
                         })}
-                        checked={toMove.some((row) => row.id === item.id)}
+                        checked={HashSet.has(moveIds, item.id)}
                         className="party-file-select"
                         disabled={
-                          moving ||
-                          (toMove.length >= 500 && !toMove.some((row) => row.id === item.id))
+                          moving || (toMove.length >= 500 && !HashSet.has(moveIds, item.id))
                         }
                         onChange={(event) => {
                           const checked = event.target.checked
@@ -1253,11 +1328,15 @@ function PartyDetail({
                   (view === 'appearances' && counts.data?.partial)
                 }
               />
-              {view === 'library' && toMove.length > 0 && (
+              {selecting && (
                 <div className="party-row party-move-bar" ref={moveBar}>
-                  <span className="party-muted party-grow" role="status">
-                    {t(toMove.length === 500 ? 'parties.moveLimit' : 'parties.moveHint')}
-                  </span>
+                  <div className="party-grow">
+                    {selectionError && moveMessage}
+                    <span className="party-muted" id={moveHintId} role="status">
+                      {t('parties.moveHint')}
+                      {toMove.length === 500 && <strong> {t('parties.moveLimit')}</strong>}
+                    </span>
+                  </div>
                   <Button
                     disabled={moving}
                     onClick={() => {
@@ -1276,6 +1355,7 @@ function PartyDetail({
                     {t('parties.clearSelection')}
                   </Button>
                   <Button
+                    aria-describedby={moveHintId}
                     disabled={moving}
                     onClick={(event) => void moveFiles(false, event.currentTarget)}
                     size="sm"
@@ -1324,7 +1404,7 @@ function PartyDetail({
             index.status && !index.status.cleanup
               ? (tile) => {
                   setUnavailableOpen(false)
-                  setForget(tile)
+                  setForget({ item: tile, originalId: tile.id })
                 }
               : undefined
           }
@@ -1343,12 +1423,15 @@ function PartyDetail({
       {forget && (
         <ForgetPartyItem
           close={() => setForget(undefined)}
-          item={forget}
+          item={forget.item}
           onForgot={(revision) => {
             setForget(undefined)
-            closeViewer()
+            removeFromSelection(forget.originalId, forget.item.id)
+            confirmRemoval(
+              t('parties.forgot'),
+              shown?.id === forget.item.id || shown?.id === forget.originalId
+            )
             index.acceptRevision(revision)
-            setNotice(t('parties.forgot'))
           }}
           partyId={partyId}
           revision={index.revision}

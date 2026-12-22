@@ -2382,6 +2382,8 @@
   },
   "profileMapBatch": {
     "mapLinked": "Buscar publicações em todas as contas",
+    "otherParty": "Estes botões controlam a verificação das contas de outra entidade.",
+    "otherProfile": "Estes botões controlam uma verificação de perfil separada.",
     "pause": "Pausar",
     "resume": "Retomar",
     "paused": "Pausado · {{processed}} de {{total}} contas verificadas",

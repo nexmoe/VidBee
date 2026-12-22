@@ -640,6 +640,11 @@ div:has(> .party-page) {
 .party-move-bar .party-grow {
   flex-basis: 14rem;
 }
+.party-move-bar .party-move-feedback {
+  margin-block: 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+.party-removal-feedback,
 .party-view-content > .party-notice[tabindex] {
   scroll-margin-block: 1rem;
 }

@@ -2382,6 +2382,8 @@
   },
   "profileMapBatch": {
     "mapLinked": "Check all accounts for posts",
+    "otherParty": "These controls affect another party’s account check.",
+    "otherProfile": "These controls affect a separate profile check.",
     "pause": "Pause",
     "resume": "Resume",
     "paused": "Paused · {{processed}} of {{total}} accounts checked",
