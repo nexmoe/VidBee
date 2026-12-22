@@ -30,9 +30,9 @@ class SetupTest(unittest.TestCase):
         self.command('op', '''import json,os,sys
 from pathlib import Path
 home=Path(os.environ['HOME'])
-assert os.environ['OP_AGENT_BACKEND']=='sa'
 assert 'OP_ALLOW_DESKTOP' not in os.environ
 if sys.argv[1:2] == ['item']:
+    assert os.environ['OP_AGENT_BACKEND']=='sa'
     assert sys.argv[1:] == ['item','create','-','--vault','BEEP_SECRETS','--format','json']
     item=json.load(sys.stdin)
     (home/'fake-token').write_text(item['fields'][0]['value'])
@@ -40,6 +40,7 @@ if sys.argv[1:2] == ['item']:
     print(json.dumps({'id':'a'*26}))
     sys.exit(0)
 assert sys.argv[1:] == ['read','op://BEEP_SECRETS/'+'a'*26+'/credential','--no-newline']
+with (home/'read-backends').open('a') as f: f.write(os.environ['OP_AGENT_BACKEND']+'\\n')
 if (home/'fail-op').exists(): sys.exit(1)
 print((home/'fake-token').read_text(),end='')
 ''')
@@ -120,8 +121,15 @@ print('type=service-account mode=sa count=1')
         self.run_setup('--install', success=False)
         self.assertFalse((self.home / 'creations').exists())
 
-    def test_bridge_protocol_and_service_account_check(self):
+    def read_backends(self):
+        path = self.home / 'read-backends'
+        backends = path.read_text().split()
+        path.unlink()
+        return backends
+
+    def test_bridge_protocol_and_backend_choice(self):
         self.run_setup('--install')
+        self.assertEqual(set(self.read_backends()), {'sa'})
         token = (self.home / 'fake-token').read_text()
         received = []
 
@@ -166,6 +174,7 @@ print('type=service-account mode=sa count=1')
         document['url'] = f'http://127.0.0.1:{server.server_port}/mcp'
         config.write_text(json.dumps(document))
         self.run_setup('--check')
+        self.assertEqual(self.read_backends(), ['connect'])
         messages = [
             {'jsonrpc': '2.0', 'id': 9, 'method': 'initialize', 'params': {}},
             {'jsonrpc': '2.0', 'method': 'notifications/initialized'},
@@ -180,6 +189,13 @@ print('type=service-account mode=sa count=1')
         self.assertEqual({r['id'] for r in responses}, {9, 10})
         self.assertNotIn(token, result.stdout + result.stderr)
         self.assertIn('notifications/initialized', received)
+        self.assertEqual(self.read_backends(), ['connect'])
+        self.write('fail-op', '')
+        failed = subprocess.run([str(installed), '--bridge'], env=self.env, input='',
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(failed.returncode, 1)
+        self.assertFalse((self.home / 'doctors').exists())
+        (self.home / 'fail-op').unlink()
         document['url'] = 'https://example.com/mcp'
         config.write_text(json.dumps(document))
         self.run_setup('--check', success=False)
