@@ -87,7 +87,7 @@
     "@vidbee/transcription": "workspace:*",
     "@videojs/react": "^10.0.0-beta.27",
     "adm-zip": "0.6.0",
-    "better-auth": "1.7.2",
+    "better-auth": "1.7.16",
     "better-sqlite3": "^13.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
