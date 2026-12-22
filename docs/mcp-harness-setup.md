@@ -184,6 +184,8 @@ for agents that open it. Neither needs a key or the setup script above.
 | Junie | `.junie/mcp/mcp.json` |
 | OpenCode | `opencode.jsonc` |
 
+Kimi Code and Muse read the repository's `.mcp.json` only after you trust the
+folder.
 Cursor asks each machine to approve a server once with
 `cursor-agent mcp enable ui-skills` and `cursor-agent mcp enable paper`.
 Antigravity reads user-level settings only, so run
