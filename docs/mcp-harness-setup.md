@@ -47,7 +47,8 @@ VidBee's stateless JSON HTTP MCP endpoint. There are no downloaded runtime
 packages. Python 3.11+ and Bash are required.
 
 At each bridge start, `op` resolves the saved `op://BEEP_SECRETS/<item-id>/credential`
-reference using the service-account backend. Desktop fallback is disabled.
+reference through the PATH `op` shim, which chooses the backend. Desktop fallback is
+disabled.
 The credential is held in memory, never passed as a command argument, printed,
 or copied into harness settings. VidBee's own MCP credential file and its
 rollback copy necessarily contain the server credential and are owner-only.

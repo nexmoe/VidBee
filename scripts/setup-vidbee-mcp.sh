@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time vault enrollment and MCP configuration; runtime uses the agent service account.
+# One-time vault enrollment and MCP configuration; runtime reads it through the op shim.
 set +x
 set -euo pipefail
 exec python3 /dev/fd/3 "$0" "$@" 3<<'PY'
@@ -64,9 +64,13 @@ def doctor():
                            stderr=sys.stderr, check=False, timeout=30)
 
 
-def service_token(op, reference):
-    env = {**os.environ, 'OP_AGENT_BACKEND': 'sa'}
+# Session starts use the shim's own backend choice, so they do not spend the service account's
+# hourly quota. Enrollment pins the service account to read back the item it has just created.
+def read_token(op, reference, enrolling=False):
+    env = {**os.environ}
     env.pop('OP_ALLOW_DESKTOP', None)
+    if enrolling:
+        env['OP_AGENT_BACKEND'] = 'sa'
     try:
         result = subprocess.run([op, 'read', reference, '--no-newline'], env=env,
                                 stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
@@ -77,9 +81,11 @@ def service_token(op, reference):
             raise ValueError()
         return token
     except (ValueError, OSError, subprocess.TimeoutExpired):
-        doctor()
-        raise RuntimeError('Failed: OP_AGENT_BACKEND=sa op read <saved VidBee reference>. '
-                           'Check service-account access to BEEP_SECRETS; no Desktop fallback.') from None
+        # The doctor makes several 1Password calls, so it must not run on every failed session start.
+        if enrolling:
+            doctor()
+        raise RuntimeError('Failed: op read <saved VidBee reference>. Run op-doctor and check '
+                           'access to BEEP_SECRETS; no Desktop fallback.') from None
 
 
 class Offline(RuntimeError):
@@ -154,7 +160,7 @@ def offline_response(message):
 
 def bridge(check=False):
     settings = json.loads(CONNECTION.read_text())
-    token = service_token(settings['op'], settings['reference'])
+    token = read_token(settings['op'], settings['reference'])
     config = Path(settings['mcpConfig'])
     if check:
         endpoint(config)
@@ -167,7 +173,7 @@ def bridge(check=False):
         tools = rpc(config, token, {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {}})
         if not tools or 'error' in tools:
             raise RuntimeError('VidBee MCP tools/list failed')
-        print('Service-account authentication OK; VidBee exposes '
+        print('Credential OK; VidBee exposes '
               + str(len(tools['result']['tools'])) + ' tools.')
         return
     lock = threading.Lock()
@@ -281,7 +287,7 @@ def setup(install):
     document = json.loads(MCP.read_text()) if MCP.exists() else {}
     if not install:
         print('Preview only. One-time install creates an API Credential in BEEP_SECRETS.')
-        print('Session starts use OP_AGENT_BACKEND=sa op read; no Desktop authentication fallback.')
+        print('Session starts use the PATH op shim (op read); no Desktop authentication fallback.')
         print('VidBee credential file: ' + str(MCP))
         for label, path, _, _ in proposed:
             print(label + ': ' + str(path))
@@ -294,7 +300,7 @@ def setup(install):
         if STATE.exists():
             enrollment = json.loads(STATE.read_text())
             reference = enrollment['reference']
-            token = service_token(shutil.which('op'), reference)
+            token = read_token(shutil.which('op'), reference, enrolling=True)
         else:
             token = secrets.token_hex(32)
             item = {
@@ -321,7 +327,7 @@ def setup(install):
             reference = 'op://BEEP_SECRETS/' + item_id + '/credential'
             # Retain the nonsecret reference even if service-account verification fails.
             atomic(STATE, encode({'reference': reference, 'status': 'pending'}))
-            if not secrets.compare_digest(service_token(shutil.which('op'), reference), token):
+            if not secrets.compare_digest(read_token(shutil.which('op'), reference, enrolling=True), token):
                 raise RuntimeError('Service-account verification returned a different token.')
         ensure_stopped(json.loads(MCP.read_text()) if MCP.exists() else {})
         stamp = time.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(3)
@@ -364,7 +370,7 @@ def setup(install):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Enroll VidBee MCP once; resolve its credential with the service account at session startup.')
+    parser = argparse.ArgumentParser(description='Enroll VidBee MCP once; resolve its credential through the op shim at session startup.')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--install', action='store_true')
     group.add_argument('--dry-run', action='store_true')
