@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "ui-skills": {
+        "type": "remote",
+        "url": "https://www.ui-skills.com/mcp"
+      },
+      "paper": {
+        "type": "local",
+        "command": ["sh", "-c", "exec \"$HOME/.paper/bin/paper\" mcp"]
+      }
+    }
+  }
+}

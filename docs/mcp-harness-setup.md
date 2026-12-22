@@ -164,3 +164,29 @@ Read progress and pause reasons with `list_party_download_batches` using
 `control_party_downloads`. Use `pause` or `cancel` to stop further admissions.
 Tasks already queued stay in the download queue. Use `resume` to continue a
 paused batch or `retry` to try failed downloads again.
+
+## Design servers in this repository
+
+Separately from VidBee's own server, the repository configures two design servers
+for agents that open it. Neither needs a key or the setup script above.
+
+| Server | What it does | How it connects |
+| --- | --- | --- |
+| `ui-skills` | Finds and reads interface skills with `list_skills` and `get_skill` ([UI Skills](https://www.ui-skills.com/llms.txt)) | `https://www.ui-skills.com/mcp`, no sign-in |
+| `paper` | Reads and edits designs on the [Paper](https://paper.design/docs/mcp) canvas | `~/.paper/bin/paper mcp`, installed by Paper Desktop |
+
+| Harness | Configuration |
+| --- | --- |
+| Claude Code, Kimi Code, Muse | `.mcp.json` |
+| Codex | `.codex/config.toml` |
+| Cursor Agent | `.cursor/mcp.json` |
+| Grok | `.grok/config.toml` |
+| Junie | `.junie/mcp/mcp.json` |
+| OpenCode | `opencode.jsonc` |
+
+Cursor asks each machine to approve a server once with
+`cursor-agent mcp enable ui-skills` and `cursor-agent mcp enable paper`.
+Antigravity reads user-level settings only, so run
+`agy mcp add --type http ui-skills https://www.ui-skills.com/mcp` once per
+machine. Paper Desktop adds its own entry there. On a machine without Paper
+Desktop only the `paper` server fails to start.
