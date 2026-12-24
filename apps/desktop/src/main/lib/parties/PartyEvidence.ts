@@ -512,20 +512,55 @@ export const makeEvidence = (db: Store) => {
       to,
       from
     );
-  // A drive can get back a number that an older record of the same file still holds. Keep the
-  // current record and give it the older evidence. Verified content wins, then the older one.
-  const absorb = Effect.fnUntraced(function* (row: Location, older: Location) {
-    // A decision on the current record wins. Otherwise keep an earlier one with its undo history.
+  // Give one record the post evidence of another record of the same file. When both hold the same
+  // post member, its tags and collection runs move to the member that stays.
+  const carryPosts = Effect.fnUntraced(function* (from: string, to: string) {
+    yield* db.exec("UPDATE OR IGNORE social_member SET occurrence_id=? WHERE occurrence_id=?", to, from);
+    for (const table of ["social_source", "social_tag"])
+      yield* db.exec(
+        `UPDATE OR IGNORE ${table} AS evidence SET member_id=kept.id FROM social_member old JOIN social_member kept
+        ON kept.post_id=old.post_id AND kept.member=old.member
+        WHERE evidence.member_id=old.id AND old.occurrence_id=? AND kept.occurrence_id=?`,
+        from,
+        to
+      );
+  });
+  // Bring the decisions on two records of one file together before one of the rows is dropped.
+  // The version cannot tell them apart: a copied decision starts again at version 1, and joining
+  // two accounts raises the version without any decision.
+  const carryDecisions = Effect.fnUntraced(function* (row: Location, older: Location) {
+    const same = `p.observed_id=s.observed_id AND p.listing=s.listing AND p.post=s.post AND p.member=s.member
+      AND p.task_id=s.task_id AND p.reason=s.reason`;
+    // An earlier decision counts as long as the current record was never decided or reopened.
+    yield* db.exec(
+      `UPDATE observation AS s SET state=p.state FROM observation p WHERE s.occurrence_id=? AND p.occurrence_id=?
+      AND ${same} AND p.state IN ('attached','dismissed') AND s.state IN ('supported','uncertain')
+      AND s.version=1+(SELECT count(*) FROM correction_member WHERE observation_id=s.id)`,
+      row.id,
+      older.id
+    );
+    // A decision on the current record is always the later one. Keep the version, so undo still works.
+    yield* db.exec(
+      `UPDATE observation AS s SET state=p.state FROM observation p WHERE s.occurrence_id=? AND p.occurrence_id=?
+      AND ${same} AND p.state IN ('attached','dismissed') AND s.state<>p.state`,
+      older.id,
+      row.id
+    );
+    // Keep the row that has an undo history.
     yield* db.exec(
       `DELETE FROM observation AS s WHERE occurrence_id=? AND version=1 AND EXISTS(
-      SELECT 1 FROM observation p WHERE p.occurrence_id=? AND p.version>1 AND p.observed_id=s.observed_id
-      AND p.listing=s.listing AND p.post=s.post AND p.member=s.member AND p.task_id=s.task_id AND p.reason=s.reason)`,
+      SELECT 1 FROM observation p WHERE p.occurrence_id=? AND p.version>1 AND ${same})`,
       row.id,
       older.id
     );
     yield* db.exec("UPDATE OR IGNORE observation SET occurrence_id=? WHERE occurrence_id=?", row.id, older.id);
+  });
+  // A drive can get back a number that an older record of the same file still holds. Keep the
+  // current record and give it the older evidence. Verified content wins, then the older one.
+  const absorb = Effect.fnUntraced(function* (row: Location, older: Location) {
+    yield* carryDecisions(row, older);
     yield* db.exec("UPDATE OR IGNORE promoted_member SET occurrence_id=? WHERE occurrence_id=?", row.id, older.id);
-    yield* db.exec("UPDATE OR IGNORE social_member SET occurrence_id=? WHERE occurrence_id=?", row.id, older.id);
+    yield* carryPosts(older.id, row.id);
     const [kept, dropped] = row.sha === null ? [older.itemId, row.itemId] : [row.itemId, older.itemId];
     yield* db.exec("UPDATE occurrence SET item_id=?,saved=max(saved,?) WHERE id=?", kept, older.saved, row.id);
     yield* db.exec("DELETE FROM occurrence WHERE id=?", older.id);
@@ -645,7 +680,7 @@ export const makeEvidence = (db: Store) => {
     } else {
       yield* db.exec("UPDATE OR IGNORE observation SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
       yield* db.exec("UPDATE OR IGNORE promoted_member SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
-      yield* db.exec("UPDATE OR IGNORE social_member SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
+      yield* carryPosts(row.id, prior.id);
     }
     yield* carryLinks(row.itemId, target);
     yield* db.exec("DELETE FROM content WHERE id=?", row.itemId);

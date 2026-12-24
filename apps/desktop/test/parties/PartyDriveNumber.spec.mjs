@@ -154,11 +154,16 @@ const fixture = Effect.fnUntraced(function* () {
     hashed.length = 0
     return { current, older }
   })
-  const questions = Effect.fnUntraced(function* () {
-    return (yield* app.library.sources(1, { partyId })).rows
+  // Earlier versions could also copy the evidence, with its decision, to the new record.
+  const copy = Effect.fnUntraced(function* (path) {
+    const row = yield* app.evidence.location(path)
+    yield* app.evidence.replace(row, beforeRestart(row.stamp))
   })
-  const decide = Effect.fnUntraced(function* (action) {
-    const [{ id, version }] = yield* questions()
+  const questions = Effect.fnUntraced(function* (state = 'uncertain') {
+    return (yield* app.library.sources(1, { partyId, state })).rows
+  })
+  const decide = Effect.fnUntraced(function* (action, state) {
+    const [{ id, version }] = yield* questions(state)
     const result = yield* app.library.resolveSources({ partyId, action, rows: [{ id, version }] })
     expect(result.changed).toEqual([id])
     return id
@@ -222,12 +227,15 @@ const fixture = Effect.fnUntraced(function* () {
   return {
     app,
     db,
+    root,
     partyId,
     hashed,
+    sourceOf,
     save,
     judge,
     add,
     supersede,
+    copy,
     questions,
     decide,
     evidenceOf,
@@ -380,6 +388,135 @@ for (const [action, state] of [
       expect(stamp).toBe(older.stamp)
       expect(yield* evidenceOf(late)).toEqual([{ id: second, state, version: 2 }])
       expect(yield* questions()).toEqual([])
+    })
+  )
+}
+
+it.live('keeps the last decision when a copy of it meets an earlier one', () =>
+  Effect.gen(function* () {
+    const { app, save, copy, questions, decide, evidenceOf, reconcile } = yield* fixture()
+    const path = yield* save('stage.jpg', true)
+    const { stamp } = yield* app.evidence.location(path)
+    const first = yield* decide('dismiss')
+    yield* copy(path)
+    yield* decide('reopen', 'dismissed')
+    yield* decide('attach')
+    yield* copy(path)
+    expect(yield* questions('attached')).toMatchObject([{ version: 1 }])
+    yield* reconcile(path)
+    expect((yield* app.evidence.location(path)).stamp).toBe(stamp)
+    expect(yield* questions('attached')).toMatchObject([{ id: first, version: 2 }])
+    expect(yield* questions('dismissed')).toEqual([])
+    expect(yield* questions()).toEqual([])
+    expect((yield* evidenceOf(path)).filter(({ state }) => state === 'dismissed')).toEqual([])
+  })
+)
+
+it.live('keeps a question open that was reopened on the current record', () =>
+  Effect.gen(function* () {
+    const { save, copy, questions, decide, evidenceOf, reconcile } = yield* fixture()
+    const path = yield* save('stage.jpg', true)
+    yield* decide('dismiss')
+    yield* copy(path)
+    const id = yield* decide('reopen', 'dismissed')
+    yield* reconcile(path)
+    expect(yield* evidenceOf(path)).toEqual([{ id, state: 'uncertain', version: 2 }])
+    expect(yield* questions()).toMatchObject([{ id }])
+  })
+)
+
+it.live('keeps a decision that an edit of the file had already copied', () =>
+  Effect.gen(function* () {
+    const { app, save, questions, decide, reconcile, sourceOf } = yield* fixture()
+    const path = yield* save('stage.jpg', true)
+    yield* decide('dismiss')
+    writeFileSync(path, 'edited')
+    yield* reconcile(path)
+    expect(yield* questions('dismissed')).toMatchObject([{ version: 1 }])
+    const source = sourceOf(path, true)
+    yield* app.evidence.ingest([{ source, stamp: beforeRestart(stampOf(path)) }])
+    expect(yield* questions()).toHaveLength(1)
+    yield* reconcile(path)
+    expect(yield* questions()).toEqual([])
+    expect(yield* questions('dismissed')).toHaveLength(1)
+  })
+)
+
+it.live('keeps a decision and its undo when the account was joined to another in between', () =>
+  Effect.gen(function* () {
+    const { app, db, partyId, save, supersede, questions, decide, evidenceOf, reconcile } =
+      yield* fixture()
+    const path = yield* save('stage.jpg', true)
+    yield* decide('dismiss')
+    yield* supersede(path, true)
+    const change = Effect.fnUntraced(function* (draft) {
+      const { token } = yield* app.directory.preview(1, { partyId, ...draft })
+      yield* app.directory.apply(1, token)
+    })
+    yield* change({ action: 'link', urls: ['https://www.instagram.com/southline/'] })
+    const accountOf = (handle) => db.one(TextId, 'SELECT id FROM account WHERE handle=?', handle)
+    const { id: accountId } = yield* accountOf('northline')
+    const { id: targetId } = yield* accountOf('southline')
+    yield* change({ action: 'join', accountId, targetId })
+    expect(yield* questions()).toMatchObject([{ version: 2 }])
+    yield* reconcile(path)
+    expect(yield* questions()).toEqual([])
+    expect(yield* evidenceOf(path)).toMatchObject([{ state: 'dismissed', version: 2 }])
+    yield* change({ action: 'undo', undoId: (yield* app.directory.get(partyId)).undoId })
+    expect(yield* evidenceOf(path)).toMatchObject([{ state: 'dismissed', version: 3 }])
+    expect(yield* questions('dismissed')).toMatchObject([{ accountId }])
+  })
+)
+
+for (const joined of ['when the records are joined', 'when the current record is verified']) {
+  it.live(`keeps the tags and runs of a post that both records hold ${joined}`, () =>
+    Effect.gen(function* () {
+      const { app, db, root, sourceOf, reconcile, rows } = yield* fixture()
+      const path = join(root, 'stage.jpg')
+      writeFileSync(path, 'stage')
+      const stamp = stampOf(path)
+      const collect = Effect.fnUntraced(function* (taskId, savedAt, found, tagged) {
+        const people = tagged.map((handle, index) => ({ handle, native: `7${index}` }))
+        const metadata = JSON.stringify({
+          site: 'instagram',
+          page: 'https://www.instagram.com/p/stage/',
+          post: 'stage',
+          nativePost: null,
+          member: '1',
+          ordinal: 1,
+          expected: 1,
+          publishedAt: 5,
+          author: { handle: 'northline', native: '11' },
+          caption: 'text',
+          commentCount: null,
+          hashtags: [],
+          coauthors: [],
+          fileTags: people,
+          postTags: [],
+          embedding: 'sidecar'
+        })
+        const members = [{ path, stamp: found, metadata }]
+        yield* app.evidence.stage({ taskId, attemptId: taskId, createdAt: 1, members }, savedAt)
+        const source = { ...sourceOf(path), post: 'stage', member: '1', taskId, savedAt }
+        yield* app.evidence.ingest([{ source, stamp: found }])
+      })
+      const digest = createHash('sha256').update('stage').digest('hex')
+      yield* collect('one', 1234, stamp, ['basalt'])
+      yield* app.evidence.publish(yield* app.evidence.location(path), digest)
+      yield* collect('two', 2345, beforeRestart(stamp), ['basalt', 'granite'])
+      const count = (table) => db.number(`SELECT count(*) n FROM ${table}`)
+      expect([yield* count('social_member'), yield* count('social_source')]).toEqual([2, 2])
+      const tags = yield* count("social_tag WHERE scope='file'")
+
+      if (joined.endsWith('joined')) {
+        yield* reconcile(path)
+      } else {
+        yield* app.evidence.publish(yield* app.evidence.location(path), digest)
+      }
+      expect(yield* rows(path)).toHaveLength(1)
+      expect([yield* count('social_member'), yield* count('social_source')]).toEqual([1, 2])
+      expect(yield* count("social_tag WHERE scope='file'")).toBe(tags)
+      expect(yield* count('pragma_foreign_key_check')).toBe(0)
     })
   )
 }
