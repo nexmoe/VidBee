@@ -200,6 +200,8 @@ The Effect scheduler can also pause a fiber on its own, between any two steps, o
 used its operation budget. The client turns that off (`Scheduler.PreventSchedulerYield`) for single
 statements and for `withTransaction`. A caller of `reserve` holds the permit itself and must do the
 same, as `sqlSegment` in `packages/subscriptions-core` does.
+Never start a fiber inside a transaction body. It would keep this setting for its whole life, and
+its statements would fail once the transaction has ended.
 
 **Transactions.**
 
