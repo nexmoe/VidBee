@@ -293,7 +293,8 @@ export const Status = S.Struct({
   lastRefresh: S.NullOr(Count),
   backup: S.Boolean,
   maintenance: S.optionalKey(Maintenance),
-  lastMaintenance: S.optionalKey(MaintenanceOutcome),
+  recentMaintenance: MaintenanceOutcome.pipe(S.Array, S.optionalKey),
+  error: S.optionalKey(FailureCode),
 }).pipe(
   $I.annoteSchema("Status", {
     description: "Local scan progress, coverage and recovery state at a committed revision.",
@@ -1517,7 +1518,8 @@ export const DownloadPreview = S.Struct({
 export type DownloadPreview = typeof DownloadPreview.Type;
 
 /**
- * One unfinished or failed post of a batch with the queue task that downloads it.
+ * One unfinished or failed post of a batch with the queue task that downloads it. `inQueue` is false when the task was
+ * never added or was removed, so nothing can be read about it.
  *
  * **Example** (Collect the tasks that need a look)
  * ```ts
@@ -1535,8 +1537,11 @@ export const DownloadBatchItem = S.Struct({
   mappedId: Id,
   site: S.String,
   url: S.String,
+  inQueue: S.Boolean,
 }).pipe(
-  $I.annoteSchema("DownloadBatchItem", { description: "One active or failed post of a batch and its queue task." })
+  $I.annoteSchema("DownloadBatchItem", {
+    description: "One active or failed post of a batch, its queue task and whether the queue holds that task.",
+  })
 );
 /**
  * One unfinished or failed post of a batch. See {@link DownloadBatchItem} for the codec.
@@ -1728,7 +1733,12 @@ export const requests = {
     ...party,
     ...paging,
     accountId: S.optionalKey(Id),
-    state: S.optionalKey(Association.fields.state),
+    state: S.optionalKey(
+      Association.fields.state.annotate({
+        description:
+          "supported: the app knows the account from the download. uncertain: it needs an answer. attached and dismissed: a person or agent answered. Default uncertain.",
+      })
+    ),
   }),
   Details: S.Struct({ ...entity, ...paging, section: Detail.fields.section }),
   OpenMedia: S.Struct(version),

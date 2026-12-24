@@ -30,7 +30,7 @@ const forTool: Record<string, Record<string, string>> = {
       'accountId from list_party_profiles: the account to unlink, transfer, join or split. For link it may be an unclaimed account.',
     targetId: 'Only for join: accountId of the account that remains after joining.',
     observationIds:
-      'Only for split: id values from list_party_sources that belong to the new account.',
+      'Only for split: id values from list_party_sources that belong to the new account. That tool lists one state per call.',
     undoId: 'Only for undo: undoId from get_party.'
   },
   apply_party_accounts: { token: 'token from preview_party_accounts.' },

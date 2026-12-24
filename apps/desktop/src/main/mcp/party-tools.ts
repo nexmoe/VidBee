@@ -17,6 +17,7 @@ import {
   absolute,
   call,
   type FailureHints,
+  failureHints,
   MCP_PARTY_CLIENT,
   paging,
   procedure,
@@ -58,6 +59,11 @@ const portraitHints: FailureHints = {
   changed: 'The file of this item changed. Read list_party_library for its current id and version.',
   folder:
     'The file at path cannot be read. Give the absolute path of an image file itself; symbolic links are refused.'
+}
+/** Reading the status fails only when the library itself does not open. */
+const libraryHints: FailureHints = {
+  unavailable:
+    'The party library cannot be opened. Check that the disk with the VidBeep data is connected and has free space. Then call run_party_recovery with action=retry. If that fails too, ask the user whether to restore the last backup with action=restore.'
 }
 const accountHints: FailureHints = {
   invalid:
@@ -159,10 +165,16 @@ async function mapAccount(
 /** Every Parties capability of the Desktop window, as agent tools over the same host code. */
 export function createMcpPartyTools(): DesktopMcpTool[] {
   return [
-    procedure(
+    defineMcpSchemaTool(
       'get_party_status',
-      'Status',
-      'Read the state of the Parties library. Read this first and after changes. scanning says whether a library scan is under way, pending and verified count unverified and verified files, revision changes with every library change, cleanup=true or a recovery failure needs run_party_recovery, and backup says whether a backup exists. While an account change, a move, a folder change, a forget or a recovery holds the library, other party tools wait; maintenance then names what is waiting or running and since when, and this tool still answers with the last known counts. lastMaintenance keeps the result of the last such operation (done, cancelled or failed with its error code, and moved and incomplete files), so read it when a call timed out instead of repeating the call.',
+      'Read the state of the Parties library. Read this first and after changes. scanning says whether a library scan is under way, pending and verified count unverified and verified files, revision changes with every library change, cleanup=true or a recovery failure needs run_party_recovery, and backup says whether a backup exists. While an account change, a move, a folder change, a forget or a recovery holds the library, other party tools wait; maintenance then names what is waiting or running, for which party, and since when, and this tool still answers with the counts from before it. partial=true with revision=0 means that no counts are known yet. recentMaintenance lists the last ten such operations, newest first, also those of the window and of other agents: kind, partyId and accountId where they are known, requestedAt, startedAt and finishedAt in milliseconds, result (done, cancelled, failed with its error code, or notStarted) and moved and incomplete files. When a call timed out, do not repeat it at once: find your operation there by kind, party and requestedAt. notStarted means that your call ended while it waited and nothing was changed, so call again. An operation that is in neither field was not requested, or VidBeep was restarted since. When the library cannot be read after such an operation, error holds the failure code and note the next step; the counts are then from before.',
+      requests.Status,
+      async (input, signal) => {
+        const status = await call('Status', input, signal, libraryHints)
+        return status.error === undefined
+          ? status
+          : { ...status, note: libraryHints[status.error] ?? failureHints[status.error] }
+      },
       read
     ),
     procedure(
@@ -257,7 +269,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'apply_party_accounts',
       'ApplyAccounts',
-      'Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read lastMaintenance in get_party_status. Map newly linked accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.'
+      'Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read recentMaintenance in get_party_status before you preview again. Map newly linked accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.'
     ),
     defineMcpSchemaTool(
       'map_party_account',
@@ -303,12 +315,12 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'list_party_download_batches',
       'DownloadBatches',
-      'Read batch downloads, for all parties or for partyId, newest first. phase filters by running, paused, complete or cancelled, limit bounds the list. With id you get that batch and in items its failed and active posts with taskId, up to 200 and failed ones first; read the reason with get_task. After an app restart or a library restore a running batch is paused with reason=interrupted until control_party_downloads resumes it.',
+      'Read batch downloads, for all parties or for partyId, newest first. phase filters by running, paused, complete or cancelled, limit bounds the list. With id you get that batch and in items its failed and active posts with taskId, up to 200 and failed ones first. inQueue=true: read why a post failed with get_task. inQueue=false: the download queue has no such task, because it could not be added or was removed, so get_task finds nothing; start the post again with control_party_downloads action=retry. reason says why a batch stopped, and stays on a complete batch with failed posts. space: free disk space in the destination folder. storage: connect the drive or make the folder writable. session: the user has to sign in to the site again. rate or network: wait, then go on. unavailable: a post could not be prepared; map its account again. interrupted: VidBeep or the library was reopened, or a task left the queue. Then use control_party_downloads: retry when failed is above 0, otherwise resume.',
       read
     ),
     defineMcpSchemaTool(
       'control_party_downloads',
-      'Pause, resume or cancel a batch, or retry its failed downloads (action=retry). Pause and cancel stop new downloads of the batch; tasks already in the download queue stay there, so stop those with manage_task. An action that does not fit the phase, such as pausing a complete batch, changes nothing: the answer then has changed=false.',
+      'Pause, resume or cancel a batch, or retry its failed downloads. resume continues a paused batch with its pending posts only. retry queues the failed posts again and also continues the pending ones; it works on a running, paused or complete batch, so use it whenever failed is above 0, also with reason=interrupted. Pause and cancel stop new downloads of the batch; tasks already in the download queue stay there, so stop those with manage_task. An action that does not fit the phase, such as pausing a complete batch, changes nothing: the answer then has changed=false.',
       requests.ControlDownloads,
       async (input, signal) => {
         const batch = await call('ControlDownloads', input, signal)
@@ -324,7 +336,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'list_party_sources',
       'Sources',
-      `List the sources of a party's files: which account and post each file came from. state is supported, uncertain, attached or dismissed; answer uncertain ones with resolve_party_sources. The ids are also the observationIds for splitting an account in preview_party_accounts. ${paging}`,
+      `List the sources of a party's files: which account and post each file came from. One call lists one state, and without state only the uncertain sources, so an empty page does not mean that there are none. state=supported lists the sources the app is sure of, usually most of them; uncertain ones wait for an answer with resolve_party_sources; attached and dismissed ones were answered. To split an account with preview_party_accounts, collect its observationIds from here with accountId and each of state=supported, attached and uncertain. ${paging}`,
       read
     ),
     procedure(
@@ -342,7 +354,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'resolve_party_sources',
       'ResolveSources',
-      'Answer up to 100 sources from list_party_sources by id and version: attach confirms that the file belongs to the account, dismiss rejects it, reopen takes the answer back. Files whose last source is dismissed leave the party library but stay on disk.'
+      'Answer up to 100 sources from list_party_sources by id and version: attach confirms that the file belongs to the account, dismiss rejects it, reopen takes the answer back. Only uncertain sources can be attached or dismissed, and only attached or dismissed ones reopened. changed lists the ids that were changed; ids where the action does not apply come back in skipped, and ids whose version is no longer current in conflicted: read those again. Files whose last source is dismissed leave the party library but stay on disk.'
     ),
     procedure(
       'verify_party_item',
@@ -454,7 +466,12 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'cancel_party_collection',
       'CancelCollection',
-      'Cancel a queued or running collection from list_party_collections. Records collected so far are kept. A collection that has already ended cannot be cancelled.'
+      'Cancel a queued or running collection from list_party_collections. Records collected so far are kept. A collection that has already ended cannot be cancelled.',
+      {},
+      {
+        changed:
+          'This collection has already ended or does not belong to this party; nothing was cancelled. Read list_party_collections.'
+      }
     ),
     procedure(
       'list_party_social_evidence',
@@ -474,7 +491,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'move_party_media',
-      "Move a party's files into directory: every file of one linked account (scope.accountId, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version). Returns moved, cancelled and incomplete counts. The window asks with a folder dialog; here directory replaces it.",
+      "Move a party's files into directory: every file of one linked account (scope.accountId, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version). Returns moved, cancelled and incomplete counts. If the call times out, read recentMaintenance in get_party_status before you repeat it. The window asks with a folder dialog; here directory replaces it.",
       S.Struct({ ...requests.MoveMedia.fields, directory: absolute }),
       ({ directory, ...input }, signal) =>
         run(

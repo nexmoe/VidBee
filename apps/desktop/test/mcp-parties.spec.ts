@@ -595,9 +595,21 @@ describe('Party MCP parity', () => {
       invoke('check_party_curation_quality', { ...resume, partyId: 'q' })
     ).rejects.toThrow(/staleCursor/)
 
+    // The same code with the same library versions is a file that differs from the verified one.
     fails('PreviewCrop', 'changed')
+    expect(await answer('check_party_curation_quality', { partyId: 'p' })).toMatchObject({
+      changed: false,
+      progress: { done: 4, total: 4, failed: 2 },
+      images: [{ itemId: 'b' }, { itemId: 'd' }],
+      failed: [
+        { itemId: 'a', reason: expect.stringMatching(/list_party_unavailable/) },
+        { itemId: 'c' }
+      ],
+      next: null
+    })
+    fails('PreviewCrop', 'cleanup')
     await expect(invoke('check_party_curation_quality', { partyId: 'p' })).rejects.toThrow(
-      /Start it again without a cursor/
+      /run_party_recovery with action=retry/
     )
     const stop = new AbortController()
     mocks.operations.PreviewCrop.mockClear()
@@ -611,6 +623,57 @@ describe('Party MCP parity', () => {
       invoke('check_party_curation_quality', { partyId: 'p' }, stop.signal)
     ).rejects.toThrow()
     expect(mocks.operations.PreviewCrop).toHaveBeenCalledTimes(1)
+    mocks.operations.Curate.mockReturnValue(Effect.succeed(emptyDashboard))
+  })
+
+  it('goes on with a quality check when the library changes between two images', async () => {
+    const still = (id: string, sha = 'a') => {
+      const row = training(id)
+      return { ...row, source: { ...row.source, sha: sha.repeat(64) } }
+    }
+    const review = (revision: number, ...rows: ReturnType<typeof still>[]) =>
+      mocks.operations.Curate.mockReturnValue(Effect.succeed({ ...emptyDashboard, revision, rows }))
+    review(2, still('a'), still('b'), still('c'))
+    mocks.operations.PreviewCrop.mockImplementation(({ itemId }: { itemId: string }) =>
+      Effect.succeed({
+        image: '',
+        rendered: measured({ hash: itemId === 'a' ? '0'.repeat(64) : '1'.repeat(64) })
+      })
+    )
+    const first = await answer('check_party_curation_quality', { partyId: 'p', limit: 2 })
+    expect(first).toMatchObject({ changed: false, revision: 2, progress: { done: 2, total: 3 } })
+
+    // b has other content now, c is gone and d is new. Only a keeps its result.
+    review(5, still('a'), still('b', 'c'), still('d'))
+    mocks.operations.PreviewCrop.mockClear()
+    fails('PreviewCrop', 'changed')
+    expect(
+      await answer('check_party_curation_quality', { partyId: 'p', cursor: first.next })
+    ).toMatchObject({
+      changed: true,
+      revision: 5,
+      progress: { done: 3, total: 3, failed: 0 },
+      images: [{ itemId: 'b' }, { itemId: 'd', similarTo: ['b'] }],
+      next: null
+    })
+    expect(mocks.operations.PreviewCrop.mock.calls.slice(1)).toMatchObject([
+      [{ itemId: 'b', revision: 5 }, MCP_PARTY_CLIENT],
+      [{ itemId: 'd', revision: 5 }, MCP_PARTY_CLIENT]
+    ])
+
+    // A library that never rests ends the call with a cursor instead of an error.
+    let revision = 10
+    mocks.operations.Curate.mockImplementation(() =>
+      Effect.sync(() => ({ ...emptyDashboard, revision: revision++, rows: [still('a')] }))
+    )
+    mocks.operations.PreviewCrop.mockReturnValue(
+      Effect.fail(PartyFailure.make({ code: 'changed' }))
+    )
+    expect(await answer('check_party_curation_quality', { partyId: 'p' })).toMatchObject({
+      changed: true,
+      progress: { done: 0, total: 1 },
+      next: expect.any(String)
+    })
     mocks.operations.Curate.mockReturnValue(Effect.succeed(emptyDashboard))
   })
 
@@ -656,6 +719,53 @@ describe('Party MCP parity', () => {
     mocks.operations.Health.mockReturnValue(Effect.succeed(emptyHealth))
   })
 
+  it('shares one answer between sources and rows without skipping any of them', async () => {
+    const bulk = 'x'.repeat(3000)
+    const sources = Array.from({ length: 100 }, (_, index) => ({ accountId: `a${index}`, bulk }))
+    const rows = Array.from({ length: 100 }, (_, index) => ({
+      mappedId: `m${index}`,
+      bulk,
+      members: []
+    }))
+    mocks.operations.Health.mockImplementation(({ offset = 0 }: { offset?: number }) =>
+      Effect.succeed({ ...emptyHealth, sources, rows: rows.slice(offset), total: rows.length })
+    )
+    const seen = { sources: 0, rows: 0 }
+    let input: Record<string, unknown> | undefined = {}
+    while (input) {
+      const page: Record<string, unknown> = await answer('get_party_health', input)
+      expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(256 * 1024)
+      expect((page.rows as unknown[]).length).toBeGreaterThan(0)
+      seen.sources += (page.sources as unknown[]).length
+      const next: number | null = page.nextSourcesOffset as number | null
+      input = next === null ? undefined : { sourcesOffset: next }
+    }
+    let offset: number | null = 0
+    while (offset !== null) {
+      const page: Record<string, unknown> = await answer('get_party_health', {
+        includeSources: false,
+        offset
+      })
+      seen.rows += (page.rows as unknown[]).length
+      offset = page.nextOffset as number | null
+    }
+    expect(seen).toEqual({ sources: 100, rows: 100 })
+    mocks.operations.Health.mockReset()
+    mocks.operations.Health.mockReturnValue(Effect.succeed(emptyHealth))
+  })
+
+  it('explains counts that could not be read after a failed restore', async () => {
+    mocks.operations.Status.mockReturnValueOnce(
+      Effect.succeed({ revision: 0, partial: true, error: 'unavailable' })
+    )
+    expect(await answer('get_party_status', {})).toMatchObject({
+      error: 'unavailable',
+      note: expect.stringMatching(/run_party_recovery/)
+    })
+    mocks.operations.Status.mockReturnValueOnce(Effect.succeed({ revision: 4 }))
+    expect(await answer('get_party_status', {})).not.toHaveProperty('note')
+  })
+
   it('says when a batch action changed nothing', async () => {
     const batch = { id: 'b', phase: 'complete', failed: 0 }
     mocks.operations.ControlDownloads.mockReturnValueOnce(
@@ -682,6 +792,8 @@ describe('Party MCP parity', () => {
     await expect(invoke('judge_party_appearance', calls.Judge[1])).rejects.toThrow(
       /verify_party_item/
     )
+    fails('CancelCollection', 'changed')
+    await expect(invoke(...calls.CancelCollection)).rejects.toThrow(/list_party_collections/)
     fails('Find', 'cleanup')
     await expect(invoke('find_parties', {})).rejects.toThrow(/run_party_recovery with action=retry/)
     fails('ExportGraph', 'folder')
@@ -699,6 +811,7 @@ describe('Party MCP parity', () => {
       description: expect.stringContaining('find_parties')
     })
     expect(field('preview_party_accounts', 'partyId').description).toMatch(/receives/)
+    expect(field('list_party_sources', 'state').description).toMatch(/Default uncertain/)
     expect(field('judge_party_appearance', 'expectedVersion').description).toMatch(
       /section=parties/
     )

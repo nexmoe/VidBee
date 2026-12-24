@@ -2746,7 +2746,7 @@
       },
       {
         "name": "get_party_status",
-        "description": "Read the state of the Parties library. Read this first and after changes. scanning says whether a library scan is under way, pending and verified count unverified and verified files, revision changes with every library change, cleanup=true or a recovery failure needs run_party_recovery, and backup says whether a backup exists. While an account change, a move, a folder change, a forget or a recovery holds the library, other party tools wait; maintenance then names what is waiting or running and since when, and this tool still answers with the last known counts. lastMaintenance keeps the result of the last such operation (done, cancelled or failed with its error code, and moved and incomplete files), so read it when a call timed out instead of repeating the call.",
+        "description": "Read the state of the Parties library. Read this first and after changes. scanning says whether a library scan is under way, pending and verified count unverified and verified files, revision changes with every library change, cleanup=true or a recovery failure needs run_party_recovery, and backup says whether a backup exists. While an account change, a move, a folder change, a forget or a recovery holds the library, other party tools wait; maintenance then names what is waiting or running, for which party, and since when, and this tool still answers with the counts from before it. partial=true with revision=0 means that no counts are known yet. recentMaintenance lists the last ten such operations, newest first, also those of the window and of other agents: kind, partyId and accountId where they are known, requestedAt, startedAt and finishedAt in milliseconds, result (done, cancelled, failed with its error code, or notStarted) and moved and incomplete files. When a call timed out, do not repeat it at once: find your operation there by kind, party and requestedAt. notStarted means that your call ended while it waited and nothing was changed, so call again. An operation that is in neither field was not requested, or VidBeep was restarted since. When the library cannot be read after such an operation, error holds the failure code and note the next step; the counts are then from before.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3207,7 +3207,7 @@
                 "maxLength": 160
               },
               "maxItems": 100,
-              "description": "Only for split: id values from list_party_sources that belong to the new account."
+              "description": "Only for split: id values from list_party_sources that belong to the new account. That tool lists one state per call."
             }
           },
           "required": ["partyId", "action"],
@@ -3281,7 +3281,7 @@
                     "maxLength": 160
                   },
                   "maxItems": 100,
-                  "description": "Only for split: id values from list_party_sources that belong to the new account."
+                  "description": "Only for split: id values from list_party_sources that belong to the new account. That tool lists one state per call."
                 }
               },
               "required": ["partyId", "action"],
@@ -3307,7 +3307,7 @@
       },
       {
         "name": "apply_party_accounts",
-        "description": "Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read lastMaintenance in get_party_status. Map newly linked accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.",
+        "description": "Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read recentMaintenance in get_party_status before you preview again. Map newly linked accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3765,7 +3765,7 @@
       },
       {
         "name": "get_party_health",
-        "description": "Read how complete the saved files of the mapped posts are, for all parties or the given scope. counts holds the posts per state: present, missing (was saved, the file is gone), partial, never (not downloaded yet), unavailable, unknown and changed. sources repeats the counts per account and listing, up to 100 in one answer; pass nextSourcesOffset as sourcesOffset, or set includeSources=false once you know them. rows is one page of posts, filtered by state, which does not change counts; use offset (nextOffset of the page before) and limit (default 50, maximum 100). A row lists up to 20 missing files as members and their number as memberTotal; pass its mappedId to list up to 500. scan is the progress of scan_party_health. To get missing files back use preview_party_recovery, for new posts preview_party_downloads.",
+        "description": "Read how complete the saved files of the mapped posts are, for all parties or the given scope. counts holds the posts per state: present, missing (was saved, the file is gone), partial, never (not downloaded yet), unavailable, unknown and changed. sources repeats the counts per account and listing, up to 100 in one answer; pass nextSourcesOffset as sourcesOffset, or set includeSources=false once you know them. rows is one page of posts, filtered by state, which does not change counts; use offset (nextOffset of the page before) and limit (default 50, maximum 100). An answer has a size limit, so a page can be shorter than limit. A row lists up to 20 missing files as members and their number as memberTotal; pass its mappedId to list up to 500. scan is the progress of scan_party_health. To get missing files back use preview_party_recovery, for new posts preview_party_downloads.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4104,7 +4104,7 @@
       },
       {
         "name": "run_party_recovery",
-        "description": "Look after the party library itself, not the media files. backup saves a copy of the library and replaces the previous backup. restore puts the last backup in place of the current library: every account link, appearance answer, reference and exclusion made after that backup is lost, while media files stay on disk; it needs confirm=true after the user agreed. retry opens the library again after a failure and finishes an interrupted cleanup, which other tools report as cleanup. get_party_status shows whether a backup exists (backup), and lastMaintenance keeps the result of the last run. restore and retry end every cursor and preview token.",
+        "description": "Look after the party library itself, not the media files. backup saves a copy of the library and replaces the previous backup. restore puts the last backup in place of the current library: every account link, appearance answer, reference and exclusion made after that backup is lost, while media files stay on disk; it needs confirm=true after the user agreed. retry opens the library again after a failure and finishes an interrupted cleanup, which other tools report as cleanup. get_party_status shows whether a backup exists (backup), and its recentMaintenance keeps the results of the last runs, also when the library cannot be read afterwards. restore and retry end every cursor and preview token.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4323,7 +4323,7 @@
       },
       {
         "name": "list_party_download_batches",
-        "description": "Read batch downloads, for all parties or for partyId, newest first. phase filters by running, paused, complete or cancelled, limit bounds the list. With id you get that batch and in items its failed and active posts with taskId, up to 200 and failed ones first; read the reason with get_task. After an app restart or a library restore a running batch is paused with reason=interrupted until control_party_downloads resumes it.",
+        "description": "Read batch downloads, for all parties or for partyId, newest first. phase filters by running, paused, complete or cancelled, limit bounds the list. With id you get that batch and in items its failed and active posts with taskId, up to 200 and failed ones first. inQueue=true: read why a post failed with get_task. inQueue=false: the download queue has no such task, because it could not be added or was removed, so get_task finds nothing; start the post again with control_party_downloads action=retry. reason says why a batch stopped, and stays on a complete batch with failed posts. space: free disk space in the destination folder. storage: connect the drive or make the folder writable. session: the user has to sign in to the site again. rate or network: wait, then go on. unavailable: a post could not be prepared; map its account again. interrupted: VidBeep or the library was reopened, or a task left the queue. Then use control_party_downloads: retry when failed is above 0, otherwise resume.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4382,7 +4382,7 @@
       },
       {
         "name": "control_party_downloads",
-        "description": "Pause, resume or cancel a batch, or retry its failed downloads (action=retry). Pause and cancel stop new downloads of the batch; tasks already in the download queue stay there, so stop those with manage_task. An action that does not fit the phase, such as pausing a complete batch, changes nothing: the answer then has changed=false.",
+        "description": "Pause, resume or cancel a batch, or retry its failed downloads. resume continues a paused batch with its pending posts only. retry queues the failed posts again and also continues the pending ones; it works on a running, paused or complete batch, so use it whenever failed is above 0, also with reason=interrupted. Pause and cancel stop new downloads of the batch; tasks already in the download queue stay there, so stop those with manage_task. An action that does not fit the phase, such as pausing a complete batch, changes nothing: the answer then has changed=false.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4426,7 +4426,7 @@
       },
       {
         "name": "list_party_sources",
-        "description": "List the sources of a party's files: which account and post each file came from. state is supported, uncertain, attached or dismissed; answer uncertain ones with resolve_party_sources. The ids are also the observationIds for splitting an account in preview_party_accounts. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List the sources of a party's files: which account and post each file came from. One call lists one state, and without state only the uncertain sources, so an empty page does not mean that there are none. state=supported lists the sources the app is sure of, usually most of them; uncertain ones wait for an answer with resolve_party_sources; attached and dismissed ones were answered. To split an account with preview_party_accounts, collect its observationIds from here with accountId and each of state=supported, attached and uncertain. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4456,7 +4456,8 @@
             },
             "state": {
               "type": "string",
-              "enum": ["supported", "uncertain", "attached", "dismissed"]
+              "enum": ["supported", "uncertain", "attached", "dismissed"],
+              "description": "supported: the app knows the account from the download. uncertain: it needs an answer. attached and dismissed: a person or agent answered. Default uncertain."
             }
           },
           "required": ["partyId"],
@@ -4607,7 +4608,7 @@
       },
       {
         "name": "resolve_party_sources",
-        "description": "Answer up to 100 sources from list_party_sources by id and version: attach confirms that the file belongs to the account, dismiss rejects it, reopen takes the answer back. Files whose last source is dismissed leave the party library but stay on disk.",
+        "description": "Answer up to 100 sources from list_party_sources by id and version: attach confirms that the file belongs to the account, dismiss rejects it, reopen takes the answer back. Only uncertain sources can be attached or dismissed, and only attached or dismissed ones reopened. changed lists the ids that were changed; ids where the action does not apply come back in skipped, and ids whose version is no longer current in conflicted: read those again. Files whose last source is dismissed leave the party library but stay on disk.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -5660,7 +5661,7 @@
       },
       {
         "name": "get_party_curation",
-        "description": "Read the training image review of a party of kind person: its verified images with a confirmed appearance, the decision, labels and captions saved for each, and what still blocks publishing. The top level holds generation, revision and draftVersion, which save_party_curation, preview_party_crop and publish_party_curation need, and digest for publishing. issues explains each blocking rule and lists the item ids that cause it. summary covers all images: counts per decision, label counts and missing face angles of the training images, and captionProblems. rows is one page of images, filtered by decision, issue or itemId; pass nextOffset as offset until it is null. previewDigest of a row is null until its crop was previewed and saved. The trigger is 1 to 64 letters, digits or underscores and occurs exactly once in each caption. A caption is one line without spaces at its ends, h3 up to 4000 bytes and krea up to 480 bytes.",
+        "description": "Read the training image review of a party of kind person: its verified images with a confirmed appearance, the decision, labels and captions saved for each, and what still blocks publishing. The top level holds generation, revision and draftVersion, which save_party_curation, preview_party_crop and publish_party_curation need, and digest for publishing. issues explains each blocking rule and lists the item ids that cause it. summary covers all images: counts per decision, label counts and missing face angles of the training images, and captionProblems. rows is one page of images, filtered by decision, issue or itemId; pass nextOffset as offset until it is null. An image whose file is missing or on a drive that is not connected is left out of the review; list_party_unavailable lists such files. previewDigest of a row is null until its crop was previewed and saved. The trigger is 1 to 64 letters, digits or underscores and occurs exactly once in each caption. A caption is one line without spaces at its ends, h3 up to 4000 bytes and krea up to 480 bytes.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -5735,7 +5736,7 @@
       },
       {
         "name": "check_party_curation_quality",
-        "description": "Measure all images of the training image review and report small (shorter side below 512 pixels), dim, bright and soft ones and images that look the same. It changes nothing and returns no pictures. Each call measures the next images and returns progress counts; pass next as cursor until it is null. similarTo lists images measured earlier in the same check, so a pair is reported once, on its second image. failed lists images that could not be read, for example because their drive is not connected. Use the result to choose decisions for save_party_curation.",
+        "description": "Measure all images of the training image review and report small (shorter side below 512 pixels), dim, bright and soft ones and images that look the same. It changes nothing and returns no pictures. Each call measures the next images and returns progress counts; pass next as cursor until it is null. similarTo lists images measured earlier in the same check, so a pair is reported once, on its second image. failed lists images whose file could not be read; the check goes on without them. changed=true means that the library changed during this call: finished measurements are kept, new images are added, and progress and revision follow the library. Like get_party_curation, the check covers only images whose file can be reached; list_party_unavailable lists the others. Use the result to choose decisions for save_party_curation.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6262,7 +6263,7 @@
       },
       {
         "name": "move_party_media",
-        "description": "Move a party's files into directory: every file of one linked account (scope.accountId, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version). Returns moved, cancelled and incomplete counts. The window asks with a folder dialog; here directory replaces it.",
+        "description": "Move a party's files into directory: every file of one linked account (scope.accountId, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version). Returns moved, cancelled and incomplete counts. If the call times out, read recentMaintenance in get_party_status before you repeat it. The window asks with a folder dialog; here directory replaces it.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6430,7 +6431,7 @@
       },
       {
         "name": "set_party_folder",
-        "description": "Set or clear the folder for a party's new downloads, or for one linked account with accountId. A party folder replaces the general download folder and keeps the usual subfolders of each site; an account folder receives the files directly. A missing folder is created. The folder is used by every later download of the party's linked accounts and by add_party_links; a download that was given its own folder keeps it. moveExisting=true also moves the saved files, which can take a while: moved and incomplete count the files that moved and that stayed. clear returns to the folder that applied before and moves nothing. The window asks with a folder dialog; here directory replaces it.",
+        "description": "Set or clear the folder for a party's new downloads, or for one linked account with accountId. A party folder replaces the general download folder and keeps the usual subfolders of each site; an account folder receives the files directly. A missing folder is created. The folder is used by every later download of the party's linked accounts and by add_party_links; a download that was given its own folder keeps it. moveExisting=true also moves the saved files, which can take a while: moved and incomplete count the files that moved and that stayed. If the call times out, read recentMaintenance in get_party_status before you repeat it. clear returns to the folder that applied before and moves nothing. The window asks with a folder dialog; here directory replaces it.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",

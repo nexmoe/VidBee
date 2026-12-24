@@ -7394,6 +7394,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/mcp/party-curation-quality.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/mcp/party-health-tools.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",

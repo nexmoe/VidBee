@@ -1,6 +1,6 @@
 import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
-import { boundedRows, call, procedure, read } from './party-tool-runtime'
+import { answerBytes, boundedRows, call, procedure, read } from './party-tool-runtime'
 import { type DesktopMcpTool, defineMcpSchemaTool } from './tool'
 
 const listedMembers = 20
@@ -41,7 +41,7 @@ export function createMcpPartyHealthTools(): DesktopMcpTool[] {
   return [
     defineMcpSchemaTool(
       'get_party_health',
-      `Read how complete the saved files of the mapped posts are, for all parties or the given scope. counts holds the posts per state: present, missing (was saved, the file is gone), partial, never (not downloaded yet), unavailable, unknown and changed. sources repeats the counts per account and listing, up to 100 in one answer; pass nextSourcesOffset as sourcesOffset, or set includeSources=false once you know them. rows is one page of posts, filtered by state, which does not change counts; use offset (nextOffset of the page before) and limit (default 50, maximum 100). A row lists up to ${listedMembers} missing files as members and their number as memberTotal; pass its mappedId to list up to ${maxMembers}. scan is the progress of scan_party_health. To get missing files back use preview_party_recovery, for new posts preview_party_downloads.`,
+      `Read how complete the saved files of the mapped posts are, for all parties or the given scope. counts holds the posts per state: present, missing (was saved, the file is gone), partial, never (not downloaded yet), unavailable, unknown and changed. sources repeats the counts per account and listing, up to 100 in one answer; pass nextSourcesOffset as sourcesOffset, or set includeSources=false once you know them. rows is one page of posts, filtered by state, which does not change counts; use offset (nextOffset of the page before) and limit (default 50, maximum 100). An answer has a size limit, so a page can be shorter than limit. A row lists up to ${listedMembers} missing files as members and their number as memberTotal; pass its mappedId to list up to ${maxMembers}. scan is the progress of scan_party_health. To get missing files back use preview_party_recovery, for new posts preview_party_downloads.`,
       healthInput,
       async ({ includeSources = true, sourcesOffset = 0, ...input }, signal) => {
         const report = await call('Health', input, signal)
@@ -54,7 +54,8 @@ export function createMcpPartyHealthTools(): DesktopMcpTool[] {
         const sources = includeSources
           ? boundedRows(report.sources, sourcesOffset, 100)
           : { rows: [], nextOffset: null }
-        const page = boundedRows(rows, 0, rows.length)
+        const used = Buffer.byteLength(JSON.stringify(sources.rows))
+        const page = boundedRows(rows, 0, rows.length, answerBytes - used)
         const end = (input.offset ?? 0) + page.rows.length
         return {
           ...report,
@@ -86,7 +87,7 @@ export function createMcpPartyHealthTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'run_party_recovery',
-      'Look after the party library itself, not the media files. backup saves a copy of the library and replaces the previous backup. restore puts the last backup in place of the current library: every account link, appearance answer, reference and exclusion made after that backup is lost, while media files stay on disk; it needs confirm=true after the user agreed. retry opens the library again after a failure and finishes an interrupted cleanup, which other tools report as cleanup. get_party_status shows whether a backup exists (backup), and lastMaintenance keeps the result of the last run. restore and retry end every cursor and preview token.',
+      'Look after the party library itself, not the media files. backup saves a copy of the library and replaces the previous backup. restore puts the last backup in place of the current library: every account link, appearance answer, reference and exclusion made after that backup is lost, while media files stay on disk; it needs confirm=true after the user agreed. retry opens the library again after a failure and finishes an interrupted cleanup, which other tools report as cleanup. get_party_status shows whether a backup exists (backup), and its recentMaintenance keeps the results of the last runs, also when the library cannot be read afterwards. restore and retry end every cursor and preview token.',
       recoveryInput,
       ({ action }, signal) => call('Recovery', { action }, signal),
       { destructiveHint: true }

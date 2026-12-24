@@ -1,35 +1,27 @@
-import { randomUUID } from 'node:crypto'
 import * as Effect from 'effect/Effect'
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
-import {
-  CurationRequest,
-  type Dashboard,
-  type Measurements,
-  similarStills,
-  wholeImage
-} from '../../shared/PartyCuration.model'
+import { CurationRequest, type Dashboard } from '../../shared/PartyCuration.model'
 import {
   auditCaptions,
   type CurationIssue,
   type CurationRow,
   coverageGaps,
-  type QualityWarning,
   qualityWarnings,
   rowsWithIssue,
   trainingRows
 } from '../../shared/PartyCurationRules.model'
 import { PartyChosenPath } from '../lib/parties/PartyChosenPath'
 import { partyOperations } from '../lib/parties/PartyOperations'
+import { createMcpCurationQualityTool } from './party-curation-quality'
 import {
   absolute,
   boundedRows,
   call,
   type FailureHints,
   MCP_PARTY_CLIENT,
-  PartyToolError,
   read,
   run
 } from './party-tool-runtime'
@@ -209,177 +201,17 @@ async function readCuration(input: typeof curationQuery.Type, signal: AbortSigna
   }
 }
 
-const maxImages = 50
-/** A call stops here so that it answers before a client with a one minute limit gives up. */
-const pageMillis = 40_000
-const checkLifetime = 30 * 60_000
-interface CheckedImage {
-  readonly itemId: string
-  readonly rendered: Measurements
-}
-/** One paused quality check. A cursor names it and is never changed, so a page can be repeated. */
-interface CheckState {
-  readonly partyId: string
-  readonly generation: number
-  readonly revision: number
-  readonly pending: readonly string[]
-  readonly total: number
-  readonly checked: readonly CheckedImage[]
-  readonly flagged: number
-  readonly failed: number
-  readonly expires: number
-}
-const checks = MutableHashMap.empty<string, CheckState>()
-const remember = (state: CheckState) => {
-  const now = Date.now()
-  for (const [cursor, entry] of [...checks]) {
-    if (entry.expires < now) {
-      MutableHashMap.remove(checks, cursor)
-    }
-  }
-  const oldest = [...checks].sort(([, a], [, b]) => a.expires - b.expires)[0]
-  if (oldest && MutableHashMap.size(checks) >= 16) {
-    MutableHashMap.remove(checks, oldest[0])
-  }
-  const cursor = randomUUID()
-  MutableHashMap.set(checks, cursor, state)
-  return cursor
-}
-const qualityQuery = S.Struct({
-  partyId: requests.Get.fields.partyId,
-  cursor: S.optionalKey(requests.Find.fields.cursor.schema),
-  limit: S.optionalKey(
-    S.Int.check(S.isBetween({ minimum: 1, maximum: maxImages })).annotate({
-      description: `Images to measure in this call, at most ${maxImages}. Default 20.`
-    })
-  )
-})
-
-async function startCheck(partyId: string, signal: AbortSignal): Promise<CheckState> {
-  const data = await call('Curate', { action: 'resume', partyId }, signal, curationHints)
-  return {
-    partyId,
-    generation: data.generation,
-    revision: data.revision,
-    pending: idsOf(data.rows),
-    total: data.rows.length,
-    checked: [],
-    flagged: 0,
-    failed: 0,
-    expires: 0
-  }
-}
-
-/** Measure the next images one by one with the operation the window's quality check uses. */
-async function checkQuality(input: typeof qualityQuery.Type, signal: AbortSignal) {
-  const { partyId, cursor, limit = 20 } = input
-  const saved = cursor && Option.getOrUndefined(MutableHashMap.get(checks, cursor))
-  if (cursor && !(saved && saved.partyId === partyId && saved.expires > Date.now())) {
-    throw new PartyToolError(
-      'staleCursor',
-      'This quality check expired. Start it again without a cursor.'
-    )
-  }
-  const state = saved || (await startCheck(partyId, signal))
-  const { generation, revision } = state
-  const checked = [...state.checked]
-  const images: {
-    itemId: string
-    width: number
-    height: number
-    light: number
-    detail: number
-    warnings: readonly QualityWarning[]
-    similarTo: string[]
-  }[] = []
-  const failed: { itemId: string; reason: string }[] = []
-  const deadline = Date.now() + pageMillis
-  let done = 0
-  for (const itemId of state.pending.slice(0, limit)) {
-    if (done > 0 && Date.now() > deadline) {
-      break
-    }
-    signal.throwIfAborted()
-    try {
-      const { rendered } = await call(
-        'PreviewCrop',
-        { partyId, generation, revision, itemId, crop: wholeImage },
-        signal
-      )
-      const similarTo = checked
-        .filter((other) => similarStills(rendered, other.rendered))
-        .map((other) => other.itemId)
-      const { width, height, light, detail } = rendered
-      images.push({
-        itemId,
-        width,
-        height,
-        light,
-        detail,
-        warnings: qualityWarnings(rendered),
-        similarTo: similarTo.slice(0, 20)
-      })
-      checked.push({ itemId, rendered })
-    } catch (error) {
-      if (signal.aborted || !(error instanceof PartyToolError)) {
-        throw error
-      }
-      if (error.code === 'changed') {
-        throw new PartyToolError(
-          'changed',
-          'The library changed during the quality check. Start it again without a cursor.'
-        )
-      }
-      failed.push({ itemId, reason: error.message })
-    }
-    done += 1
-  }
-  const pending = state.pending.slice(done)
-  const flagged =
-    state.flagged + images.filter((image) => image.warnings.length || image.similarTo.length).length
-  const failedTotal = state.failed + failed.length
-  return {
-    partyId,
-    generation,
-    revision,
-    progress: {
-      done: state.total - pending.length,
-      total: state.total,
-      flagged,
-      failed: failedTotal
-    },
-    images,
-    failed,
-    next: pending.length
-      ? remember({
-          ...state,
-          pending,
-          checked,
-          flagged,
-          failed: failedTotal,
-          expires: Date.now() + checkLifetime
-        })
-      : null
-  }
-}
-
 /** The LoRA image review of a person: read, check, save and publish. */
 export function createMcpPartyCurationTools(): DesktopMcpTool[] {
   return [
     defineMcpSchemaTool(
       'get_party_curation',
-      `Read the training image review of a party of kind person: its verified images with a confirmed appearance, the decision, labels and captions saved for each, and what still blocks publishing. The top level holds generation, revision and draftVersion, which save_party_curation, preview_party_crop and publish_party_curation need, and digest for publishing. issues explains each blocking rule and lists the item ids that cause it. summary covers all images: counts per decision, label counts and missing face angles of the training images, and captionProblems. rows is one page of images, filtered by decision, issue or itemId; pass nextOffset as offset until it is null. previewDigest of a row is null until its crop was previewed and saved. ${captionRules}`,
+      `Read the training image review of a party of kind person: its verified images with a confirmed appearance, the decision, labels and captions saved for each, and what still blocks publishing. The top level holds generation, revision and draftVersion, which save_party_curation, preview_party_crop and publish_party_curation need, and digest for publishing. issues explains each blocking rule and lists the item ids that cause it. summary covers all images: counts per decision, label counts and missing face angles of the training images, and captionProblems. rows is one page of images, filtered by decision, issue or itemId; pass nextOffset as offset until it is null. An image whose file is missing or on a drive that is not connected is left out of the review; list_party_unavailable lists such files. previewDigest of a row is null until its crop was previewed and saved. ${captionRules}`,
       curationQuery,
       readCuration,
       read
     ),
-    defineMcpSchemaTool(
-      'check_party_curation_quality',
-      'Measure all images of the training image review and report small (shorter side below 512 pixels), dim, bright and soft ones and images that look the same. It changes nothing and returns no pictures. Each call measures the next images and returns progress counts; pass next as cursor until it is null. similarTo lists images measured earlier in the same check, so a pair is reported once, on its second image. failed lists images that could not be read, for example because their drive is not connected. Use the result to choose decisions for save_party_curation.',
-      qualityQuery,
-      checkQuality,
-      read
-    ),
+    createMcpCurationQualityTool(),
     defineMcpSchemaTool(
       'preview_party_crop',
       'Render a crop of one image from get_party_curation and look at it. The picture comes back as image content. rendered.sha256 is the previewDigest that save_party_curation needs for exactly this crop; rendered also holds the size in pixels, light (0 to 255) and detail. warnings names small, dim, bright or soft. crop is in whole percent of the upright picture, with 0, 0, 100, 100 for all of it. Nothing is saved.',

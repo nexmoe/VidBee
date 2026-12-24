@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
@@ -46,7 +46,7 @@ const fixture = Effect.fnUntraced(function* () {
   )
   const started = (count) =>
     Effect.promise(() => vi.waitFor(() => expect(moves).toHaveLength(count), { timeout: 15_000 }))
-  return { host, moves, started }
+  return { root, host, moves, started }
 })
 
 it.live(
@@ -55,7 +55,7 @@ it.live(
     const { host, moves, started } = yield* fixture()
     const before = yield* host.currentStatus(agent)
     expect(before).not.toHaveProperty('maintenance')
-    expect(before).not.toHaveProperty('lastMaintenance')
+    expect(before).not.toHaveProperty('recentMaintenance')
 
     const move = yield* Effect.forkChild(host.moveMedia(input))
     yield* started(1)
@@ -72,11 +72,14 @@ it.live(
     yield* Deferred.succeed(moves[0].answer, { moved: 3, cancelled: false, incomplete: 1 })
     expect(yield* Fiber.join(move)).toMatchObject({ moved: 3 })
     yield* Fiber.join(queued)
-    expect(yield* Fiber.join(waiting)).toHaveProperty('lastMaintenance')
+    expect(yield* Fiber.join(waiting)).toHaveProperty('recentMaintenance')
     const after = yield* host.currentStatus(agent)
     expect(after).toMatchObject({
       backup: true,
-      lastMaintenance: { kind: 'backup', result: 'done' }
+      recentMaintenance: [
+        { kind: 'backup', result: 'done' },
+        { kind: 'moveMedia', partyId: 'p', accountId: 'a', result: 'done', moved: 3, incomplete: 1 }
+      ]
     })
     expect(after).not.toHaveProperty('maintenance')
   }, Effect.scoped),
@@ -93,7 +96,7 @@ it.live(
       yield* started(count)
       yield* settle(moves[count - 1].answer)
       yield* Fiber.await(move)
-      return (yield* host.currentStatus(agent)).lastMaintenance
+      return (yield* host.currentStatus(agent)).recentMaintenance[0]
     })
     expect(
       yield* run((answer) => Deferred.succeed(answer, { moved: 2, cancelled: true, incomplete: 1 }))
@@ -101,6 +104,61 @@ it.live(
     expect(
       yield* run((answer) => Deferred.fail(answer, PartyFailure.make({ code: 'folder' })))
     ).toMatchObject({ kind: 'moveMedia', result: 'failed', error: 'folder' })
+  }, Effect.scoped),
+  30_000
+)
+
+it.live(
+  'counts the changes made before a move and names a queued action whose caller left',
+  Effect.fnUntraced(function* () {
+    const { host, moves, started } = yield* fixture()
+    const before = yield* host.currentStatus(agent)
+    yield* host.read((app) => app.db.write(app.db.advance()))
+    const move = yield* Effect.forkChild(host.moveMedia(input))
+    yield* started(1)
+    expect((yield* host.currentStatus(agent)).revision).toBe(before.revision + 1)
+
+    const left = yield* Effect.forkChild(host.setFolder({ partyId: 'q', action: 'clear' }))
+    yield* Effect.sleep('50 millis')
+    yield* Fiber.interrupt(left)
+    const during = yield* host.currentStatus(agent)
+    expect(during).toMatchObject({
+      maintenance: { kind: 'moveMedia', partyId: 'p', accountId: 'a' },
+      recentMaintenance: [{ kind: 'setFolder', partyId: 'q', result: 'notStarted' }]
+    })
+    expect(during.recentMaintenance[0]).not.toHaveProperty('startedAt')
+    yield* Deferred.succeed(moves[0].answer, { moved: 0, cancelled: false, incomplete: 0 })
+    yield* Fiber.join(move)
+  }, Effect.scoped),
+  30_000
+)
+
+it.live(
+  'reads the counts of a library that no one opened before the move',
+  Effect.fnUntraced(function* () {
+    const { host, moves, started } = yield* fixture()
+    const move = yield* Effect.forkChild(host.moveMedia(input))
+    yield* started(1)
+    const during = yield* host.currentStatus(agent)
+    yield* Deferred.succeed(moves[0].answer, { moved: 0, cancelled: false, incomplete: 0 })
+    yield* Fiber.join(move)
+    expect(during.revision).toBe((yield* host.currentStatus(agent)).revision)
+  }, Effect.scoped),
+  30_000
+)
+
+it.live(
+  'tells an agent how a restore ended when the library cannot be opened',
+  Effect.fnUntraced(function* () {
+    const { root, host } = yield* fixture()
+    writeFileSync(join(root, 'parties.db'), 'not a database')
+    expect(yield* Effect.flip(host.recovery('restore'))).toMatchObject({ code: 'recovery' })
+    expect(yield* host.currentStatus(agent)).toMatchObject({
+      error: 'unavailable',
+      partial: true,
+      recentMaintenance: [{ kind: 'restore', result: 'failed', error: 'recovery' }]
+    })
+    expect(yield* Effect.flip(host.currentStatus(window))).toMatchObject({ code: 'unavailable' })
   }, Effect.scoped),
   30_000
 )

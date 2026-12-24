@@ -6,6 +6,8 @@ const $I = $DesktopId.create("shared/PartyMaintenance.model");
 const count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
   $I.annoteSchema("count", { description: "A nonnegative file count or timestamp in milliseconds." })
 );
+/** What the operation works on. Work on the whole library, or behind a confirmation token, names nothing. */
+const subject = { partyId: S.optionalKey(S.String), accountId: S.optionalKey(S.String) };
 
 /**
  * Library work that holds every other Parties operation until it is done.
@@ -57,8 +59,11 @@ export const Maintenance = S.Struct({
   kind: MaintenanceKind,
   state: LiteralKit(["waiting", "running"]),
   since: count,
+  ...subject,
 }).pipe(
-  $I.annoteSchema("Maintenance", { description: "The maintenance operation in progress and when it was requested." })
+  $I.annoteSchema("Maintenance", {
+    description: "The maintenance operation in progress, its party or account, and when it was requested.",
+  })
 );
 /**
  * Decoded maintenance operation in progress. See {@link Maintenance} for the codec.
@@ -69,8 +74,9 @@ export const Maintenance = S.Struct({
 export type Maintenance = typeof Maintenance.Type;
 
 /**
- * How the latest maintenance operation ended. It stays readable until the app closes, so a caller that stopped
- * waiting can still learn the result. `error` holds a Parties failure code.
+ * How one maintenance operation ended. It stays readable until the app closes or newer results replace it, so a caller
+ * that stopped waiting can still learn the result. `notStarted` means that the caller left before the operation got the
+ * library, so nothing was changed. `error` holds a Parties failure code.
  *
  * **Example** (Check for files that stayed behind)
  *
@@ -84,19 +90,21 @@ export type Maintenance = typeof Maintenance.Type;
  */
 export const MaintenanceOutcome = S.Struct({
   kind: MaintenanceKind,
-  startedAt: count,
+  ...subject,
+  requestedAt: count,
+  startedAt: S.optionalKey(count),
   finishedAt: count,
-  result: LiteralKit(["done", "cancelled", "failed"]),
+  result: LiteralKit(["done", "cancelled", "failed", "notStarted"]),
   error: S.optionalKey(S.String),
   moved: S.optionalKey(count),
   incomplete: S.optionalKey(count),
 }).pipe(
   $I.annoteSchema("MaintenanceOutcome", {
-    description: "The result of the latest maintenance operation with its file counts or failure code.",
+    description: "The result of one maintenance operation with its party, file counts or failure code.",
   })
 );
 /**
- * Decoded result of the latest maintenance operation. See {@link MaintenanceOutcome} for the codec.
+ * Decoded result of one maintenance operation. See {@link MaintenanceOutcome} for the codec.
  *
  * @category models
  * @since 0.0.0

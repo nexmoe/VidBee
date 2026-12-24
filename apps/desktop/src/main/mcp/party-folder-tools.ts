@@ -43,7 +43,7 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'set_party_folder',
-      "Set or clear the folder for a party's new downloads, or for one linked account with accountId. A party folder replaces the general download folder and keeps the usual subfolders of each site; an account folder receives the files directly. A missing folder is created. The folder is used by every later download of the party's linked accounts and by add_party_links; a download that was given its own folder keeps it. moveExisting=true also moves the saved files, which can take a while: moved and incomplete count the files that moved and that stayed. clear returns to the folder that applied before and moves nothing. The window asks with a folder dialog; here directory replaces it.",
+      "Set or clear the folder for a party's new downloads, or for one linked account with accountId. A party folder replaces the general download folder and keeps the usual subfolders of each site; an account folder receives the files directly. A missing folder is created. The folder is used by every later download of the party's linked accounts and by add_party_links; a download that was given its own folder keeps it. moveExisting=true also moves the saved files, which can take a while: moved and incomplete count the files that moved and that stayed. If the call times out, read recentMaintenance in get_party_status before you repeat it. clear returns to the folder that applied before and moves nothing. The window asks with a folder dialog; here directory replaces it.",
       folderInput,
       ({ action, directory, moveExisting, ...target }, signal) =>
         run(

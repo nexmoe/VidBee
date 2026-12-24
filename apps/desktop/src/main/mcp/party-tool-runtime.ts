@@ -19,7 +19,7 @@ type FailureCode = PartyFailure['code']
 export type FailureHints = Partial<Record<FailureCode, string>>
 
 /** Explain each recoverable failure in terms of the next call an agent should make. */
-const failureHints: Record<FailureCode, string> = {
+export const failureHints: Record<FailureCode, string> = {
   invalid: 'The request does not match the current record; re-read it and retry with fresh values.',
   claimed: 'The account is already linked to another party; preview a transfer instead.',
   stalePreview: 'The preview token expired or the library changed; run the preview tool again.',
@@ -37,7 +37,8 @@ const failureHints: Record<FailureCode, string> = {
   cleanup:
     'An earlier forget or restore did not finish its cleanup. Call run_party_recovery with action=retry, then repeat this call.',
   newer: 'The library was written by a newer VidBeep version; the user has to update VidBeep.',
-  recovery: 'The library needs recovery; read get_party_status and run_party_recovery.',
+  recovery:
+    'The party library cannot be opened. Call run_party_recovery with action=retry. If that fails too, ask the user whether to restore the last backup with action=restore.',
   oversize: 'The selection is too large; narrow it.',
   cancelled: 'The operation was cancelled.',
   folder:
@@ -113,9 +114,16 @@ export const read = { readOnlyHint: true, idempotentHint: true }
 export const paging =
   'Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.'
 
-/** A page of rows that also fits the answer size the shared lists use. */
-export function boundedRows<Row>(rows: readonly Row[], offset: number, limit: number) {
-  let remaining = 252 * 1024
+/** Bytes of rows in one answer, as in the shared lists. */
+export const answerBytes = 252 * 1024
+/** A page of rows that also fits the answer size, or what another list left of it. */
+export function boundedRows<Row>(
+  rows: readonly Row[],
+  offset: number,
+  limit: number,
+  bytes = answerBytes
+) {
+  let remaining = bytes
   const page: Row[] = []
   for (const row of rows.slice(offset, offset + limit)) {
     remaining -= Buffer.byteLength(JSON.stringify(row)) + 1

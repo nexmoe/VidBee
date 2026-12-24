@@ -307,9 +307,20 @@ it.effect(
     const [batch] = yield* api.list(app, { id })
     const active = calls.filter(({ key }) => key.startsWith('a')).slice(1)
     expect(batch.items).toMatchObject([
-      { taskId: calls[0].task, state: 'failed', partyId: 'p', accountId: 'a', mappedId: 'a0' },
-      ...active.map(({ task }) => ({ taskId: task, state: 'active' }))
+      {
+        taskId: calls[0].task,
+        state: 'failed',
+        partyId: 'p',
+        accountId: 'a',
+        mappedId: 'a0',
+        inQueue: true
+      },
+      ...active.map(({ task }) => ({ taskId: task, state: 'active', inQueue: true }))
     ])
+    // Items refused before the queue, or cleared from it since, have no task to read.
+    statuses[calls[0].task] = 'unavailable'
+    const [cleared] = yield* api.list(app, { id })
+    expect(cleared.items[0]).toMatchObject({ taskId: calls[0].task, inQueue: false })
     const listed = yield* api.list(app, {})
     expect(listed.map((entry) => entry.id)).toEqual([other.id, id])
     expect(listed[0]).not.toHaveProperty('items')

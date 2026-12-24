@@ -10,6 +10,7 @@
               "partyId": "<id:1>",
               "generation": 0,
               "revision": 5,
+              "changed": false,
               "progress": {
                 "done": 0,
                 "total": 0,
@@ -29,6 +30,7 @@
         "partyId": "<id:1>",
         "generation": 0,
         "revision": 5,
+        "changed": false,
         "progress": {
           "done": 0,
           "total": 0,

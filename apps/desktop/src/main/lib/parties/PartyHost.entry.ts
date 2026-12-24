@@ -373,10 +373,22 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     Effect.suspend(() =>
       isAgent(client) && maintenance.busy()
         ? Effect.sync(() => maintenance.snapshot(storage.backupExists()))
-        : read(status).pipe(Effect.map(maintenance.annotate))
+        : read(status).pipe(
+            Effect.map(maintenance.annotate),
+            // After a failed restore the library cannot be read, yet the result of the restore has to stay readable.
+            Effect.catch((failure) =>
+              isAgent(client) && !stopped && maintenance.hasResults()
+                ? Effect.succeed({ ...maintenance.snapshot(storage.backupExists()), error: failure.code })
+                : Effect.fail(failure)
+            )
+          )
     );
-  const maintain = <A>(kind: MaintenanceKind, body: Effect.Effect<A, PartyFailure>) =>
-    maintenance.track<A>(kind, (observe) =>
+  const maintain = <A>(
+    kind: MaintenanceKind,
+    body: Effect.Effect<A, PartyFailure>,
+    subject: { readonly partyId?: string; readonly accountId?: string } = {}
+  ) =>
+    maintenance.track<A>(kind, subject, (observe) =>
       exclusive(
         Effect.gen(function* () {
           if (stopped) return yield* fail("cancelled");
@@ -384,8 +396,12 @@ export const makePartyHost = (desktop: PartyDesktop) => {
           return yield* cancelScan.pipe(
             Effect.andThen(pauseHealth),
             Effect.andThen(
+              // Later answers come from this count, so it is read after all earlier work. Work on the store file
+              // itself must not open the library first.
               Effect.suspend(() =>
-                maintenance.isKnown() || services === undefined ? Effect.void : status(services).pipe(Effect.ignore)
+                services === undefined && (kind === "backup" || kind === "restore" || kind === "retry")
+                  ? Effect.void
+                  : Effect.flatMap(acquire, status).pipe(Effect.ignore)
               )
             ),
             Effect.andThen(body),
@@ -671,14 +687,19 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     moveMedia: (input: Request<"MoveMedia">) =>
       maintain(
         "moveMedia",
-        Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable"))
+        Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable")),
+        {
+          partyId: input.partyId,
+          ...("accountId" in input.scope ? { accountId: input.scope.accountId } : {}),
+        }
       ),
     linkMedia,
     folders: (input: Request<"Folders">) => read((app) => desktop.folders?.read(app.db, input) ?? fail("unavailable")),
     setFolder: (input: Request<"SetFolder">) =>
       maintain(
         "setFolder",
-        Effect.flatMap(acquire, (app) => desktop.folders?.change(app.db, input) ?? fail("unavailable"))
+        Effect.flatMap(acquire, (app) => desktop.folders?.change(app.db, input) ?? fail("unavailable")),
+        { partyId: input.partyId, ...(input.accountId === undefined ? {} : { accountId: input.accountId }) }
       ),
     addLinks: Effect.fn("PartyHost.addLinks")(function* (input: Request<"AddLinks">) {
       const added = yield* read((app) => desktop.links?.add(app.db, input) ?? fail("unavailable"));
