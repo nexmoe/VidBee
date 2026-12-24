@@ -7,7 +7,7 @@ import { useNavigate, useParams } from '@tanstack/react-router'
 import { DragRegion, NoDrag } from '@vidbee/ui/components/ui/drag-region'
 import { resolveCreatorProfileGroup } from '@vidbee/ui/lib/saved-social-profile-groups'
 import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import {
   ChevronLeft,
   ChevronRight,
@@ -21,7 +21,8 @@ import {
   Minus,
   Plus,
   Scan,
-  SquarePen
+  SquarePen,
+  UsersRound
 } from 'lucide-react'
 import {
   type ReactNode,
@@ -47,6 +48,8 @@ import { toLocalFileSrc } from '../lib/local-file-src'
 import { logger } from '../lib/logger'
 import { describeSourcePost, fileExtensionOf, opensImageDetail } from '../lib/MediaKind.model'
 import { type DownloadRecord, downloadRecordsAtom } from '../store/downloads'
+import { partyLinkRequestAtom } from './parties/PartyLinkItem'
+import { canLinkToParty } from './parties/PartyShortcuts.model'
 
 /** Group the history list nests this record under, if any. */
 const groupKeyOf = (record: DownloadRecord): string | null =>
@@ -104,6 +107,7 @@ export function ImageDetail() {
   const navigate = useNavigate()
   const chrome = useContext(DesktopChromeContext)
   const records = useAtomValue(downloadRecordsAtom)
+  const requestPartyLink = useSetAtom(partyLinkRequestAtom)
   const viewerRef = useRef<ZoomPanHandle>(null)
   const shortcutsId = useId()
   const [fileExists, setFileExists] = useState<boolean | null>(null)
@@ -443,6 +447,13 @@ export function ImageDetail() {
       key: 'edit',
       label: t('imageDetail.editImage'),
       run: () => setEditing(true)
+    },
+    {
+      disabled: !(record && canLinkToParty(record)),
+      icon: <UsersRound />,
+      key: 'party',
+      label: t('partyMedia.link'),
+      run: () => requestPartyLink([downloadId])
     },
     {
       disabled: !record?.url,

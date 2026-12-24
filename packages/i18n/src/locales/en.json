@@ -2696,6 +2696,28 @@
     "memberPosition": "{{current}} of {{total}}",
     "toReview": "{{count}} to review"
   },
+  "partyMedia": {
+    "link": "Link media to party…",
+    "linkTitle": "Link to parties",
+    "linkHelp": "The files join the library of each party you select. Who appears in them stays a separate answer. Downloads: {{count}}.",
+    "confirm": "Link",
+    "selected": "Selected: {{count}}",
+    "newParty": "New party",
+    "linked": "Linked to {{names}}. Downloads: {{count}}.",
+    "waiting": "Unfinished downloads appear when they finish.",
+    "missing": "Downloads without a saved file: {{count}}.",
+    "noFiles": "These downloads have no saved file to link.",
+    "undo": "Undo",
+    "undone": "Links removed.",
+    "started": "Downloading for {{name}}. Links: {{count}}.",
+    "existing": "Already downloaded. Linked to {{name}}.",
+    "collection": "This link is a profile, channel or playlist. Download it on Home, then link the files you want.",
+    "failed": "Could not start this link.",
+    "linkedByYou": "Linked by you",
+    "unlink": "Unlink from party",
+    "unlinked": "Link removed. The file stays on disk.",
+    "pasteHint": "Paste a media link here to download it for this party."
+  },
   "partyDownloads": {
     "title": "Download posts",
     "description": "Choose posts, then check file sizes and free space before starting.",

@@ -22,6 +22,7 @@
       "apps/desktop/src/main/lib/parties/PartyFilesWorker.model.ts",
       "apps/desktop/src/main/lib/parties/PartyHost.entry.ts",
       "apps/desktop/src/main/lib/parties/PartyLibrary.ts",
+      "apps/desktop/src/main/lib/parties/PartyLinks.ts",
       "apps/desktop/src/main/lib/parties/PartyMedia.ts",
       "apps/desktop/src/main/lib/parties/PartyOperations.ts",
       "apps/desktop/src/main/lib/parties/AccountPictures.ts",

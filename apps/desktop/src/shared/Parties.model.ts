@@ -580,6 +580,7 @@ export const Tile = S.Struct({
   excluded: S.Boolean,
   reference: S.Boolean,
   cover: S.Boolean,
+  linked: S.optionalKey(S.Boolean),
   sources: S.Array(Origin).check(S.isMaxLength(3)),
   sourceCount: Count,
   copies: Count,
@@ -1536,6 +1537,32 @@ export const DownloadBatch = S.Struct({
 export type DownloadBatch = typeof DownloadBatch.Type;
 
 /**
+ * Result of linking downloads to parties by hand. Files join a party once their download has finished.
+ *
+ * **Example** (Count accepted downloads)
+ *
+ * ```ts
+ * import type { LinkResult } from "./Parties.model.js"
+ * export const accepted = (result: LinkResult) => result.linked + result.waiting
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const LinkResult = S.Struct({ linked: Count, waiting: Count, missing: Count }).pipe(
+  $I.annoteSchema("LinkResult", {
+    description: "Downloads that have finished, downloads still to finish and downloads that no longer exist.",
+  })
+);
+/**
+ * Decoded result of a manual link request. See {@link LinkResult} for the codec.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type LinkResult = typeof LinkResult.Type;
+
+/**
  * Payload codecs for the Parties procedures, keyed by their short method names. Each codec validates the shape used by its RPC.
  *
  * **Example** (Validate directory creation and versioned source review payloads)
@@ -1615,6 +1642,12 @@ export const requests = {
     rows: S.Array(Correction).check(S.isMinLength(1), S.isMaxLength(100)),
     action: LiteralKit(["attach", "dismiss", "reopen"]),
   }),
+  LinkMedia: S.Struct({
+    partyIds: S.Array(Id).check(S.isMinLength(1), S.isMaxLength(20)),
+    taskIds: S.Array(Id).check(S.isMinLength(1), S.isMaxLength(500)),
+    linked: S.Boolean,
+  }),
+  UnlinkMedia: S.Struct(version),
   Verify: S.Struct(version),
   Judge: S.Struct({ ...version, targetId: Id, verdict: verdicts, expected: verdicts, expectedVersion: Count }),
   SetReference: S.Struct({ ...version, action: LiteralKit(["add", "cover", "remove", "uncover"]) }),

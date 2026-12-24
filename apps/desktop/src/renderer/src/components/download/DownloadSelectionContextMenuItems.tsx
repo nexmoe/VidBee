@@ -14,6 +14,8 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
+import { PartyLinkItem } from '../../pages/parties/PartyLinkItem'
+import { canLinkToParty } from '../../pages/parties/PartyShortcuts.model'
 import { addDownloadAtom, type DownloadRecord } from '../../store/downloads'
 import { transcriptMapAtom } from '../../store/transcripts'
 import {
@@ -115,6 +117,7 @@ export function DownloadSelectionContextMenuItems({
         <ListPlus className="h-4 w-4" />
         {t('transcript.player.playlist.add')}
       </ContextMenuItem>
+      <PartyLinkItem taskIds={records.filter(canLinkToParty).map((record) => record.id)} />
       <ContextMenuItem disabled={links.length === 0} onClick={() => void handleCopyLinks()}>
         <Copy className="h-4 w-4" />
         {t('history.copyUrl')}

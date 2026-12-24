@@ -323,8 +323,9 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     const { db } = app;
     const meta = yield* db.metadata;
     const pending = yield* db.number(`SELECT count(*) n FROM content i WHERE sha IS NULL AND EXISTS(
-      SELECT 1 FROM occurrence o JOIN observation s ON s.occurrence_id=o.id JOIN claim c ON c.account_id=s.account_id
-      WHERE o.item_id=i.id AND o.available=1)`);
+      SELECT 1 FROM occurrence o WHERE o.item_id=i.id AND o.available=1 AND (
+        EXISTS(SELECT 1 FROM observation s JOIN claim c ON c.account_id=s.account_id WHERE s.occurrence_id=o.id)
+        OR EXISTS(SELECT 1 FROM party_item WHERE item_id=i.id)))`);
     const total = yield* db.number("SELECT count(*) n FROM content");
     const unverified = yield* db.number("SELECT count(*) n FROM content WHERE sha IS NULL");
     const withheld = yield* db.number("SELECT EXISTS(SELECT 1 FROM ignored) OR EXISTS(SELECT 1 FROM quarantine) n");
@@ -440,6 +441,19 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       )
     );
   };
+  // Links are admitted ahead of the slower library scan and in order with later removals.
+  const settleLinks = () => observe((app) => app.links.settle({ get: desktop.queue.get, thorough: false }));
+  const linkMedia = (input: Request<"LinkMedia">) =>
+    read((app) =>
+      app.links.link(input, desktop.queue).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            settleLinks();
+            schedule();
+          })
+        )
+      )
+    );
   const detach = desktop.observeReports((report) => {
     // Capture the exact immutable completion while the validated dispatch still owns it.
     // A new dispatch can reuse both the task ID and attempt number before the deferred write.
@@ -533,7 +547,9 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     }
     unsubscribe = desktop.queue.observe(
       () => {
-        if (services !== undefined || storage.initialized()) schedule();
+        if (services === undefined && !storage.initialized()) return;
+        settleLinks();
+        schedule();
       },
       (id) => {
         if (services !== undefined || storage.initialized()) observe((app) => app.evidence.removeTask(id));
@@ -607,6 +623,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       ),
     moveMedia: (input: Request<"MoveMedia">) =>
       maintain(Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable"))),
+    linkMedia,
     previewAccounts,
     applyAccounts,
     forget,

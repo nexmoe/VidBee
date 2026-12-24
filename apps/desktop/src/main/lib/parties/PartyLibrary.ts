@@ -15,6 +15,7 @@ const TileRow = S.Struct({
   excluded: S.BooleanFromBit,
   reference: S.BooleanFromBit,
   cover: S.BooleanFromBit,
+  linked: S.BooleanFromBit,
   sources: M.Origin.pipe(S.Array, S.fromJsonString),
 });
 const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.verdict,g.excluded,
@@ -22,6 +23,7 @@ const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.
     (SELECT path FROM occurrence WHERE item_id=i.id AND available=0 ORDER BY saved DESC,id LIMIT 1)) path,
   EXISTS(SELECT 1 FROM reference WHERE party_id=g.party_id AND item_id=i.id) reference,
   EXISTS(SELECT 1 FROM reference WHERE party_id=g.party_id AND item_id=i.id AND cover=1) cover,
+  EXISTS(SELECT 1 FROM party_item WHERE party_id=g.party_id AND item_id=i.id) linked,
   (SELECT count(*) FROM occurrence WHERE item_id=i.id AND available=1) copies,
   (SELECT count(*) FROM occurrence o JOIN observation s ON s.occurrence_id=o.id
    WHERE o.item_id=i.id AND s.state IN ('supported','attached')) sourceCount,
@@ -40,6 +42,7 @@ const detailParties = `WITH affected(id) AS (
     UNION SELECT party_id FROM answer_version WHERE item_id=?
     UNION SELECT party_id FROM reference WHERE item_id=?
     UNION SELECT party_id FROM exclusion WHERE item_id=?
+    UNION SELECT party_id FROM party_item WHERE item_id=?
   )`;
 const PartyDetail = S.Struct({
   ...M.PartyLabel.fields,
@@ -279,7 +282,7 @@ export const makeLibrary = ({
         return { revision: delta.revision, changed, skipped, conflicted };
       })
     );
-  const partyCount = (id: string) => db.number(`${detailParties} SELECT count(*) n FROM affected`, id, id, id, id);
+  const partyCount = (id: string) => db.number(`${detailParties} SELECT count(*) n FROM affected`, id, id, id, id, id);
   const section = Effect.fnUntraced(function* (client: number, input: M.Request<"Details">, view: string) {
     const meta = yield* db.metadata;
     const id = input.itemId;
@@ -303,6 +306,7 @@ export const makeLibrary = ({
           LEFT JOIN reference r ON r.party_id=p.id AND r.item_id=?
           LEFT JOIN exclusion e ON e.party_id=p.id AND e.item_id=?
           WHERE p.id>? ORDER BY p.id LIMIT ?`,
+              id,
               id,
               id,
               id,

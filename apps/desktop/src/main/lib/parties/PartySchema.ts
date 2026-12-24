@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 12;
+export const schemaVersion = 13;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -635,7 +635,7 @@ export const rebuildAccounts = `WITH origins(account_id,item_id) AS (
     AND NOT EXISTS(SELECT 1 FROM ignored WHERE sha=i.sha)`;
 
 /**
- * Build party membership from supported sources, positive appearances and locally excluded items. Only available content is eligible.
+ * Build party membership from supported sources, manual links, positive appearances and locally excluded items. Only available content is eligible.
  *
  * **Example** (Repopulate affected gallery rows after updating account membership)
  *
@@ -654,6 +654,8 @@ export const rebuildDirty = `WITH eligible(party_id,item_id) AS (
     UNION
     SELECT a.party_id,d.item_id FROM dirty d CROSS JOIN appearance a
       ON a.item_id=d.item_id AND a.verdict='appears'
+    UNION
+    SELECT l.party_id,d.item_id FROM dirty d CROSS JOIN party_item l ON l.item_id=d.item_id
     UNION
     SELECT e.party_id,d.item_id FROM dirty d CROSS JOIN exclusion e ON e.item_id=d.item_id
   )
@@ -723,4 +725,59 @@ export const twelfthSchema: ReadonlyArray<string> = [
     party_id TEXT PRIMARY KEY REFERENCES party(id) ON DELETE CASCADE
   ) STRICT`,
   "PRAGMA user_version=12",
+];
+
+/**
+ * Keep media that the user linked to a party by hand. `party_link` remembers a chosen download until its files are
+ * known, and `party_item` keeps the resulting files after the download leaves the history. A link is neither a source
+ * nor an appearance answer.
+ *
+ * **Example** (Check the terminal version of migration 13)
+ * ```ts
+ * import { thirteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = thirteenthSchema.at(-1) === "PRAGMA user_version=13"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const thirteenthSchema: ReadonlyArray<string> = [
+  // A retry reuses the task ID, so `completed` names the completion whose files were linked.
+  `CREATE TABLE party_link (
+    party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE, task_id TEXT NOT NULL,
+    created INTEGER NOT NULL, completed INTEGER, PRIMARY KEY(party_id,task_id)
+  ) STRICT`,
+  "CREATE INDEX party_link_task ON party_link(task_id,party_id)",
+  "CREATE INDEX party_link_waiting ON party_link(task_id) WHERE completed IS NULL",
+  `CREATE TABLE party_item (
+    party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    item_id TEXT NOT NULL REFERENCES content ON DELETE CASCADE,
+    task_id TEXT NOT NULL, PRIMARY KEY(party_id,item_id)
+  ) STRICT`,
+  "CREATE INDEX party_item_content ON party_item(item_id,party_id)",
+  "CREATE INDEX party_item_task ON party_item(task_id,party_id)",
+  `CREATE TRIGGER dirty_party_item_INSERT INSERT ON party_item BEGIN
+    INSERT OR IGNORE INTO dirty VALUES(NEW.item_id); END`,
+  `CREATE TRIGGER dirty_party_item_DELETE DELETE ON party_item BEGIN
+    INSERT OR IGNORE INTO dirty VALUES(OLD.item_id); END`,
+  "DROP VIEW unavailable_item",
+  `CREATE VIEW unavailable_item AS WITH missing AS (
+    SELECT item_id,max(saved) saved FROM occurrence o WHERE available=0
+      AND NOT EXISTS(SELECT 1 FROM occurrence v WHERE v.item_id=o.item_id AND v.available=1)
+    GROUP BY item_id
+  ), affected(party_id,item_id) AS (
+    SELECT c.party_id,m.item_id FROM missing m CROSS JOIN occurrence o ON o.item_id=m.item_id
+      CROSS JOIN observation s ON s.occurrence_id=o.id AND s.state IN ('supported','attached')
+      JOIN claim c ON c.account_id=s.account_id
+    UNION SELECT a.party_id,m.item_id FROM missing m CROSS JOIN appearance a ON a.item_id=m.item_id
+    UNION SELECT r.party_id,m.item_id FROM missing m CROSS JOIN reference r ON r.item_id=m.item_id
+    UNION SELECT e.party_id,m.item_id FROM missing m CROSS JOIN exclusion e ON e.item_id=m.item_id
+    UNION SELECT l.party_id,m.item_id FROM missing m CROSS JOIN party_item l ON l.item_id=m.item_id
+  )
+  SELECT e.party_id,e.item_id,m.saved,i.sha IS NOT NULL verified,i.kind,
+    coalesce(a.verdict,'unjudged') verdict,x.item_id IS NOT NULL excluded
+  FROM affected e JOIN missing m ON m.item_id=e.item_id JOIN content i ON i.id=e.item_id
+    LEFT JOIN appearance a ON a.party_id=e.party_id AND a.item_id=e.item_id
+    LEFT JOIN exclusion x ON x.party_id=e.party_id AND x.item_id=e.item_id
+  WHERE NOT EXISTS(SELECT 1 FROM ignored WHERE sha=i.sha)`,
+  "PRAGMA user_version=13",
 ];

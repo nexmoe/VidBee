@@ -87,6 +87,8 @@ const calls: Record<string, readonly [string, unknown]> = {
   ],
   SetReference: ['set_party_reference', { ...item, action: 'cover' }],
   SetExcluded: ['set_party_item_excluded', { ...item, excluded: true }],
+  LinkMedia: ['link_party_media', { partyIds: ['p'], taskIds: ['t'], linked: true }],
+  UnlinkMedia: ['unlink_party_item', item],
   Exclusions: ['list_party_exclusions', { partyId: 'p' }],
   Unavailable: ['list_party_unavailable', { partyId: 'p' }],
   PreviewForget: ['preview_party_forget', item],

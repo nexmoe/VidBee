@@ -1,7 +1,7 @@
 'use client'
 
 import * as CheckboxPrimitive from '@radix-ui/react-checkbox'
-import { Check, ListPlus, Minus, Trash2 } from 'lucide-react'
+import { Check, ListPlus, Minus, Trash2, UsersRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { Button } from './button'
@@ -16,9 +16,11 @@ interface DownloadSelectionToolbarProps {
   selectAllLabel: string
   clearLabel: string
   addToPlaylistLabel?: string
+  linkToPartyLabel?: string
   deleteLabel: string
   onToggleSelectAll: () => void
   onAddToPlaylist?: () => void
+  onLinkToParty?: () => void
   onDelete: () => void
   className?: string
 }
@@ -107,9 +109,11 @@ export function DownloadSelectionToolbar({
   selectAllLabel,
   clearLabel,
   addToPlaylistLabel,
+  linkToPartyLabel,
   deleteLabel,
   onToggleSelectAll,
   onAddToPlaylist,
+  onLinkToParty,
   onDelete,
   className
 }: DownloadSelectionToolbarProps) {
@@ -137,6 +141,15 @@ export function DownloadSelectionToolbar({
           testId="download-selection-add-playlist"
         >
           <ListPlus />
+        </SelectionIconCard>
+      ) : null}
+      {linkToPartyLabel && onLinkToParty ? (
+        <SelectionIconCard
+          label={linkToPartyLabel}
+          onClick={onLinkToParty}
+          testId="download-selection-link-party"
+        >
+          <UsersRound />
         </SelectionIconCard>
       ) : null}
       <SelectionIconCard

@@ -2696,6 +2696,28 @@
     "toReview": "{{count}} zu prüfen",
     "memberPosition": "{{current}} von {{total}}"
   },
+  "partyMedia": {
+    "link": "Medien mit Akteur verknüpfen…",
+    "linkTitle": "Mit Akteuren verknüpfen",
+    "linkHelp": "Die Dateien kommen in die Bibliothek jedes ausgewählten Akteurs. Wer darin zu sehen ist, bleibt eine eigene Antwort. Downloads: {{count}}.",
+    "confirm": "Verknüpfen",
+    "selected": "Ausgewählt: {{count}}",
+    "newParty": "Neuer Akteur",
+    "linked": "Mit {{names}} verknüpft. Downloads: {{count}}.",
+    "waiting": "Laufende Downloads erscheinen, sobald sie fertig sind.",
+    "missing": "Downloads ohne gespeicherte Datei: {{count}}.",
+    "noFiles": "Diese Downloads haben keine gespeicherte Datei zum Verknüpfen.",
+    "undo": "Rückgängig",
+    "undone": "Verknüpfungen entfernt.",
+    "started": "Download für {{name}} läuft. Links: {{count}}.",
+    "existing": "Bereits heruntergeladen. Mit {{name}} verknüpft.",
+    "collection": "Dieser Link ist ein Profil, ein Kanal oder eine Playlist. Lade ihn auf der Startseite herunter und verknüpfe dann die gewünschten Dateien.",
+    "failed": "Dieser Link konnte nicht gestartet werden.",
+    "linkedByYou": "Von dir verknüpft",
+    "unlink": "Verknüpfung lösen",
+    "unlinked": "Verknüpfung entfernt. Die Datei bleibt auf dem Datenträger.",
+    "pasteHint": "Füge hier einen Medienlink ein, um ihn für diesen Akteur herunterzuladen."
+  },
   "partyDownloads": {
     "title": "Beiträge herunterladen",
     "description": "Wähle Beiträge aus und prüfe vor dem Start die Dateigrößen und den freien Speicherplatz.",

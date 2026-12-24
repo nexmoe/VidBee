@@ -24,12 +24,13 @@ import { downloadListGeometryRows, downloadListRowOffset } from '../../lib/downl
 import type { DownloadListModel } from '../../lib/download-list-rows'
 import { readDownloadListScrollMargin } from '../../lib/download-list-scroll-margin'
 import { locateDownloadTransferTarget } from '../../lib/download-transfer-locate'
+import { PartyLinkItem } from '../../pages/parties/PartyLinkItem'
 import {
   PartyShortcutButton,
   PartyShortcutItem,
   usePartyShortcuts
 } from '../../pages/parties/PartyShortcuts'
-import { historyPartyProfile } from '../../pages/parties/PartyShortcuts.model'
+import { canLinkToParty, historyPartyProfile } from '../../pages/parties/PartyShortcuts.model'
 import type { DownloadRecord } from '../../store/downloads'
 import { DownloadGroupSelection } from './DownloadGroupSelection'
 import {
@@ -476,7 +477,12 @@ export function DownloadHistoryVirtualList({
                 isTabStop={row.record.id === tabStopId}
                 matchingIds={matchingIds}
                 onToggleSelect={onToggleSelect}
-                partyMenuItem={profile && <PartyShortcutItem profile={profile} />}
+                partyMenuItem={
+                  <>
+                    {canLinkToParty(row.record) && <PartyLinkItem taskIds={[row.record.id]} />}
+                    {profile && <PartyShortcutItem profile={profile} />}
+                  </>
+                }
                 selectedIds={selectedIds}
                 selectionActive={selectionActive}
                 selectionContextMenu={selectionContextMenu}

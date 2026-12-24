@@ -122,6 +122,7 @@ const fixture = Effect.fnUntraced(
       })
     )
     const tasks = new Map()
+    const starting = new Set()
     const subscriptions = new Map()
     const originals = new Map()
     const hashes = []
@@ -163,6 +164,7 @@ const fixture = Effect.fnUntraced(
         },
         queue: {
           get: (id) => tasks.get(id),
+          starting: (id) => starting.has(id),
           list: (cursor) => {
             expect(cursor).toBeNull()
             scans++
@@ -226,6 +228,7 @@ const fixture = Effect.fnUntraced(
     return {
       root,
       tasks,
+      starting,
       subscriptions,
       hashes,
       scans: () => scans,
@@ -1611,4 +1614,131 @@ it.live(
       })
     }),
   15_000
+)
+
+const youtube = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+const linkMedia = (call, partyIds, taskIds, linked = true) =>
+  call('LinkMedia', { partyIds, taskIds, linked })
+const libraryOf = (call, partyId) => call('Library', { partyId })
+
+it.live('links downloads to parties by hand without claiming accounts or appearances', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const video = f.media('talk.mp4')
+    const first = f.media('post-1.jpg')
+    const second = f.media('post-2.jpg')
+    const notes = f.media('post-1.json')
+    f.tasks.set('talk', completed('talk', youtube, video, { kind: 'video' }))
+    f.tasks.set(
+      'post',
+      completed('post', stage, first, { output: { memberPaths: [first, second, notes] } })
+    )
+    f.tasks.set('queued', { ...completed('queued', recap, ''), status: 'queued', output: null })
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: band } = await create(call)
+      const { id: label } = await create(call, 'Southline', 'organization')
+      await refresh(call)
+      expect((await libraryOf(call, band)).rows).toEqual([])
+
+      expect(await linkMedia(call, [band, label], ['talk', 'post', 'queued', 'gone'])).toEqual({
+        linked: 2,
+        waiting: 1,
+        missing: 1
+      })
+      await vi.waitFor(async () => {
+        for (const id of [band, label]) {
+          expect(paths(await libraryOf(call, id))).toEqual([first, second, video].sort())
+        }
+      })
+      const page = await libraryOf(call, band)
+      expect(page.rows.every(({ linked, verdict }) => linked && verdict === 'unjudged')).toBe(true)
+      expect(f.inspectStore('SELECT count(*) n FROM claim')).toEqual([{ n: 0 }])
+      expect(f.inspectStore('SELECT count(*) n FROM appearance')).toEqual([{ n: 0 }])
+
+      // A waiting download joins when it finishes.
+      const late = f.media('late.jpg')
+      f.complete({ ...completed('queued', recap, late), enteredStatusAt: 9 })
+      await vi.waitFor(async () => {
+        expect(paths(await libraryOf(call, band))).toContain(late)
+      })
+
+      // A pasted download can be linked before it has a task.
+      f.starting.add('pasted')
+      expect(await linkMedia(call, [band], ['pasted'])).toEqual({
+        linked: 0,
+        waiting: 1,
+        missing: 0
+      })
+      f.starting.delete('pasted')
+      const pasted = f.media('pasted.mp4')
+      f.complete(completed('pasted', youtube, pasted, { kind: 'video' }))
+      await vi.waitFor(async () => {
+        expect(paths(await libraryOf(call, band))).toContain(pasted)
+      })
+
+      // One file leaves one party. The other party and the file itself keep it.
+      const row = byPath(await libraryOf(call, band), second)
+      await call('UnlinkMedia', request(band, row))
+      expect(paths(await libraryOf(call, band))).not.toContain(second)
+      expect(paths(await libraryOf(call, label))).toContain(second)
+      await refresh(call)
+      expect(paths(await libraryOf(call, band))).not.toContain(second)
+
+      // Undo removes every file of the chosen download.
+      await linkMedia(call, [label], ['post'], false)
+      expect(paths(await libraryOf(call, label))).toEqual([late, video].sort())
+
+      // Links outlive the download history and a restart.
+      f.clear()
+      await f.restart()
+      await refresh(call)
+      expect(paths(await libraryOf(call, label))).toEqual([late, video].sort())
+      const media = byPath(await libraryOf(call, label), video)
+      expect((await call('OpenMedia', request(label, media))).path).toBe(video)
+      f.checkBytes()
+    })
+  })
+)
+
+it.live(
+  'keeps hand links through verification of identical files and withholds forgotten ones',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const one = f.media('one.jpg', 'same-bytes')
+      const two = f.media('two.jpg', 'same-bytes')
+      f.tasks.set('one', completed('one', stage, one))
+      f.tasks.set('two', completed('two', afterHours, two))
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id } = await create(call)
+        const { id: other } = await create(call, 'Southline')
+        await refresh(call)
+        await linkMedia(call, [id], ['one'])
+        await linkMedia(call, [other], ['two'])
+        await vi.waitFor(async () => {
+          expect((await libraryOf(call, id)).rows).toHaveLength(1)
+          expect((await libraryOf(call, other)).rows).toHaveLength(1)
+        })
+        const mine = await call('Verify', request(id, (await libraryOf(call, id)).rows[0]))
+        const theirs = await call('Verify', request(other, (await libraryOf(call, other)).rows[0]))
+        expect(theirs.id).toBe(mine.id)
+        expect((await libraryOf(call, id)).rows).toMatchObject([{ id: mine.id, linked: true }])
+        expect((await libraryOf(call, other)).rows).toMatchObject([{ id: mine.id, linked: true }])
+
+        const current = (await libraryOf(call, id)).rows[0]
+        const preview = await call('PreviewForget', request(id, current))
+        await call('Forget', { token: preview.token })
+        await linkMedia(call, [id], ['two'])
+        await refresh(call)
+        await refresh(call)
+        expect((await libraryOf(call, id)).rows).toEqual([])
+        f.checkBytes()
+      })
+    })
 )

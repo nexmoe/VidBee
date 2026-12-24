@@ -2696,6 +2696,28 @@
     "toReview": "要確認 {{count}} 件",
     "memberPosition": "{{current}} / {{total}}"
   },
+  "partyMedia": {
+    "link": "メディアを対象に関連付ける…",
+    "linkTitle": "対象に関連付ける",
+    "linkHelp": "選択した各対象のライブラリにファイルが追加されます。誰が写っているかは別に回答します。ダウンロード：{{count}}",
+    "confirm": "関連付ける",
+    "selected": "選択中：{{count}}",
+    "newParty": "新しい対象",
+    "linked": "{{names}} に関連付けました。ダウンロード：{{count}}",
+    "waiting": "未完了のダウンロードは完了後に表示されます。",
+    "missing": "保存ファイルのないダウンロード：{{count}}",
+    "noFiles": "関連付けられる保存ファイルがありません。",
+    "undo": "元に戻す",
+    "undone": "関連付けを解除しました。",
+    "started": "{{name}} 用にダウンロード中。リンク：{{count}}",
+    "existing": "ダウンロード済みです。{{name}} に関連付けました。",
+    "collection": "このリンクはプロフィール、チャンネル、または再生リストです。ホームでダウンロードしてから、必要なファイルを関連付けてください。",
+    "failed": "このリンクを開始できませんでした。",
+    "linkedByYou": "手動で関連付け",
+    "unlink": "関連付けを解除",
+    "unlinked": "関連付けを解除しました。ファイルはディスクに残ります。",
+    "pasteHint": "ここにメディアのリンクを貼り付けると、この対象用にダウンロードします。"
+  },
   "partyAccounts": {
     "nav": "対象",
     "openParty": "{{name}} を開く · {{site}} / {{account}}",

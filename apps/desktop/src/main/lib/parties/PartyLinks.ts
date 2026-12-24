@@ -1,0 +1,220 @@
+import * as A from "effect/Array";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as S from "effect/Schema";
+import * as M from "../../../shared/Parties.model.js";
+import { fail } from "./PartyStore.js";
+import type { Task } from "@vidbee/task-queue/Task.model";
+import type { Evidence } from "./PartyEvidence.js";
+import type { Library } from "./PartyLibrary.js";
+import type { PartyFiles } from "./PartyMedia.js";
+import type { PartyQueue } from "./PartyScan.js";
+import type { Store } from "./PartyStore.js";
+
+type LinkQueue = Pick<PartyQueue, "get" | "starting">;
+type ReadTask = LinkQueue["get"];
+
+const Waiting = S.Struct({ taskId: S.String });
+const sidecar = /\.(?:json|jsonl|txt|vtt|srt|ass|lrc|nfo|description|part|ytdl)$/i;
+
+/** Files of one finished download. A profile item lists its members, other downloads name one file. */
+const savedPaths = (task: Readonly<Task>): ReadonlyArray<string> => {
+  const members = task.output?.memberPaths;
+  const paths = members === undefined || members.length === 0 ? [task.output?.filePath ?? ""] : members;
+  return A.dedupe(A.filter(paths, (path) => path !== "" && !sidecar.test(path)));
+};
+
+const isFileless = (task: Readonly<Task>): boolean => task.status === "completed" && savedPaths(task).length === 0;
+
+/**
+ * Link chosen downloads to parties without claiming an account or answering whether anyone appears in them.
+ *
+ * **Example** (Link one download to a party)
+ *
+ * ```ts
+ * import { makeLinks } from "./PartyLinks.js"
+ * export const link = (ports: Parameters<typeof makeLinks>[0]) =>
+ *   makeLinks(ports).link({ partyIds: ["band"], taskIds: ["download_1"], linked: true }, { get: () => undefined })
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
+export const makeLinks = ({
+  db,
+  evidence,
+  library,
+  files,
+}: {
+  readonly db: Store;
+  readonly evidence: Evidence;
+  readonly library: Library;
+  readonly files: PartyFiles;
+}) => {
+  const forget = (input: M.Request<"LinkMedia">) =>
+    db.write(
+      Effect.gen(function* () {
+        for (const partyId of input.partyIds) {
+          yield* db.one(M.PartyLabel, "SELECT id,name,kind FROM party WHERE id=?", partyId);
+          for (const taskId of input.taskIds) {
+            yield* db.exec("DELETE FROM party_link WHERE party_id=? AND task_id=?", partyId, taskId);
+            yield* db.exec("DELETE FROM party_item WHERE party_id=? AND task_id=?", partyId, taskId);
+          }
+        }
+        yield* db.advance();
+      })
+    );
+
+  const link = Effect.fnUntraced(function* (input: M.Request<"LinkMedia">, queue: LinkQueue) {
+    if (!input.linked) {
+      yield* forget(input);
+      return { linked: 0, waiting: 0, missing: 0 };
+    }
+    const ids: string[] = [];
+    let linked = 0;
+    let missing = 0;
+    for (const id of A.dedupe(input.taskIds)) {
+      const task = queue.get(id);
+      // A finished download without a file can never add anything.
+      const gone = task === undefined ? queue.starting?.(id) !== true : isFileless(task);
+      if (gone) {
+        missing++;
+        continue;
+      }
+      ids.push(id);
+      if (task?.status === "completed") linked++;
+    }
+    const now = yield* Clock.currentTimeMillis;
+    yield* db.write(
+      Effect.gen(function* () {
+        for (const partyId of A.dedupe(input.partyIds)) {
+          yield* db.one(M.PartyLabel, "SELECT id,name,kind FROM party WHERE id=?", partyId);
+          for (const id of ids) {
+            // Linking again restores files that were unlinked since.
+            yield* db.exec(
+              `INSERT INTO party_link(party_id,task_id,created) VALUES(?,?,?)
+              ON CONFLICT(party_id,task_id) DO UPDATE SET created=excluded.created,completed=NULL`,
+              partyId,
+              id,
+              now
+            );
+          }
+        }
+      })
+    );
+    return { linked, waiting: ids.length - linked, missing };
+  });
+
+  const settleTask = Effect.fnUntraced(function* (task: Readonly<Task>, get: ReadTask, thorough: boolean) {
+    const guarded = (yield* evidence.hasIgnores) === 1;
+    const generation = (yield* db.metadata).generation;
+    const found: { readonly path: string; readonly stamp: string; readonly digest?: string }[] = [];
+    let deferred = false;
+    for (const path of savedPaths(task)) {
+      const stamp = yield* files.inspect(path);
+      if (stamp === null) continue;
+      const existing = yield* evidence.location(path);
+      if (!guarded || (existing?.stamp === stamp && existing.sha !== null)) {
+        found.push({ path, stamp });
+        continue;
+      }
+      // A forgotten file must be recognized by its bytes before it can return.
+      if (!thorough) {
+        deferred = true;
+        continue;
+      }
+      const digest = yield* Effect.result(files.verify(path, stamp, false));
+      if (Result.isFailure(digest) || (yield* files.inspect(path)) !== stamp) {
+        deferred = true;
+        continue;
+      }
+      found.push({ path, stamp, digest: digest.success });
+    }
+    if (found.length === 0) return;
+    yield* db.write(
+      Effect.gen(function* () {
+        const current = get(task.id);
+        // The download or the library may have been replaced while the files were read.
+        if (current?.status !== "completed" || current.enteredStatusAt !== task.enteredStatusAt) return;
+        if ((yield* db.metadata).generation !== generation || ((yield* evidence.hasIgnores) === 1) !== guarded) return;
+        const waiting = yield* db.number(
+          "SELECT count(*) n FROM party_link WHERE task_id=? AND completed IS NOT ?",
+          task.id,
+          task.enteredStatusAt
+        );
+        if (waiting === 0) return;
+        for (const { path, stamp, digest } of found) {
+          if (digest !== undefined && (yield* evidence.ignored(digest)) === 1) continue;
+          const file = yield* evidence.newOccurrence(path, stamp, task.enteredStatusAt, digest);
+          yield* db.exec(
+            `INSERT OR IGNORE INTO party_item(party_id,item_id,task_id)
+            SELECT party_id,?,task_id FROM party_link WHERE task_id=? AND completed IS NOT ?`,
+            file.itemId,
+            task.id,
+            task.enteredStatusAt
+          );
+        }
+        if (!deferred)
+          yield* db.exec("UPDATE party_link SET completed=? WHERE task_id=?", task.enteredStatusAt, task.id);
+        yield* db.advance();
+      })
+    );
+  });
+
+  /** A thorough pass also hashes files when content was forgotten, and notices downloads that finished again. */
+  const settle = Effect.fnUntraced(function* ({
+    get,
+    thorough,
+  }: {
+    readonly get: ReadTask;
+    readonly thorough: boolean;
+  }) {
+    let after = "";
+    while (true) {
+      const rows = yield* db.rows(
+        Waiting,
+        `SELECT DISTINCT task_id taskId FROM party_link WHERE task_id>?${thorough ? "" : " AND completed IS NULL"}
+        ORDER BY task_id LIMIT 48`,
+        after
+      );
+      for (const { taskId } of rows) {
+        after = taskId;
+        const task = get(taskId);
+        if (task?.status !== "completed") continue;
+        const settled = yield* db.number(
+          "SELECT NOT EXISTS(SELECT 1 FROM party_link WHERE task_id=? AND completed IS NOT ?) n",
+          taskId,
+          task.enteredStatusAt
+        );
+        if (settled === 0) yield* settleTask(task, get, thorough);
+      }
+      if (rows.length < 48) return;
+      yield* Effect.sleep(1);
+    }
+  });
+
+  const unlink = (input: M.Request<"UnlinkMedia">) =>
+    db.write(
+      Effect.gen(function* () {
+        yield* library.eligible(input, true);
+        const removed = yield* db.first(
+          Waiting,
+          "DELETE FROM party_item WHERE party_id=? AND item_id=? RETURNING task_id taskId",
+          input.partyId,
+          input.itemId
+        );
+        if (removed === undefined) return yield* fail("conflict");
+        return yield* db.advance();
+      })
+    );
+
+  return { link, settle, unlink };
+};
+/**
+ * Manual party links over the shared library store.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type Links = ReturnType<typeof makeLinks>;

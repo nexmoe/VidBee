@@ -295,6 +295,7 @@ interface ViewerProps {
   onItem: (item: Tile) => void
   onExclude: (itemId: string) => void
   onForget?: (item: Tile) => void
+  onUnlink: (itemId: string) => void
   previous?: () => void
   next?: () => void
 }
@@ -314,6 +315,7 @@ export function PartyViewer({
   onItem,
   onExclude,
   onForget,
+  onUnlink,
   previous,
   next
 }: ViewerProps) {
@@ -397,7 +399,10 @@ export function PartyViewer({
     return { partyId, itemId: verified.id, version: verified.version }
   }
 
-  const edit = async (action: (identity: Request<'Verify'>) => Promise<void>) => {
+  const edit = async (
+    action: (identity: Request<'Verify'>) => Promise<void>,
+    identify = prepare
+  ) => {
     if (!canEdit) {
       return
     }
@@ -405,7 +410,7 @@ export function PartyViewer({
     setNotice(undefined)
     setError(undefined)
     try {
-      await action(await prepare())
+      await action(await identify())
     } catch (reason) {
       const code = failureCode(reason)
       setError(code)
@@ -445,6 +450,17 @@ export function PartyViewer({
       onRevision(delta.revision)
       setNotice({ kind: 'reference', revision: delta.revision, itemId: identity.itemId })
     })
+  }
+  // A link names no file content, so it can be removed before verification.
+  const unlink = () => {
+    void edit(
+      async (identity) => {
+        const delta = await (await partyClient())['Parties.UnlinkMedia'](identity)
+        onRevision(delta.revision)
+        onUnlink(identity.itemId)
+      },
+      async () => ({ partyId, itemId, version })
+    )
   }
   const exclude = () => {
     void edit(async (identity) => {
@@ -488,6 +504,14 @@ export function PartyViewer({
       )}
       {item.sources.length === 0 && item.verdict === 'appears' && (
         <p className="party-muted">{t('parties.appearanceOrigin')}</p>
+      )}
+      {(current ?? item).linked && (
+        <div className="party-row party-between">
+          <p className="party-muted">{t('partyMedia.linkedByYou')}</p>
+          <Button disabled={!canEdit} onClick={unlink} size="sm" variant="outline">
+            {t('partyMedia.unlink')}
+          </Button>
+        </div>
       )}
       {!item.verified && <p className="party-muted">{t('parties.verifyBeforeEdit')}</p>}
     </>

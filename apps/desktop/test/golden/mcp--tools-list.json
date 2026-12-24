@@ -4593,6 +4593,109 @@
         }
       },
       {
+        "name": "link_party_media",
+        "description": "Link downloads (task IDs) to one or more parties by hand, or remove those links with linked=false. Linked files join the party library once their download finishes. This claims no account and answers no appearance.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+              },
+              "minItems": 1,
+              "maxItems": 20
+            },
+            "taskIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+              },
+              "minItems": 1,
+              "maxItems": 500
+            },
+            "linked": {
+              "type": "boolean"
+            }
+          },
+          "required": ["partyIds", "taskIds", "linked"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "unlink_party_item",
+        "description": "Remove one hand-linked item from a party. The file stays on disk and other parties keep it.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "itemId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id"
+            },
+            "version": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Count"
+            }
+          },
+          "required": ["partyId", "itemId", "version"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/Count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991,
+              "title": "Count",
+              "description": "A nonnegative item count, timestamp or revision."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      {
         "name": "list_party_exclusions",
         "description": "List excluded items. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
         "inputSchema": {
