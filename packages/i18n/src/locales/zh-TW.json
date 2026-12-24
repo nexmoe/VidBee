@@ -344,6 +344,7 @@
     "confirmClearAllDescription": "從歷史紀錄移除 {{count}} 項。檔案仍會保留在磁碟上。",
     "confirmDeleteSelectedTitle": "移除選取項目？",
     "confirmDeleteSelectedDescription": "從歷史紀錄移除 {{count}} 項。檔案仍會保留在磁碟上。",
+    "confirmDeleteSelectedFilesDescription": "從歷史紀錄移除 {{count}} 項，並刪除其檔案。",
     "alsoDeleteFiles": "同時刪除檔案",
     "multiFileDeleteCount": "將從多檔案項目中刪除的檔案：{{count}}",
     "filesNotDeleted": "無法刪除的檔案：{{count}}",

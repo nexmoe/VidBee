@@ -344,6 +344,7 @@
     "confirmClearAllDescription": "履歴から {{count}} 件を削除します。ファイルはディスクに残ります。",
     "confirmDeleteSelectedTitle": "選択した項目を削除しますか？",
     "confirmDeleteSelectedDescription": "履歴から {{count}} 件を削除します。ファイルはディスクに残ります。",
+    "confirmDeleteSelectedFilesDescription": "履歴から {{count}} 件を削除し、ファイルも削除します。",
     "alsoDeleteFiles": "ファイルも削除",
     "multiFileDeleteCount": "複数ファイルの項目から削除されるファイル: {{count}}",
     "filesNotDeleted": "削除できなかったファイル: {{count}}",

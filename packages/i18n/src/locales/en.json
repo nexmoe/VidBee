@@ -344,6 +344,7 @@
     "confirmClearAllDescription": "Remove {{count}} items from your history. Files stay on disk.",
     "confirmDeleteSelectedTitle": "Remove selected items?",
     "confirmDeleteSelectedDescription": "Remove {{count}} items from your history. Files stay on disk.",
+    "confirmDeleteSelectedFilesDescription": "Remove {{count}} items from your history and delete their files.",
     "alsoDeleteFiles": "Also delete files",
     "multiFileDeleteCount": "Files to delete from multi-file items: {{count}}",
     "filesNotDeleted": "Files that could not be deleted: {{count}}",

@@ -344,6 +344,7 @@
     "confirmClearAllDescription": "Geçmişinizden {{count}} öğeyi kaldırın. Dosyalar diskte kalır.",
     "confirmDeleteSelectedTitle": "Seçili öğeleri silmek ister misiniz?",
     "confirmDeleteSelectedDescription": "Geçmişinizden {{count}} öğeyi kaldırın. Dosyalar diskte kalır.",
+    "confirmDeleteSelectedFilesDescription": "Geçmişinizden {{count}} öğeyi kaldırın ve dosyalarını silin.",
     "alsoDeleteFiles": "Dosyaları da sil",
     "multiFileDeleteCount": "Çok dosyalı öğelerden silinecek dosyalar: {{count}}",
     "filesNotDeleted": "Silinemeyen dosyalar: {{count}}",

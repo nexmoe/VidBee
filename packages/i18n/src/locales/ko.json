@@ -344,6 +344,7 @@
     "confirmClearAllDescription": "기록에서 {{count}}개 항목을 제거합니다. 파일은 디스크에 남아 있습니다.",
     "confirmDeleteSelectedTitle": "선택한 항목을 제거할까요?",
     "confirmDeleteSelectedDescription": "기록에서 {{count}}개 항목을 제거합니다. 파일은 디스크에 남아 있습니다.",
+    "confirmDeleteSelectedFilesDescription": "기록에서 {{count}}개 항목을 제거하고 해당 파일도 삭제합니다.",
     "alsoDeleteFiles": "파일도 삭제",
     "multiFileDeleteCount": "다중 파일 항목에서 삭제되는 파일: {{count}}",
     "filesNotDeleted": "삭제하지 못한 파일: {{count}}",

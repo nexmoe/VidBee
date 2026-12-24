@@ -344,6 +344,7 @@
     "confirmClearAllDescription": "{{count}} Elemente aus deinem Verlauf entfernen. Dateien bleiben auf der Festplatte.",
     "confirmDeleteSelectedTitle": "Ausgewählte Elemente entfernen?",
     "confirmDeleteSelectedDescription": "{{count}} Elemente aus deinem Verlauf entfernen. Dateien bleiben auf der Festplatte.",
+    "confirmDeleteSelectedFilesDescription": "{{count}} Elemente aus deinem Verlauf entfernen und ihre Dateien löschen.",
     "alsoDeleteFiles": "Dateien ebenfalls löschen",
     "multiFileDeleteCount": "Zu löschende Dateien aus Elementen mit mehreren Dateien: {{count}}",
     "filesNotDeleted": "Dateien, die nicht gelöscht werden konnten: {{count}}",

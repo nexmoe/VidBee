@@ -344,6 +344,7 @@
     "confirmClearAllDescription": "Eliminar {{count}} elementos de tu historial. Los archivos permanecen en el disco.",
     "confirmDeleteSelectedTitle": "¿Eliminar elementos seleccionados?",
     "confirmDeleteSelectedDescription": "Eliminar {{count}} elementos de tu historial. Los archivos permanecen en el disco.",
+    "confirmDeleteSelectedFilesDescription": "Eliminar {{count}} elementos de tu historial y borrar sus archivos.",
     "alsoDeleteFiles": "También eliminar archivos",
     "multiFileDeleteCount": "Archivos que se eliminarán de elementos con varios archivos: {{count}}",
     "filesNotDeleted": "Archivos que no se pudieron eliminar: {{count}}",

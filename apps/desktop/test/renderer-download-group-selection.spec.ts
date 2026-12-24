@@ -164,8 +164,11 @@ it("a collapsed group's checkbox selects and removes its finished items", async 
     assert.doesNotMatch(document.body.textContent ?? "", /history\.multiFileDeleteCount/);
     const files = pick(document, '[data-ui-stub=DialogContent] [role="checkbox"]');
     assert.equal(files.getAttribute("aria-checked"), "false", "files stay on disk by default");
+    assert.match(document.body.textContent ?? "", /history\.confirmDeleteSelectedDescription/);
     await settle(() => files.click());
     assert.match(document.body.textContent ?? "", /history\.multiFileDeleteCount/);
+    assert.match(document.body.textContent ?? "", /history\.confirmDeleteSelectedFilesDescription/);
+    assert.doesNotMatch(document.body.textContent ?? "", /history\.confirmDeleteSelectedDescription/);
     await settle(() => files.click());
     const footer = pick(document, "[data-ui-stub=DialogFooter]");
     await settle(() => pick(footer, "button:last-of-type").click());

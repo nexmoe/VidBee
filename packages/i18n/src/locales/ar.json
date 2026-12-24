@@ -344,6 +344,7 @@
     "confirmClearAllDescription": "إزالة {{count}} عنصرًا من السجل. تبقى الملفات على القرص.",
     "confirmDeleteSelectedTitle": "إزالة العناصر المحددة؟",
     "confirmDeleteSelectedDescription": "إزالة {{count}} عنصرًا من السجل. تبقى الملفات على القرص.",
+    "confirmDeleteSelectedFilesDescription": "إزالة {{count}} عنصرًا من السجل وحذف ملفاتها.",
     "alsoDeleteFiles": "احذف الملفات أيضًا",
     "multiFileDeleteCount": "الملفات التي ستُحذف من العناصر متعددة الملفات: {{count}}",
     "filesNotDeleted": "الملفات التي تعذّر حذفها: {{count}}",

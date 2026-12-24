@@ -344,6 +344,7 @@
     "confirmClearAllDescription": "Rimuovi {{count}} elementi dalla cronologia. I file rimangono sul disco.",
     "confirmDeleteSelectedTitle": "Rimuovere gli elementi selezionati?",
     "confirmDeleteSelectedDescription": "Rimuovi {{count}} elementi dalla cronologia. I file rimangono sul disco.",
+    "confirmDeleteSelectedFilesDescription": "Rimuovi {{count}} elementi dalla cronologia ed elimina i relativi file.",
     "alsoDeleteFiles": "Elimina anche i file",
     "multiFileDeleteCount": "File da eliminare dagli elementi con più file: {{count}}",
     "filesNotDeleted": "File che non è stato possibile eliminare: {{count}}",

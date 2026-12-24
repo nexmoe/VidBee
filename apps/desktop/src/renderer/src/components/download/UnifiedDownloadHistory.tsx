@@ -867,7 +867,13 @@ export function UnifiedDownloadHistory({
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{confirmContent.title}</DialogTitle>
-              <DialogDescription>{confirmContent.description}</DialogDescription>
+              <DialogDescription>
+                {alsoDeleteFiles && confirmAction?.type === 'delete-selected'
+                  ? t('history.confirmDeleteSelectedFilesDescription', {
+                      count: confirmAction.ids.length
+                    })
+                  : confirmContent.description}
+              </DialogDescription>
               {confirmAction && <PartyHistoryNotice />}
             </DialogHeader>
             {confirmAction?.type === 'delete-selected' && (

@@ -344,6 +344,7 @@
     "confirmClearAllDescription": "Удалить {{count}} элементов из истории. Файлы останутся на диске.",
     "confirmDeleteSelectedTitle": "Удалить выбранные элементы?",
     "confirmDeleteSelectedDescription": "Удалить {{count}} элементов из истории. Файлы останутся на диске.",
+    "confirmDeleteSelectedFilesDescription": "Удалить {{count}} элементов из истории вместе с их файлами.",
     "alsoDeleteFiles": "Также удалить файлы",
     "multiFileDeleteCount": "Файлы, удаляемые из элементов с несколькими файлами: {{count}}",
     "filesNotDeleted": "Файлы, которые не удалось удалить: {{count}}",
