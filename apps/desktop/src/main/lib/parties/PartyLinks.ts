@@ -12,6 +12,7 @@ import type { Evidence } from "./PartyEvidence.js";
 import type { Library } from "./PartyLibrary.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { PartyQueue } from "./PartyScan.js";
+import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
 
 type LinkQueue = Pick<PartyQueue, "get" | "starting">;
@@ -52,11 +53,13 @@ export const makeLinks = ({
   evidence,
   library,
   files,
+  session,
 }: {
   readonly db: Store;
   readonly evidence: Evidence;
   readonly library: Library;
   readonly files: PartyFiles;
+  readonly session: Session;
 }) => {
   /** Older galleries saved no member list with the download. The library still knows the files that were reported. */
   const reportedPaths = Effect.fnUntraced(function* (task: Readonly<Task>) {
@@ -285,9 +288,21 @@ export const makeLinks = ({
     }
   });
 
-  const unlink = (input: M.Request<"UnlinkMedia">) =>
+  /** Reading a file for the first time can change its record under an open page or a waiting Undo. */
+  const verifiedItem = Effect.fnUntraced(function* (input: M.Request<"UnlinkMedia">) {
+    const { partyId } = input;
+    const itemId = session.resolved(input.itemId, input.version);
+    if (itemId === undefined) return input;
+    if (itemId === input.itemId) return { partyId, itemId, version: input.version + 1 };
+    // The file joined another copy. Links that copy already had must survive.
+    const links = yield* db.number("SELECT count(*) n FROM party_item WHERE party_id=? AND item_id=?", partyId, itemId);
+    return links > 1 ? input : { partyId, itemId };
+  });
+
+  const unlink = (request: M.Request<"UnlinkMedia">) =>
     db.write(
       Effect.gen(function* () {
+        const input = yield* verifiedItem(request);
         yield* library.eligible(input, true);
         const removed = yield* db.rows(
           Waiting,

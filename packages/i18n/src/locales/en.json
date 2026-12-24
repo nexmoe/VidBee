@@ -2714,7 +2714,7 @@
     "started": "Downloading for {{name}}. Downloads: {{count}}.",
     "existing": "Already downloaded. Linked to {{name}}.",
     "collection": "This link is a profile, channel or playlist. Download it on Home, then link the files you want.",
-    "notLinked": "Downloading continues on Home, without a link to {{name}}.",
+    "notLinked": "Not linked to {{name}}. You can find downloads on Home.",
     "failed": "Could not start this link.",
     "linkedByYou": "Linked by you",
     "unlink": "Unlink from party",

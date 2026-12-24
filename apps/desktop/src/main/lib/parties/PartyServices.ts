@@ -36,7 +36,7 @@ export const makePartyServices = (options: {
   const directory = makeDirectory({ db, evidence, session });
   const library = makeLibrary({ db, directory, session });
   const media = makeMedia({ ...options, evidence, library, session });
-  const links = makeLinks({ db, evidence, library, files: options.files });
+  const links = makeLinks({ db, evidence, library, files: options.files, session });
   const recovery = makeRecovery({ ...options, session, evidence, library });
   const collections = makeCollections({ db, evidence, session });
   return { db, session, evidence, directory, library, links, media, recovery, collections };

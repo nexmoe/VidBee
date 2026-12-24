@@ -54,14 +54,14 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     if (isPlaylistLikeUrl(url)) {
       const result = await ipcServices.download.startPlaylistDownload(request)
       const ids = result.entries.map((entry) => entry.downloadId)
-      // Only an entry that this request started belongs to its group. Undo must not cancel the others.
-      const fresh = [...store.get(downloadRecordsAtom).values()]
-        .filter((record) => record.playlistId === result.groupId)
+      // Undo must not cancel a download that another action started. Those are outside this group.
+      // The record of a new download can arrive after this result, so a missing one is new.
+      const others = [...store.get(downloadRecordsAtom).values()]
+        .filter((record) => record.playlistId !== result.groupId)
         .map((record) => record.id)
-      return {
-        started: ids.filter((id) => fresh.includes(id)),
-        existing: ids.filter((id) => !fresh.includes(id))
-      }
+      const existing = ids.filter((id) => others.includes(id))
+
+      return { started: ids.filter((id) => !existing.includes(id)), existing }
     }
     const saved = findSavedPost(store.get(downloadRecordsAtom).values(), url, type)
     if (

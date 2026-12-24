@@ -2714,7 +2714,7 @@
     "started": "Mengunduh untuk {{name}}. Unduhan: {{count}}.",
     "existing": "Sudah diunduh. Ditautkan ke {{name}}.",
     "collection": "Tautan ini adalah profil, kanal, atau playlist. Unduh di Beranda, lalu tautkan file yang Anda inginkan.",
-    "notLinked": "Unduhan berlanjut di Beranda, tanpa tautan ke {{name}}.",
+    "notLinked": "Tidak ditautkan ke {{name}}. Unduhan dapat ditemukan di Beranda.",
     "failed": "Tautan ini tidak dapat dimulai.",
     "linkedByYou": "Ditautkan oleh Anda",
     "unlink": "Lepaskan dari entitas",

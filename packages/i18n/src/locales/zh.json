@@ -2714,7 +2714,7 @@
     "started": "正在为 {{name}} 下载。下载项：{{count}}",
     "existing": "已下载过。已关联到 {{name}}。",
     "collection": "此链接是个人主页、频道或播放列表。请在首页下载，然后关联所需文件。",
-    "notLinked": "下载会在首页继续，但未关联到 {{name}}。",
+    "notLinked": "未关联到 {{name}}。你可以在首页找到下载内容。",
     "failed": "无法开始下载此链接。",
     "linkedByYou": "由你关联",
     "unlink": "取消关联",

@@ -131,6 +131,7 @@ const fixture = Effect.fnUntraced(
     const subscriptions = new Map()
     const originals = new Map()
     const hashes = []
+    let reads = Promise.resolve()
     let scans = 0
     let queueListener
     let reportListener
@@ -157,6 +158,7 @@ const fixture = Effect.fnUntraced(
           inspect: files.inspect,
           verify: (path, stamp, priority) =>
             Effect.sync(() => hashes.push({ path, priority })).pipe(
+              Effect.andThen(Effect.promise(() => reads)),
               Effect.andThen(files.verify(path, stamp, priority))
             ),
           close: Effect.promise(files.stop)
@@ -236,6 +238,12 @@ const fixture = Effect.fnUntraced(
       starting,
       subscriptions,
       hashes,
+      /** Keep files from being read until the returned function is called. */
+      holdReads: () => {
+        const gate = Promise.withResolvers()
+        reads = gate.promise
+        return gate.resolve
+      },
       scans: () => scans,
       boot,
       complete,
@@ -1992,6 +2000,113 @@ it.live('undoes the restored file next to a new download', () =>
       await undoLink([id], result)
       await settled(call)
       expect(paths(await libraryOf(call, id))).toEqual([files.first])
+    })
+  })
+)
+
+/**
+ * Save the unlinked file again and relink the gallery before anything has read the new bytes. The
+ * scan then reads the restored file while Undo still waits on screen.
+ */
+const relinkUnread = async (f, call, id, path, bytes) => {
+  const release = f.holdReads()
+  writeFileSync(path, bytes)
+  await call('Refresh', {})
+  await vi.waitFor(() =>
+    expect(f.inspectStore('SELECT count(*) n FROM content WHERE sha IS NULL')).toEqual([{ n: 1 }])
+  )
+  const result = await linkFromScreen([id], ['post'], true)
+  expect(result.restored).toHaveLength(1)
+  expect(f.inspectStore('SELECT count(*) n FROM content WHERE sha IS NULL')).toEqual([{ n: 1 }])
+  release()
+  await settled(call)
+  expect((await libraryOf(call, id)).total).toBe(2)
+  return result
+}
+
+it.live('undoes a restored file that was read for the first time meanwhile', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const files = gallery(f)
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const id = await partial(call, files)
+      const result = await relinkUnread(f, call, id, files.second, 'saved again')
+      const [restored] = result.restored
+      const now = byPath(await libraryOf(call, id), files.second)
+      expect(now.id).toBe(restored.itemId)
+      expect(now.version).toBeGreaterThan(restored.version)
+      await undoLink([id], result)
+      await settled(call)
+      expect(paths(await libraryOf(call, id))).toEqual([files.first])
+    })
+  })
+)
+
+it.live('undoes a restored file that turned out to be a copy of another file', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const files = gallery(f)
+    const copy = f.media('copy.jpg')
+    f.tasks.set('copy', completed('copy', afterHours, copy))
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const other = await create(call, 'Southline')
+      await refresh(call)
+      await linkMedia(call, [other.id], ['copy'])
+      await settled(call)
+      const id = await partial(call, files)
+      const result = await relinkUnread(f, call, id, files.second, readFileSync(copy))
+      const [kept] = (await libraryOf(call, other.id)).rows
+      const items = (await libraryOf(call, id)).rows.map((row) => row.id)
+      expect(items).toContain(kept.id)
+      expect(items).not.toContain(result.restored[0].itemId)
+      await undoLink([id], result)
+      await settled(call)
+      expect(paths(await libraryOf(call, id))).toEqual([files.first])
+      expect((await libraryOf(call, other.id)).rows.map((row) => row.id)).toEqual([kept.id])
+    })
+  })
+)
+
+it.live('Undo keeps an earlier link to a copy of the restored file', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const files = gallery(f)
+    const copy = f.media('copy.jpg')
+    f.tasks.set('copy', completed('copy', afterHours, copy))
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const id = await partial(call, files)
+      await linkMedia(call, [id], ['copy'])
+      await settled(call)
+      const result = await relinkUnread(f, call, id, files.second, readFileSync(copy))
+      await expect(undoLink([id], result)).rejects.toMatchObject({ _tag: 'PartyFailure' })
+      expect((await libraryOf(call, id)).total).toBe(2)
+    })
+  })
+)
+
+it.live('Undo refuses a restored file that was edited after it was read', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const files = gallery(f)
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const id = await partial(call, files)
+      const result = await relinkUnread(f, call, id, files.second, 'saved again')
+      writeFileSync(files.second, 'edited afterwards')
+      await refresh(call)
+      await expect(undoLink([id], result)).rejects.toMatchObject({ _tag: 'PartyFailure' })
+      expect(paths(await libraryOf(call, id))).toEqual([files.first, files.second])
     })
   })
 )

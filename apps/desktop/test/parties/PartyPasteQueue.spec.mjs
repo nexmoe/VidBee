@@ -302,7 +302,7 @@ it.live('a post that was saved only in part is downloaded again', () =>
   })
 )
 
-it.live('undo keeps a download that another action started while the post was read', () => {
+const sharedPost = (publishFirst) => {
   const fetched = Promise.withResolvers()
   const entry = (id, index) => ({
     id,
@@ -337,7 +337,8 @@ it.live('undo keeps a download that another action started while the post was re
       const returned = result.entries.map((row) => row.downloadId)
       expect(returned).toContain('elsewhere')
       const fresh = returned.find((id) => id !== 'elsewhere')
-      // The result and the records already tell a new entry from a reused one.
+      publish(queue, store)
+      // The queue puts only a new entry into the group of this request.
       const rows = [...store.get(downloadRecordsAtom).values()]
       expect(rows.find((row) => row.id === fresh).playlistId).toBe(result.groupId)
       expect(rows.find((row) => row.id === 'elsewhere').playlistId).not.toBe(result.groupId)
@@ -370,14 +371,21 @@ it.live('undo keeps a download that another action started while the post was re
           )
         )
         results.push(result)
-        publish(queue, store)
+        if (publishFirst) {
+          publish(queue, store)
+        }
         return result
       })
     })
   )
-})
+}
 
-it.live('a failed link says which download goes on and offers to stop it', () =>
+it.live('undo keeps a download that another action started while the post was read', () =>
+  sharedPost(true)
+)
+it.live('undo tells new downloads apart before their records arrive', () => sharedPost(false))
+
+it.live('a failed link says where to find the download and offers to stop it', () =>
   run(async ({ queue }) => {
     fixture.client['Parties.LinkMedia'].mockRejectedValue({ code: 'cleanup' })
     paste('https://www.youtube.com/watch?v=dQw4w9WgXcQ')

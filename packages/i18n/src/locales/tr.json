@@ -2714,7 +2714,7 @@
     "started": "{{name}} için indiriliyor. İndirmeler: {{count}}.",
     "existing": "Zaten indirilmiş. {{name}} ile bağlandı.",
     "collection": "Bu bağlantı bir profil, kanal veya oynatma listesi. Ana sayfada indirin, ardından istediğiniz dosyaları bağlayın.",
-    "notLinked": "İndirme, {{name}} ile bağlanmadan Ana sayfa’da sürüyor.",
+    "notLinked": "{{name}} ile bağlanmadı. İndirmeleri Ana sayfa’da bulabilirsiniz.",
     "failed": "Bu bağlantı başlatılamadı.",
     "linkedByYou": "Sizin bağladığınız",
     "unlink": "Kayıttan ayır",

@@ -2714,7 +2714,7 @@
     "started": "正在為 {{name}} 下載。下載項目：{{count}}",
     "existing": "已下載過。已連結到 {{name}}。",
     "collection": "此連結是個人檔案、頻道或播放清單。請在首頁下載，再連結所需檔案。",
-    "notLinked": "下載會在首頁繼續，但未連結到 {{name}}。",
+    "notLinked": "未連結到 {{name}}。你可以在首頁找到下載內容。",
     "failed": "無法開始下載此連結。",
     "linkedByYou": "由你連結",
     "unlink": "取消連結",

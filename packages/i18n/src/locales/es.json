@@ -2714,7 +2714,7 @@
     "started": "Descargando para {{name}}. Descargas: {{count}}.",
     "existing": "Ya estaba descargado. Vinculado a {{name}}.",
     "collection": "Este enlace es un perfil, un canal o una lista. Descárgalo en Inicio y luego vincula los archivos que quieras.",
-    "notLinked": "La descarga continúa en Inicio, sin vínculo con {{name}}.",
+    "notLinked": "Sin vincular con {{name}}. Las descargas están en Inicio.",
     "failed": "No se pudo iniciar este enlace.",
     "linkedByYou": "Vinculado por ti",
     "unlink": "Desvincular de la entidad",
