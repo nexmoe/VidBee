@@ -13,12 +13,13 @@ import { phaseStartProjection } from './downloads-phase-start-projection.mjs'
 import { automationLifecycle, openObservedEventStream } from './downloads-sse.mjs'
 
 const exec = promisify(execFile)
-// bunx --bun puts a "node" symlink to Bun ahead of the installed Node.
+// bunx --bun puts a "node" symlink to Bun ahead of the installed Node. Every copy of the same Bun
+// version shares that symlink, so it can point to a different copy than the one running here.
 // The packaged runner and its loader are executed by native Node.
 const node = process.versions.bun
   ? process.env.PATH.split(path.delimiter)
       .map((directory) => path.join(directory, 'node'))
-      .find((file) => existsSync(file) && realpathSync(file) !== realpathSync(process.execPath))
+      .find((file) => existsSync(file) && !path.basename(realpathSync(file)).startsWith('bun'))
   : process.execPath
 if (!node) {
   throw new Error('Native Node is required for Downloads harness tests')
