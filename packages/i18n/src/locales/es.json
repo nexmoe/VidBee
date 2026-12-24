@@ -2700,9 +2700,10 @@
   "partyMedia": {
     "link": "Vincular contenido a una entidad…",
     "linkTitle": "Vincular a entidades",
-    "linkHelp": "Los archivos se añaden a la biblioteca de cada entidad que selecciones. Quién aparece en ellos se responde aparte. Descargas: {{count}}.",
+    "linkHelp": "Los archivos se añaden a la biblioteca de cada entidad que selecciones. Esto no indica quién aparece en ellos. Descargas: {{count}}.",
     "confirm": "Vincular",
     "selected": "Seleccionadas: {{count}}",
+    "limit": "Límite de entidades alcanzado: {{count}}. Desmarca una para elegir otra.",
     "newParty": "Nueva entidad",
     "linked": "Vinculado a {{names}}. Descargas: {{count}}.",
     "waiting": "Las descargas sin terminar aparecerán cuando finalicen.",
@@ -2710,13 +2711,14 @@
     "noFiles": "Estas descargas no tienen ningún archivo guardado para vincular.",
     "undo": "Deshacer",
     "undone": "Vínculos eliminados.",
-    "started": "Descargando para {{name}}. Enlaces: {{count}}.",
+    "started": "Descargando para {{name}}. Descargas: {{count}}.",
     "existing": "Ya estaba descargado. Vinculado a {{name}}.",
     "collection": "Este enlace es un perfil, un canal o una lista. Descárgalo en Inicio y luego vincula los archivos que quieras.",
     "failed": "No se pudo iniciar este enlace.",
     "linkedByYou": "Vinculado por ti",
     "unlink": "Desvincular de la entidad",
-    "unlinked": "Vínculo eliminado. El archivo sigue en el disco.",
+    "unlinkHelp": "Esto solo elimina tu vínculo. El archivo sigue en el disco.",
+    "unlinked": "Vínculo eliminado. El archivo sigue en el disco. Para vincularlo de nuevo, usa su descarga en Inicio o pega aquí su enlace original.",
     "pasteHint": "Pega aquí un enlace para descargarlo para esta entidad."
   },
   "partyDownloads": {
@@ -2920,7 +2922,7 @@
   "partyAccounts": {
     "nav": "Entidades",
     "openParty": "Abrir {{name}} · {{site}} / {{account}}",
-    "linkToParty": "Vincular a una entidad · {{site}} / {{account}}",
+    "linkToParty": "Vincular cuenta a una entidad · {{site}} / {{account}}",
     "historyNotice": "Al borrar el historial, se conservan las cuentas vinculadas y las respuestas sobre apariciones en Entidades. Si eliminas archivos del disco, pueden dejar de estar disponibles.",
     "title": "Gestionar cuentas",
     "description": "Vincula perfiles y comprueba qué archivos pertenecen a cada cuenta.",

@@ -21,11 +21,10 @@ import {
   findSavedMedia,
   hasNewLinks,
   linkMedia,
+  UNDO_DURATION,
   undoLink
 } from './PartyMediaLinks.model'
 import { failureCode } from './PartyQueries'
-
-const UNDO_DURATION = 10_000
 
 /** A focused checkbox or button takes no text, so a paste there still belongs to the page. */
 const takesText = (target: EventTarget | null): boolean =>

@@ -9,7 +9,13 @@ import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { CreateParty } from './CreateParty'
 import { PartyDialog } from './PartyMaintenance'
-import { hasNewLinks, LINK_PARTY_LIMIT, linkMedia, undoLink } from './PartyMediaLinks.model'
+import {
+  hasNewLinks,
+  LINK_PARTY_LIMIT,
+  linkMedia,
+  UNDO_DURATION,
+  undoLink
+} from './PartyMediaLinks.model'
 import { failureCode, usePartyPages } from './PartyQueries'
 import { EmptyPartyView, PartyCover, PartyError, PartyPageFooter } from './PartyUI'
 import './parties.css'
@@ -38,6 +44,7 @@ export function PartyLinkDialog({
     })
   )
   const count = HashMap.size(chosen)
+  const full = count >= LINK_PARTY_LIMIT
   const undo = async (partyIds: readonly string[], already: LinkResult['already']) => {
     try {
       await undoLink(partyIds, taskIds, already)
@@ -65,6 +72,7 @@ export function PartyLinkDialog({
             names: Array.from(HashMap.values(chosen)).join(', ')
           }),
           {
+            duration: UNDO_DURATION,
             description:
               [
                 result.waiting > 0 && t('partyMedia.waiting'),
@@ -135,7 +143,7 @@ export function PartyLinkDialog({
               <label className="party-link-option">
                 <input
                   checked={checked}
-                  disabled={busy || !(checked || count < LINK_PARTY_LIMIT)}
+                  disabled={busy || (full && !checked)}
                   onChange={(event) => {
                     const add = event.target.checked
                     setChosen((previous) =>
@@ -158,7 +166,7 @@ export function PartyLinkDialog({
       <div className="party-actions">
         <Button
           className="party-link-new"
-          disabled={busy}
+          disabled={busy || full}
           onClick={() => setCreating(true)}
           variant="ghost"
         >
@@ -166,7 +174,9 @@ export function PartyLinkDialog({
           {t('partyMedia.newParty')}
         </Button>
         <span className="party-muted" role="status">
-          {count > 0 && t('partyMedia.selected', { count })}
+          {full
+            ? t('partyMedia.limit', { count })
+            : count > 0 && t('partyMedia.selected', { count })}
         </span>
         <Button disabled={busy || count === 0} onClick={() => void link()}>
           {t('partyMedia.confirm')}

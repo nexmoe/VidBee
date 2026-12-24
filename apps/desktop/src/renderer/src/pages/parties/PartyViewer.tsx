@@ -325,6 +325,7 @@ export function PartyViewer({
   const questionId = useId()
   const referencesId = useId()
   const visibilityId = useId()
+  const unlinkHelpId = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<FailureCode>()
   const [decodeFailed, setDecodeFailed] = useState<string>()
@@ -507,8 +508,17 @@ export function PartyViewer({
       )}
       {(current ?? item).linked && (
         <div className="party-row party-between">
-          <p className="party-muted">{t('partyMedia.linkedByYou')}</p>
-          <Button disabled={!canEdit} onClick={unlink} size="sm" variant="outline">
+          <p className="party-muted">
+            {t('partyMedia.linkedByYou')}{' '}
+            <span id={unlinkHelpId}>{t('partyMedia.unlinkHelp')}</span>
+          </p>
+          <Button
+            aria-describedby={unlinkHelpId}
+            disabled={!canEdit}
+            onClick={unlink}
+            size="sm"
+            variant="outline"
+          >
             {t('partyMedia.unlink')}
           </Button>
         </div>

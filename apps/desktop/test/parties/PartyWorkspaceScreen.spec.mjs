@@ -539,6 +539,36 @@ for (const action of ['hide', 'forget']) {
   )
 }
 
+it.live('explains what unlinking a file does and how to link it again', () =>
+  workspace('unlink', async ({ client, render }) => {
+    const rows = photos.map((row) => ({ ...row, linked: row.id === 'lake' }))
+    const remove = removableFiles(client, rows)
+    client['Parties.UnlinkMedia'] = vi.fn(async ({ itemId }) => remove(itemId))
+    render()
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+    find('.party-tile').click()
+    const unlink = () => button(en.partyMedia.unlink)
+    await wait(() => expect(unlink()?.disabled).toBe(false))
+    expect(document.getElementById(unlink().getAttribute('aria-describedby')).textContent).toBe(
+      en.partyMedia.unlinkHelp
+    )
+    client['Parties.UnlinkMedia'].mockRejectedValueOnce({ code: 'conflict' })
+    unlink().click()
+    await wait(() => expect(find('.party-inspector [role="alert"]')).toBeTruthy())
+    expect(document.querySelectorAll('.party-tile')).toHaveLength(3)
+    unlink().click()
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(2))
+    expect(client['Parties.UnlinkMedia']).toHaveBeenLastCalledWith({
+      partyId: 'unlink',
+      itemId: 'lake',
+      version: 7
+    })
+    expect(find('.party-viewer')).toBeNull()
+    expect(document.activeElement).toBe(find('.party-removal-feedback'))
+    expect(document.activeElement.textContent).toContain(en.partyMedia.unlinked)
+  })
+)
+
 it.live('keeps the newer viewer and its focus when an earlier hide finishes', () =>
   workspace('later-hide', async ({ client, render }) => {
     const remove = removableFiles(client)

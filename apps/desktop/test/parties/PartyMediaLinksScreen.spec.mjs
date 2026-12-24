@@ -12,8 +12,10 @@ import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'jso
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
 import {
   classifyPastedLink,
+  LINK_PARTY_LIMIT,
   linkMedia,
   sameMediaLink,
+  UNDO_DURATION,
   undoLink
 } from '../../src/renderer/src/pages/parties/PartyMediaLinks.model.js'
 import { usePartyPaste } from '../../src/renderer/src/pages/parties/usePartyPaste.js'
@@ -168,8 +170,9 @@ it.live('downloads pasted links once and links them to the open party', () =>
       taskIds: ids,
       linked: true
     })
-    const [message, { action }] = fixture.toast.success.mock.calls[0]
-    expect(message).toBe('Downloading for Northline. Links: 2.')
+    const [message, { action, duration }] = fixture.toast.success.mock.calls[0]
+    expect(duration).toBe(UNDO_DURATION)
+    expect(message).toBe('Downloading for Northline. Downloads: 2.')
     action.onClick()
     await wait(() => expect(fixture.download.cancelDownload).toHaveBeenCalledTimes(2))
     expect(fixture.client['Parties.LinkMedia']).toHaveBeenLastCalledWith({
@@ -315,7 +318,9 @@ it.live('links many downloads to several chosen parties and can undo it', () =>
     const { calls } = fixture.client['Parties.LinkMedia'].mock
     expect(calls).toEqual([[{ ...request, linked: true }]])
     expect([...calls[0][0].partyIds].sort()).toEqual(['band', 'rei'])
-    fixture.toast.success.mock.calls[0][1].action.onClick()
+    const [, { action, duration }] = fixture.toast.success.mock.calls[0]
+    expect(duration).toBe(UNDO_DURATION)
+    action.onClick()
     await wait(() => expect(calls).toHaveLength(2))
     expect(calls[1]).toEqual([{ ...calls[0][0], linked: false }])
   })
@@ -347,5 +352,42 @@ it.live('sends large selections in bounded requests', () =>
       ([{ taskIds }]) => taskIds.length
     )
     expect(sizes).toEqual([500, 500, 101])
+  })
+)
+
+it.live('stops at the party limit for new parties too and says why', () =>
+  screen(createElement(PartyLinkDialog, { close, taskIds: ['a'] }), async () => {
+    const many = Array.from({ length: LINK_PARTY_LIMIT + 1 }, (_, index) => ({
+      id: `party-${index}`,
+      name: `Party ${index}`,
+      kind: 'person'
+    }))
+    fixture.client['Parties.Find'].mockResolvedValue({
+      rows: many,
+      total: many.length,
+      next: null,
+      partial: false,
+      revision: 1
+    })
+    const search = document.querySelector('input[type="search"]')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, 'party')
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await wait(() => expect(document.querySelectorAll('.party-link-option')).toHaveLength(21))
+    const boxes = [...document.querySelectorAll('.party-link-option input')]
+    for (const box of boxes.slice(0, LINK_PARTY_LIMIT)) {
+      box.click()
+    }
+    const status = () => document.querySelector('.party-actions [role="status"]').textContent
+    await wait(() => expect(status()).toBe(m.limit.replace('{{count}}', '20')))
+    expect(boxes[LINK_PARTY_LIMIT].disabled).toBe(true)
+    expect(button(m.newParty).disabled).toBe(true)
+    boxes[0].click()
+    await wait(() => expect(status()).toBe(m.selected.replace('{{count}}', '19')))
+    expect(button(m.newParty).disabled).toBe(false)
+    boxes[LINK_PARTY_LIMIT].click()
+    await wait(() => expect(status()).toBe(m.limit.replace('{{count}}', '20')))
+    button(m.confirm).click()
+    await wait(() => expect(close).toHaveBeenCalledTimes(1))
+    expect(fixture.client['Parties.LinkMedia'].mock.calls[0][0].partyIds).toHaveLength(20)
   })
 )

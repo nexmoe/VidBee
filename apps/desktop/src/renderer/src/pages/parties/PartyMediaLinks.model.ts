@@ -13,6 +13,8 @@ import { partyProfileLink } from './PartyShortcuts.model'
 const LINK_BATCH = 500
 /** One request accepts at most this many parties. */
 export const LINK_PARTY_LIMIT = 20
+/** How long Undo stays on screen after media was linked, in milliseconds. */
+export const UNDO_DURATION = 10_000
 
 export type PastedLink =
   | { readonly kind: 'profile'; readonly url: string }
