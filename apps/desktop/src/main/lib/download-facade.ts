@@ -229,13 +229,29 @@ const buildTaskInput = (id: string, options: DownloadOptions): TaskInput => {
   }
 }
 
+/** Social collections keep the folder they were given; their downloader sorts files itself. */
+const placeDownload = (options: DownloadOptions): DownloadOptions =>
+  applySequentialFilename(
+    resolveSocialSource(options.url) && !options.singleVideo
+      ? options
+      : applyAutoVideoDownloadPath(options, settingsManager.getAll())
+  )
+
+/** Social collections of one platform share a queue group, so its rate limit applies to all callers. */
+export const downloadGroupKey = (
+  options: Pick<DownloadOptions, 'singleVideo' | 'url'>
+): string | undefined =>
+  resolveSocialSource(options.url) && !options.singleVideo
+    ? `social:${resolveSocialSource(options.url)?.platform}`
+    : undefined
+
 /** Share metadata, directory and settings preparation with callers that await queue admission. */
 export const prepareDownloadTaskInput = async (
   id: string,
   options: DownloadOptions
 ): Promise<TaskInput> => {
   const hydrated = await hydrateMediaDownloadMetadata(options)
-  const resolved = applyAutoVideoDownloadPath(hydrated, settingsManager.getAll())
+  const resolved = placeDownload(hydrated)
   ensureDirectoryExists(resolved.customDownloadPath)
   return buildTaskInput(id, resolved)
 }
@@ -263,11 +279,13 @@ class DownloadFacade extends EventEmitter {
     return getSocialProfileManager().stop(url)
   }
 
+  /** `admitted` names the tasks for callers that follow them; the window's result has only a count. */
   async downloadSocialProfileItems(
     url: string,
     category: string,
     ids: string[],
-    destination?: string
+    destination?: string,
+    admitted?: (taskIds: readonly string[]) => void
   ) {
     const profile = getSocialProfileManager().get(url)
     const items = profile.categories[category]?.items.filter((item) => ids.includes(item.id)) ?? []
@@ -294,7 +312,7 @@ class DownloadFacade extends EventEmitter {
       await startDesktopTaskQueue()
       for (const [index, item] of items.entries()) {
         const id = randomUUID()
-        await this.queue.add({
+        const task = await this.queue.add({
           id,
           input: buildTaskInput(id, {
             url: item.url,
@@ -309,6 +327,7 @@ class DownloadFacade extends EventEmitter {
           }),
           priority: PRIORITY_USER
         })
+        admitted?.([task.id])
       }
       return { count: items.length }
     }
@@ -324,6 +343,7 @@ class DownloadFacade extends EventEmitter {
         { id: batchId, title: batchTitle, order: index }
       )
       count += result.ids.length
+      admitted?.(result.ids)
     }
     return { count }
   }
@@ -656,21 +676,14 @@ class DownloadFacade extends EventEmitter {
         if (pending.cancelled) {
           return
         }
-        const pathResolvedOptions =
-          resolveSocialSource(hydratedOptions.url) && !hydratedOptions.singleVideo
-            ? hydratedOptions
-            : applyAutoVideoDownloadPath(hydratedOptions, settingsManager.getAll())
-        const finalOptions = applySequentialFilename(pathResolvedOptions)
+        const finalOptions = placeDownload(hydratedOptions)
         ensureDirectoryExists(finalOptions.customDownloadPath)
         // Pass the renderer-generated id through so optimistic-UI rows merge
         // with the real task instead of showing as two separate entries.
         const result = await this.queue.add({
           id,
           input: buildTaskInput(id, finalOptions),
-          groupKey:
-            resolveSocialSource(finalOptions.url) && !finalOptions.singleVideo
-              ? `social:${resolveSocialSource(finalOptions.url)?.platform}`
-              : undefined,
+          groupKey: downloadGroupKey(finalOptions),
           priority: PRIORITY_USER
         })
         if (result.id !== id) {

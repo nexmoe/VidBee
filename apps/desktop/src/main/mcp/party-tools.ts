@@ -4,11 +4,12 @@ import { resolveDownloadWorkflow } from '@vidbee/ui/lib/download-workflow'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
-import { type Profile, requests } from '../../shared/Parties.model'
+import { requests } from '../../shared/Parties.model'
 import { CurationRequest } from '../../shared/PartyCuration.model'
 import { downloadEngine } from '../lib/download-facade'
 import { PartyChosenPath } from '../lib/parties/PartyChosenPath'
 import { partyOperations } from '../lib/parties/PartyOperations'
+import { admitInstagramMap } from './instagram-admission'
 import { createMcpPartyFolderTools } from './party-folder-tools'
 import { createMcpPartyMappingTools } from './party-mapping-tools'
 import {
@@ -50,6 +51,40 @@ const curation = CurationRequest.members
 const withoutAction = <F extends { readonly action: unknown }>({ action: _action, ...fields }: F) =>
   fields
 
+async function findProfile(partyId: string, accountId: string, signal: AbortSignal) {
+  let cursor: string | undefined
+  do {
+    const page = await call(
+      'Profiles',
+      { partyId, limit: 100, ...(cursor ? { cursor } : {}) },
+      signal
+    )
+    const profile = page.rows.find((row) => row.accountId === accountId)
+    if (profile) {
+      return profile
+    }
+    cursor = page.next ?? undefined
+  } while (cursor)
+  return
+}
+
+/** A change to the library ends a cursor between two pages, so start over once. */
+const linkedProfile: typeof findProfile = (...input) =>
+  findProfile(...input).catch((error: unknown) => {
+    if (error instanceof Error && error.message.startsWith('Party staleCursor')) {
+      return findProfile(...input)
+    }
+    throw error
+  })
+
+const browserCategories = {
+  onlyfans: ['media', 'photos', 'videos', 'posts'],
+  fansly: ['media', 'posts']
+} as const
+
+const AFTER_MAPPING =
+  'Poll until the map ends. Its posts then appear in list_party_mapped_posts; to download what is new, call preview_party_downloads with policy new and then start_party_downloads with its token.'
+
 /**
  * Pick the mapper the Desktop "open account controls" button uses for this profile URL:
  * social profiles map one category at a time, OnlyFans/Fansly use the dedicated browser and
@@ -59,17 +94,7 @@ async function mapAccount(
   input: { readonly partyId: string; readonly accountId: string; readonly category?: string },
   signal: AbortSignal
 ) {
-  let cursor: string | undefined
-  let profile: Profile | undefined
-  do {
-    const page = await call(
-      'Profiles',
-      { partyId: input.partyId, limit: 100, ...(cursor ? { cursor } : {}) },
-      signal
-    )
-    profile = page.rows.find((row) => row.accountId === input.accountId)
-    cursor = page.next ?? undefined
-  } while (!profile && cursor)
+  const profile = await linkedProfile(input.partyId, input.accountId, signal)
   if (!profile) {
     throw new Error(
       'Party missing: the account is not linked to this party. Read list_party_profiles.'
@@ -95,14 +120,16 @@ async function mapAccount(
       url,
       started: true,
       category,
-      poll: { tool: 'get_social_profile', url }
+      poll: { tool: 'get_social_profile', url },
+      next: AFTER_MAPPING
     }
   }
   const workflow = resolveDownloadWorkflow(url)
   if (workflow.surface === 'browser-profile') {
-    const category = (input.category ?? 'media') as 'media' | 'photos' | 'videos' | 'posts'
-    if (!['media', 'photos', 'videos', 'posts'].includes(category)) {
-      throw new Error('Use one of media, photos, videos or posts for this account.')
+    const categories = browserCategories[workflow.provider === 'onlyfans' ? 'onlyfans' : 'fansly']
+    const category = categories.find((entry) => entry === (input.category ?? 'media'))
+    if (!category) {
+      throw new Error(`Use one of ${categories.join(', ')} for this account.`)
     }
     const command = { url, action: 'map' as const, category }
     await (workflow.provider === 'onlyfans'
@@ -114,7 +141,8 @@ async function mapAccount(
       url,
       started: true,
       category,
-      poll: { tool: 'browser_profile_command', platform: workflow.provider, url, action: 'get' }
+      poll: { tool: 'browser_profile_command', platform: workflow.provider, url, action: 'get' },
+      next: AFTER_MAPPING
     }
   }
   const categories = ['posts', 'reels', 'stories', 'highlights', 'tagged'] as const
@@ -124,14 +152,14 @@ async function mapAccount(
   if (!selected.length) {
     throw new Error(`Use one of ${categories.join(', ')} for this account.`)
   }
-  // The inspection runs until mapping ends. Return admission and let the agent poll it.
-  void downloadEngine.inspectInstagramProfile(url, [...selected]).catch(() => undefined)
+  await admitInstagramMap(url, [...selected])
   return {
     mapper: 'instagram',
     url,
     started: true,
     categories: selected,
-    poll: { tool: 'inspect_instagram_profile', url }
+    poll: { tool: 'inspect_instagram_profile', url },
+    next: AFTER_MAPPING
   }
 }
 
@@ -210,7 +238,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'map_party_account',
-      `Start mapping one linked account with the mapper the Desktop account controls use: a saved social profile map (category required when the profile has several), the OnlyFans/Fansly browser mapper, or an Instagram inspection. Returns admission and the tool to poll. Mapped posts then appear in list_party_mapped_posts. Nothing downloads by itself: the window's "download what a map finds" choice only follows maps started from its own dialogs, so queue new posts with download_social_profile_items, download_instagram_profile or download_browser_profile.`,
+      'Start mapping one category of one linked account; accountId comes from list_party_profiles. Instagram accepts posts (default), reels, stories, highlights and tagged; OnlyFans media (default), photos, videos and posts; Fansly media (default) and posts; other sites have their own categories, and a call without one returns started=false with the list when there are several. Returns at once with the tool to poll. A map can take minutes and continues after the call. When it has ended, its posts appear in list_party_mapped_posts. This tool downloads nothing: to queue what is new, call preview_party_downloads with policy new, then start_party_downloads with its token. To map every category of an account or of a whole party use control_map_queue.',
       S.Struct({
         partyId: requests.Get.fields.partyId,
         accountId: requests.Get.fields.partyId,

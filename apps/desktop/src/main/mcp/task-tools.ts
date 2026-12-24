@@ -12,17 +12,21 @@ import {
 } from '../../shared/utils/format-preferences'
 import { inspectAgentEngine } from '../lib/agent-capability-host'
 import { createAgentTask, getAgentTask, manageAgentTask } from '../lib/agent-management-host'
-import { prepareDownloadTaskInput } from '../lib/download-facade'
+import { downloadEngine, downloadGroupKey, prepareDownloadTaskInput } from '../lib/download-facade'
 import { hydrateDownloadMetadata } from '../lib/download-metadata'
 import { historyManager } from '../lib/history-manager'
 import { subtitleDownloadSchema } from '../lib/subtitle-download'
 import { getDesktopTaskQueue } from '../lib/task-queue-host'
 import { settingsManager } from '../settings.compatibility'
+import { call } from './party-tool-runtime'
 import { defineMcpTool, mcpId, mcpLimit, mcpOffset, mcpPage, mcpWebUrl } from './tool'
 
 const downloadSchema = z.object({
   url: mcpWebUrl,
-  type: z.enum(['video', 'audio', 'subtitles']).default('video'),
+  type: z
+    .enum(['video', 'audio', 'subtitles'])
+    .default('video')
+    .describe('Defaults to video, also for posts with photos.'),
   language: subtitleDownloadSchema.shape.language.describe(
     'Select one caption language when type is subtitles.'
   ),
@@ -30,7 +34,10 @@ const downloadSchema = z.object({
   format: z.string().min(1).max(500).optional(),
   audioFormat: z.enum(['mp3', 'm4a', 'wav', 'flac', 'opus', 'vorbis', 'aac', 'best']).optional(),
   audioFormatIds: z.array(mcpId).max(20).optional(),
-  containerFormat: z.enum(['auto', 'mp4', 'mkv', 'webm', 'original']).optional(),
+  containerFormat: z
+    .enum(['auto', 'mp4', 'mkv', 'webm', 'original'])
+    .optional()
+    .describe('Only used for type video. Omitted, the container from the settings applies.'),
   startTime: z
     .string()
     .regex(/^(?:\d+:){0,2}\d+(?:\.\d+)?$/)
@@ -42,6 +49,14 @@ const downloadSchema = z.object({
   customDownloadPath: z.string().min(1).max(4096).optional(),
   customFilenameTemplate: z.string().min(1).max(300).optional(),
   tags: z.array(z.string().max(100)).max(30).optional(),
+  partyIds: z
+    .array(mcpId)
+    .min(1)
+    .max(20)
+    .optional()
+    .describe(
+      'Party ids from find_parties. The download joins the library of each of them when it has finished. Not for type subtitles.'
+    ),
   subtitles: agentSettingsSchema
     .pick({
       downloadSubtitles: true,
@@ -75,8 +90,34 @@ export function mcpTask(task: Readonly<Task>) {
   }
 }
 
+/** Link a download that was already admitted. A failure is reported next to the task, never instead of it. */
+async function linkToParties(taskId: string, partyIds: string[], signal: AbortSignal) {
+  try {
+    return await call('LinkMedia', { partyIds, taskIds: [taskId], linked: true }, signal)
+  } catch (error) {
+    const reason = error instanceof Error ? sanitizeOutput(error.message) : 'Linking failed.'
+    return {
+      error: `${reason} The download was queued without the link; call link_party_media with this task id to add it.`
+    }
+  }
+}
+
 /** Admit a media download with validated options and the same defaults as the Desktop UI. */
 async function downloadMedia(input: z.output<typeof downloadSchema>, signal: AbortSignal) {
+  const { partyIds, ...request } = input
+  if (partyIds && input.type === 'subtitles') {
+    throw new Error('partyIds needs type video or audio: a caption file is not party media')
+  }
+  const result = await admitMedia(request, signal)
+  return partyIds && result.task
+    ? { ...result, parties: await linkToParties(result.task.id, partyIds, signal) }
+    : result
+}
+
+async function admitMedia(
+  input: Omit<z.output<typeof downloadSchema>, 'partyIds'>,
+  signal: AbortSignal
+) {
   if (input.customDownloadPath && !path.isAbsolute(input.customDownloadPath)) {
     throw new Error('customDownloadPath must be an absolute path')
   }
@@ -121,8 +162,11 @@ async function downloadMedia(input: z.output<typeof downloadSchema>, signal: Abo
     throw new Error('language requires type: subtitles')
   }
   const { subtitles, language: _language, ...values } = input
+  // Share-sheet links hide which post they name, so a duplicate shows only after expansion.
+  const url = await downloadEngine.resolveUrl(input.url)
   const options: DownloadOptions = {
     ...values,
+    url,
     type: input.type,
     origin: 'agent',
     format:
@@ -130,10 +174,12 @@ async function downloadMedia(input: z.output<typeof downloadSchema>, signal: Abo
       (input.type === 'audio'
         ? buildAudioFormatPreference(settings)
         : buildVideoFormatPreference(settings)),
-    containerFormat: input.containerFormat ?? settings.oneClickContainer
+    containerFormat:
+      input.type === 'video' ? (input.containerFormat ?? settings.oneClickContainer) : undefined
   }
+  signal.throwIfAborted()
   const duplicate = queue.findDuplicateDownload({
-    url: input.url,
+    url,
     kind: input.type,
     options: { ...options }
   })
@@ -149,7 +195,7 @@ async function downloadMedia(input: z.output<typeof downloadSchema>, signal: Abo
     }
   }
   signal.throwIfAborted()
-  const admitted = await queue.add({ id, input: prepared })
+  const admitted = await queue.add({ id, input: prepared, groupKey: downloadGroupKey(options) })
   const task = queue.get(admitted.id)
   return { created: admitted.id === id, task: task ? mcpTask(task) : null }
 }
@@ -193,14 +239,14 @@ export function createMcpTaskTools() {
     ),
     defineMcpTool(
       'download_media',
-      'Queue video, audio, or subtitles only. Use type: subtitles with optional language and format: srt (default) or vtt to fetch existing website captions without media or ASR. Captions appear in the library and transcript detail; use the returned task ID as get_transcript.downloadId. Subtitle mode also accepts title and customDownloadPath. Video/audio support format selection, audio tracks, clipping, filenames, folders, tags and subtitle settings. Saved preferences and credentials are reused. Returns admission; poll get_task for completion and output.filePath.',
+      'Queue one media URL: type video (the default), audio, or subtitles only. Video/audio support format selection, audio tracks, clipping, filenames, folders, tags and subtitle settings; anything omitted uses the saved settings, credentials, folder and file naming of the Desktop window. Pass partyIds to link the download to parties at once; parties then reports the link, and waiting counts it until the file is finished. A task.id can also be linked later with link_party_media, without waiting for completion. Use type: subtitles with optional language and format: srt (default) or vtt to fetch existing website captions without media or ASR; it also accepts title and customDownloadPath. Captions appear in the library and transcript detail; use the returned task ID as get_transcript.downloadId. Returns admission: created=false means that task already had this media. Poll get_task for completion and output.filePath.',
       downloadSchema,
       downloadMedia,
       { openWorldHint: true }
     ),
     defineMcpTool(
       'download_batch',
-      'Queue up to 50 media URLs serially with common options. Each result reports admission or error independently; duplicate downloads are reused.',
+      'Queue up to 50 media URLs serially with common options, which are those of download_media: type defaults to video, and partyIds links every download to these parties. Use type: subtitles to fetch the existing captions of many videos, for example YouTube transcripts, without media. Each result reports admission or error independently; duplicate downloads are reused. For the entries of a playlist use start_playlist_download, for saved posts of a mapped profile download_social_profile_items.',
       z.object({
         urls: z.array(mcpWebUrl).min(1).max(50),
         options: downloadSchema.omit({ url: true }).optional()
@@ -262,22 +308,26 @@ export function createMcpTaskTools() {
     ),
     defineMcpTool(
       'list_download_history',
-      'Search persisted media history by ID/title/URL, with optional status. Logs and execution commands are omitted; local paths are included.',
+      'Search persisted media history by ID/title/URL, with optional status. Each download carries playlistId and batchId when it was started as part of a group; pass one of them to read only that group (start_playlist_download returns it as groupId). Logs and execution commands are omitted; local paths are included. An id is also the task id for link_party_media.',
       z.object({
         query: z.string().max(200).optional(),
         status: z
           .enum(['pending', 'downloading', 'processing', 'completed', 'error', 'cancelled'])
           .optional(),
+        playlistId: mcpId.optional(),
+        batchId: mcpId.optional(),
         offset: mcpOffset,
         limit: mcpLimit
       }),
-      ({ query, status, offset, limit }) => {
+      ({ query, status, playlistId, batchId, offset, limit }) => {
         const needle = query?.toLocaleLowerCase() ?? ''
         const items = historyManager
           .getHistory()
           .filter(
             (item) =>
               (!status || item.status === status) &&
+              (!playlistId || item.playlistId === playlistId) &&
+              (!batchId || item.batchId === batchId) &&
               `${item.id}\n${item.title}\n${item.url}`.toLocaleLowerCase().includes(needle)
           )
         return mcpPage(

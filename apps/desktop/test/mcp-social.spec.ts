@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
-import { describe, expect, vi } from 'vitest'
+import { afterEach, describe, expect, vi } from 'vitest'
 
 const engine = vi.hoisted(() => ({
   listMappingJobs: vi.fn(),
@@ -52,6 +52,10 @@ const profile = {
 }
 
 describe('Desktop social MCP boundaries', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('pages active category jobs in host order and cancels only the selected ID', async () => {
     const jobs = Array.from({ length: 26 }, (_, index) => ({
       id: `job-${index}`,
@@ -181,10 +185,135 @@ describe('Desktop social MCP boundaries', () => {
     })
     const response = await invoke(
       'inspect_instagram_profile',
-      { url: 'https://instagram.com/test', categories: ['posts'], limit: 2 },
+      { url: 'https://instagram.com/test', categories: ['posts'], wait: true, limit: 2 },
       controller.signal
     )
     expect(engine.cancelInstagramProfileMapping).toHaveBeenCalledWith('https://instagram.com/test')
     expect(response).toMatchObject({ categories: [{ items: items.slice(0, 2), nextOffset: 2 }] })
+  })
+  it('admits an Instagram map while it runs and reports one that fails at once', async () => {
+    vi.useFakeTimers()
+    engine.cancelInstagramProfileMapping.mockClear()
+    const saved = { categories: [{ category: 'posts', items }], mapping: 'posts' }
+    engine.inspectInstagramProfile.mockImplementation((_url, categories) =>
+      categories.length ? new Promise(() => undefined) : Promise.resolve(saved)
+    )
+    const controller = new AbortController()
+    const input = { url: 'https://instagram.com/test', categories: ['posts'], limit: 2 }
+    const response = invoke('inspect_instagram_profile', input, controller.signal)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await response).toMatchObject({
+      mapping: 'posts',
+      categories: [{ category: 'posts', items: items.slice(0, 2), total: 130 }]
+    })
+    controller.abort()
+    expect(engine.cancelInstagramProfileMapping).not.toHaveBeenCalled()
+
+    engine.inspectInstagramProfile.mockRejectedValue(new Error('Sign in to Instagram first'))
+    await expect(invoke('inspect_instagram_profile', input)).rejects.toThrow(
+      'Sign in to Instagram first'
+    )
+  })
+  it('names the tasks a mapped-post request admitted', async () => {
+    engine.downloadSocialProfileItems.mockImplementation(
+      async (_url, _category, _ids, _folder, admitted) => {
+        admitted(['task-1'])
+        admitted(['task-2', 'task-3'])
+        return { count: 3 }
+      }
+    )
+    expect(
+      await invoke('download_social_profile_items', {
+        url: profile.profileUrl,
+        category: 'gallery',
+        ids: ['0', '1', '2']
+      })
+    ).toEqual({ count: 3, ids: ['task-1', 'task-2', 'task-3'] })
+  })
+  it('says which categories need a sign-in', async () => {
+    for (const [profileUrl, category, requiresAuth] of [
+      ['https://www.threads.net/@test', 'media', true],
+      ['https://vsco.co/test', 'gallery', false]
+    ] as const) {
+      engine.getSocialProfile.mockReturnValue({
+        ...profile,
+        profileUrl,
+        categories: { [category]: { state: 'idle', items: [] } }
+      })
+      expect(await invoke('get_social_profile', { url: profileUrl })).toMatchObject({
+        categories: { [category]: { requiresAuth } }
+      })
+    }
+  })
+  it('names the other tabs of a browser profile with their own url and category', async () => {
+    engine.onlyFansProfileCommand.mockResolvedValue({
+      state: 'complete',
+      items: [],
+      creatorUsername: 'test',
+      linkedChatId: '42'
+    })
+    const { sources } = (await invoke('browser_profile_command', {
+      platform: 'onlyfans',
+      url: 'https://onlyfans.com/test',
+      action: 'get'
+    })) as { sources: { key: string; url: string; category: string }[] }
+    expect(sources[0]).toEqual({
+      key: 'profile',
+      url: 'https://onlyfans.com/test',
+      category: 'media'
+    })
+    expect(sources.find((source) => source.key === 'messages')?.url).toContain('/42')
+    engine.onlyFansProfileCommand.mockClear()
+    for (const { url, category } of sources) {
+      await invoke('browser_profile_command', {
+        platform: 'onlyfans',
+        url,
+        category,
+        action: 'map'
+      })
+      expect(engine.onlyFansProfileCommand).toHaveBeenLastCalledWith({
+        url,
+        category,
+        action: 'map'
+      })
+    }
+    engine.fanslyProfileCommand.mockClear()
+    await expect(
+      invoke('browser_profile_command', {
+        platform: 'fansly',
+        url: 'https://fansly.com/test',
+        category: 'photos',
+        action: 'map'
+      })
+    ).rejects.toThrow(/media and posts/)
+    expect(engine.fanslyProfileCommand).not.toHaveBeenCalled()
+  })
+  it('selects every new unlocked browser item when no ids are given', async () => {
+    const url = 'https://fansly.com/test'
+    engine.fanslyProfileCommand.mockResolvedValue({
+      state: 'complete',
+      items: [
+        { id: '1', state: 'available' },
+        { id: '2', state: 'available', downloaded: true },
+        { id: '3', state: 'locked' },
+        { id: '4', state: 'available' }
+      ]
+    })
+    engine.downloadFanslyProfile.mockResolvedValue({ count: 2 })
+    const download = (extra: object) =>
+      invoke('download_browser_profile', { platform: 'fansly', url, ...extra })
+    expect(await download({ newOnly: true })).toEqual({ count: 2 })
+    expect(engine.downloadFanslyProfile).toHaveBeenCalledExactlyOnceWith({
+      url,
+      newOnly: true,
+      itemIds: ['1', '4']
+    })
+    await download({ itemIds: Array.from({ length: 1000 }, (_, id) => `${id}`) })
+    expect(engine.downloadFanslyProfile).toHaveBeenCalledTimes(2)
+    engine.fanslyProfileCommand.mockResolvedValue({ state: 'complete', items: [] })
+    expect(await download({ newOnly: true })).toEqual({ count: 0 })
+    await expect(download({})).rejects.toThrow(/newOnly/)
+    await expect(download({ itemIds: ['locked id'] })).rejects.toThrow()
+    expect(engine.downloadFanslyProfile).toHaveBeenCalledTimes(2)
   })
 })

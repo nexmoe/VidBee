@@ -265,11 +265,28 @@ const scenarios = [
   'mutate-held',
   'settings-held'
 ]
+// The facade also applies the sequential filename setting, which reads the settings once more
+// before the destination is created.
+const singleSettingsRead = (rows) =>
+  rows.filter((row, index) => row[0] !== 'settings' || rows[index - 1]?.[0] !== 'settings')
+const withoutFilenameRead = (observed) => ({
+  ...observed,
+  turns: observed.turns.map((turn) => ({ ...turn, trace: singleSettingsRead(turn.trace) })),
+  trace: singleSettingsRead(observed.trace)
+})
 for (const mode of ['native', 'entry', 'facade']) {
   for (const [index, shape] of shapes.entries()) {
+    // Social collections keep their folder in the facade, unlike f28d553c. The last tests cover it.
+    if (mode === 'facade' && shape.url?.includes('x.com')) {
+      continue
+    }
     for (const scenario of scenarios) {
       test(`awaited preparation ${mode} ${scenario} shape ${index} equals live f28d553c`, async () => {
-        assert.deepEqual(await run(mode, scenario, shape), await run('base', scenario, shape))
+        const observed = await run(mode, scenario, shape)
+        assert.deepEqual(
+          mode === 'facade' ? withoutFilenameRead(observed) : observed,
+          await run('base', scenario, shape)
+        )
       })
     }
   }
@@ -302,3 +319,47 @@ for (const scenario of ['held', 'mutate-held']) {
     )
   })
 }
+
+const placementFacade = (settings) =>
+  load(current, {
+    'node:events': { EventEmitter },
+    'node:fs': {
+      mkdirSync: () => undefined,
+      readdirSync: (directory) => [directory === '/root' ? '6.mp4' : '2.mp4']
+    },
+    '@vidbee/downloader-core': { resolveDownloadTaskKind },
+    '@vidbee/downloader-core/social-media': { resolveSocialSource },
+    '@vidbee/downloader-core-legacy/social-media': {
+      SocialMediaOptionsSchema: { parse: (value) => value }
+    },
+    '../settings.compatibility': { settingsManager: { getAll: () => settings } },
+    './command-utils': { toSharedSettings },
+    './download-metadata': {
+      hydrateDownloadMetadata: async (value) => ({ ...value, title: 'Video', uploader: 'Channel' })
+    },
+    './path-resolver': { applyAutoVideoDownloadPath }
+  })
+
+test('awaited preparation puts files and queue groups where the window does', async () => {
+  const facade = placementFacade({
+    downloadPath: '/root',
+    downloadWithoutChannelSubfolders: false,
+    sequentialFilenames: true
+  })
+  const post = { url: 'https://x.com/person/status/123', type: 'video' }
+  const video = { url: 'https://youtube.com/watch?v=x', type: 'video' }
+  const social = await facade.prepareDownloadTaskInput('post', post)
+  assert.equal(social.options.customDownloadPath ?? '/root', '/root')
+  assert.equal(social.options.customFilenameTemplate, '7.%(ext)s')
+  const watched = await facade.prepareDownloadTaskInput('video', video)
+  assert.notEqual(watched.options.customDownloadPath, '/root')
+  assert.equal(watched.options.customFilenameTemplate, '3.%(ext)s')
+  const named = await facade.prepareDownloadTaskInput('named', {
+    ...video,
+    customFilenameTemplate: 'mine'
+  })
+  assert.equal(named.options.customFilenameTemplate, 'mine')
+  assert.equal(facade.downloadGroupKey(post), 'social:x')
+  assert.equal(facade.downloadGroupKey({ ...post, singleVideo: true }), undefined)
+  assert.equal(facade.downloadGroupKey(video), undefined)
+})

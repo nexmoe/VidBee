@@ -56,6 +56,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/mcp/instagram-admission.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/McpFiles.entry.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
@@ -75,6 +81,18 @@
     },
     {
       "file": "apps/desktop/test/mcp-downloads.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-tasks.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-subscriptions.spec.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
       "environments": ["test"]

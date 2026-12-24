@@ -2,7 +2,12 @@ import path from 'node:path'
 import { OneClickContainerOption } from '@vidbee/downloader-core/format-preferences'
 import * as S from 'effect/Schema'
 import { PlaylistDownloadOptions, VideoFormat } from '../../shared/types/Desktop.model'
+import {
+  buildAudioFormatPreference,
+  buildVideoFormatPreference
+} from '../../shared/utils/format-preferences'
 import { downloadEngine } from '../lib/download-facade'
+import { settingsManager } from '../settings.compatibility'
 import { type DesktopMcpTool, defineMcpSchemaTool, mcpPage } from './tool'
 
 const id = S.String.check(S.isTrimmed(), S.isMinLength(1), S.isMaxLength(200))
@@ -48,6 +53,11 @@ function publicUrl(value: string) {
   return parsed.href
 }
 
+/** A message written here, so it carries no input or host text and may reach the agent. */
+class PlaylistRequestError extends Error {}
+
+const MAX_PLAYLIST_ENTRIES = 50
+
 // Schema errors can quote rejected inputs and host failures may contain full yt-dlp invocations.
 function safeErrors(tool: DesktopMcpTool): DesktopMcpTool {
   return {
@@ -55,8 +65,11 @@ function safeErrors(tool: DesktopMcpTool): DesktopMcpTool {
     async execute(input, signal) {
       try {
         return await tool.execute(input, signal)
-      } catch {
+      } catch (error) {
         signal.throwIfAborted()
+        if (error instanceof PlaylistRequestError) {
+          throw error
+        }
         throw new Error(
           `${tool.definition.name} failed. Check the tool arguments and Desktop state.`
         )
@@ -141,7 +154,7 @@ export function createMcpDownloadTools() {
     ),
     defineMcpSchemaTool(
       'resolve_download_url',
-      'Expand TikTok short links as Desktop does. Returns a public HTTP(S) URL with only v, list, index and t query parameters.',
+      'Expand a TikTok short link to the post it names, to read or compare it. Use it only for short links: the result keeps just the v, list, index and t query parameters, so another URL can stop working. The download tools expand short links themselves.',
       S.Struct({ url }),
       async ({ url }) => publicUrl(await downloadEngine.resolveUrl(webUrl(url))),
       lookup
@@ -195,29 +208,39 @@ export function createMcpDownloadTools() {
     ),
     defineMcpSchemaTool(
       'start_playlist_download',
-      'Queue a playlist group. Specify 1–50 entryIds or an inclusive one-based startIndex and endIndex spanning at most 50 positions. Use an absolute customDownloadPath. Compare totalCount with admitted entries before retrying.',
+      'Queue up to 50 entries of a playlist as one group. Without a selection the whole playlist is queued if it has at most 50 entries. For a longer one pass 1–50 entryIds from get_playlist_info, or an inclusive one-based startIndex and endIndex spanning at most 50 positions, and repeat with the next range. Omitted, format and containerFormat (type video only) follow the saved settings of the Desktop window. customDownloadPath must be absolute. Each downloadId is a task id for get_task and link_party_media, and groupId is the playlistId that list_download_history filters by. Compare totalCount with admitted entries before retrying.',
       playlist,
       async ({ url, entryIds, startIndex, endIndex, customDownloadPath, ...options }, signal) => {
         signal.throwIfAborted()
+        const ranged = startIndex !== undefined && endIndex !== undefined
         if (
-          entryIds
+          entryIds || !ranged
             ? startIndex !== undefined || endIndex !== undefined
-            : startIndex === undefined ||
-              endIndex === undefined ||
-              endIndex < startIndex ||
-              endIndex - startIndex >= 50
+            : endIndex < startIndex || endIndex - startIndex >= MAX_PLAYLIST_ENTRIES
         ) {
-          throw new Error('Invalid playlist selection')
+          throw new PlaylistRequestError(
+            `Invalid playlist selection. Pass entryIds, or startIndex and endIndex together spanning at most ${MAX_PLAYLIST_ENTRIES} positions, or none of them.`
+          )
         }
         if (
           customDownloadPath !== undefined &&
           (!path.isAbsolute(customDownloadPath) || customDownloadPath.includes('\0'))
         ) {
-          throw new Error('Invalid destination')
+          throw new PlaylistRequestError(
+            'Invalid destination. customDownloadPath must be absolute.'
+          )
         }
+        const settings = settingsManager.getAll()
+        const video = options.type === 'video'
         const result = await downloadEngine.startSelectedPlaylistDownload(
           {
-            ...options,
+            type: options.type,
+            format:
+              options.format ??
+              (video ? buildVideoFormatPreference(settings) : buildAudioFormatPreference(settings)),
+            containerFormat: video
+              ? (options.containerFormat ?? settings.oneClickContainer)
+              : undefined,
             url: webUrl(url),
             customDownloadPath,
             ...(entryIds ? { entryIds: [...entryIds] } : { startIndex, endIndex })
@@ -227,10 +250,12 @@ export function createMcpDownloadTools() {
             const selected = entries.filter((entry) =>
               entryIds
                 ? entryIds.includes(entry.id)
-                : entry.index >= (startIndex ?? 1) && entry.index <= (endIndex ?? 0)
+                : !ranged || (entry.index >= startIndex && entry.index <= endIndex)
             )
-            if (selected.length > 50) {
-              throw new Error('Playlist selection exceeds 50 entries')
+            if (selected.length > MAX_PLAYLIST_ENTRIES) {
+              throw new PlaylistRequestError(
+                `This selects ${selected.length} entries; one call queues at most ${MAX_PLAYLIST_ENTRIES}. Pass startIndex and endIndex, or entryIds from get_playlist_info.`
+              )
             }
             return selected
           }

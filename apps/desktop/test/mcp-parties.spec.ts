@@ -458,4 +458,49 @@ describe('Party MCP parity', () => {
       /not linked/
     )
   })
+  it('reports an Instagram map that fails at once and unknown browser categories', async () => {
+    const link = (url: string) =>
+      mocks.operations.Profiles.mockImplementation(() =>
+        Effect.succeed({ rows: [{ accountId: 'a', url }], next: null })
+      )
+    link('https://www.instagram.com/rei/')
+    mocks.engine.inspectInstagramProfile.mockRejectedValueOnce(new Error('Sign in first'))
+    await expect(invoke('map_party_account', { partyId: 'p', accountId: 'a' })).rejects.toThrow(
+      'Sign in first'
+    )
+    link('https://fansly.com/rei')
+    mocks.engine.fanslyProfileCommand.mockClear()
+    await expect(
+      invoke('map_party_account', { partyId: 'p', accountId: 'a', category: 'photos' })
+    ).rejects.toThrow('Use one of media, posts')
+    expect(mocks.engine.fanslyProfileCommand).not.toHaveBeenCalled()
+  })
+
+  it('starts paging over once when the library changed between two pages', async () => {
+    const stale = () => Effect.fail(new PartyFailure({ code: 'staleCursor' }))
+    const first = () => Effect.succeed({ rows: [], next: 'cursor' })
+    const found = () =>
+      Effect.succeed({ rows: [{ accountId: 'a', url: 'https://vsco.co/rei' }], next: null })
+    mocks.engine.getSocialProfile.mockReturnValue({ categories: { gallery: {} } })
+    mocks.operations.Profiles.mockImplementationOnce(first)
+      .mockImplementationOnce(stale)
+      .mockImplementationOnce(first)
+      .mockImplementationOnce(found)
+    expect(await invoke('map_party_account', { partyId: 'p', accountId: 'a' })).toMatchObject({
+      started: true
+    })
+    expect(mocks.operations.Profiles.mock.calls.map(([input]) => input.cursor)).toEqual([
+      undefined,
+      'cursor',
+      undefined,
+      'cursor'
+    ])
+
+    mocks.operations.Profiles.mockClear()
+    mocks.operations.Profiles.mockImplementation(stale)
+    await expect(invoke('map_party_account', { partyId: 'p', accountId: 'a' })).rejects.toThrow(
+      /staleCursor/
+    )
+    expect(mocks.operations.Profiles).toHaveBeenCalledTimes(2)
+  })
 })

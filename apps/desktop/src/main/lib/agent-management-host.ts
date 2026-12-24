@@ -20,7 +20,7 @@ import { settingsManager } from '../settings.compatibility'
 import { isOutsideDownloadPath } from './agent-tool-approval'
 import { enqueueAsrModelDownload } from './asr-model-task'
 import { getDatabaseConnection } from './database'
-import { prepareDownloadTaskInput } from './download-facade'
+import { downloadGroupKey, prepareDownloadTaskInput } from './download-facade'
 import { historyManager } from './history-manager'
 import { getDesktopSubscriptions, removeDesktopSubscription } from './subscriptions-host'
 import { getDesktopTaskQueue } from './task-queue-host'
@@ -159,7 +159,8 @@ export async function createAgentTask(
   signal?.throwIfAborted()
   const added = await queue.add({
     id,
-    input: { ...prepared, options: { ...prepared.options, ...creation } }
+    input: { ...prepared, options: { ...prepared.options, ...creation } },
+    groupKey: downloadGroupKey(options)
   })
   return { created: added.id === id, task: taskSummary(requireTask(added.id)) }
 }
@@ -362,6 +363,8 @@ export async function manageAgentSubscription(
     downloadType?: SubscriptionUpdateInput['downloadType']
     downloadQuality?: SubscriptionUpdateInput['downloadQuality']
     downloadContainer?: SubscriptionUpdateInput['downloadContainer']
+    categories?: SubscriptionUpdateInput['categories']
+    checkIntervalMs?: SubscriptionUpdateInput['checkIntervalMs']
     keywords?: string[]
     tags?: string[]
     offset?: number
@@ -419,6 +422,8 @@ export async function manageAgentSubscription(
     'downloadType',
     'downloadQuality',
     'downloadContainer',
+    'categories',
+    'checkIntervalMs',
     'keywords',
     'tags'
   ] as const) {
