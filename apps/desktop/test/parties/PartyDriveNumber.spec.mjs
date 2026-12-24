@@ -9,7 +9,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
@@ -24,6 +24,7 @@ import {
 import { healthScan } from '../../src/main/lib/parties/PartyHealthScan.js'
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import { TextId } from '../../src/main/lib/parties/PartyStore.js'
 
 const profile = {
   site: 'instagram',
@@ -34,6 +35,21 @@ const stampOf = (path) => physicalStamp(lstatSync(path, { bigint: true }))
 // The version the library would have saved before a restart gave the drive its present number.
 const beforeRestart = (stamp) =>
   stamp.replace(/^1:(\d+):/, (_, drive) => `1:${BigInt(drive) + 7n}:`)
+const finished = (path) => ({
+  id: `task-${basename(path)}`,
+  kind: 'social-media',
+  parentId: null,
+  input: {
+    kind: 'social-media',
+    url: `https://www.instagram.com/northline/p/${basename(path, '.jpg')}/`,
+    options: { socialProfile: profile.url }
+  },
+  status: 'completed',
+  enteredStatusAt: 1234,
+  createdAt: 1,
+  updatedAt: 1234,
+  output: { filePath: path, size: 1, durationMs: null, sha256: null }
+})
 const Row = S.Struct({
   id: S.String,
   itemId: S.String,
@@ -43,6 +59,7 @@ const Row = S.Struct({
   sha: S.NullOr(S.String),
   probe: S.NullOr(S.String)
 })
+const Decision = S.Struct({ id: S.String, state: S.String, version: S.Int })
 
 const fixture = Effect.fnUntraced(function* () {
   const root = mkdtempSync(join(tmpdir(), 'vidbee-party-drive-'))
@@ -81,35 +98,78 @@ const fixture = Effect.fnUntraced(function* () {
       WHERE o.path=? ORDER BY o.current DESC,o.id`,
       path
     )
-  const add = Effect.fnUntraced(function* (name) {
-    const path = join(root, name)
-    writeFileSync(path, name)
-    const post = { profile, post: name, listing: 'posts', url: profile.url }
-    yield* app.evidence.importInventory([profile], [{ ...post, expected: 1 }])
-    const source = {
-      ...post,
+  const sourceOf = (path, uncertain = false) => {
+    const post = basename(path)
+    return {
+      profile,
+      post,
+      listing: 'posts',
+      url: profile.url,
       path,
       reason: 'report',
-      taskId: `task-${name}`,
+      taskId: `task-${post}`,
       member: '0',
       savedAt: 1234,
-      uncertain: false
+      uncertain
     }
+  }
+  const save = Effect.fnUntraced(function* (name, uncertain) {
+    const path = join(root, name)
+    writeFileSync(path, name)
+    const source = sourceOf(path, uncertain)
+    yield* app.evidence.importInventory([profile], [{ ...source, expected: 1 }])
     yield* app.evidence.ingest([{ source, stamp: stampOf(path) }])
-    yield* app.media.verifyLocation(yield* app.evidence.location(path), false)
-    const [{ itemId }] = yield* rows(path)
-    const tile = yield* app.library.tile(partyId, itemId)
+    return path
+  })
+  const verify = Effect.fnUntraced(function* (path) {
+    return yield* app.media.verifyLocation(yield* app.evidence.location(path), false)
+  })
+  const judge = Effect.fnUntraced(function* (path) {
+    const { itemId } = yield* app.evidence.location(path)
+    const { version } = yield* app.library.tile(partyId, itemId)
     yield* app.media.judge({
       partyId,
       itemId,
-      version: tile.version,
+      version,
       targetId: partyId,
       verdict: 'appears',
       expected: 'unjudged',
       expectedVersion: 0
     })
+  })
+  const add = Effect.fnUntraced(function* (name) {
+    const path = yield* save(name)
+    yield* verify(path)
+    yield* judge(path)
     return path
   })
+  // Earlier versions took a new drive number for new bytes and kept the first record as history.
+  const supersede = Effect.fnUntraced(function* (path, uncertain) {
+    const [row] = yield* rows(path)
+    const stamp = beforeRestart(row.stamp)
+    yield* app.evidence.ingest([{ source: sourceOf(path, uncertain), stamp }])
+    const [current, older] = yield* rows(path)
+    expect(current).toMatchObject({ stamp, sha: null, current: 1 })
+    expect(older).toEqual({ ...row, available: 0, current: 0 })
+    hashed.length = 0
+    return { current, older }
+  })
+  const questions = Effect.fnUntraced(function* () {
+    return (yield* app.library.sources(1, { partyId })).rows
+  })
+  const decide = Effect.fnUntraced(function* (action) {
+    const [{ id, version }] = yield* questions()
+    const result = yield* app.library.resolveSources({ partyId, action, rows: [{ id, version }] })
+    expect(result.changed).toEqual([id])
+    return id
+  })
+  const evidenceOf = (path) =>
+    db.rows(
+      Decision,
+      `SELECT s.id,s.state,s.version FROM observation s JOIN occurrence o ON o.id=s.occurrence_id
+      WHERE o.path=? ORDER BY s.id`,
+      path
+    )
   const restart = Effect.fnUntraced(function* (path) {
     const [row] = yield* rows(path)
     yield* db.write(
@@ -132,6 +192,22 @@ const fixture = Effect.fnUntraced(function* () {
     const page = yield* app.library.gallery(1, { partyId }, 'library')
     return page.rows.map(({ id, verdict }) => ({ id, verdict }))
   })
+  // Link the finished download by hand to a party that follows none of its accounts.
+  const link = Effect.fnUntraced(function* (path) {
+    const { id } = yield* app.directory.create({
+      name: 'Label',
+      kind: 'organization',
+      requestId: 'label'
+    })
+    const task = finished(path)
+    const get = (taskId) => (taskId === task.id ? task : undefined)
+    yield* app.links.link({ partyIds: [id], taskIds: [task.id], linked: true }, { get })
+    yield* app.links.settle({ get, thorough: false })
+    return Effect.fnUntraced(function* () {
+      const page = yield* app.library.gallery(1, { partyId: id }, 'library')
+      return page.rows.map((row) => row.id)
+    })
+  })
   const scan = (tasks) =>
     scanLibrary({
       services: app,
@@ -143,7 +219,26 @@ const fixture = Effect.fnUntraced(function* () {
         subscription: () => null
       }
     })
-  return { app, db, partyId, hashed, add, rows, restart, reconcile, identity, gallery, scan }
+  return {
+    app,
+    db,
+    partyId,
+    hashed,
+    save,
+    judge,
+    add,
+    supersede,
+    questions,
+    decide,
+    evidenceOf,
+    rows,
+    restart,
+    reconcile,
+    identity,
+    gallery,
+    link,
+    scan
+  }
 })
 
 it('ignores only the drive number when comparing file versions', () => {
@@ -215,29 +310,162 @@ it.live('leaves work that was already waiting for a rebuild in place', () =>
   })
 )
 
-it.live('returns to the older record when the drive gets a former number back', () =>
+it.live('joins the records of one file when the drive gets a former number back', () =>
   Effect.gen(function* () {
-    const { app, db, add, rows, reconcile, gallery } = yield* fixture()
+    const { app, db, hashed, add, supersede, evidenceOf, rows, reconcile, gallery } =
+      yield* fixture()
     const path = yield* add('stage.jpg')
-    const [saved] = yield* rows(path)
-    yield* db.write(
-      Effect.gen(function* () {
-        yield* db.exec('UPDATE occurrence SET current=0,available=0 WHERE id=?', saved.id)
-        yield* db.exec("INSERT INTO content(id,kind) VALUES('provisional','image')")
-        yield* db.exec(
-          "INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES('newer','provisional',?,?,1234)",
-          path,
-          beforeRestart(saved.stamp)
-        )
-        yield* db.advance()
-      })
-    )
-    expect(yield* reconcile(path)).toBe(false)
-    expect((yield* app.evidence.location(path)).id).toBe(saved.id)
-    // It stays marked as changed until the next check confirms the version.
+    const { current, older } = yield* supersede(path)
+    const { revision } = yield* db.metadata
+
     expect(yield* reconcile(path)).toBe(true)
-    expect((yield* rows(path)).filter((row) => row.current === 1)).toEqual([saved])
-    expect(yield* gallery()).toEqual([{ id: saved.itemId, verdict: 'appears' }])
+    // The verified item and its judgment stay with the record that was in use.
+    const joined = { ...current, itemId: older.itemId, sha: older.sha, stamp: older.stamp }
+    expect(yield* rows(path)).toEqual([joined])
+    expect(yield* evidenceOf(path)).toHaveLength(1)
+    expect(yield* db.number('SELECT count(*) n FROM content')).toBe(1)
+    expect(yield* gallery()).toEqual([{ id: older.itemId, verdict: 'appears' }])
+    expect((yield* db.metadata).revision).toBe(revision + 1)
+    expect(yield* reconcile(path)).toBe(true)
+    expect((yield* db.metadata).revision).toBe(revision + 1)
+    expect((yield* app.evidence.location(path)).id).toBe(current.id)
+    expect(hashed).toEqual([])
+  })
+)
+
+it.live('keeps a judged file usable when an older record of it was never verified', () =>
+  Effect.gen(function* () {
+    const { app, hashed, save, supersede, judge, rows, identity, gallery } = yield* fixture()
+    const path = yield* save('stage.jpg')
+    const { older } = yield* supersede(path)
+    const digest = createHash('sha256').update('stage.jpg').digest('hex')
+    yield* app.evidence.publish(yield* app.evidence.location(path), digest)
+    yield* judge(path)
+    const [judged] = yield* rows(path)
+    hashed.length = 0
+
+    expect((yield* app.media.open(yield* identity(judged.itemId))).path).toBe(path)
+    expect(yield* rows(path)).toEqual([{ ...judged, stamp: older.stamp }])
+    expect(yield* gallery()).toEqual([{ id: judged.itemId, verdict: 'appears' }])
+    const { token } = yield* app.library.previewForget(1, yield* identity(judged.itemId))
+    yield* app.recovery.forget(1, token)
+    expect(yield* rows(path)).toEqual([])
+    expect(hashed).toEqual([])
+  })
+)
+
+for (const [action, state] of [
+  ['attach', 'attached'],
+  ['dismiss', 'dismissed']
+]) {
+  it.live(`keeps the decision to ${action} a file made on either record`, () =>
+    Effect.gen(function* () {
+      const { save, supersede, questions, decide, evidenceOf, restart, reconcile, rows, scan } =
+        yield* fixture()
+      const early = yield* save('early.jpg', true)
+      const first = yield* decide(action)
+      yield* supersede(early, true)
+      expect(yield* questions()).toHaveLength(1)
+      yield* reconcile(early)
+      expect(yield* evidenceOf(early)).toEqual([{ id: first, state, version: 2 }])
+      expect(yield* questions()).toEqual([])
+
+      const late = yield* save('late.jpg', true)
+      const { older } = yield* supersede(late, true)
+      const second = yield* decide(action)
+      // Another number in between does not end the history.
+      yield* restart(late)
+      yield* scan([])
+      const [{ stamp }] = yield* rows(late)
+      expect(stamp).toBe(older.stamp)
+      expect(yield* evidenceOf(late)).toEqual([{ id: second, state, version: 2 }])
+      expect(yield* questions()).toEqual([])
+    })
+  )
+}
+
+it.live('can still undo a correction made on the older record', () =>
+  Effect.gen(function* () {
+    const { app, db, partyId, add, supersede, evidenceOf, reconcile } = yield* fixture()
+    const path = yield* add('stage.jpg')
+    const { id: accountId } = yield* db.one(TextId, 'SELECT id FROM account')
+    const [{ id }] = yield* evidenceOf(path)
+    const draft = { partyId, accountId, action: 'split', observationIds: [id] }
+    yield* app.directory.apply(1, (yield* app.directory.preview(1, draft)).token)
+    const { undoId } = yield* app.directory.get(partyId)
+    yield* supersede(path)
+    yield* reconcile(path)
+    expect(yield* evidenceOf(path)).toEqual([{ id, state: 'supported', version: 2 }])
+    const undo = yield* app.directory.preview(1, { partyId, action: 'undo', undoId })
+    yield* app.directory.apply(1, undo.token)
+    expect(yield* evidenceOf(path)).toEqual([{ id, state: 'supported', version: 3 }])
+    expect(yield* db.number('SELECT count(*) n FROM account')).toBe(1)
+  })
+)
+
+it.live('keeps an unverified file hidden after its records are joined', () =>
+  Effect.gen(function* () {
+    const { db, save, supersede, reconcile, rows, gallery } = yield* fixture()
+    const path = yield* save('stage.jpg')
+    const { older } = yield* supersede(path)
+    yield* db.exec('INSERT INTO quarantine VALUES(?)', older.itemId)
+    yield* reconcile(path)
+    expect(yield* rows(path)).toMatchObject([{ itemId: older.itemId, sha: null, current: 1 }])
+    expect(yield* gallery()).toEqual([])
+  })
+)
+
+it.live('keeps a link made by hand when the linked record is joined to another', () =>
+  Effect.gen(function* () {
+    const { app, save, supersede, reconcile, rows, link } = yield* fixture()
+    const path = yield* save('stage.jpg')
+    const linked = yield* link(path)
+    const { older } = yield* supersede(path)
+    expect(yield* linked()).toEqual([])
+    const digest = createHash('sha256').update('stage.jpg').digest('hex')
+    yield* app.evidence.publish(yield* app.evidence.location(path), digest)
+    const [verified] = yield* rows(path)
+    expect(verified.itemId).not.toBe(older.itemId)
+    yield* reconcile(path)
+    expect(yield* rows(path)).toEqual([{ ...verified, stamp: older.stamp }])
+    expect(yield* linked()).toEqual([verified.itemId])
+  })
+)
+
+for (const forgotten of [false, true]) {
+  it.live(
+    `links a judged file ahead of the scan after a restart${forgotten ? ' when content was forgotten' : ''}`,
+    () =>
+      Effect.gen(function* () {
+        const { app, hashed, add, rows, restart, identity, gallery, link } = yield* fixture()
+        const path = yield* add('stage.jpg')
+        if (forgotten) {
+          const [{ itemId }] = yield* rows(yield* add('other.jpg'))
+          const { token } = yield* app.library.previewForget(1, yield* identity(itemId))
+          yield* app.recovery.forget(1, token)
+        }
+        const saved = yield* restart(path)
+        const linked = yield* link(path)
+        expect(yield* rows(path)).toEqual([saved])
+        expect(yield* gallery()).toEqual([{ id: saved.itemId, verdict: 'appears' }])
+        expect(yield* linked()).toEqual([saved.itemId])
+        expect(hashed).toEqual([])
+      })
+  )
+}
+
+it.live('never joins records with different verified bytes', () =>
+  Effect.gen(function* () {
+    const { db, add, supersede, reconcile, rows, gallery } = yield* fixture()
+    const path = yield* add('stage.jpg')
+    const { current, older } = yield* supersede(path)
+    yield* db.exec('UPDATE content SET sha=? WHERE id=?', 'f'.repeat(64), current.itemId)
+    yield* reconcile(path)
+    expect(yield* rows(path)).toMatchObject([
+      { id: older.id, itemId: older.itemId, sha: older.sha, current: 1 },
+      { id: current.id, itemId: current.itemId, sha: 'f'.repeat(64), current: 0 }
+    ])
+    expect(yield* gallery()).toEqual([{ id: older.itemId, verdict: 'appears' }])
   })
 )
 
@@ -280,21 +508,7 @@ it.live('scans finished downloads after a restart without reading or replacing t
       const path = yield* add(`post-${index}.jpg`)
       saved.push({ path, row: yield* restart(path) })
     }
-    const tasks = saved.map(({ path }, index) => ({
-      id: `task-post-${index}.jpg`,
-      kind: 'social-media',
-      parentId: null,
-      input: {
-        kind: 'social-media',
-        url: `https://www.instagram.com/northline/p/post-${index}/`,
-        options: { socialProfile: profile.url }
-      },
-      status: 'completed',
-      enteredStatusAt: 1234,
-      createdAt: 1,
-      updatedAt: 1234,
-      output: { filePath: path, size: 1, durationMs: null, sha256: null }
-    }))
+    const tasks = saved.map(({ path }) => finished(path))
     const [{ path, row }] = saved
     yield* db.exec(
       `INSERT INTO pending_member(task_id,attempt_id,created,completed,path,stamp) VALUES(?,'1',1,1234,?,?)`,

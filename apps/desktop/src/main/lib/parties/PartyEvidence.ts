@@ -512,8 +512,30 @@ export const makeEvidence = (db: Store) => {
       to,
       from
     );
+  // A drive can get back a number that an older record of the same file still holds. Keep the
+  // current record and give it the older evidence. Verified content wins, then the older one.
+  const absorb = Effect.fnUntraced(function* (row: Location, older: Location) {
+    // A decision on the current record wins. Otherwise keep an earlier one with its undo history.
+    yield* db.exec(
+      `DELETE FROM observation AS s WHERE occurrence_id=? AND version=1 AND EXISTS(
+      SELECT 1 FROM observation p WHERE p.occurrence_id=? AND p.version>1 AND p.observed_id=s.observed_id
+      AND p.listing=s.listing AND p.post=s.post AND p.member=s.member AND p.task_id=s.task_id AND p.reason=s.reason)`,
+      row.id,
+      older.id
+    );
+    yield* db.exec("UPDATE OR IGNORE observation SET occurrence_id=? WHERE occurrence_id=?", row.id, older.id);
+    yield* db.exec("UPDATE OR IGNORE promoted_member SET occurrence_id=? WHERE occurrence_id=?", row.id, older.id);
+    yield* db.exec("UPDATE OR IGNORE social_member SET occurrence_id=? WHERE occurrence_id=?", row.id, older.id);
+    const [kept, dropped] = row.sha === null ? [older.itemId, row.itemId] : [row.itemId, older.itemId];
+    yield* db.exec("UPDATE occurrence SET item_id=?,saved=max(saved,?) WHERE id=?", kept, older.saved, row.id);
+    yield* db.exec("DELETE FROM occurrence WHERE id=?", older.id);
+    if (dropped === kept) return;
+    yield* carryLinks(dropped, kept);
+    yield* db.exec("DELETE FROM content WHERE id=?", dropped);
+  });
   // Save the drive's present number for files that are otherwise unchanged. Nothing the
-  // library shows depends on it, so an open preview stays valid and no tile is rebuilt.
+  // library shows depends on it, so an open preview stays valid and no tile is rebuilt. Only
+  // joining two records of one file is a change that the library can show.
   const renumber = Effect.fnUntraced(function* (
     files: ReadonlyArray<{ readonly path: string; readonly stamp: string; readonly found: string | null }>
   ) {
@@ -525,8 +547,19 @@ export const makeEvidence = (db: Store) => {
     yield* db.write(
       Effect.gen(function* () {
         const waiting = yield* db.number("SELECT EXISTS(SELECT 1 FROM dirty) n");
+        let merged = false;
         for (const { path, stamp, found } of moved) {
-          // An older record can already hold this exact version. Leave both for the usual replacement.
+          const older = yield* db.first(Location, `${locationQuery} WHERE o.path=? AND o.stamp=?`, path, found);
+          const row = older === undefined ? undefined : yield* location(path);
+          if (
+            older !== undefined &&
+            row?.stamp === stamp &&
+            (row.sha === null || older.sha === null || row.itemId === older.itemId)
+          ) {
+            yield* absorb(row, older);
+            merged = true;
+          }
+          // Records with different verified bytes are left for the usual replacement.
           yield* db.exec(
             `UPDATE occurrence SET stamp=? WHERE path=? AND stamp=? AND current=1
             AND NOT EXISTS(SELECT 1 FROM occurrence WHERE path=? AND stamp=?)`,
@@ -538,7 +571,8 @@ export const makeEvidence = (db: Store) => {
           );
           yield* db.exec("UPDATE pending_member SET stamp=? WHERE path=? AND stamp=?", found, path, stamp);
         }
-        if (waiting === 0) yield* db.exec("DELETE FROM dirty");
+        if (merged) yield* db.advance();
+        else if (waiting === 0) yield* db.exec("DELETE FROM dirty");
       })
     );
   });

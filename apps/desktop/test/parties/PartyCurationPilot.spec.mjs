@@ -286,6 +286,17 @@ describe('isolated pilot folder', () => {
       expect(JSON.stringify(result)).not.toContain(secret)
       expect(check()).toEqual(sealed)
       expect(originals()).toEqual(before)
+      // After a restart the drive can have another number. The sealed files are still the same.
+      const restarted = makePartyStorage(profile)
+      try {
+        const db = await Effect.runPromise(restarted.open)
+        await Effect.runPromise(
+          db.exec("UPDATE occurrence SET stamp='1:7'||substr(stamp,instr(substr(stamp,3),':')+2)")
+        )
+      } finally {
+        restarted.close()
+      }
+      expect(await reportPilot(root)).toEqual(measured)
       rows[1].verdict = 'unjudged'
       writeFileSync(sheet, JSON.stringify(rows))
       await expect(reportPilot(root)).rejects.toThrow('evidence changed')

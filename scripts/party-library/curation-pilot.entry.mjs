@@ -16,6 +16,7 @@ import { fingerprint, sha } from '../../apps/desktop/src/main/lib/legacy/PartyRe
 import { makePartyStorage } from '../../apps/desktop/src/main/lib/legacy/PartyStorage.driver.ts'
 import { curationSource } from '../../apps/desktop/src/main/lib/parties/PartyCuration.ts'
 import { PartyCurationSource } from '../../apps/desktop/src/main/lib/parties/PartyCuration.service.ts'
+import { fileVersion } from '../../apps/desktop/src/main/lib/parties/PartyEvidence.ts'
 import { physicalStamp } from '../../apps/desktop/src/main/lib/parties/PartyFilesNode.ts'
 import { makeStore } from '../../apps/desktop/src/main/lib/parties/PartyStore.ts'
 import { Draft, Source } from '../../apps/desktop/src/shared/PartyCuration.model.ts'
@@ -45,6 +46,8 @@ const read = path => {
 const write = (path, bytes) => writeFileSync(path, bytes, { mode: 0o600, flag: 'wx' })
 const record = (path, value) => write(path, JSON.stringify(value, null, 2) + '\n')
 const stamp = path => physicalStamp(lstatSync(path, { bigint: true }))
+// A restart can give the drive another number, which must not count as changed evidence.
+const steady = rows => rows.map(row => 'stamp' in row ? { ...row, stamp: fileVersion(row.stamp) } : row)
 
 function inventory(root) {
   const media = join(root, 'stills')
@@ -154,10 +157,11 @@ async function inspectPilot(root, sheet) {
     }).pipe(Effect.provide(curationSource({ db, files }))))
     const tables = ['party', 'content', 'occurrence', 'appearance', 'answer_version', 'exclusion',
       'reference', 'account', 'claim', 'observation', 'social_post', 'social_member']
-    const graph = tables.map(table => handle.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all())
+    const graph = tables.map(table => steady(handle.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all()))
+    const sources = snapshot.sources.map(source => ({ ...source, copies: steady(source.copies) }))
     const { ino, birthtimeNs } = lstatSync(path, { bigint: true })
     const library = sha(ino + '/' + birthtimeNs)
-    const seal = fingerprint([library, sheet, graph, snapshot.generation, snapshot.sources])
+    const seal = fingerprint([library, sheet, graph, snapshot.generation, sources])
     const draftPath = join(profile, 'party-curation', sha(partyId) + '.json')
     const draft = existsSync(draftPath) ? decode(Draft)(JSON.parse(read(draftPath))) : {
       partyId, library, generation: snapshot.generation, draftVersion: 0, reviews: [], receipts: [],

@@ -137,6 +137,9 @@ export const makeLinks = ({
     for (const path of complete ? saved : A.dedupe([...saved, ...(yield* reportedPaths(task))])) {
       const stamp = yield* files.inspect(path);
       if (stamp === null) continue;
+      // This also runs ahead of a scan, so a new drive number must not look like an edited file here.
+      const prior = yield* evidence.location(path);
+      if (prior !== undefined) yield* evidence.renumber([{ path, stamp: prior.stamp, found: stamp }]);
       const existing = yield* evidence.location(path);
       if (!guarded || (existing?.stamp === stamp && existing.sha !== null)) {
         found.push({ path, stamp });
