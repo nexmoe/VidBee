@@ -1,9 +1,11 @@
 import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as MutableHashMap from "effect/MutableHashMap";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as M from "../../../shared/Parties.model.js";
+import { fileVersion } from "./PartyEvidence.js";
 import { fail } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { Evidence } from "./PartyEvidence.js";
@@ -16,6 +18,8 @@ type LinkQueue = Pick<PartyQueue, "get" | "starting">;
 type ReadTask = LinkQueue["get"];
 
 const Waiting = S.Struct({ taskId: S.String });
+const LinkedParty = S.Struct({ partyId: S.String });
+type LinkedFile = M.LinkResult["restored"][number];
 const sidecar = /\.(?:sqlite|json|jsonl|txt|vtt|srt|ass|lrc|nfo|description|part|ytdl)$/i;
 
 const mediaPaths = (paths: ReadonlyArray<string>): ReadonlyArray<string> =>
@@ -60,6 +64,53 @@ export const makeLinks = ({
     return mediaPaths(A.map(rows, ({ path }) => path));
   });
 
+  const taskPaths = Effect.fnUntraced(function* (task: Readonly<Task>) {
+    const saved = savedPaths(task);
+    const members = task.output?.memberPaths;
+    if (members !== undefined && members.length > 0) return saved;
+    return A.dedupe([...saved, ...(yield* reportedPaths(task))]);
+  });
+
+  /** Files that a party unlinked from this download. Linking it again brings them back, so Undo has to know them. */
+  const unlinkedFiles = Effect.fnUntraced(function* (partyIds: ReadonlyArray<string>, task: Readonly<Task>) {
+    const settled = yield* db.rows(
+      LinkedParty,
+      `SELECT party_id partyId FROM party_link WHERE task_id=? AND completed=?
+      AND party_id IN (${A.join(
+        A.map(partyIds, () => "?"),
+        ","
+      )})`,
+      task.id,
+      task.enteredStatusAt,
+      ...partyIds
+    );
+    const restored = MutableHashMap.empty<string, LinkedFile>();
+    if (settled.length === 0) return A.empty<LinkedFile>();
+    for (const path of yield* taskPaths(task)) {
+      const file = yield* evidence.location(path);
+      if (file === undefined) continue;
+      const missing: string[] = [];
+      for (const { partyId } of settled) {
+        const shown = yield* db.number(
+          "SELECT EXISTS(SELECT 1 FROM party_item WHERE party_id=? AND item_id=?) n",
+          partyId,
+          file.itemId
+        );
+        if (shown === 0) missing.push(partyId);
+      }
+      if (missing.length === 0) continue;
+      const stamp = yield* files.inspect(path);
+      if (stamp === null || fileVersion(stamp) !== fileVersion(file.stamp)) continue;
+      for (const partyId of missing)
+        MutableHashMap.set(restored, `${partyId}/${file.itemId}`, {
+          partyId,
+          itemId: file.itemId,
+          version: file.version,
+        });
+    }
+    return restored.pipe(MutableHashMap.values, A.fromIterable);
+  });
+
   const forget = (input: M.Request<"LinkMedia">) =>
     db.write(
       Effect.gen(function* () {
@@ -77,9 +128,11 @@ export const makeLinks = ({
   const link = Effect.fnUntraced(function* (input: M.Request<"LinkMedia">, queue: LinkQueue) {
     if (!input.linked) {
       yield* forget(input);
-      return { linked: 0, waiting: 0, missing: 0, already: [] };
+      return { linked: 0, waiting: 0, missing: 0, already: [], restored: [] };
     }
     const ids: string[] = [];
+    const partyIds = A.dedupe(input.partyIds);
+    const restored = MutableHashMap.empty<string, LinkedFile>();
     let linked = 0;
     let missing = 0;
     for (const id of A.dedupe(input.taskIds)) {
@@ -94,13 +147,16 @@ export const makeLinks = ({
         continue;
       }
       ids.push(id);
-      if (task?.status === "completed") linked++;
+      if (task?.status !== "completed") continue;
+      linked++;
+      for (const file of yield* unlinkedFiles(partyIds, task))
+        MutableHashMap.set(restored, `${file.partyId}/${file.itemId}`, file);
     }
     const now = yield* Clock.currentTimeMillis;
     const already = yield* db.write(
       Effect.gen(function* () {
         const links: { readonly partyId: string; readonly taskIds: ReadonlyArray<string> }[] = [];
-        for (const partyId of A.dedupe(input.partyIds)) {
+        for (const partyId of partyIds) {
           yield* db.one(M.PartyLabel, "SELECT id,name,kind FROM party WHERE id=?", partyId);
           const taskIds: string[] = [];
           for (const id of ids) {
@@ -124,7 +180,13 @@ export const makeLinks = ({
         return links;
       })
     );
-    return { linked, waiting: ids.length - linked, missing, already };
+    return {
+      linked,
+      waiting: ids.length - linked,
+      missing,
+      already,
+      restored: restored.pipe(MutableHashMap.values, A.fromIterable),
+    };
   });
 
   const settleTask = Effect.fnUntraced(function* (task: Readonly<Task>, get: ReadTask, thorough: boolean) {
@@ -132,9 +194,7 @@ export const makeLinks = ({
     const generation = (yield* db.metadata).generation;
     const found: { readonly path: string; readonly stamp: string; readonly digest?: string }[] = [];
     let deferred = false;
-    const saved = savedPaths(task);
-    const complete = task.output?.memberPaths !== undefined && task.output.memberPaths.length > 0;
-    for (const path of complete ? saved : A.dedupe([...saved, ...(yield* reportedPaths(task))])) {
+    for (const path of yield* taskPaths(task)) {
       const stamp = yield* files.inspect(path);
       if (stamp === null) continue;
       // This also runs ahead of a scan, so a new drive number must not look like an edited file here.

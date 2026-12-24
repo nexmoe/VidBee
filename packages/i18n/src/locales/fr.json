@@ -2714,6 +2714,7 @@
     "started": "Téléchargement pour {{name}}. Téléchargements : {{count}}.",
     "existing": "Déjà téléchargé. Associé à {{name}}.",
     "collection": "Ce lien est un profil, une chaîne ou une playlist. Téléchargez-le depuis l’accueil, puis associez les fichiers voulus.",
+    "notLinked": "Le téléchargement continue sur l’accueil, sans association avec {{name}}.",
     "failed": "Impossible de lancer ce lien.",
     "linkedByYou": "Associé par vous",
     "unlink": "Dissocier de l’entité",

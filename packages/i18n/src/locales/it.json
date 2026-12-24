@@ -2714,6 +2714,7 @@
     "started": "Download in corso per {{name}}. Download: {{count}}.",
     "existing": "Già scaricato. Collegato a {{name}}.",
     "collection": "Questo link è un profilo, un canale o una playlist. Scaricalo dalla Home, poi collega i file che vuoi.",
+    "notLinked": "Il download continua nella Home, senza collegamento a {{name}}.",
     "failed": "Impossibile avviare questo link.",
     "linkedByYou": "Collegato da te",
     "unlink": "Scollega dal soggetto",

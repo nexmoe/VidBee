@@ -33,6 +33,11 @@ import {
 } from '../../src/main/lib/parties/PartyHost.entry.js'
 import { toLocalFileSrc } from '../../src/renderer/src/lib/local-file-src.js'
 import {
+  hasNewLinks,
+  linkMedia as linkFromScreen,
+  undoLink
+} from '../../src/renderer/src/pages/parties/PartyMediaLinks.model.js'
+import {
   bindPartyDocument,
   isPartyClientAvailable,
   partyClient
@@ -1653,7 +1658,8 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
         linked: 2,
         waiting: 1,
         missing: 1,
-        already: []
+        already: [],
+        restored: []
       })
       await vi.waitFor(async () => {
         for (const id of [band, label]) {
@@ -1678,7 +1684,8 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
         linked: 0,
         waiting: 1,
         missing: 0,
-        already: []
+        already: [],
+        restored: []
       })
       f.starting.delete('pasted')
       const pasted = f.media('pasted.mp4')
@@ -1783,7 +1790,8 @@ it.live('links every reported file of an older gallery and reports links it alre
         linked: 1,
         waiting: 0,
         missing: 1,
-        already: []
+        already: [],
+        restored: []
       })
       await vi.waitFor(async () => {
         expect(paths(await libraryOf(call, id))).toEqual(all)
@@ -1858,4 +1866,132 @@ it.live(
         f.checkBytes()
       })
     })
+)
+
+it.live('ends a finished link when its only file is forgotten', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const only = f.media('only.jpg')
+    const kept = f.media('kept.jpg')
+    const gone = f.media('gone.jpg')
+    f.tasks.set('single', completed('single', stage, only))
+    f.tasks.set(
+      'gallery',
+      completed('gallery', afterHours, kept, { output: { memberPaths: [kept, gone] } })
+    )
+    // This link still waits for its download, so forgetting other files must not end it.
+    f.tasks.set('queued', { ...completed('queued', youtube, only), status: 'queued', output: null })
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id } = await create(call)
+      await refresh(call)
+      await linkMedia(call, [id], ['single', 'gallery', 'queued'])
+      await vi.waitFor(async () => {
+        expect(paths(await libraryOf(call, id))).toEqual([gone, kept, only].sort())
+      })
+      await refresh(call)
+      const forget = async (path) => {
+        const preview = await call(
+          'PreviewForget',
+          request(id, byPath(await libraryOf(call, id), path))
+        )
+        await call('Forget', { token: preview.token })
+        await settled(call)
+      }
+      await forget(gone)
+      await forget(only)
+      expect(paths(await libraryOf(call, id))).toEqual([kept])
+      expect(f.inspectStore('SELECT count(*) n FROM party_item')).toEqual([{ n: 1 }])
+
+      // The managed backup is written again by the forget.
+      const backup = new Database(join(f.root, 'party-recovery', 'library.db'), { readonly: true })
+      const receipts = 'SELECT task_id id FROM party_link ORDER BY task_id'
+      const stored = backup.prepare(receipts).all()
+      backup.close()
+
+      // Allow both files again, then link the single download as if for the first time.
+      for (let left = 2; left > 0; left--) {
+        const ignores = await call('ListIgnores')
+        expect(ignores.total).toBe(left)
+        await call('ClearIgnore', { id: ignores.rows[0].id, revision: ignores.revision })
+        await settled(call)
+      }
+      await refresh(call)
+      const again = await linkMedia(call, [id], ['single'])
+      expect(f.inspectStore(receipts)).toEqual([
+        { id: 'gallery' },
+        { id: 'queued' },
+        { id: 'single' }
+      ])
+      expect(again.already).toEqual([])
+      expect(stored).toEqual([{ id: 'gallery' }, { id: 'queued' }])
+    })
+  })
+)
+
+// The link action as the screens call it, against the real library.
+const gallery = (f, id = 'post') => {
+  const first = f.media(`${id}-1.jpg`)
+  const second = f.media(`${id}-2.jpg`)
+  f.tasks.set(id, completed(id, stage, first, { output: { memberPaths: [first, second] } }))
+  return { first, second }
+}
+/** Link the gallery, then unlink its second file. */
+const partial = async (call, files) => {
+  const { id } = await create(call)
+  await refresh(call)
+  await linkFromScreen([id], ['post'], true)
+  await vi.waitFor(async () =>
+    expect(paths(await libraryOf(call, id))).toEqual([files.first, files.second])
+  )
+  await settled(call)
+  await call('UnlinkMedia', request(id, byPath(await libraryOf(call, id), files.second)))
+  await refresh(call)
+  expect(paths(await libraryOf(call, id))).toEqual([files.first])
+  return id
+}
+
+it.live('offers Undo when a relink only restores an unlinked file', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const files = gallery(f)
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const id = await partial(call, files)
+      const result = await linkFromScreen([id], ['post'], true)
+      await vi.waitFor(async () =>
+        expect(paths(await libraryOf(call, id))).toEqual([files.first, files.second])
+      )
+      expect(hasNewLinks([id], result)).toBe(true)
+    })
+  })
+)
+
+it.live('undoes the restored file next to a new download', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const files = gallery(f)
+    const talk = f.media('talk.mp4')
+    f.tasks.set('talk', completed('talk', youtube, talk, { kind: 'video' }))
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const id = await partial(call, files)
+      const chosen = ['post', 'talk']
+      const result = await linkFromScreen([id], chosen, true)
+      await vi.waitFor(async () =>
+        expect(paths(await libraryOf(call, id))).toEqual([files.first, files.second, talk])
+      )
+      await settled(call)
+      expect(hasNewLinks([id], result)).toBe(true)
+      await undoLink([id], result)
+      await settled(call)
+      expect(paths(await libraryOf(call, id))).toEqual([files.first])
+    })
+  })
 )

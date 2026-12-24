@@ -2714,6 +2714,7 @@
     "started": "Download für {{name}} läuft. Downloads: {{count}}.",
     "existing": "Bereits heruntergeladen. Mit {{name}} verknüpft.",
     "collection": "Dieser Link ist ein Profil, ein Kanal oder eine Playlist. Lade ihn auf der Startseite herunter und verknüpfe dann die gewünschten Dateien.",
+    "notLinked": "Der Download läuft auf der Startseite weiter, ohne Verknüpfung mit {{name}}.",
     "failed": "Dieser Link konnte nicht gestartet werden.",
     "linkedByYou": "Von dir verknüpft",
     "unlink": "Verknüpfung lösen",

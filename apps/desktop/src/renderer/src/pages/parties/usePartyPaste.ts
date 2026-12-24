@@ -6,12 +6,10 @@ import { useNavigate } from '@tanstack/react-router'
 import { classifyDataTransfer } from '@vidbee/ui/lib/ingest'
 import { isPlaylistLikeUrl } from '@vidbee/ui/lib/url-kind'
 import { shouldIgnoreAddUrlShortcutTarget } from '@vidbee/ui/lib/use-add-url-shortcut'
-import * as HashSet from 'effect/HashSet'
 import { useStore } from 'jotai'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import type { LinkResult } from '../../../../shared/Parties.model'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { addDownloadAtom, downloadRecordsAtom, removeDownloadAtom } from '../../store/downloads'
@@ -19,7 +17,9 @@ import { settingsAtom } from '../../store/settings'
 import {
   classifyPastedLink,
   findSavedMedia,
+  findSavedPost,
   hasNewLinks,
+  type LinkOutcome,
   linkMedia,
   UNDO_DURATION,
   undoLink
@@ -40,9 +40,6 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
   /** Return the IDs started for one link, or the ID of the download that already holds it. */
   const start = async (url: string): Promise<{ started: string[]; existing: string[] }> => {
     const settings = store.get(settingsAtom)
-    const known = HashSet.fromIterable(
-      Array.from(store.get(downloadRecordsAtom).values(), (record) => record.id)
-    )
     const type = settings.oneClickDownloadType
     const request = {
       url,
@@ -57,11 +54,22 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     if (isPlaylistLikeUrl(url)) {
       const result = await ipcServices.download.startPlaylistDownload(request)
       const ids = result.entries.map((entry) => entry.downloadId)
-      // An entry that was already downloading keeps its ID. Undo must not cancel it.
+      // Only an entry that this request started belongs to its group. Undo must not cancel the others.
+      const fresh = [...store.get(downloadRecordsAtom).values()]
+        .filter((record) => record.playlistId === result.groupId)
+        .map((record) => record.id)
       return {
-        started: ids.filter((id) => !HashSet.has(known, id)),
-        existing: ids.filter((id) => HashSet.has(known, id))
+        started: ids.filter((id) => fresh.includes(id)),
+        existing: ids.filter((id) => !fresh.includes(id))
       }
+    }
+    const saved = findSavedPost(store.get(downloadRecordsAtom).values(), url, type)
+    if (
+      saved &&
+      (saved.status !== 'completed' ||
+        (saved.filePath && (await ipcServices.fs.fileExists(saved.filePath))))
+    ) {
+      return { started: [], existing: [saved.id] }
     }
     const id = `download_${Date.now()}_${Math.random().toString(36).slice(7)}`
     store.set(addDownloadAtom, {
@@ -86,24 +94,32 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     return { started: [], existing: existing ? [existing.id] : [] }
   }
 
-  const undo = async (
-    partyId: string,
-    started: string[],
-    linked: string[],
-    already: LinkResult['already']
-  ) => {
+  const cancelStarted = async (started: string[]) => {
+    // Cancelling a finished download has no effect. Its file stays in the history.
+    const finished = [...store.get(downloadRecordsAtom).values()]
+      .filter((record) => record.status === 'completed')
+      .map((record) => record.id)
+    await Promise.all(
+      started
+        .filter((id) => !finished.includes(id))
+        .map((id) => ipcServices.download.cancelDownload(id))
+    )
+  }
+
+  const cancel = async (started: string[]) => {
     try {
-      await undoLink([partyId], linked, already)
-      // Cancelling a finished download has no effect. Its file stays in the history.
-      const records = store.get(downloadRecordsAtom)
-      const finished = [...records.values()]
-        .filter((record) => record.status === 'completed')
-        .map((record) => record.id)
-      await Promise.all(
-        started
-          .filter((id) => !finished.includes(id))
-          .map((id) => ipcServices.download.cancelDownload(id))
-      )
+      await cancelStarted(started)
+      toast.success(t('download.cancelled'))
+    } catch (error) {
+      logger.error('Failed to cancel pasted downloads:', error)
+      toast.error(t(`parties.error_${failureCode(error)}`))
+    }
+  }
+
+  const undo = async (partyId: string, started: string[], outcome: LinkOutcome) => {
+    try {
+      await undoLink([partyId], outcome)
+      await cancelStarted(started)
       toast.success(t('partyMedia.undone'))
     } catch (error) {
       logger.error('Failed to undo pasted party media:', error)
@@ -136,36 +152,48 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
         toast.error(t('partyMedia.failed'), { description: pasted })
       }
     }
-    const linked = [...started, ...existing]
-    if (linked.length > 0) {
-      try {
-        const result = await linkMedia([target.id], linked, true)
-        const total = result.linked + result.waiting
-        if (total === 0) {
-          toast.error(t('partyMedia.noFiles'))
-        } else {
-          toast.success(
-            t(started.length > 0 ? 'partyMedia.started' : 'partyMedia.existing', {
-              count: total,
-              name: target.name
-            }),
-            {
-              duration: UNDO_DURATION,
-              action: hasNewLinks([target.id], result)
-                ? {
-                    label: t('partyMedia.undo'),
-                    onClick: () => void undo(target.id, started, linked, result.already)
-                  }
-                : undefined
-            }
-          )
-        }
-      } catch (error) {
-        logger.error('Failed to link pasted media to a party:', error)
-        toast.error(t(`parties.error_${failureCode(error)}`))
+    const pastedIds = [...started, ...existing]
+    if (pastedIds.length > 0) {
+      const outcome = await linkMedia([target.id], pastedIds, true)
+      const total = outcome.linked + outcome.waiting
+      const linked = started.filter((id) => outcome.taskIds.includes(id))
+      if (total > 0) {
+        toast.success(
+          t(linked.length > 0 ? 'partyMedia.started' : 'partyMedia.existing', {
+            count: total,
+            name: target.name
+          }),
+          {
+            duration: UNDO_DURATION,
+            action: hasNewLinks([target.id], outcome)
+              ? {
+                  label: t('partyMedia.undo'),
+                  onClick: () => void undo(target.id, linked, outcome)
+                }
+              : undefined
+          }
+        )
+      } else if (!outcome.failure) {
+        toast.error(t('partyMedia.noFiles'))
+      }
+      if (outcome.failure) {
+        const { reason } = outcome.failure
+        logger.error('Failed to link pasted media to a party:', reason)
+        const unlinked = started.filter((id) => !outcome.taskIds.includes(id))
+        toast.error(
+          t(`parties.error_${failureCode(reason)}`),
+          unlinked.length > 0
+            ? {
+                duration: UNDO_DURATION,
+                description: t('partyMedia.notLinked', { name: target.name }),
+                action: { label: t('download.cancel'), onClick: () => void cancel(unlinked) }
+              }
+            : undefined
+        )
       }
     }
-    if (profile) {
+    // Reading the links can take a while. Do not call the user back to a page they have left.
+    if (profile && mounted.current) {
       void navigate({
         to: '/parties/$partyId',
         params: { partyId: target.id },
@@ -176,7 +204,9 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
 
   const latest = useRef({ ingest, party })
   latest.current = { ingest, party }
+  const mounted = useRef(false)
   useEffect(() => {
+    mounted.current = true
     const handlePaste = (event: ClipboardEvent) => {
       const { ingest: run, party: target } = latest.current
       if (
@@ -194,6 +224,9 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
       }
     }
     window.addEventListener('paste', handlePaste)
-    return () => window.removeEventListener('paste', handlePaste)
+    return () => {
+      mounted.current = false
+      window.removeEventListener('paste', handlePaste)
+    }
   }, [])
 }

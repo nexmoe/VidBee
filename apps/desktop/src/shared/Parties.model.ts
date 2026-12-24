@@ -1554,10 +1554,11 @@ export const LinkResult = S.Struct({
   waiting: Count,
   missing: Count,
   already: S.Array(S.Struct({ partyId: Id, taskIds: S.Array(Id) })),
+  restored: S.Array(S.Struct({ partyId: Id, itemId: Id, version: Count })),
 }).pipe(
   $I.annoteSchema("LinkResult", {
     description:
-      "Downloads that have finished, still have to finish or no longer exist, and the links each party already had.",
+      "Downloads that have finished, still have to finish or no longer exist, the links each party already had, and the unlinked files that those links bring back.",
   })
 );
 /**
