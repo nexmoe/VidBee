@@ -830,6 +830,66 @@ it.live('scrolls a checkbox clear of newly shown move actions only if they cover
   })
 )
 
+it.live('keeps the preview heading and controls inside the pane and above move actions', () =>
+  workspace('preview-clearance', async ({ client, render }) => {
+    client['Parties.MoveMedia'].mockRejectedValueOnce({ code: 'conflict' })
+    render()
+    await wait(() => expect(find('.party-file-select')).toBeTruthy())
+    find('.party-file-select').click()
+    await wait(() => expect(find('.party-move-bar')).toBeTruthy())
+    find('.party-move-bar button:last-child').click()
+    await wait(() => expect(find('.party-move-feedback')?.textContent).toBe(p.error_conflict))
+    const bar = vi.spyOn(find('.party-move-bar'), 'getBoundingClientRect')
+    const pane = vi.spyOn(find('.party-page').parentElement, 'getBoundingClientRect')
+    pane.mockReturnValue(new DOMRect(0, 0, 320, 568))
+    const original = HTMLDivElement.prototype.getBoundingClientRect
+    const bounds = vi
+      .spyOn(HTMLDivElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function () {
+        return this.matches('.party-viewer-controls')
+          ? new DOMRect(16, 278, 288, button(p.fit, this) ? 96 : 44)
+          : original.call(this)
+      })
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView')
+    try {
+      const tiles = document.querySelectorAll('.party-tile')
+      bar.mockReturnValue(new DOMRect(16, 374, 288, 194))
+      tiles[0].click()
+      await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+      expect(find('.party-move-feedback')).toBeNull()
+      expect(scroll).not.toHaveBeenCalled()
+      const opening = Promise.withResolvers()
+      client['Parties.OpenMedia'] = vi
+        .fn(client['Parties.OpenMedia'])
+        .mockReturnValueOnce(opening.promise)
+      bar.mockReturnValue(new DOMRect(16, 373, 288, 195))
+      tiles[1].click()
+      await wait(() => expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'start' }))
+      expect(scroll.mock.contexts[0]).toBe(find('.party-selected'))
+      const fit = button(p.fit)
+      expect(fit.disabled).toBe(true)
+      opening.resolve(photos[1])
+      await wait(() => expect(fit.disabled).toBe(false))
+      expect(scroll).toHaveBeenCalledTimes(1)
+      expect(document.activeElement).toBe(button(p.closeViewer))
+      expect(find('.party-file-select').checked).toBe(true)
+      button(p.clearSelection).click()
+      await wait(() => expect(find('.party-move-bar')).toBeNull())
+      scroll.mockClear()
+      pane.mockReturnValue(new DOMRect(0, 0, 320, 373))
+      tiles[2].click()
+      await wait(() => expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'start' }))
+      expect(scroll.mock.contexts[0]).toBe(find('.party-selected'))
+      expect(document.activeElement).toBe(button(p.closeViewer))
+    } finally {
+      scroll.mockRestore()
+      bounds.mockRestore()
+      pane.mockRestore()
+      bar.mockRestore()
+    }
+  })
+)
+
 it.live('keeps move consequences and the limit visible together at 500 files', () =>
   workspace('move-limit', async ({ render }) => {
     const rows = Array.from({ length: 501 }, (_, id) => ({

@@ -667,6 +667,24 @@ function PartyDetail({
       intent === 'question' ? panel?.querySelector<HTMLElement>('.party-question') : null
     const control = action && !action.disabled ? action : (question ?? heading)
     control?.focus()
+    // Opening a file clears any move error and can change the height of the bar.
+    // Align the entire heading, including a file count wrapped above Close.
+    if (intent !== 'heading' || !panel) {
+      return
+    }
+    const pane = panel.closest('.party-page')?.parentElement?.getBoundingClientRect()
+    const controls = panel.querySelector('.party-viewer-controls')
+    if (!(pane && controls)) {
+      return
+    }
+    const bar = panel.parentElement?.querySelector('.party-move-bar')
+    const bottom = bar?.getBoundingClientRect().top ?? pane.bottom
+    if (
+      panel.getBoundingClientRect().top < pane.top ||
+      controls.getBoundingClientRect().bottom > bottom
+    ) {
+      panel.scrollIntoView({ block: 'start' })
+    }
   }, [viewer.session])
 
   useEffect(() => {

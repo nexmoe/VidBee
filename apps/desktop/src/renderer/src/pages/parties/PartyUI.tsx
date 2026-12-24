@@ -16,17 +16,33 @@ import { DialogClose, DialogContent } from '../../components/ui/dialog'
 import { toLocalFileSrc } from '../../lib/local-file-src'
 import { fileName } from './PartyQueries'
 
+// Reflow can move the active control past the edge without changing focus.
+function keepDialogFocusVisible(dialog: HTMLDivElement | null) {
+  if (!dialog) {
+    return
+  }
+  const observer = new ResizeObserver(() => {
+    const control = dialog.ownerDocument.activeElement
+    if (control instanceof HTMLElement && control !== dialog && dialog.contains(control)) {
+      control.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  })
+  observer.observe(dialog)
+  return () => observer.disconnect()
+}
+
 export function PartyDialogContent({
   children,
   className = '',
   closeLabel,
   ...props
-}: ComponentProps<typeof DialogContent> & { closeLabel?: string }) {
+}: Omit<ComponentProps<typeof DialogContent>, 'ref'> & { closeLabel?: string }) {
   const { t } = useTranslation()
   return (
     <DialogContent
       {...props}
       className={`party-dialog shadow-none ${className}`}
+      ref={keepDialogFocusVisible}
       showCloseButton={false}
     >
       {children}
