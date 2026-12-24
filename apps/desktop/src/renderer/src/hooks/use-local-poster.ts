@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ipcServices } from '../lib/ipc'
 import type { LocalPosterInput } from '../lib/local-poster-input'
+import { queueImage } from '../lib/media-requests'
 import { rendererDownloadClients } from './renderer-download-clients'
 
 /**
@@ -24,11 +25,15 @@ export const useLocalPoster = (input: LocalPosterInput | null): string | undefin
     }
     let active = true
     const request = { directory, filePath }
-    const clients = rendererDownloadClients()
-    const pending = clients
-      ? clients.localPoster(request)
-      : ipcServices.thumbnail.getLocalPoster(request)
-    void pending
+    void queueImage(
+      () => {
+        const clients = rendererDownloadClients()
+        return clients
+          ? clients.localPoster(request)
+          : ipcServices.thumbnail.getLocalPoster(request)
+      },
+      () => active
+    )
       .then((url) => {
         if (active) {
           setPoster(url ?? undefined)

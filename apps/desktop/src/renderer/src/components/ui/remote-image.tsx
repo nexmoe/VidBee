@@ -7,6 +7,7 @@ import {
 import * as Effect from 'effect/Effect'
 import { createContext, type ReactNode, useCallback, useContext, useMemo } from 'react'
 import { ipcServices, visibleLegacyPorts } from '../../lib/ipc'
+import { queueImage } from '../../lib/media-requests'
 import { buildDesktopLocalImagePrefixes, thumbnailCachePath } from './RemoteImage.model'
 
 type RemoteImageProps = Omit<SharedRemoteImageProps, 'cacheResolver' | 'localUrlPrefixes'>
@@ -77,7 +78,9 @@ function useDesktopImageCache() {
             Effect.tryPromise({
               try: () => {
                 if (visible) {
-                  return ipcServices.thumbnail.getThumbnailPath(url)
+                  return queueImage(() => ipcServices.thumbnail.getThumbnailPath(url)).then(
+                    (path) => path ?? null
+                  )
                 }
                 if (hidden !== undefined) {
                   return hidden.getThumbnailPath(url)
