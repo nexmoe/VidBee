@@ -10,6 +10,14 @@ import {
   inspectCaption,
   wholeImage
 } from '../../../../shared/PartyCuration.model'
+import {
+  coverageAngles as angles,
+  auditCaptions,
+  coverageGaps,
+  captionProfiles as profiles,
+  qualityWarnings,
+  trainingRows
+} from '../../../../shared/PartyCurationRules.model'
 import { Button } from '../../components/ui/button'
 import {
   Dialog,
@@ -20,13 +28,11 @@ import {
 } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
-import { PartyQualityPreflight, qualityWarnings } from './PartyQualityPreflight'
+import { PartyQualityPreflight } from './PartyQualityPreflight'
 import { failureCode, fileName, usePartyQuery } from './PartyQueries'
 import { PartyDialogContent, PartyError } from './PartyUI'
 
 type Row = Dashboard['rows'][number]
-const profiles = ['h3', 'krea'] as const
-const angles = ['front', 'quarter', 'profile'] as const
 const version = ({ partyId, generation, revision, draftVersion }: Dashboard) => ({
   partyId,
   generation,
@@ -372,91 +378,64 @@ function Editor({
 }
 
 function CaptionAudit({
-  selected,
+  rows,
   trigger,
   disabled,
   open
 }: {
-  selected: Row[]
+  rows: Dashboard['rows']
   trigger: string
   disabled: boolean
   open: (id: string) => void
 }) {
   const { t } = useTranslation()
-  const findings = profiles.flatMap((profile) => {
-    const captions = selected.map((row) => {
-      const text = row.assessment?.edit[profile] ?? ''
-      return { row, text, normalized: text.trim().replace(/\s+/gu, ' ').toLowerCase() }
-    })
-    const groups = Object.groupBy(captions, (entry) => entry.normalized)
-    return captions.flatMap(({ row, text, normalized }) => {
-      const { issue, bytes, limit } = inspectCaption({ profile, text, trigger })
-      const other = normalized && groups[normalized]?.find((entry) => entry.row !== row)
-      const bare = !(issue || /[\p{L}\p{N}]/u.test(text.replace(trigger, '')))
-      if (!(issue || bare || other)) {
-        return []
-      }
-      return [
-        <li className="party-row" key={profile + row.source.itemId}>
-          <Button
-            disabled={disabled}
-            onClick={() => open(row.source.itemId)}
-            size="sm"
-            variant="link"
-          >
-            {name(row)} · {profile === 'h3' ? 'MiniMax H3 Image' : 'Krea 2 Raw'}
-          </Button>
-          {issue && (
-            <strong>
-              {t(`curation.${issue}`)} · {bytes}/{limit} B
-            </strong>
-          )}
-          {bare && <span>{t('curation.descriptionMissing')}</span>}
-          {other && <span>{t('curation.captionRepeated', { file: name(other.row) })}</span>}
-        </li>
-      ]
-    })
-  })
+  const findings = auditCaptions({ rows, trigger })
   if (!findings.length) {
     return null
   }
   return (
     <section aria-label={t('curation.captionAudit')} className="party-social-panel">
       <strong>{t('curation.captionAudit')}</strong>
-      <ul className="max-h-48 overflow-y-auto">{findings}</ul>
+      <ul className="max-h-48 overflow-y-auto">
+        {findings.map(({ row, profile, issue, bytes, limit, bare, repeated }) => (
+          <li className="party-row" key={profile + row.source.itemId}>
+            <Button
+              disabled={disabled}
+              onClick={() => open(row.source.itemId)}
+              size="sm"
+              variant="link"
+            >
+              {name(row)} · {profile === 'h3' ? 'MiniMax H3 Image' : 'Krea 2 Raw'}
+            </Button>
+            {issue && (
+              <strong>
+                {t(`curation.${issue}`)} · {bytes}/{limit} B
+              </strong>
+            )}
+            {bare && <span>{t('curation.descriptionMissing')}</span>}
+            {repeated && <span>{t('curation.captionRepeated', { file: name(repeated) })}</span>}
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
 
-const sessionName = (row: Row) => row.assessment?.edit.session.trim().toLowerCase() ?? ''
-
 function CoverageGaps({
   rows,
-  selected,
   disabled,
   open
 }: {
   rows: Dashboard['rows']
-  selected: Row[]
   disabled: boolean
   open: (id: string) => void
 }) {
   const { t } = useTranslation()
-  if (!selected.length) {
+  const gaps = coverageGaps(rows)
+  if (!(gaps.angles.length || gaps.session)) {
     return null
   }
-  const missing = angles.filter(
-    (angle) => !selected.some((r) => r.assessment?.edit.angle === angle)
-  )
-  const majority = Object.entries(Object.groupBy(selected, sessionName)).find(
-    ([label, group]) => label && group && group.length >= 2 && group.length > selected.length / 2
-  )
-  if (!(missing.length || majority)) {
-    return null
-  }
-
-  const candidates = rows.filter((r) => !r.reserved && r.assessment?.edit.decision === 'review')
-  const links = (matches: Row[]) =>
+  const links = (matches: readonly Row[]) =>
     matches.length > 0 && (
       <div className="party-row max-h-32 overflow-y-auto">
         <small>{t('curation.drafts')}</small>
@@ -476,20 +455,21 @@ function CoverageGaps({
   return (
     <section aria-label={t('curation.gaps')} className="party-social-panel">
       <strong>{t('curation.gaps')}</strong>
-      {missing.map((angle) => (
+      {gaps.angles.map(({ angle, drafts }) => (
         <div key={angle}>
           <div>
             {t('curation.missingView')} · {t(`curation.${angle}`)}
           </div>
-          {links(candidates.filter((r) => r.assessment?.edit.angle === angle))}
+          {links(drafts)}
         </div>
       ))}
-      {majority && (
+      {gaps.session && (
         <div>
           <div>
-            {t('curation.mainSession')} · {majority[0]} ({majority[1]?.length}/{selected.length})
+            {t('curation.mainSession')} · {gaps.session.name} ({gaps.session.count}/
+            {gaps.session.total})
           </div>
-          {links(candidates.filter((r) => sessionName(r) && sessionName(r) !== majority[0]))}
+          {links(gaps.session.drafts)}
         </div>
       )}
     </section>
@@ -532,7 +512,7 @@ function Workspace({
     )
   }
   const row = data.rows.find((r) => r.source.itemId === current) ?? data.rows[0]
-  const selected = data.rows.filter((r) => r.assessment?.edit.decision === 'train')
+  const selected = trainingRows(data.rows)
   const open = (id: string) => {
     setCurrent(id)
     picker.current?.focus()
@@ -659,13 +639,8 @@ function Workspace({
             ))}
           {!changed && (
             <>
-              <CoverageGaps disabled={dirty} open={open} rows={data.rows} selected={selected} />
-              <CaptionAudit
-                disabled={dirty}
-                open={open}
-                selected={selected}
-                trigger={data.trigger}
-              />
+              <CoverageGaps disabled={dirty} open={open} rows={data.rows} />
+              <CaptionAudit disabled={dirty} open={open} rows={data.rows} trigger={data.trigger} />
             </>
           )}
           {selected.map((r) => (

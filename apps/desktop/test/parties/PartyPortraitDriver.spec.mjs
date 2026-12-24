@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { lstatSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -161,3 +161,23 @@ for (const [name, red, blue] of [
     })
   )
 }
+
+it.live('says whether a picture path is wrong or its file is gone', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const root = mkdtempSync(join(tmpdir(), 'vidbee-party-portrait-'))
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => rmSync(root, { force: true, recursive: true }))
+      )
+      const path = join(root, 'image.png')
+      writeFileSync(path, 'fixture photo')
+      symlinkSync(path, join(root, 'link.png'))
+      const code = (name, stamp) =>
+        Effect.map(Effect.flip(partyPortraits.read(join(root, name), stamp)), (error) => error.code)
+      expect(yield* code('absent.png')).toBe('missing')
+      expect(yield* code('absent.png', '1:1:1:1')).toBe('changed')
+      expect(yield* code('link.png')).toBe('folder')
+      expect(yield* code('image.png/inside.png')).toBe('folder')
+    })
+  )
+)

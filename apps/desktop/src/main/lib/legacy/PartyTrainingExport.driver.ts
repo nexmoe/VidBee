@@ -9,6 +9,7 @@ import type * as M from '../../../shared/PartyCuration.model'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
 import type { TrainingExport } from '../parties/PartyCuration.service'
 import { namedStamp } from '../parties/PartyFilesNode'
+import { pathFailure } from './PartyPathFailure'
 import { failure, original, render, sha } from './PartyRendition.driver'
 
 const profiles = [
@@ -125,7 +126,10 @@ export function makePublisher(
       const configs = recipes(target, dashboard.trigger)
       const { partyId, revision, generation } = snapshot
       return yield* Effect.acquireUseRelease(
-        attempt(() => mkdtemp(join(dirname(target), '.vidbee-stills-'))),
+        Effect.tryPromise({
+          try: () => mkdtemp(join(dirname(target), '.vidbee-stills-')),
+          catch: (error) => pathFailure(error)
+        }),
         Effect.fnUntraced(function* (stage) {
           const manifest = yield* attempt(async (signal) => {
             await directories(stage)

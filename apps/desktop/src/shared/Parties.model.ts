@@ -4,6 +4,7 @@ import * as R from "effect/Record";
 import * as S from "effect/Schema";
 import { CurationRequest, PreviewRequest } from "./PartyCuration.model.js";
 import { FolderChange } from "./PartyFolders.model.js";
+import { Maintenance, MaintenanceOutcome } from "./PartyMaintenance.model.js";
 import { MapQueueChange } from "./PartyMapQueue.model.js";
 
 const $I = $DesktopId.create("shared/Parties.model");
@@ -32,6 +33,9 @@ const entity = { ...party, itemId: Id };
 const version = { ...entity, version: Count };
 const kinds = LiteralKit(["image", "video", "audio"]).pipe(
   $I.annoteSchema("kinds", { description: "The media types available in a local library." })
+);
+const batchPhase = LiteralKit(["running", "paused", "complete", "cancelled"]).pipe(
+  $I.annoteSchema("batchPhase", { description: "Whether a download batch runs, is paused or has ended." })
 );
 const verdicts = LiteralKit(["appears", "absent", "unjudged"]).pipe(
   $I.annoteSchema("verdicts", {
@@ -288,6 +292,8 @@ export const Status = S.Struct({
   cleanup: S.Boolean,
   lastRefresh: S.NullOr(Count),
   backup: S.Boolean,
+  maintenance: S.optionalKey(Maintenance),
+  lastMaintenance: S.optionalKey(MaintenanceOutcome),
 }).pipe(
   $I.annoteSchema("Status", {
     description: "Local scan progress, coverage and recovery state at a committed revision.",
@@ -397,7 +403,7 @@ export const Party = S.Struct({
  */
 export type Party = typeof Party.Type;
 /**
- * Proposed account or identity change to preview. Supply the fields for the requested action, such as URLs for linking or an account and target for transfer.
+ * Proposed account or identity change to preview. Supply the fields for the requested action, such as URLs for linking or an account for a transfer to the named party. Only a join takes a target party.
  *
  * **Example** (Prepare an account link for preview)
  *
@@ -952,6 +958,7 @@ export const page = <A extends S.Top>(row: A) =>
     next: S.NullOr(Id),
     revision: Count,
     partial: S.Boolean,
+    changed: S.optionalKey(S.Boolean),
   });
 /**
  * Decoded page with the total matching rows, the snapshot's revision and coverage, and a nullable continuation cursor. See {@link page} for an example.
@@ -965,6 +972,8 @@ export type Page<A> = {
   readonly next: string | null;
   readonly revision: number;
   readonly partial: boolean;
+  /** The library changed since the previous page. Only callers that may continue over a change see it. */
+  readonly changed?: boolean;
 };
 /**
  * Affected relationships and library-wide totals before explicit forgetting. The confirmation token belongs to this preview.
@@ -1508,7 +1517,37 @@ export const DownloadPreview = S.Struct({
 export type DownloadPreview = typeof DownloadPreview.Type;
 
 /**
- * Durable acquisition progress for a confirmed scope.
+ * One unfinished or failed post of a batch with the queue task that downloads it.
+ *
+ * **Example** (Collect the tasks that need a look)
+ * ```ts
+ * import type { DownloadBatchItem } from "./Parties.model.js"
+ * export const failed = (item: DownloadBatchItem) => item.state === "failed"
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadBatchItem = S.Struct({
+  taskId: Id,
+  state: LiteralKit(["active", "failed"]),
+  ...party,
+  accountId: Id,
+  mappedId: Id,
+  site: S.String,
+  url: S.String,
+}).pipe(
+  $I.annoteSchema("DownloadBatchItem", { description: "One active or failed post of a batch and its queue task." })
+);
+/**
+ * One unfinished or failed post of a batch. See {@link DownloadBatchItem} for the codec.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadBatchItem = typeof DownloadBatchItem.Type;
+
+/**
+ * Durable acquisition progress for a confirmed scope. `items` accompanies a single requested batch, and `changed`
+ * a control request.
  *
  * **Example** (Check a download value)
  * ```ts
@@ -1523,7 +1562,7 @@ export const DownloadBatch = S.Struct({
   id: Id,
   scope: DownloadScope,
   createdAt: Count,
-  phase: LiteralKit(["running", "paused", "complete", "cancelled"]),
+  phase: batchPhase,
   reason: S.NullOr(S.String),
   total: Count,
   pending: Count,
@@ -1531,6 +1570,8 @@ export const DownloadBatch = S.Struct({
   completed: Count,
   failed: Count,
   skipped: Count,
+  changed: S.optionalKey(S.Boolean),
+  items: DownloadBatchItem.pipe(S.Array, S.optionalKey),
 }).pipe($I.annoteSchema("DownloadBatch", { description: "Durable acquisition progress for a confirmed scope." }));
 /**
  * Durable acquisition progress for a confirmed scope.
@@ -1652,7 +1693,12 @@ export const requests = {
   ApplyRecovery: ActionToken,
   PreviewDownloads: DownloadScope,
   StartDownloads: ActionToken,
-  DownloadBatches: S.Struct(optionalParty),
+  DownloadBatches: S.Struct({
+    ...optionalParty,
+    id: S.optionalKey(Id),
+    phase: S.optionalKey(batchPhase),
+    limit: paging.limit,
+  }),
   ControlDownloads: S.Struct({ id: Id, action: LiteralKit(["pause", "resume", "cancel", "retry"]) }),
   RecoverPost: S.Struct({ ...party, mappedId: Id, accountId: S.optionalKey(Id) }),
   MoveMedia: S.Struct({

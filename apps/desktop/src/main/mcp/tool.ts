@@ -1,11 +1,43 @@
 import path from 'node:path'
-import type { Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
+import type { CallToolResult, Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import * as S from 'effect/Schema'
 import { z } from 'zod'
 
 export interface DesktopMcpTool {
   definition: Tool
   execute: (input: unknown, signal: AbortSignal) => Promise<unknown>
+}
+
+/** A JSON result with pictures. Clients get the pictures as MCP image content, never inside the JSON. */
+export class McpImageResult {
+  readonly result: unknown
+  readonly images: readonly { data: string; mimeType: string }[]
+
+  /** Take pictures as the base64 data URLs that the shared operations return. */
+  constructor(result: unknown, dataUrls: readonly string[]) {
+    this.result = result
+    this.images = dataUrls.flatMap((url) => {
+      const [, mimeType, data] = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/.exec(url) ?? []
+      return mimeType && data ? [{ mimeType, data }] : []
+    })
+  }
+}
+
+/** The JSON part of a tool output, for readers that cannot show pictures. */
+export const mcpJson = (output: unknown): unknown =>
+  (output instanceof McpImageResult ? output.result : output) ?? null
+
+/** Build the protocol answer of one tool call: the JSON first, then any pictures. */
+export function mcpToolResult(output: unknown): CallToolResult {
+  const structuredContent = { result: mcpJson(output) }
+  const images = output instanceof McpImageResult ? output.images : []
+  return {
+    content: [
+      { type: 'text', text: JSON.stringify(structuredContent) },
+      ...images.map((image) => ({ type: 'image' as const, ...image }))
+    ],
+    structuredContent
+  }
 }
 
 export const mcpExportDirectory = z

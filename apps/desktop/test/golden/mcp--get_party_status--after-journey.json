@@ -15,7 +15,14 @@
               "withheld": false,
               "cleanup": false,
               "lastRefresh": "<timestamp>",
-              "backup": false
+              "backup": false,
+              "lastMaintenance": {
+                "kind": "applyAccounts",
+                "startedAt": "<timestamp>",
+                "finishedAt": "<timestamp>",
+                "result": "failed",
+                "error": "stalePreview"
+              }
             }
           }
         }
@@ -31,7 +38,14 @@
         "withheld": false,
         "cleanup": false,
         "lastRefresh": "<timestamp>",
-        "backup": false
+        "backup": false,
+        "lastMaintenance": {
+          "kind": "applyAccounts",
+          "startedAt": "<timestamp>",
+          "finishedAt": "<timestamp>",
+          "result": "failed",
+          "error": "stalePreview"
+        }
       }
     }
   }

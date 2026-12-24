@@ -7370,6 +7370,12 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/parties/PartyMaintenanceLog.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/mcp/party-tools.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
@@ -7377,6 +7383,24 @@
     },
     {
       "file": "apps/desktop/src/main/mcp/party-tool-runtime.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-curation-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-health-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-id-roles.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
       "environments": ["node"]
@@ -7395,6 +7419,18 @@
     },
     {
       "file": "apps/desktop/test/mcp-parties.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/party-curation-rules.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-party-fixtures.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
       "environments": ["test"]
@@ -7712,6 +7748,18 @@
       "environments": ["node", "web", "test"]
     },
     {
+      "file": "apps/desktop/src/shared/PartyCurationRules.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyMaintenance.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
       "file": "apps/desktop/src/shared/PartySources.model.ts",
       "partition": "strict",
       "capability": "parties",
@@ -7785,6 +7833,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/legacy/PartyCollection.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/PartyPathFailure.ts",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["node"]
