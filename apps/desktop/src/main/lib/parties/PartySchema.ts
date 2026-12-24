@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 12;
+export const schemaVersion = 13;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -723,4 +723,21 @@ export const twelfthSchema: ReadonlyArray<string> = [
     party_id TEXT PRIMARY KEY REFERENCES party(id) ON DELETE CASCADE
   ) STRICT`,
   "PRAGMA user_version=12",
+];
+
+/**
+ * Replace the stored graph view to admit canonical VK pages.
+ *
+ * **Example** (Check the terminal version of migration 13)
+ * ```ts
+ * import { thirteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = thirteenthSchema.at(-1) === "PRAGMA user_version=13"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const thirteenthSchema: ReadonlyArray<string> = [
+  "DROP VIEW IF EXISTS party_graph",
+  ...graphSchema,
+  "PRAGMA user_version=13",
 ];

@@ -61,7 +61,7 @@ export const categoryLabelKey = (platform: string | undefined, key: string): str
   if (key === 'reels') {
     return 'instagramProfile.categories.reels'
   }
-  if (platform === 'facebook' || platform === 'vsco' || (platform === 'linkedin' && key === 'photos')) {
+  if (platform === 'facebook' || platform === 'vsco' || ((platform === 'linkedin' || platform === 'vk') && key === 'photos')) {
     return `profileCollections.${key}`
   }
   return `socialMedia.categories.${key}`

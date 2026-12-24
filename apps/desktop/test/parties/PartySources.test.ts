@@ -19,6 +19,7 @@ import {
 import type { Task } from "@vidbee/task-queue/Task.model";
 
 const cases = [
+  ["vk", "https://m.vk.ru/clips/atlas", "https://vk.com/clip-98765432101_42", "clip:-98765432101_42"],
   ["instagram", "https://www.instagram.com/atlas/tagged/?tracking=demo", "https://instagram.com/p/Demo123/", "Demo123"],
   ["x", "https://twitter.com/atlas/media", "https://x.com/i/web/status/123", "123"],
   ["tiktok", "https://www.tiktok.com/@atlas/reposts", "https://www.tiktok.com/@river/photo/123", "123"],
@@ -282,7 +283,7 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
         }
       })
   );
-  it.effect("reads all thirteen family inventories and accepts only evidenced completed files", () =>
+  it.effect("reads all fourteen family inventories and accepts only evidenced completed files", () =>
     Effect.gen(function* () {
       const { userData, media, json } = yield* fixture();
       const tasks: Task[] = [];
@@ -301,12 +302,12 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
         tasks.push({ ...task(`failed-${site}`, post, file), status: "failed" });
       }
       const scan = yield* scanPartySources({ userData, tasks, ...callbacks });
-      expect(scan.profiles).toHaveLength(13);
-      expect(scan.posts).toHaveLength(13);
+      expect(scan.profiles).toHaveLength(14);
+      expect(scan.posts).toHaveLength(14);
       expect(A.map(scan.posts, ({ profile, post }) => `${profile.site}:${post}`).sort()).toEqual(
         A.map(cases, ([site, , , post]) => `${site}:${post}`).sort()
       );
-      expect(scan.files).toHaveLength(13);
+      expect(scan.files).toHaveLength(14);
       expect(A.every(scan.files, (file) => !file.uncertain)).toBe(true);
       expect(scan.partial).toBe(true);
       expect(scan.issues).toContainEqual({ kind: "coverage", reference: "instagram" });

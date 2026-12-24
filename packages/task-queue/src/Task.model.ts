@@ -16,6 +16,7 @@ export const TaskKind = LiteralKit([
   "threads-profile",
   "snapchat-media",
   "linkedin-media",
+  "vk-media",
   "subscription-item",
   "yt-dlp-forward",
   "transcription",

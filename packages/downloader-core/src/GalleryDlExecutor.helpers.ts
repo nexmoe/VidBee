@@ -8,6 +8,7 @@ import { normalizeSnapchatUrl } from "./snapchat.js";
 import { resolveSocialSource } from "./social-media.js";
 import { normalizeThreadsUrl } from "./threads.js";
 import { normalizeTikTokPhotoUrl } from "./tiktok-photo.js";
+import { normalizeVkGalleryUrl } from "./vk.js";
 import { normalizeVscoUrl } from "./vsco.js";
 import type { TaskKind } from "@vidbee/task-queue/types";
 import type { DownloadMediaType } from "./DownloadLiterals.model.js";
@@ -67,6 +68,9 @@ const resolveDownloadTaskKindDataFirst = (url: string, requestedType: typeof Dow
   if (normalizeSnapchatUrl(url) !== null) {
     return "snapchat-media";
   }
+  if (normalizeVkGalleryUrl(url) !== null) {
+    return "vk-media";
+  }
   if (normalizeLinkedInUrl(url) !== null) {
     return "linkedin-media";
   }
@@ -91,6 +95,9 @@ export const resolveDefaultGalleryDlFilenameTemplate = (url: string): string => 
   if (normalizeThreadsUrl(url) !== null || normalizePinterestUrl(url) !== null) {
     return "{id}_{num:>02}.{extension}";
   }
+  if (normalizeVkGalleryUrl(url) !== null) {
+    return "{id}.{extension}";
+  }
   if (normalizeLinkedInUrl(url) !== null) {
     // The VidBee module names each asset: `<activity>_<num>`, `photo_<ms>`, `background_<ms>`.
     return "{id}.{extension}";
@@ -111,7 +118,8 @@ const resolveGalleryDlFilenameTemplateDataFirst = (url: string, options: Gallery
     normalizeTikTokPhotoUrl(url) !== null ||
     normalizeThreadsUrl(url) !== null ||
     normalizeSnapchatUrl(url) !== null ||
-    normalizeLinkedInUrl(url) !== null
+    normalizeLinkedInUrl(url) !== null ||
+    normalizeVkGalleryUrl(url) !== null
   ) {
     return resolveDefaultGalleryDlFilenameTemplate(url);
   }
@@ -160,7 +168,8 @@ export const shouldUseGalleryDl = (url: string): boolean => {
     normalizeTikTokPhotoUrl(url) !== null ||
     normalizeThreadsUrl(url) !== null ||
     normalizeSnapchatUrl(url) !== null ||
-    normalizeLinkedInUrl(url) !== null
+    normalizeLinkedInUrl(url) !== null ||
+    normalizeVkGalleryUrl(url) !== null
   ) {
     return true;
   }

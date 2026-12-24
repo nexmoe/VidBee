@@ -1,5 +1,6 @@
 import { fanslyProfile } from '@vidbee/downloader-core/fansly-profile'
 import { normalizeLinkedInUrl } from '@vidbee/downloader-core/linkedin'
+import { normalizeVkUrl, vkProfileUrl } from '@vidbee/downloader-core/vk'
 import { resolveMappedProfileSource } from '@vidbee/downloader-core/mapped-profile-source'
 import { onlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
@@ -68,6 +69,11 @@ export const resolveProfileMapperTarget = (sourceUrl?: string): ProfileMapperTar
   const linkedIn = normalizeLinkedInUrl(sourceUrl)
   if (linkedIn?.username) {
     const profileUrl = `https://www.linkedin.com/in/${linkedIn.username}/`
+    return { profileUrl, siteLabel: label(profileUrl) }
+  }
+  const vk = normalizeVkUrl(sourceUrl)
+  if (vk) {
+    const profileUrl = vkProfileUrl(vk.owner)
     return { profileUrl, siteLabel: label(profileUrl) }
   }
   const creator = creatorProfileUrl(sourceUrl)

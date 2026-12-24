@@ -27,3 +27,14 @@ test('maps wait for active downloads and cancellation removes only that waiting 
   next()
 })
 
+test('VK maps and downloads share admission across web and video aliases', () => {
+  const admission = new SourceAdmission()
+  const release = admission.tryAcquire('https://vk.com/photos/fixture_vk')
+  assert.ok(release)
+  assert.equal(admission.tryAcquire('https://m.vk.ru/photo98765432101_42'), null)
+  assert.equal(admission.tryAcquire('https://vkvideo.ru/@fixture_vk'), null)
+  release()
+  const next = admission.tryAcquire('https://www.vk.ru/video98765432101_42')
+  assert.ok(next)
+  next()
+})

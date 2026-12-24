@@ -71,7 +71,7 @@ const profileSource = (url: string) => {
       )
     : Effect.succeed(source);
 };
-const preAggregated = HashSet.make("facebook", "vsco", "threads", "pinterest", "snapchat", "linkedin", "youtube");
+const preAggregated = HashSet.make("facebook", "vsco", "threads", "pinterest", "snapchat", "linkedin", "youtube", "vk");
 const codec = S.fromJsonString(S.Unknown);
 
 /** Each layer owns its active scans and their continuation scope. */

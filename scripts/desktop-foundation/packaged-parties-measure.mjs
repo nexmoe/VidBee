@@ -104,6 +104,10 @@ async function seed() {
       assert(Array.isArray(schema.twelfthSchema))
       for (const ddl of schema.twelfthSchema) db.exec(ddl)
     }
+    if (version >= 13) {
+      assert(Array.isArray(schema.thirteenthSchema))
+      for (const ddl of schema.thirteenthSchema) db.exec(ddl)
+    }
     db.exec('COMMIT')
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, version)
     assert.equal(db.prepare('SELECT count(*) n FROM gallery').get().n, 100000)

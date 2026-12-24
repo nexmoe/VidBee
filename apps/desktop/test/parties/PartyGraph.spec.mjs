@@ -300,6 +300,10 @@ it('filters URL envelopes and treats staged, ignored and quarantined data as inv
     expect(nodes.get(id('post', 'post')).page).toBe('https://www.facebook.com/photo/?fbid=42')
     expect(nodes.get(id('post', 'gone'))).not.toHaveProperty('page')
     db.exec(
+      `UPDATE social_post SET page='https://vk.com/photo-98765432101_42',site='vk' WHERE id='post'`
+    )
+    expect(index(read()).get(id('post', 'post')).page).toBe('https://vk.com/photo-98765432101_42')
+    db.exec(
       `UPDATE social_post SET page='https://www.youtube.com/watch?v=Demo_123-45',site='youtube' WHERE id='post'`
     )
     expect(index(read()).get(id('post', 'post')).page).toBe(

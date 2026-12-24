@@ -333,7 +333,7 @@ const KNOWN_PLATFORMS: readonly KnownPlatform[] = [
     key: 'vk',
     label: 'VK',
     domain: 'vk.com',
-    suffixes: ['vk.com', 'vk.ru', 'vk.me']
+    suffixes: ['vk.com', 'vk.ru', 'vk.me', 'vkvideo.ru']
   },
   {
     key: 'okru',

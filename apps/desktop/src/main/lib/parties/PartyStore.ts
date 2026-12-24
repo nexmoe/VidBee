@@ -20,6 +20,7 @@ import {
   sixthSchema,
   tenthSchema,
   thirdSchema,
+  thirteenthSchema,
   twelfthSchema,
 } from "./PartySchema.js";
 import type { FailureCode } from "../../../shared/Parties.model.js";
@@ -176,7 +177,8 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 9 ? ninthSchema : []),
         ...(current < 10 ? tenthSchema : []),
         ...(current < 11 ? eleventhSchema : []),
-        ...twelfthSchema,
+        ...(current < 12 ? twelfthSchema : []),
+        ...thirteenthSchema,
       ];
       yield* write(
         Effect.gen(function* () {

@@ -116,6 +116,7 @@ const brands: Record<string, string> = {
   facebook: 'Facebook',
   redgifs: 'RedGIFs',
   youtube: 'YouTube',
+  vk: 'VK',
   onlyfans: 'OnlyFans',
   fansly: 'Fansly'
 }

@@ -139,6 +139,7 @@ describe('Desktop social MCP boundaries', () => {
       'https://www.pinterest.com/test',
       'https://www.snapchat.com/add/test',
       'https://www.linkedin.com/in/test-member/',
+      'https://vk.ru/fixture_vk',
       'https://www.youtube.com/@test-channel'
     ]) {
       await invoke('map_social_profile', { url, category: 'posts' })

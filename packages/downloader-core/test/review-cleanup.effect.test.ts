@@ -19,6 +19,7 @@ import { SocialTraversal } from "../src/SocialTraversal.service.js";
 import { mapSnapchatProfile } from "../src/snapchat-profile-map.js";
 import { SocialProfileManager, socialProfileManagerLayer } from "../src/social-profile-manager.js";
 import { mapThreadsProfile } from "../src/threads-profile-map.js";
+import { mapVkProfile } from "../src/vk-profile-map.js";
 import { mapVscoProfile } from "../src/vsco-profile-map.js";
 import type { ProcessSink } from "../src/DownloadProcess.service.js";
 import type { ProcessSpec } from "../src/Process.model.js";
@@ -151,7 +152,7 @@ for (const mode of ["spawn", "mapping", "write", "interrupt", "defect"]) {
     );
   });
 }
-for (const name of ["facebook", "pinterest", "snapchat", "linkedin", "vsco"]) {
+for (const name of ["facebook", "pinterest", "snapchat", "linkedin", "vk", "vsco"]) {
   const f = fixture("spawn");
   layer(f.dependencies)(`${name} cleanup`, (it) => {
     it.effect("releases the lease on failed spawn", () =>
@@ -179,16 +180,18 @@ for (const name of ["facebook", "pinterest", "snapchat", "linkedin", "vsco"]) {
                 )
               : name === "snapchat"
                 ? mapSnapchatProfile("fixture", "stories", f.runtime, undefined, signal, () => Effect.void)
-                : name === "linkedin"
-                  ? mapLinkedInProfile("fixture-member", "posts", f.runtime, undefined, signal, () => Effect.void)
-                  : mapVscoProfile(
-                      "https://vsco.co/fixture/gallery",
-                      "fixture",
-                      f.runtime,
-                      undefined,
-                      signal,
-                      () => Effect.void
-                    );
+                : name === "vk"
+                  ? mapVkProfile("fixture_vk", "photos", f.runtime, undefined, signal, () => Effect.void)
+                  : name === "linkedin"
+                    ? mapLinkedInProfile("fixture-member", "posts", f.runtime, undefined, signal, () => Effect.void)
+                    : mapVscoProfile(
+                        "https://vsco.co/fixture/gallery",
+                        "fixture",
+                        f.runtime,
+                        undefined,
+                        signal,
+                        () => Effect.void
+                      );
         const exit = yield* Effect.exit(work);
         expect(Exit.isFailure(exit)).toBe(true);
         expect(f.trace.slice(-1)).toEqual(["release"]);
