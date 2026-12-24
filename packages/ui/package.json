@@ -10,6 +10,7 @@
     "./components/subscription/subscription-form-dialog": "./src/components/subscription/subscription-form-dialog.tsx",
     "./components/ui/*": "./src/components/ui/*.tsx",
     "./lib/cn": "./src/lib/cn.ts",
+    "./lib/category-label-key": "./src/lib/category-label-key.ts",
     "./lib/feedback-diagnostics": "./src/lib/feedback-diagnostics.ts",
     "./lib/download-platform": "./src/lib/download-platform.ts",
     "./lib/download-workflow": "./src/lib/download-workflow.ts",

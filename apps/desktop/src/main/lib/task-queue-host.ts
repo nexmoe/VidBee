@@ -1,6 +1,7 @@
 import { browserDownloadKey, instagramDownloadKey } from './legacy/DownloadReconciliation.driver'
 import { recoverSavedDownload, savedDownloadIsMissing } from './legacy/DownloadReconciliation.entry'
 import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
+import { announceBrowserMaps, announceInstagramMaps } from './legacy/MappingEnds.driver'
 import { stopRemoteCaptionLifetime } from './legacy/RemoteCaptionLifetime.entry'
 /**
  * Desktop host for @vidbee/task-queue-legacy (NEX-131, A1 artifact).
@@ -218,21 +219,25 @@ const browserRecovery = {
 }
 
 export const getDesktopFanslyProfiles = (): FanslyProfiles => {
-  fanslyProfiles ??= new FanslyProfiles(
-    path.join(app.getPath('userData'), 'fansly-profiles'),
-    resolveDesktopDownloadDir,
-    browserRecovery
+  fanslyProfiles ??= announceBrowserMaps(
+    new FanslyProfiles(
+      path.join(app.getPath('userData'), 'fansly-profiles'),
+      resolveDesktopDownloadDir,
+      browserRecovery
+    )
   )
   return fanslyProfiles
 }
 
 let onlyFansProfiles: OnlyFansProfiles | null = null
 export const getDesktopOnlyFansProfiles = (): OnlyFansProfiles => {
-  onlyFansProfiles ??= new OnlyFansProfiles(
-    path.join(app.getPath('userData'), 'onlyfans-profiles'),
-    resolveDesktopDownloadDir,
-    undefined,
-    browserRecovery
+  onlyFansProfiles ??= announceBrowserMaps(
+    new OnlyFansProfiles(
+      path.join(app.getPath('userData'), 'onlyfans-profiles'),
+      resolveDesktopDownloadDir,
+      undefined,
+      browserRecovery
+    )
   )
   return onlyFansProfiles
 }
@@ -279,6 +284,7 @@ export const getDesktopInstagramProfileInspector = (): InstagramProfileInspector
       resolveBinaryPath: () => galleryDlManager.getPath(),
       resolveExtraArgs: (settings) => galleryDlManager.getRuntimeArgs(settings)
     })
+    announceInstagramMaps(instagramProfileInspector)
   }
   return instagramProfileInspector
 }

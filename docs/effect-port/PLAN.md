@@ -627,3 +627,12 @@ Asked for by the owner (a VK profile mapper).
 | --- | --- |
 | Mapped profiles include the freeze-time platforms plus LinkedIn and YouTube | The Effect and legacy saved-map schemas admit `vk`. The wrong-shape characterization was re-recorded with only the VK enum addition. Both social MCP tool descriptions include VK. Parties schema 14 rebuilds the stored graph view for vk.com. |
 | The frozen task kinds include the earlier LinkedIn amendment | `vk-media` completes like other gallery directory tasks for VK photos. Videos and clips use ordinary yt-dlp video tasks. The legacy declarations, characterization and bootstrap lists, MCP tool-list golden and `History.AddHistoryItem` payload digest reflect the addition. The freeze-time identity record remains unchanged. |
+
+## Amendments (2026-12-24, shared mapping queue)
+
+Asked for by the owner: the window and agents control the same mapping queue. Decision: `explorations/mcp-agent-parity/decisions/2026-12-24-shared-mapping-queue.md`.
+
+| Plan | Changed to |
+| --- | --- |
+| The "map all accounts" queue runs in the window and keeps its checkpoint and the "download what a map finds" choice in the window's local storage | The queue and the choice live in the main process (`Parties.MapQueue`, `Parties.ControlMapQueue`) and are saved in `<userData>/map-queue.json`. A run continues when the window is closed or reloaded, and is restored as paused after a restart. The window hands its old local storage values over once. The main process starts the downloads of a queue run. A map of a single category started in the window is still followed by the window, which reads the shared choice. |
+| Mapped posts reach the party library at the next scheduled scan | When a mapping job ends, a party library scan is scheduled, one for maps that end close together, and only when a library exists. |

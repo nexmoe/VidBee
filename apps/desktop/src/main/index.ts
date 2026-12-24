@@ -1124,7 +1124,7 @@ app.whenReady().then(async () => {
         }
   )
   if (desktopSubscriptions !== undefined) {
-    startPartyHost(makePartyDesktop(app.getPath('userData')))
+    startPartyHost(makePartyDesktop(app.getPath('userData'), isAppQuitting))
   }
 
   const ffmpegInitialization = initializeOptionalTool({

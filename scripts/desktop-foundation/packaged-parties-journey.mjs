@@ -482,14 +482,14 @@ async function launcherModes(u, observer) {
   }
   const first = await observer.read()
   await clickX()
-  assert.equal(await u.view(`localStorage.getItem('vidbee.mapAutoDownload') !== 'off'`), true)
+  const shown = (checked) => () => u.count(dialog, `${toggle}[aria-checked="${checked}"]`)
+  await until('auto-download on', shown(true))
   await u.click(l.mapAutoDownload.label, { scope: dialog, selector: 'label' })
-  await until('auto-download off', () => u.view(`localStorage.getItem('vidbee.mapAutoDownload') === 'off'`))
+  await until('auto-download off', shown(false))
   await dismiss(u)
   await u.expectText(page, p.mapAutoOff)
   await clickX()
-  await until('disabled auto-download visible in launcher', () =>
-    u.count(dialog, `${toggle}[aria-checked="false"]`))
+  await until('disabled auto-download visible in launcher', shown(false))
   await u.screenshot('mapped-controls-auto-off')
   await dismiss(u)
   const after = await observer.read()
