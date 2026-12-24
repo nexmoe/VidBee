@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
 import * as Reactivity from "effect/reactivity/Reactivity";
+import * as Scheduler from "effect/Scheduler";
 import * as S from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -16,6 +17,10 @@ import type * as Connection from "effect/sql/SqlConnection";
 
 // Keep the native public service identity without loading its node:sqlite implementation.
 const sqliteTypeId: SqliteClient.TypeId = "~@effect/sql-sqlite-node/SqliteClient";
+
+// The scheduler may pause a fiber between any two steps. A fiber paused while it holds the
+// connection's only permit would make every other caller fail the rule 2 check below.
+const unpaused = Effect.provideService(Scheduler.PreventSchedulerYield, true);
 
 const failure = (cause: unknown) => SqlError.make({ reason: classifySqliteError(cause, { operation: "execute" }) });
 export const layerFromHandle = (
@@ -115,7 +120,7 @@ export const layerFromHandle = (
         ...acquirers,
         acquirer: Effect.andThen(available, acquirers.acquirer),
         transactionAcquirer: Effect.andThen(available, acquirers.transactionAcquirer),
-        borrower: (f) => Effect.andThen(available, acquirers.borrower(f)),
+        borrower: (f) => unpaused(Effect.andThen(available, acquirers.borrower(f))),
         driver: "better-sqlite3-borrowed",
         spanAttributes: [],
         compiler: Statement.makeCompilerSqlite(),
@@ -145,8 +150,10 @@ export const layerFromHandle = (
           }),
         releaseSavepoint: (name) => `RELEASE SAVEPOINT ${name}`,
       });
+      const { withTransaction } = client;
       const nodeClient = Object.assign(client as SqliteClient.SqliteClient & Client.SqlClient, {
         [sqliteTypeId]: sqliteTypeId,
+        withTransaction: <A, E, R>(body: Effect.Effect<A, E, R>) => unpaused(withTransaction(body)),
         config: { filename: handle.name },
         backup: (_destination: string) => Effect.fail(failure(new Error("Cannot back up a borrowed database handle"))),
         loadExtension: (_path: string) =>

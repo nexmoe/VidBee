@@ -196,6 +196,10 @@ yields to the event loop. Acquisition goes through a semaphore that a transactio
 whole scope, so the guarantee holds as long as no fiber suspends while holding it; that is rule 2
 of section 7. A second acquisition while the permit is held and the holder is suspended is a
 programming error, and the client fails it with a defect that names the rule.
+The Effect scheduler can also pause a fiber on its own, between any two steps, once the fiber has
+used its operation budget. The client turns that off (`Scheduler.PreventSchedulerYield`) for single
+statements and for `withTransaction`. A caller of `reserve` holds the permit itself and must do the
+same, as `sqlSegment` in `packages/subscriptions-core` does.
 
 **Transactions.**
 
