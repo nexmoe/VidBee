@@ -2,7 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
+import * as Deferred from 'effect/Deferred'
 import * as Effect from 'effect/Effect'
+import * as Fiber from 'effect/Fiber'
 import * as TestClock from 'effect/testing/TestClock'
 import { vi } from 'vitest'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
@@ -104,6 +106,29 @@ it.effect(
     const old = yield* preview()
     api.clear()
     expect(yield* Effect.isFailure(api.start(app, old, 1))).toBe(true)
+  })
+)
+
+it.effect(
+  'leaves the library usable while a preview waits for files, then saves only unreserved items',
+  Effect.fnUntraced(function* () {
+    const { app, api, port, preview } = yield* fixture([row('one'), row('two')])
+    const reserved = yield* preview()
+    const { prepare } = port
+    const waiting = yield* Deferred.make()
+    const files = yield* Deferred.make()
+    port.prepare = Effect.fnUntraced(function* (services, item) {
+      yield* Deferred.succeed(waiting, undefined)
+      yield* Deferred.await(files)
+      return yield* prepare(services, item)
+    })
+    app.rows.push(row('three'))
+    const pending = yield* Effect.forkChild(preview())
+    yield* Deferred.await(waiting)
+    expect(yield* app.db.metadata).toMatchObject({ partial: 0 })
+    expect(yield* api.start(app, reserved, 1)).toMatchObject({ pending: 2 })
+    yield* Deferred.succeed(files, undefined)
+    expect(yield* Fiber.join(pending)).toMatchObject({ eligible: 1, duplicates: 2 })
   })
 )
 
