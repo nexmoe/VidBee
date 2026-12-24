@@ -337,6 +337,29 @@ export const selectLocalPosterInput = (row: LocalPosterRowFacts): LocalPosterInp
 };
 
 /**
+ * Report whether a site's signed thumbnail link has run out. Links without a known expiry never have.
+ *
+ * **Example** (An Instagram link names its expiry in hexadecimal seconds)
+ *
+ * ```ts
+ * import { isExpiredThumbnail } from "./LocalFiles.model.js"
+ * isExpiredThumbnail({ url: "https://scontent.cdninstagram.com/a.jpg?oe=10", now: 17_000 }) // => true
+ * isExpiredThumbnail({ url: "https://example.test/a.jpg", now: 17_000 }) // => false
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const isExpiredThumbnail = (link: { readonly url: string; readonly now: number }): boolean => {
+  if (!URL.canParse(link.url)) return false;
+  const url = new URL(link.url);
+  const meta = /(?:^|\.)(?:cdninstagram\.com|fbcdn\.net)$/.test(url.hostname);
+  const expiry = meta ? url.searchParams.get("oe") : null;
+  if (expiry === null || !/^[0-9a-f]{1,10}$/i.test(expiry)) return false;
+  return Number.parseInt(expiry, 16) * 1000 <= link.now;
+};
+
+/**
  * Client point for a context menu opened from the middle of a row's bottom edge.
  *
  * **Example** (Round the center of a box)

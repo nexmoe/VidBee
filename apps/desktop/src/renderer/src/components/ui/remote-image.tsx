@@ -5,8 +5,17 @@ import {
   RemoteImageProvider as SharedRemoteImageProvider
 } from '@vidbee/ui/components/ui/remote-image'
 import * as Effect from 'effect/Effect'
-import { createContext, type ReactNode, useCallback, useContext, useMemo } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef
+} from 'react'
 import { ipcServices, visibleLegacyPorts } from '../../lib/ipc'
+import { queueImage, withImageTimeout } from '../../lib/media-requests'
 import { buildDesktopLocalImagePrefixes, thumbnailCachePath } from './RemoteImage.model'
 
 type RemoteImageProps = Omit<SharedRemoteImageProps, 'cacheResolver' | 'localUrlPrefixes'>
@@ -63,9 +72,17 @@ export function HiddenThumbnailProvider({
 }
 
 /**
- * Resolve a remote image URL to a CSP-safe local thumbnail path.
+ * The shared image counts its own timeout from the moment it asks, which includes waiting in the
+ * queue. The queue times each request once it is sent, so this only catches a stuck queue.
  */
-function useDesktopImageCache() {
+const QUEUED_TIMEOUT_MS = 10 * 60_000
+
+/**
+ * Resolve a remote image URL to a CSP-safe local thumbnail path.
+ *
+ * @param isWanted Report whether an image still shows the URL; waiting requests are dropped if not.
+ */
+function useDesktopImageCache(isWanted?: (url: string) => boolean) {
   const visible = useContext(VisibleImageCache)
   // A capture shell supplies its own legacy method; it never reaches the visible resolver.
   const hidden = useContext(HiddenThumbnail)
@@ -77,7 +94,10 @@ function useDesktopImageCache() {
             Effect.tryPromise({
               try: () => {
                 if (visible) {
-                  return ipcServices.thumbnail.getThumbnailPath(url)
+                  return queueImage(
+                    () => withImageTimeout(ipcServices.thumbnail.getThumbnailPath(url)),
+                    isWanted && (() => isWanted(url))
+                  ).then((path) => path ?? null)
                 }
                 if (hidden !== undefined) {
                   return hidden.getThumbnailPath(url)
@@ -88,7 +108,7 @@ function useDesktopImageCache() {
             }).pipe(Effect.orDie)
         })
       ),
-    [visible, hidden]
+    [visible, hidden, isWanted]
   )
 }
 
@@ -111,7 +131,11 @@ export function RemoteImageProvider({ children }: { children: ReactNode }) {
     []
   )
   return (
-    <SharedRemoteImageProvider cacheResolver={cacheResolver} localUrlPrefixes={localUrlPrefixes}>
+    <SharedRemoteImageProvider
+      cacheResolver={cacheResolver}
+      cacheTimeoutMs={QUEUED_TIMEOUT_MS}
+      localUrlPrefixes={localUrlPrefixes}
+    >
       {children}
     </SharedRemoteImageProvider>
   )
@@ -121,7 +145,17 @@ export function RemoteImageProvider({ children }: { children: ReactNode }) {
  * Desktop image that caches HTTP URLs through the main-process thumbnail service.
  */
 export function RemoteImage(props: RemoteImageProps) {
-  const cacheResolver = useDesktopImageCache()
+  const { src } = props
+  const shown = useRef<string | null | undefined>(undefined)
+  // A layout effect, because the shared image asks for its picture in an ordinary effect.
+  useLayoutEffect(() => {
+    shown.current = src
+    return () => {
+      shown.current = undefined
+    }
+  }, [src])
+  const isWanted = useCallback((url: string) => shown.current === url, [])
+  const cacheResolver = useDesktopImageCache(isWanted)
   const localUrlPrefixes = useMemo(
     () => [...buildDesktopLocalImagePrefixes(APP_PROTOCOL_SCHEME)],
     []
@@ -130,6 +164,7 @@ export function RemoteImage(props: RemoteImageProps) {
   return (
     <SharedRemoteImage
       cacheResolver={cacheResolver}
+      cacheTimeoutMs={QUEUED_TIMEOUT_MS}
       localUrlPrefixes={localUrlPrefixes}
       {...props}
     />

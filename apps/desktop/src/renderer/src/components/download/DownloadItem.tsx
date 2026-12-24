@@ -56,13 +56,13 @@ import {
 } from '../../../../compatibility/shared/utils/download-file'
 import { useCachedThumbnail } from '../../hooks/use-cached-thumbnail'
 import type { DownloadSelectionModifiers } from '../../hooks/use-download-selection'
-import { useLocalPoster } from '../../hooks/use-local-poster'
+import { useRowThumbnail } from '../../hooks/use-row-thumbnail'
 import { getDownloadErrorGuidance } from '../../lib/download-error-guidance'
 import { rememberDownloadListFocus } from '../../lib/download-list-focus'
 import { ipcServices } from '../../lib/ipc'
-import { selectLocalPosterInput } from '../../lib/local-poster-input'
 import { logger } from '../../lib/logger'
 import { opensImageDetail, resolveMediaKind } from '../../lib/MediaKind.model'
+import { queueFileCheck } from '../../lib/media-requests'
 import { openContextMenuFromClick } from '../../lib/open-context-menu'
 import { isNowPlayingLibraryItem } from '../../lib/transcript-playback'
 import { buildTranscriptPlaybackInput } from '../../lib/transcript-playback-source'
@@ -234,18 +234,16 @@ export function DownloadItem({
   const coverRef = useRef<HTMLDivElement | null>(null)
   const lastSheetOpenRef = useRef(false)
   const [isContextMenuOpen, setIsContextMenuOpen] = useState(false)
-  const cachedThumbnail = useCachedThumbnail(download.thumbnail)
-  // Sites reached through gallery-dl report no thumbnail URL, so the saved
-  // media is the only poster source those rows will ever have.
-  const localPoster = useLocalPoster(
-    selectLocalPosterInput({
-      collectionSummary: download.collectionSummary,
-      existingFilePath,
-      fileCount: download.fileCount,
-      outputDirectory: download.outputDirectory,
-      thumbnail: download.thumbnail
-    })
-  )
+  // Sites reached through gallery-dl report no thumbnail URL or one that soon
+  // expires, so the saved media is often the only picture those rows have.
+  const picture = useRowThumbnail({
+    collectionSummary: download.collectionSummary,
+    existingFilePath,
+    fileCount: download.fileCount,
+    outputDirectory: download.outputDirectory,
+    thumbnail: download.thumbnail
+  })
+  const cachedThumbnail = useCachedThumbnail(picture.src)
   const playbackInput = buildTranscriptPlaybackInput({
     cachedThumbnail,
     download,
@@ -256,53 +254,52 @@ export function DownloadItem({
 
   // Check if file exists when download data changes
   useEffect(() => {
+    if (!(download.filePath || (download.title && download.downloadPath))) {
+      setExistingFilePath(null)
+      setFileExists(false)
+      return
+    }
     setExistingFilePath(undefined)
-    const checkFileExists = async () => {
-      try {
-        if (download.filePath && (await ipcServices.fs.fileExists(download.filePath))) {
-          setExistingFilePath(download.filePath)
-          setFileExists(true)
-          return
-        }
-      } catch (error) {
-        logger.error('Failed to check file existence:', error)
-        setExistingFilePath(null)
-        setFileExists(false)
-        return
+    let active = true
+    const findFile = async (): Promise<string | null> => {
+      if (download.filePath && (await ipcServices.fs.fileExists(download.filePath))) {
+        return download.filePath
       }
       if (!(download.title && download.downloadPath)) {
-        setExistingFilePath(null)
-        setFileExists(false)
-        return
+        return null
       }
-
-      try {
-        const formatForPath = resolvedExtension
-        const filePaths = buildFilePathCandidates(
-          download.downloadPath,
-          download.title,
-          formatForPath,
-          download.savedFileName,
-          download.filePath
-        )
-        for (const filePath of filePaths) {
-          const exists = await ipcServices.fs.fileExists(filePath)
-          if (exists) {
-            setExistingFilePath(filePath)
-            setFileExists(true)
-            return
-          }
+      const filePaths = buildFilePathCandidates(
+        download.downloadPath,
+        download.title,
+        resolvedExtension,
+        download.savedFileName,
+        download.filePath
+      )
+      for (const filePath of filePaths) {
+        if (await ipcServices.fs.fileExists(filePath)) {
+          return filePath
         }
-        setExistingFilePath(null)
-        setFileExists(false)
+      }
+      return null
+    }
+    const checkFileExists = async () => {
+      let filePath: string | null = null
+      try {
+        filePath = (await queueFileCheck(findFile, () => active)) ?? null
       } catch (error) {
         logger.error('Failed to check file existence:', error)
-        setExistingFilePath(null)
-        setFileExists(false)
+      }
+      // The row may show another download, or be gone, by the time the check answers.
+      if (active) {
+        setExistingFilePath(filePath)
+        setFileExists(filePath !== null)
       }
     }
 
-    checkFileExists()
+    void checkFileExists()
+    return () => {
+      active = false
+    }
   }, [
     download.filePath,
     download.title,
@@ -614,13 +611,7 @@ export function DownloadItem({
     const image = cover?.querySelector('img')
     flyCoverToPlaylistButton({
       from: cover?.getBoundingClientRect() ?? null,
-      src:
-        image?.currentSrc ||
-        image?.src ||
-        cachedThumbnail ||
-        download.thumbnail ||
-        localPoster ||
-        null
+      src: image?.currentSrc || image?.src || cachedThumbnail || picture.src || null
     })
   }
 
@@ -1003,7 +994,8 @@ export function DownloadItem({
                     <Play className="h-4 w-4" />
                   )
                 }
-                src={download.thumbnail || localPoster}
+                onError={picture.onError}
+                src={picture.src}
               />
               {isNowPlaying ? (
                 <span

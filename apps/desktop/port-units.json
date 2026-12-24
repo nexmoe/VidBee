@@ -2636,6 +2636,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-row-thumbnail.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-mapping-jobs.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",
@@ -2769,6 +2775,12 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/local-poster-input.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/media-requests.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["web"]

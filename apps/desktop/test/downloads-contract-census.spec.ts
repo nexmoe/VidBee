@@ -1187,6 +1187,21 @@ const shiftTubeAlfredSite = shiftSite([
   [`${rendererRoot}pages/SettingsScreen.tsx`, 760, 99_999, 2],
   [mappingDialogSite, 1819, 99_999, 3],
 ]);
+// 2026-12-24 (fix/home-thumbnails): history rows queue their file and picture requests. Calls only
+// move; no procedure or consumer is added.
+const downloadItemSite = `${rendererRoot}components/download/DownloadItem.tsx`;
+const shiftThumbnailSite = shiftSite([
+  [downloadItemSite, 262, 262, 3],
+  [downloadItemSite, 289, 289, -10],
+  [downloadItemSite, 290, 600, -3],
+  [downloadItemSite, 601, 1000, -9],
+  [downloadItemSite, 1001, 99_999, -8],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 1, 99_999, -2],
+  [`${rendererRoot}components/ui/remote-image.tsx`, 1, 81, 18],
+  [`${rendererRoot}components/ui/remote-image.tsx`, 82, 99_999, 20],
+  [`${rendererRoot}hooks/use-cached-thumbnail.ts`, 1, 99_999, 3],
+  [`${rendererRoot}hooks/use-local-poster.ts`, 1, 99_999, 5],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1615,7 +1630,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                  shiftThumbnailSite(shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site)))))
                 )
               ),
             };

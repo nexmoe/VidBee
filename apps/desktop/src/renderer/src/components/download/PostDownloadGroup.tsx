@@ -11,9 +11,8 @@ import {
 import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { useLocalPoster } from '../../hooks/use-local-poster'
+import { useRowThumbnail } from '../../hooks/use-row-thumbnail'
 import { ipcServices } from '../../lib/ipc'
-import { selectLocalPosterInput } from '../../lib/local-poster-input'
 import { logger } from '../../lib/logger'
 import { describeSourcePost, resolveMediaKind } from '../../lib/MediaKind.model'
 import type { DownloadRecord } from '../../store/downloads'
@@ -34,15 +33,13 @@ interface PostDownloadGroupProps {
 
 /** One square of the post's thumbnail strip. */
 function PostThumbnail({ record }: { record: DownloadRecord }) {
-  const localPoster = useLocalPoster(
-    selectLocalPosterInput({
-      collectionSummary: record.collectionSummary,
-      existingFilePath: record.status === 'completed' ? (record.filePath ?? null) : null,
-      fileCount: record.fileCount,
-      outputDirectory: record.outputDirectory,
-      thumbnail: record.thumbnail
-    })
-  )
+  const picture = useRowThumbnail({
+    collectionSummary: record.collectionSummary,
+    existingFilePath: record.status === 'completed' ? (record.filePath ?? null) : null,
+    fileCount: record.fileCount,
+    outputDirectory: record.outputDirectory,
+    thumbnail: record.thumbnail
+  })
   return (
     <span className="relative block size-9 shrink-0 overflow-hidden rounded bg-muted">
       <RemoteImage
@@ -55,7 +52,8 @@ function PostThumbnail({ record }: { record: DownloadRecord }) {
             <Play className="h-3.5 w-3.5" />
           )
         }
-        src={record.thumbnail || localPoster}
+        onError={picture.onError}
+        src={picture.src}
       />
       {record.status === 'error' ? (
         <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-destructive" />
