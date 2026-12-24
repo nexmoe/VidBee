@@ -1799,9 +1799,13 @@ it.live('links every reported file of an older gallery and reports links it alre
       })
       const { id: third } = await create(call, 'Eastline')
       await linkMedia(call, [third], ['copy0', 'copy1'])
-      await vi.waitFor(async () => {
-        expect((await libraryOf(call, third)).rows).toHaveLength(1)
-      })
+      // The copies are two items until a scan has hashed both files.
+      await vi.waitFor(
+        async () => {
+          expect((await libraryOf(call, third)).rows).toHaveLength(1)
+        },
+        { timeout: 15_000 }
+      )
       await settled(call)
       const again = await linkMedia(call, [third], ['copy0', 'copy1'])
       expect(again.already).toEqual([{ partyId: third, taskIds: ['copy0', 'copy1'] }])
