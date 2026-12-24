@@ -171,3 +171,21 @@ it('persists committed moves when another account file disappeared', () =>
     expect(readFileSync(target, 'utf8')).toBe('fixture')
     expect(routePartyTask(root, { input }).input.options.customDownloadPath).toBe(directory)
   }))
+
+it('sends a queued VK photo to the account destination', () =>
+  fixture(async ({ root, db, directory, make }) => {
+    const profile = 'https://vk.com/fixture_vk'
+    await Effect.runPromise(
+      db.exec("UPDATE account SET site='vk',handle='fixture_vk',url=?", profile)
+    )
+    await Effect.runPromise(make(async () => {}).move(db, account))
+    const photo = {
+      kind: 'vk-media',
+      url: 'https://vk.com/photo-98765432101_42',
+      options: {
+        customDownloadPath: root,
+        sourceContext: { version: 1, site: 'vk', account: profile, listing: 'photos' }
+      }
+    }
+    expect(routePartyTask(root, { input: photo }).input.options.customDownloadPath).toBe(directory)
+  }))

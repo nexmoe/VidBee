@@ -102,6 +102,7 @@ const socialHosts = [
   ["facebook", "www.facebook.com"],
   ["redgifs", "www.redgifs.com"],
   ["youtube", "www.youtube.com"],
+  ["vk", "vk.com"],
   ["onlyfans", "onlyfans.com"],
   ["fansly", "fansly.com"],
 ] as const;

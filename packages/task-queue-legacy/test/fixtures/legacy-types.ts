@@ -24,6 +24,7 @@ export type TaskKind =
   | 'threads-profile'
   | 'snapchat-media'
   | 'linkedin-media'
+  | 'vk-media'
   | 'subscription-item'
   | 'yt-dlp-forward'
   | 'transcription'

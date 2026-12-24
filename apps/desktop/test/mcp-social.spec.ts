@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
 import { describe, expect, vi } from 'vitest'
 
@@ -127,6 +128,18 @@ describe('Desktop social MCP boundaries', () => {
     }
     expect(engine.downloadSocialProfileItems).not.toHaveBeenCalled()
   })
+  it('states which platforms are mapped without site authentication', () => {
+    const golden: { result: { tools: { name: string; description: string }[] } } = JSON.parse(
+      readFileSync(new URL('./golden/mcp--tools-list.json', import.meta.url), 'utf8')
+    )
+    const recorded = golden.result.tools.find((tool) => tool.name === 'map_social_profile')
+    const current = tools.find((tool) => tool.definition.name === 'map_social_profile')
+    expect(current?.definition.description).toContain(
+      'except for LinkedIn and VK, which are always mapped anonymously'
+    )
+    expect(current?.definition.description).toBe(recorded?.description)
+  })
+
   it('uses the same generic mapper path for every supported platform', async () => {
     engine.mapSocialProfile.mockReturnValue(profile)
     for (const url of [
@@ -139,6 +152,7 @@ describe('Desktop social MCP boundaries', () => {
       'https://www.pinterest.com/test',
       'https://www.snapchat.com/add/test',
       'https://www.linkedin.com/in/test-member/',
+      'https://vk.ru/fixture_vk',
       'https://www.youtube.com/@test-channel'
     ]) {
       await invoke('map_social_profile', { url, category: 'posts' })

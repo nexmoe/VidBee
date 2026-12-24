@@ -57,6 +57,7 @@ export function routePartyTask(root: string, context: Context): Context {
     options.socialInspect ||
     (input.kind !== 'video' &&
       input.kind !== 'social-media' &&
+      input.kind !== 'vk-media' &&
       input.kind !== 'instagram-profile-category')
   ) {
     return context

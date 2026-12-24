@@ -52,6 +52,18 @@ test('profile and general downloader routes retain their own workflow', () => {
   assert.equal(resolveDownloadWorkflow('https://youtube.com/watch?v=example').surface, 'single')
 })
 
+test('a VK photo, video or clip opened from a list is still one item', () => {
+  for (const url of [
+    'https://vk.com/video-1_2?list=ln-abc123',
+    'https://vk.ru/clip1_2?list=0123abcdef',
+    'https://m.vk.com/photo-1_2?list=album-1_3',
+    'https://vk.com/videos-1?z=video-1_2%2Fpl_-1_-2&list=ln-abc123'
+  ]) {
+    assert.equal(resolveDownloadWorkflow(url).surface, 'single', url)
+  }
+  assert.equal(resolveDownloadWorkflow('https://vk.com/video/playlist/-1_2').surface, 'playlist')
+})
+
 test('the chat and Fansly dialogs expose their site-specific source routes', () => {
   const chat = resolveProfileMappingSources(
     'https://onlyfans.com/my/chats/chat/172650280/gallery/opened'

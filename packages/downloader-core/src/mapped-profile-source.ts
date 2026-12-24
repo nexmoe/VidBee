@@ -1,11 +1,14 @@
+import * as A from "effect/Array";
 import { dual } from "effect/Function";
 import * as Str from "effect/String";
+import { VkMapCategory } from "./DownloadLiterals.model.js";
 import { normalizeFacebookGalleryUrl } from "./facebook-gallery.js";
 import { DataFirst as LinkedInFunctions, normalizeLinkedInUrl } from "./linkedin.js";
 import { normalizePinterestUrl } from "./pinterest.js";
 import { normalizeSnapchatUrl, DataFirst as SnapchatFunctions } from "./snapchat.js";
 import { resolveSocialSource } from "./social-media.js";
 import { normalizeThreadsUrl } from "./threads.js";
+import { normalizeVkUrl, DataFirst as VkFunctions, vkProfileUrl } from "./vk.js";
 import { normalizeVscoUrl } from "./vsco.js";
 import { normalizeYouTubeUrl, youTubeChannelTabUrl } from "./youtube.js";
 
@@ -19,7 +22,8 @@ export type MappedProfilePlatform =
   | "pinterest"
   | "snapchat"
   | "linkedin"
-  | "youtube";
+  | "youtube"
+  | "vk";
 
 export interface MappedProfileSource {
   categories: { key: string; url: string; requiresAuth: boolean }[];
@@ -41,6 +45,7 @@ export const MAPPED_PROFILE_SITE_LABELS: Record<MappedProfilePlatform, string> =
   snapchat: "Snapchat",
   linkedin: "LinkedIn",
   youtube: "YouTube",
+  vk: "VK",
 };
 
 /**
@@ -67,6 +72,10 @@ const isMappedProfilePostUrlDataFirst = (platform: MappedProfilePlatform, value:
   if (platform === "snapchat") {
     const snap = normalizeSnapchatUrl(value);
     return (snap?.kind === "story-snap" || snap?.kind === "spotlight") && snap.url === value;
+  }
+  if (platform === "vk") {
+    const vk = normalizeVkUrl(value);
+    return vk?.id !== undefined && vk.url === value;
   }
   if (platform === "linkedin") {
     const linkedIn = normalizeLinkedInUrl(value);
@@ -140,6 +149,20 @@ export const isMappedProfilePostUrl: {
 } = dual(2, isMappedProfilePostUrlDataFirst);
 
 export const resolveMappedProfileSource = (value: string): MappedProfileSource | null => {
+  const vk = normalizeVkUrl(value);
+  if (vk !== null && vk.id === undefined) {
+    return {
+      platform: "vk",
+      owner: vk.owner,
+      profileUrl: vkProfileUrl(vk.owner),
+      category: vk.kind === "profile" ? "photos" : vk.kind,
+      categories: A.map(VkMapCategory.literals, (key) => ({
+        key,
+        url: VkFunctions.vkCategoryUrl(vk.owner, key),
+        requiresAuth: false,
+      })),
+    };
+  }
   const pinterest = normalizePinterestUrl(value);
   if (pinterest?.kind === "profile") {
     return {

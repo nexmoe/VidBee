@@ -19,6 +19,7 @@ interface Listener {
 const keyOf = (url: string): string | undefined => {
   try {
     const host = Str.replace(/^www\./, "")(Str.toLowerCase(new URL(url).hostname));
+    if (/^(?:m\.)?(?:vk\.(?:com|ru)|vkvideo\.ru)$/.test(host)) return "vk.com";
     for (const domain of [
       "instagram.com",
       "tiktok.com",

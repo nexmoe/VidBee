@@ -26,6 +26,7 @@
     "./snapchat": "./src/snapchat.ts",
     "./linkedin": "./src/linkedin.ts",
     "./youtube": "./src/youtube.ts",
+    "./vk": "./src/vk.ts",
     "./threads": "./src/threads.ts",
     "./tiktok-photo": "./src/tiktok-photo.ts",
     "./tiktok-short-link": "./src/tiktok-short-link.ts",

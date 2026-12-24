@@ -122,12 +122,12 @@ it('frozen five-capability exact declaration census: 184 procedures, 169 unary a
               ...entry,
               payload: 'e55a3cefb906b54cd0b1baee9ef986137e56f1261156f3c0976f62a690cd49e5'
             }
-          : // Owner-approved addition (PLAN.md amendments 2026-12-16): the
-            // `linkedin-media` task kind widens the saved history item.
+          : // PLAN.md amendments 2026-12-16 and 2026-12-24: the
+            // `linkedin-media` and `vk-media` task kinds widen the saved history item.
             entry.tag === 'History.AddHistoryItem'
             ? {
                 ...entry,
-                payload: '895094ed97d6f9da948dce1466ae5964ececa9c383572c57cc27b7e1b6723bf8'
+                payload: 'e97f93ffdd112ca6eaefe4e3e5eec314f166558145224a5870741d8ef4de07f8'
               }
             : entry
       ),

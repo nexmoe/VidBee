@@ -23,6 +23,8 @@ import { normalizeFacebookGalleryUrl } from './facebook-gallery'
 import { buildGalleryDlRuntimeArgs, INSTAGRAM_GALLERY_DL_EXTRACTOR_ARGS } from './instagram-profile'
 import { normalizePinterestUrl, PINTEREST_EXTRACTOR_ARGS } from './pinterest'
 import { normalizeLinkedInUrl } from './linkedin'
+import { readSourceContext } from '../../downloader-core/src/SourceContext.model.js'
+import { normalizeVkGalleryUrl, normalizeVkUrl } from './vk'
 import { normalizeSnapchatUrl } from './snapchat'
 import {
   resolveSocialSource,
@@ -128,6 +130,9 @@ export const resolveDownloadTaskKind = (
   if (normalizeSnapchatUrl(url)) {
     return 'snapchat-media'
   }
+  if (normalizeVkGalleryUrl(url)) {
+    return 'vk-media'
+  }
   if (normalizeLinkedInUrl(url)) {
     return 'linkedin-media'
   }
@@ -147,6 +152,9 @@ export const resolveDefaultGalleryDlFilenameTemplate = (url: string): string => 
   }
   if (normalizeThreadsUrl(url) || normalizePinterestUrl(url)) {
     return '{id}_{num:>02}.{extension}'
+  }
+  if (normalizeVkGalleryUrl(url)) {
+    return '{id}.{extension}'
   }
   if (normalizeLinkedInUrl(url)) {
     // The VidBee module names each asset: `<activity>_<num>`, `photo_<ms>`, `background_<ms>`.
@@ -172,7 +180,8 @@ export const resolveGalleryDlFilenameTemplate = (
     normalizeTikTokPhotoUrl(url) ||
     normalizeThreadsUrl(url) ||
     normalizeSnapchatUrl(url) ||
-    normalizeLinkedInUrl(url)
+    normalizeLinkedInUrl(url) ||
+    normalizeVkGalleryUrl(url)
   ) {
     return resolveDefaultGalleryDlFilenameTemplate(url)
   }
@@ -327,11 +336,17 @@ export class GalleryDlExecutor implements Executor {
     const threads = normalizeThreadsUrl(ctx.input.url)
     const snapchat = normalizeSnapchatUrl(ctx.input.url)
     const linkedIn = normalizeLinkedInUrl(ctx.input.url)
+    const vk = normalizeVkGalleryUrl(ctx.input.url)
+    // A photo link names only a numeric owner; the profile it was mapped from has the screen name.
+    const vkContext = vk?.kind === 'photo' ? readSourceContext(ctx.input.options?.sourceContext) : undefined
+    const vkAccount = vkContext?.site === 'vk' ? normalizeVkUrl(vkContext.account) : null
+    const vkSegments = vkAccount?.kind === 'profile' ? vkAccount.directorySegments : vk?.directorySegments
     const galleryDirectorySegments =
       pinterest?.directorySegments ??
       threads?.directorySegments ??
       snapchat?.directorySegments ??
       linkedIn?.directorySegments ??
+      vkSegments ??
       facebookGallery?.directorySegments ??
       tiktokPhoto?.directorySegments ??
       vsco?.directorySegments ??
@@ -341,14 +356,15 @@ export class GalleryDlExecutor implements Executor {
       : configuredOutputDirectory
     const directoryTemplate = taskOptions.galleryDlDirectoryTemplate?.trim() || outputDirectory
     // A post URL does not name its owner; the module reports it as `{user}`.
-    const baseDirectory = threads || linkedIn
+    const baseDirectory = threads || linkedIn || vk
       ? configuredOutputDirectory
       : taskOptions.galleryDlBaseDirectory?.trim()
     const directorySegments = threads
       ? ['Threads', threads.username, '{shortcode}']
       : linkedIn
         ? ['LinkedIn', '{user}']
-        : taskOptions.galleryDlDirectorySegments?.map((segment) => segment.trim()).filter(Boolean)
+        // The queue checks this exact directory, so gallery-dl must not choose its own.
+        : vkSegments ?? taskOptions.galleryDlDirectorySegments?.map((segment) => segment.trim()).filter(Boolean)
     const filenameTemplate = resolveGalleryDlFilenameTemplate(ctx.input.url, taskOptions)
     const filter = taskOptions.galleryDlFilter?.trim()
     const expectedAssetCount = Math.max(taskOptions.expectedAssetCount ?? 0, 0)
@@ -363,13 +379,15 @@ export class GalleryDlExecutor implements Executor {
       vsco,
       threads,
       snapchat,
-      linkedIn
+      linkedIn,
+      vk
     })
     const args = buildArgs(
       pinterest?.url ??
         threads?.url ??
         snapchat?.url ??
         linkedIn?.url ??
+        vk?.url ??
         facebookGallery?.url ??
         tiktokPhoto?.url ??
         vsco?.url ??
@@ -451,6 +469,7 @@ const resolveExtractorArgs = (galleries: {
   vsco: unknown
   snapchat: unknown
   linkedIn: unknown
+  vk: unknown
 }): readonly string[] => {
   if (galleries.pinterest) {
     return [
@@ -463,7 +482,7 @@ const resolveExtractorArgs = (galleries: {
       '3'
     ]
   }
-  if (galleries.threads || galleries.snapchat || galleries.linkedIn) {
+  if (galleries.threads || galleries.snapchat || galleries.linkedIn || galleries.vk) {
     return ['--sleep-request', '1', '--sleep-429', '60', '--retries', '3']
   }
   if (galleries.facebookGallery) {
@@ -500,7 +519,8 @@ export const shouldUseGalleryDl = (url: string): boolean => {
     normalizeTikTokPhotoUrl(url) ||
     normalizeThreadsUrl(url) ||
     normalizeSnapchatUrl(url) ||
-    normalizeLinkedInUrl(url)
+    normalizeLinkedInUrl(url) ||
+    normalizeVkGalleryUrl(url)
   ) {
     return true
   }

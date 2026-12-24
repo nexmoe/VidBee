@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 13;
+export const schemaVersion = 14;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -781,4 +781,21 @@ export const thirteenthSchema: ReadonlyArray<string> = [
     LEFT JOIN exclusion x ON x.party_id=e.party_id AND x.item_id=e.item_id
   WHERE NOT EXISTS(SELECT 1 FROM ignored WHERE sha=i.sha)`,
   "PRAGMA user_version=13",
+];
+
+/**
+ * Replace the stored graph view to admit canonical VK pages.
+ *
+ * **Example** (Check the terminal version of migration 14)
+ * ```ts
+ * import { fourteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = fourteenthSchema.at(-1) === "PRAGMA user_version=14"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const fourteenthSchema: ReadonlyArray<string> = [
+  "DROP VIEW IF EXISTS party_graph",
+  ...graphSchema,
+  "PRAGMA user_version=14",
 ];

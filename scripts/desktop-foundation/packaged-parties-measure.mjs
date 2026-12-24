@@ -63,7 +63,10 @@ async function seed() {
       INSERT INTO appearance SELECT 'large',id,'appears' FROM content WHERE id<='00030000';
     `)
     db.exec(rebuildAccounts)
+    // The current projection also reads manual links, a table that these early schemas do not have yet.
+    db.exec('CREATE TEMP TABLE party_item(party_id TEXT, item_id TEXT)')
     db.exec(rebuildDirty)
+    db.exec('DROP TABLE temp.party_item')
     db.exec('DELETE FROM dirty; UPDATE library SET revision=1')
     // Preserve the legacy v3/v4 seeds for reproducing earlier measurements.
     const version = process.argv[3] === '--schema-current' ? schema.schemaVersion :
@@ -103,6 +106,14 @@ async function seed() {
     if (version >= 12) {
       assert(Array.isArray(schema.twelfthSchema))
       for (const ddl of schema.twelfthSchema) db.exec(ddl)
+    }
+    if (version >= 13) {
+      assert(Array.isArray(schema.thirteenthSchema))
+      for (const ddl of schema.thirteenthSchema) db.exec(ddl)
+    }
+    if (version >= 14) {
+      assert(Array.isArray(schema.fourteenthSchema))
+      for (const ddl of schema.fourteenthSchema) db.exec(ddl)
     }
     db.exec('COMMIT')
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, version)

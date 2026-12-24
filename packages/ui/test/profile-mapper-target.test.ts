@@ -98,3 +98,16 @@ test('YouTube channels open the mapper; a video names no channel', () => {
   assert.equal(resolveProfileMapperTarget('https://www.youtube.com/watch?v=89N5SRdfMGA'), null)
   assert.equal(resolveProfileMapperTarget('https://www.youtube.com/playlist?list=PL123'), null)
 })
+
+test('VK rows open the numeric user or community profile', () => {
+  for (const [url, owner] of [
+    ['https://m.vk.ru/photo98765432101_42', 'id98765432101'],
+    ['https://vk.com/video-98765432101_42', 'club98765432101'],
+    ['https://vk.ru/feed?z=clip-98765432101_42%2Fother', 'club98765432101'],
+    ['https://vkvideo.ru/@Fixture_Vk', 'fixture_vk']
+  ]) {
+    assert.deepEqual(resolveProfileMapperTarget(url), {
+      profileUrl: `https://vk.com/${owner}`, siteLabel: 'VK'
+    })
+  }
+})

@@ -132,6 +132,10 @@ it('separates single media from profiles and collections', () => {
     'https://www.instagram.com/northline/': 'profile',
     'https://www.youtube.com/playlist?list=PL123': 'collection',
     'https://www.reddit.com/r/music/': 'collection',
+    'https://vk.com/photo1_2': 'media',
+    'https://vk.ru/video-1_2': 'media',
+    'https://vk.com/clip1_2': 'media',
+    'https://vk.ru/northline': 'profile',
     'https://example.test/clip.mp4': 'media'
   }
   for (const [url, kind] of Object.entries(kinds)) {
@@ -147,6 +151,7 @@ it('separates single media from profiles and collections', () => {
   })
   expect(sameMediaLink(`${talk}&list=RDx`, talk)).toBe(true)
   expect(sameMediaLink(`${post}?igsh=abc`, post)).toBe(true)
+  expect(sameMediaLink('https://m.vk.com/photo1_2', 'https://vk.ru/photo1_2')).toBe(true)
   expect(sameMediaLink(undefined, post)).toBe(false)
   expect(sameMediaLink('https://www.instagram.com/p/Other/', post)).toBe(false)
 })
@@ -172,6 +177,20 @@ it.live('downloads pasted links once and links them to the open party', () =>
       taskIds: ids,
       linked: false
     })
+  })
+)
+
+it.live('downloads a VK item opened from a list as one item and keeps its list key', () =>
+  screen(createElement(Page), async () => {
+    // yt-dlp sends the list key to VK. Some videos open only with it.
+    const urls = [
+      'https://vk.com/video-1_2?list=ln-abc123',
+      'https://vk.com/photo-1_2?list=album-1_3'
+    ]
+    paste(urls.join('\n'))
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.download.startDownload.mock.calls.map(([, { url }]) => url)).toEqual(urls)
+    expect(fixture.download.startPlaylistDownload).not.toHaveBeenCalled()
   })
 )
 

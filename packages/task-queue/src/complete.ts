@@ -36,7 +36,8 @@ export const isOutputComplete: {
     kind === "threads-post" ||
     kind === "threads-profile" ||
     kind === "snapchat-media" ||
-    kind === "linkedin-media"
+    kind === "linkedin-media" ||
+    kind === "vk-media"
   ) {
     return Boolean(
       output.outputDirectory &&
