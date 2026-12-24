@@ -751,6 +751,15 @@ preview at 540 × 480, including the time at the end of the timeline and
 keyboard seeking. The `app.asar` SHA-256 was
 `4a0599d31ffc5902915d6dd82c2be2ad85e355d4890af6e9adf9081c64f36efe`.
 
-The full `bun run test` suite, the other eight packaged journeys, the
-large-library timing and the sweep of 14 languages were not repeated on this
-version. Their latest results are in the sections above.
+A fresh clone of `893ff26d` then ran every part of `bun run test`, the
+extension build and the Linux package build. Two tests and one setup hook
+timed out under load in the transport and services suites. All three passed
+with longer limits.
+
+The packaged goldens matched 573 of 577 cases. The other four are
+subscription records from 19 November. They lack the `tiktokSignIn` setting
+that `main` gained on 16 December in `a05373b3`.
+
+The other eight packaged journeys, the large-library timing and the sweep of
+14 languages were not repeated on this version. Their latest results are in
+the sections above.
