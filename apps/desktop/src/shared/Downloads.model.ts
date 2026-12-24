@@ -555,6 +555,7 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     batchAssetCount: ObservedValue.pipe(RpcOptional),
     outputDirectory: ObservedValue.pipe(RpcOptional),
     fileCount: ObservedValue.pipe(RpcOptional),
+    memberPaths: ObservedValue.pipe(RpcOptional),
     downloadedCount: ObservedValue.pipe(RpcOptional),
     skippedCount: ObservedValue.pipe(RpcOptional),
     failedCount: ObservedValue.pipe(RpcOptional),

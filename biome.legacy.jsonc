@@ -348,6 +348,7 @@
       "!**/src/renderer/src/components/transcript/share-card-logo.ts",
       "!**/test/renderer-download-presentation.spec.ts",
       "!**/test/renderer-media-kind.spec.ts",
+      "!**/test/renderer-download-group-selection.spec.ts",
       "!**/test/renderer-download-tsx-parity.harness.ts",
       "!**/test/renderer-download-tsx-parity.spec.ts",
       "!**/src/renderer/src/runtime/FoundationStorage.service.ts",

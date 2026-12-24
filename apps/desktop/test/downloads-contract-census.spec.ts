@@ -1202,6 +1202,13 @@ const shiftThumbnailSite = shiftSite([
   [`${rendererRoot}hooks/use-cached-thumbnail.ts`, 1, 99_999, 3],
   [`${rendererRoot}hooks/use-local-poster.ts`, 1, 99_999, 5],
 ]);
+// 2026-12-24 (feat/download-group-selection): the group selection imports, handler and
+// multi-file count on the home list. The existing calls did not change.
+const shiftGroupSelectionSite = shiftSite([
+  [mappingHistorySite, 181, 222, 3],
+  [mappingHistorySite, 435, 435, 12],
+  [mappingHistorySite, 487, 517, 21],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1271,7 +1278,9 @@ const mappingQueueRendererSites = [
   {
     procedure: "Files.OpenExternal",
     site: anchor(`${rendererRoot}components/download/PostDownloadGroup.tsx`, 116, "invoke"),
-  },
+  }, // 2026-12-24 (feat/download-group-selection): bulk removal reads and deletes exact file lists.
+  { procedure: "History.GetHistoryById", site: anchor(mappingHistorySite, 551, "invoke") },
+  { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 556, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,
@@ -1630,7 +1639,9 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftThumbnailSite(shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site)))))
+                  shiftGroupSelectionSite(
+                    shiftThumbnailSite(shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site)))))
+                  )
                 )
               ),
             };
