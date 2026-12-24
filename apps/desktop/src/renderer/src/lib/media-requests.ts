@@ -59,6 +59,24 @@ export const createMediaQueue = (limit: number, delays = RETRY_DELAYS_MS): Media
   }
 }
 
-/** File checks finish quickly. They keep their own queue so slow images cannot hold them up. */
-export const queueFileCheck = createMediaQueue(12)
-export const queueImage = createMediaQueue(8)
+// Separate queues, so slow sites and video frames never hold up quick answers. Together they leave
+// about a third of the window's limit to the rest of the app.
+export const queueFileCheck = createMediaQueue(8)
+export const queueImage = createMediaQueue(24)
+export const queuePoster = createMediaQueue(8)
+
+/** Give up on a request after this long, counted from when it is sent, not while it waits. */
+const IMAGE_TIMEOUT_MS = 30_000
+
+/** Resolve to `undefined` when an image request takes too long. */
+export const withImageTimeout = async <T>(request: Promise<T>): Promise<T | undefined> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), IMAGE_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([request, timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}

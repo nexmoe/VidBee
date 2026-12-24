@@ -1197,10 +1197,10 @@ const shiftThumbnailSite = shiftSite([
   [downloadItemSite, 601, 1000, -9],
   [downloadItemSite, 1001, 99_999, -8],
   [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 1, 99_999, -2],
-  [`${rendererRoot}components/ui/remote-image.tsx`, 1, 81, 1],
-  [`${rendererRoot}components/ui/remote-image.tsx`, 82, 99_999, 3],
+  [`${rendererRoot}components/ui/remote-image.tsx`, 1, 81, 18],
+  [`${rendererRoot}components/ui/remote-image.tsx`, 82, 99_999, 20],
   [`${rendererRoot}hooks/use-cached-thumbnail.ts`, 1, 99_999, 3],
-  [`${rendererRoot}hooks/use-local-poster.ts`, 1, 99_999, 3],
+  [`${rendererRoot}hooks/use-local-poster.ts`, 1, 99_999, 5],
 ]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (

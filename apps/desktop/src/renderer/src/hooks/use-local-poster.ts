@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ipcServices } from '../lib/ipc'
 import type { LocalPosterInput } from '../lib/local-poster-input'
-import { queueImage } from '../lib/media-requests'
+import { queuePoster } from '../lib/media-requests'
 import { rendererDownloadClients } from './renderer-download-clients'
 
 /**
@@ -12,9 +12,10 @@ import { rendererDownloadClients } from './renderer-download-clients'
  * Unbound, the request is `ipcServices.thumbnail.getLocalPoster({ directory, filePath })`.
  *
  * @param input Saved file and/or output directory; both empty disables it.
+ * @returns The poster, `null` when the media has none, or `undefined` until that is known.
  */
-export const useLocalPoster = (input: LocalPosterInput | null): string | undefined => {
-  const [poster, setPoster] = useState<string | undefined>()
+export const useLocalPoster = (input: LocalPosterInput | null): string | null | undefined => {
+  const [poster, setPoster] = useState<string | null | undefined>()
   const filePath = input?.filePath ?? null
   const directory = input?.directory ?? null
 
@@ -23,9 +24,10 @@ export const useLocalPoster = (input: LocalPosterInput | null): string | undefin
       setPoster(undefined)
       return
     }
+    setPoster(undefined)
     let active = true
     const request = { directory, filePath }
-    void queueImage(
+    void queuePoster(
       () => {
         const clients = rendererDownloadClients()
         return clients
@@ -36,12 +38,12 @@ export const useLocalPoster = (input: LocalPosterInput | null): string | undefin
     )
       .then((url) => {
         if (active) {
-          setPoster(url ?? undefined)
+          setPoster(url ?? null)
         }
       })
       .catch(() => {
         if (active) {
-          setPoster(undefined)
+          setPoster(null)
         }
       })
     return () => {
