@@ -155,8 +155,8 @@ async function inspectPilot(root, sheet) {
     const tables = ['party', 'content', 'occurrence', 'appearance', 'answer_version', 'exclusion',
       'reference', 'account', 'claim', 'observation', 'social_post', 'social_member']
     const graph = tables.map(table => handle.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all())
-    const { dev, ino, birthtimeNs } = lstatSync(path, { bigint: true })
-    const library = sha(dev + '/' + ino + '/' + birthtimeNs)
+    const { ino, birthtimeNs } = lstatSync(path, { bigint: true })
+    const library = sha(ino + '/' + birthtimeNs)
     const seal = fingerprint([library, sheet, graph, snapshot.generation, snapshot.sources])
     const draftPath = join(profile, 'party-curation', sha(partyId) + '.json')
     const draft = existsSync(draftPath) ? decode(Draft)(JSON.parse(read(draftPath))) : {

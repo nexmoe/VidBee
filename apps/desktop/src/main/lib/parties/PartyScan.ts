@@ -100,6 +100,41 @@ const reconcilePending = Effect.fnUntraced(function* (services: PartyServices, q
   }
 });
 
+const PendingFile = S.Struct({ id: S.Int, path: S.String, stamp: S.String });
+// Follow new drive numbers before completed downloads are compared with saved versions.
+// Otherwise a restart would make every unchanged file look like different bytes.
+const renumberDrives = Effect.fnUntraced(function* ({ services, files }: ScanInputs) {
+  const { db, evidence } = services;
+  const follow = Effect.fnUntraced(function* (rows: ReadonlyArray<{ readonly path: string; readonly stamp: string }>) {
+    const seen = yield* Effect.forEach(
+      rows,
+      ({ path, stamp }) => Effect.map(files.inspect(path), (found) => ({ path, stamp, found })),
+      { concurrency: 4 }
+    );
+    yield* evidence.renumber(seen);
+  });
+  let after = "";
+  while (true) {
+    const rows = yield* evidence.liveBatch(after);
+    yield* follow(rows);
+    if (rows.length < 48) break;
+    after = rows[rows.length - 1]?.id ?? after;
+    yield* pause;
+  }
+  let last = 0;
+  while (true) {
+    const rows = yield* db.rows(
+      PendingFile,
+      "SELECT rowid id,path,stamp FROM pending_member WHERE stamp IS NOT NULL AND rowid>? ORDER BY rowid LIMIT 48",
+      last
+    );
+    yield* follow(rows);
+    if (rows.length < 48) break;
+    last = rows[rows.length - 1]?.id ?? last;
+    yield* pause;
+  }
+});
+
 const refreshLocations = Effect.fnUntraced(function* ({ services }: ScanInputs) {
   const { evidence, media } = services;
   let after = "";
@@ -274,6 +309,7 @@ export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
     yield* pause;
   }
   yield* savePictures(input, index);
+  yield* renumberDrives(input);
   const taskPartial = queue === undefined ? true : yield* matchCompleted(input, queue, index);
   const locationPartial = yield* refreshLocations(input);
   let partial = inventory.partial || taskPartial || locationPartial;

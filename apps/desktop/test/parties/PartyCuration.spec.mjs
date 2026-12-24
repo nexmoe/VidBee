@@ -479,6 +479,25 @@ it.effect(
 )
 
 it.effect(
+  'keeps every decision when a restart gives the drive another number',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const saved = yield* f.save(yield* f.call(resume), edit('A'))
+      yield* f.db.exec(
+        `UPDATE occurrence SET stamp='1:'||(CAST(substr(stamp,3) AS INTEGER)+7)||
+        substr(stamp,2+instr(substr(stamp,3),':'))`
+      )
+      yield* f.db.advance()
+      const reopened = yield* f.call(resume)
+      expect(reopened.digest).toBe(saved.digest)
+      expect(reopened.rows).toEqual(saved.rows)
+      expect(yield* f.publish(reopened)).toMatchObject({ confirmed: true })
+    }),
+  30_000
+)
+
+it.effect(
   'requires fresh review after a managed restore with the same generation',
   () =>
     Effect.gen(function* () {

@@ -297,6 +297,32 @@ it('bounds worker pages and accepts historical indexed paths for a legacy comple
   expect(worker.isMissing(queue, key)).toBe(true)
 })
 
+it('finds a download on a renumbered drive, yet confirms its deletion only on the drive it was saved to', async () => {
+  const root = await temporaryDirectory()
+  const path = join(root, 'photo.jpg')
+  const drives = { saved: 54n, other: 56n }
+  const drive = { number: drives.other, present: true }
+  // An unplugged drive leaves its empty mount folder on the drive below it.
+  const worker = makeDownloadReconciliation(async (_path, expected) => {
+    if (drive.present) {
+      return { state: 'present', device: drive.number, stamp: `1:${drive.number}:1:4:1:1` }
+    }
+    return { state: expected === drive.number ? 'missing' : 'unavailable' }
+  })
+  const task = {
+    kind: 'social-media',
+    status: 'completed',
+    output: { filePath: path, size: 4 }
+  }
+  const inspect = () =>
+    worker.inspect(task, root, undefined, [{ path, stamp: `1:${drives.saved}:1:4:1:1` }])
+  expect(await inspect()).toBe('present')
+  drive.present = false
+  expect(await inspect()).toBe('unavailable')
+  drive.number = drives.saved
+  expect(await inspect()).toBe('missing')
+})
+
 it('serializes duplicate recovery requests and follows later completed replacements', async () => {
   const root = await temporaryDirectory()
   const queue = makeQueue()

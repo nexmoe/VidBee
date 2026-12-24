@@ -23,6 +23,7 @@ import {
   type Snapshot,
   TrainingExport
 } from '../parties/PartyCuration.service'
+import { fileVersion } from '../parties/PartyEvidence'
 import type { Store } from '../parties/PartyStore'
 import { failure, fingerprint, render, sha } from './PartyRendition.driver'
 import { makePublisher } from './PartyTrainingExport.driver'
@@ -31,8 +32,17 @@ type Draft = M.Draft
 type Assessment = M.Assessment
 type Source = M.Source
 type Issue = M.Dashboard['issues'][number]
+// Leave out the drive number. It can change with a restart and would discard every decision.
 const sourceKey = (s: Source) =>
-  fingerprint([s.itemId, s.sha, s.version, s.answerVersion, s.groupShot, s.origins, s.copies])
+  fingerprint([
+    s.itemId,
+    s.sha,
+    s.version,
+    s.answerVersion,
+    s.groupShot,
+    s.origins,
+    s.copies.map((copy) => ({ ...copy, stamp: fileVersion(copy.stamp) }))
+  ])
 const io = <T>(run: () => T) => Effect.try({ try: run, catch: failure })
 const decode = S.decodeUnknownSync(M.Draft)
 
@@ -40,8 +50,8 @@ function draftStore(userData: string) {
   const root = join(userData, 'party-curation')
   // Managed restore swaps the database file but preserves its cleanup generation.
   const libraryId = () => {
-    const { dev, ino, birthtimeNs } = statSync(join(userData, 'parties.db'), { bigint: true })
-    return sha(`${dev}/${ino}/${birthtimeNs}`)
+    const { ino, birthtimeNs } = statSync(join(userData, 'parties.db'), { bigint: true })
+    return sha(`${ino}/${birthtimeNs}`)
   }
   const path = (id: string) => join(root, `${sha(id)}.json`)
   const read = (id: string) => {

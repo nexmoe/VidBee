@@ -7,6 +7,7 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as M from "../../../shared/PartyCuration.model.js";
 import { CurationDraft, CurationReview, PartyCurationSource, TrainingExport } from "./PartyCuration.service.js";
+import { fileVersion } from "./PartyEvidence.js";
 import { fail } from "./PartyStore.js";
 import type { Snapshot } from "./PartyCuration.service.js";
 import type { PartyFiles } from "./PartyMedia.js";
@@ -117,8 +118,11 @@ export const curationSource = ({ db, files }: { readonly db: Store; readonly fil
         const locations = yield* Effect.forEach(
           A.filter(copies, (c) => c.itemId === item.itemId),
           Effect.fnUntraced(function* (c) {
-            const available = c.available && (yield* files.inspect(c.path)) === c.stamp;
-            return { id: c.id, path: c.path, stamp: c.stamp, available };
+            const found = c.available ? yield* files.inspect(c.path) : null;
+            // Later checks compare with the drive's present number, even before a scan has saved it.
+            return found !== null && fileVersion(found) === fileVersion(c.stamp)
+              ? { id: c.id, path: c.path, stamp: found, available: true }
+              : { id: c.id, path: c.path, stamp: c.stamp, available: false };
           }),
           { concurrency: 4 }
         );

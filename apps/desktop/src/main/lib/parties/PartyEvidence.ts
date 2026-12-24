@@ -84,6 +84,21 @@ const Location = S.Struct({
  */
 export type Location = typeof Location.Type;
 /**
+ * Read a file version without its drive number. Linux can give a mounted drive another number after a restart,
+ * while the file number, size and times stay with the file.
+ *
+ * **Example** (Recognize a file after a restart)
+ *
+ * ```ts
+ * import { fileVersion } from "./PartyEvidence.js"
+ * export const same = fileVersion("1:54:9001:2048:17:18") === fileVersion("1:56:9001:2048:17:18")
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const fileVersion = (stamp: string) => Str.replace(/^1:\d+:/, "1:")(stamp);
+/**
  * Join the file version at a path with its content and verification state. Callers choose whether to include obsolete versions.
  *
  * **Example** (Restrict a file lookup to the latest occurrence)
@@ -497,6 +512,36 @@ export const makeEvidence = (db: Store) => {
       to,
       from
     );
+  // Save the drive's present number for files that are otherwise unchanged. Nothing the
+  // library shows depends on it, so an open preview stays valid and no tile is rebuilt.
+  const renumber = Effect.fnUntraced(function* (
+    files: ReadonlyArray<{ readonly path: string; readonly stamp: string; readonly found: string | null }>
+  ) {
+    const moved = A.filter(
+      files,
+      ({ stamp, found }) => found !== null && found !== stamp && fileVersion(found) === fileVersion(stamp)
+    );
+    if (moved.length === 0) return;
+    yield* db.write(
+      Effect.gen(function* () {
+        const waiting = yield* db.number("SELECT EXISTS(SELECT 1 FROM dirty) n");
+        for (const { path, stamp, found } of moved) {
+          // An older record can already hold this exact version. Leave both for the usual replacement.
+          yield* db.exec(
+            `UPDATE occurrence SET stamp=? WHERE path=? AND stamp=? AND current=1
+            AND NOT EXISTS(SELECT 1 FROM occurrence WHERE path=? AND stamp=?)`,
+            found,
+            path,
+            stamp,
+            path,
+            found
+          );
+          yield* db.exec("UPDATE pending_member SET stamp=? WHERE path=? AND stamp=?", found, path, stamp);
+        }
+        if (waiting === 0) yield* db.exec("DELETE FROM dirty");
+      })
+    );
+  });
   // An edit creates a new file version. Carry acquisition evidence but never a judgment or cover.
   const replace = (old: Location, stamp: string | null, digest?: string, changedBytes = false) =>
     db.write(
@@ -766,6 +811,7 @@ export const makeEvidence = (db: Store) => {
     newOccurrence,
     ignored,
     current,
+    renumber,
     replace,
     publish,
     stage,

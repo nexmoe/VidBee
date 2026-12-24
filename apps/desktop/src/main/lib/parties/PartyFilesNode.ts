@@ -30,6 +30,7 @@ const errno = (error: unknown): unknown =>
 /**
  * A failed lookup is confirmed only on a reachable directory. To climb past deleted directories
  * we require the former device, or an explicitly trusted local directory for legacy downloads.
+ * An unplugged drive can leave an empty mount folder, so another device never confirms a deletion.
  */
 export const probePhysicalFile = async (
   path: string,
@@ -43,10 +44,9 @@ export const probePhysicalFile = async (
   try {
     const info = await lstat(path, { bigint: true })
     const stamp = physicalStamp(info)
-    if (stamp === null || (formerDevice !== undefined && formerDevice !== info.dev)) {
-      return unavailable
-    }
-    return { state: 'present', device: info.dev, stamp }
+    // Linux can number the same drive differently after a restart. A file that is here is
+    // present. Its stamp tells the caller whether it is still the version it knew.
+    return stamp === null ? unavailable : { state: 'present', device: info.dev, stamp }
   } catch (error) {
     if (errno(error) !== 'ENOENT') {
       return unavailable
