@@ -6,7 +6,7 @@ import type { Association, CorrectionResult } from '../../../../shared/Parties.m
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { selectedSourceVersions } from './PartyAccounts.model'
 import { fileName, usePartyQuery } from './PartyQueries'
-import { SourceReason } from './PartyUI'
+import { partyListing, partySite, SourceReason } from './PartyUI'
 
 type ReviewState = 'uncertain' | 'attached' | 'dismissed'
 type ReviewAction = 'attach' | 'dismiss' | 'reopen'
@@ -67,26 +67,26 @@ export function PartyAccountsSources({
   const locked = busy || query.loading || Boolean(query.error)
   const renderRow = (row: Association) => (
     <li key={row.id}>
-      <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5">
+      <label className="flex cursor-pointer items-start gap-3">
         <input
           checked={selected !== undefined && HashSet.has(selected, row.id)}
-          className="mt-1 size-4 shrink-0 accent-primary"
+          className="mt-1 size-5 shrink-0 accent-current"
           disabled={locked}
           onChange={() => toggleSelection(row.id)}
           type="checkbox"
         />
         <span className="min-w-0 space-y-1">
-          <span className="block break-all font-medium">{fileName(row.path)}</span>
-          <span className="block break-all text-muted-foreground text-xs">{row.path}</span>
-          <span className="block break-words">
+          <span className="party-break block font-medium">{fileName(row.path)}</span>
+          <span className="party-break party-muted block">{row.path}</span>
+          <span className="party-break block">
             {t('partyAccounts.sourceContext', {
-              site: row.site,
+              site: partySite(row.site),
               account: row.account,
-              listing: row.listing,
+              listing: partyListing(t, row.listing),
               post: row.post
             })}
           </span>
-          <span className="block break-words text-muted-foreground text-xs">
+          <span className="party-break party-muted block">
             <SourceReason reason={row.reason} />
           </span>
         </span>
@@ -96,16 +96,16 @@ export function PartyAccountsSources({
   return (
     <section
       aria-label={t(onSplit ? 'partyAccounts.split' : 'partyAccounts.review')}
-      className="space-y-3"
+      className="space-y-4"
     >
       <p className="text-muted-foreground text-sm">
         {t(onSplit ? 'partyAccounts.splitHelp' : 'partyAccounts.reviewHelp')}
       </p>
       {!onSplit && (
-        <label className="flex flex-wrap items-center gap-2 font-medium text-sm">
+        <label className="grid gap-2 font-medium text-sm">
           {t('partyAccounts.sourceStatus')}
           <select
-            className="h-9 max-w-full rounded-md border border-input bg-background px-2"
+            className="min-w-0 max-w-full"
             disabled={busy}
             onChange={(event) => {
               const next = event.target.value
@@ -123,7 +123,7 @@ export function PartyAccountsSources({
         </label>
       )}
       {result && (
-        <p className="text-sm" role="status">
+        <p className="party-notice" role="status">
           {t('partyAccounts.reviewResult', {
             changed: result.changed.length,
             skipped: result.skipped.length,
@@ -133,7 +133,7 @@ export function PartyAccountsSources({
       )}
       {query.loading && <p role="status">{t('partyAccounts.loading')}</p>}
       {query.error && (
-        <div className="flex items-center justify-between gap-3 text-sm" role="alert">
+        <div className="party-notice" role="alert">
           {t('partyAccounts.readFailed')}
           <Button
             onClick={() => {
@@ -153,15 +153,13 @@ export function PartyAccountsSources({
             <p className="text-muted-foreground text-sm">{t('partyAccounts.partial')}</p>
           )}
           {page.rows.length > 0 ? (
-            <ul className="divide-y divide-border/70 rounded-md border border-border/70 text-sm">
-              {page.rows.map(renderRow)}
-            </ul>
+            <ul className="party-account-list text-sm">{page.rows.map(renderRow)}</ul>
           ) : (
             !(query.loading || query.error) && (
               <p className="text-muted-foreground text-sm">{t('partyAccounts.noSources')}</p>
             )
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="party-row">
             {cursor && (
               <Button disabled={locked} onClick={() => changePage()} size="sm" variant="outline">
                 {t('partyAccounts.firstPage')}
@@ -177,11 +175,11 @@ export function PartyAccountsSources({
                 {t('partyAccounts.nextPage')}
               </Button>
             )}
-            <p className="text-muted-foreground text-xs" role="status">
+            <p className="party-muted" role="status">
               {t('partyAccounts.selected', { selected: chosen.length })}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="party-row">
             {onSplit ? (
               <Button
                 disabled={locked || chosen.length === 0}

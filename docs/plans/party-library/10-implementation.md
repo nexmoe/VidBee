@@ -10,11 +10,15 @@ Installation and release are separate operations.
 
 ## Using the library
 
-1. Open **Parties**, create a person, organization or collective, and open
-   **Manage accounts**. Select saved profiles or paste profile links. Review
+The [interface verification record](14-interface-verification.md) covers
+the December 21 redesign. The acceptance evidence below records the earlier
+implementation builds.
+
+1. Open **Parties**, create a person, organization or collective, and choose
+   **Accounts** → **Link profiles**. Select saved profiles or paste links. Review
    the proposed ownership and media changes before applying them. A party
    may own several accounts on one site. Each account has at most one owner.
-2. Open **Library** for local files. Open **Mapped posts** for saved listings
+2. Open **Library** for local files. Open **Posts** for saved posts
    and coverage. Partial coverage means that evidence is missing or could
    not be verified. Refresh reads local sources. The profile launcher is
    the explicit route to the existing online mapper and download controls.
@@ -23,22 +27,24 @@ Installation and release are separate operations.
    file. A negative answer leaves source membership intact. A positive
    answer can include that item for a party without a linked source.
    A cover and additional reference stills are optional.
-4. Resolve uncertain observations individually. Use transfer or unlink
-   for ownership changes, join for a renamed account, and split to correct
-   individual observations after a handle has been reused. Preview again
+4. Use **Review sources** to check which files belong to an account.
+   Use transfer or unlink for ownership changes, **Merge profiles** for a
+   renamed account, and **Separate accounts** for a reused handle. Preview again
    if another window has changed the affected records. The original
    observation and the current attribution remain distinct.
-5. **Exclude** hides one item for one party and is reversible. **Forget
-   from library** affects all parties and retains a local ignore fingerprint.
-   Neither action deletes media. Clearing the fingerprint allows future
-   discovery. It cannot restore the removed reviews and source records.
+5. **Hide for this party** is reversible from **Hidden files** → **Show again**.
+   **Forget from library** affects all parties and keeps the file out of future
+   scans. Both actions leave media on disk. **Find again…** in **Library
+   maintenance** allows future discovery. It cannot restore removed reviews
+   and source records.
 
 ## Collection and source evidence
 
-**Collect / Social evidence** opens on one linked account. Select the
-categories and start the run explicitly. The dialog shows listing history,
-status, progress, cancellation and search. Opening the library, a saved map,
-history, the evidence viewer or the graph does not start a collection.
+From **Library**, open **Social records**. On narrow windows, look under
+**Tools**. Choose one linked account and the record types, then select
+**Start collection**. **History** shows progress and lets you request
+cancellation. Search under **Saved records**. Viewing any of these pages
+does not start a collection.
 Collection jobs use a private `VidBeep Parties` folder beneath the configured
 download directory, separate from the ordinary queue and its history.
 
@@ -68,7 +74,7 @@ Other readers currently record comment counts and
 available publication text. They have no dedicated comment or relationship
 listing. The application has no runtime dependency on Social Mapper.
 
-**Observed** means the reader ended without a detected gap. A source can
+**Finished** (stored as `observed`) means the reader ended without a detected gap. A source can
 omit records. Empty, partial, unsupported and restricted listings do not
 prove absence. A discovered account stays an account. Neither a follow nor
 a caption, hashtag or comment creates a party or a reviewed appearance.
@@ -141,8 +147,9 @@ operator as their source.
 
 ### Query the local graph
 
-Open **Collect / Social evidence** and export to a new private file. These
-SPARQL 1.1 examples read the statements in that snapshot with no inference
+Open **Social records** → **Export records for the entire library** and save
+to a new private file. These SPARQL 1.1 examples read the statements in
+that snapshot with no inference
 and no remote endpoint. They return at most 100 rows each.
 
 | Question | Query | Interpretation |

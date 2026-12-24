@@ -44,6 +44,7 @@ export async function healthJourney(u, observer, owned, {
     await link(u, { paste: accounts.instagram })
     await refresh(u)
     await galleryNames(u, [filename])
+    await u.expand('.party-tools-toggle')
     await click('open')
     await count('present', 1)
     await count('missing', 0)
@@ -60,6 +61,7 @@ export async function healthJourney(u, observer, owned, {
     await until('reopened Party library', async () => (await observer.read()).methods.includes('Parties.Library'))
     await rail(u, locale.partyAccounts.nav)
     await u.first('.party-directory-heading')
+    await u.expand('.party-tools-toggle')
     await click('open')
     await u.expectText('.party-health-panel h3', h.global)
   }

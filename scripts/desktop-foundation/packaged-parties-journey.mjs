@@ -192,7 +192,12 @@ function ui(cdp, run) {
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true })
     await fs.writeFile(path.join(run, `${name}.png`), Buffer.from(data, 'base64'), { flag: 'wx', mode: 0o600 })
   }
-  return { cdp, evaluate, view: cdp.view, node, count, text, expectText, first, click, key, field, select, screenshot }
+  const expand = async (selector) => {
+    if (!await count(null, selector + '[aria-expanded="false"]')) return
+    await click(null, { selector })
+    await first(selector + '[aria-expanded="true"]')
+  }
+  return { cdp, evaluate, view: cdp.view, node, count, text, expectText, first, click, key, field, select, screenshot, expand }
 }
 
 const nameHeading = (u, name) => u.expectText('.party-page h1', name)
@@ -361,7 +366,7 @@ async function playC(u, expectedPath) {
 }
 
 async function visitShortcuts(u, owner, linked) {
-  const name = fill(linked ? a.openParty : a.linkToParty, { name: owner, site: 'x', account: 'northline' })
+  const name = fill(linked ? a.openParty : a.linkToParty, { name: owner, site: 'X', account: 'northline' })
   await rail(u, l.menu.rss)
   await u.click('Fixture X profile')
   await until('profile subscription shortcut', () => u.count(null, control, name))
@@ -442,7 +447,7 @@ async function forgetting(u, other, owned, fixture) {
   await u.cdp.send('Page.bringToFront')
   await open(u, names.a)
   await u.click(p.exclude, { scope: inspector })
-  await u.expectText(page, p.excludedNotice)
+  await u.expectText(page, fill(p.excludedNotice, { name: 'Northline' }))
   await galleryNames(u, [names.b, names.video])
   await galleryNames(other, [names.a])
   await u.click(p.exclusions, { scope: page, prefix: true })
@@ -626,7 +631,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await createParty(u, 'Sol', 'person')
   await createParty(u, 'Northline', 'collective')
   await refresh(u)
-  await link(u, { saved: fill(a.selectProfile, { site: 'x', account: 'northline' }) })
+  await link(u, { saved: fill(a.selectProfile, { site: 'X', account: 'northline' }) })
   await link(u, { paste: accounts.instagram })
   await headingCounts(u, 3)
   await galleryNames(u, members)
@@ -680,6 +685,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await judge(u, 'absent', 'Northline')
   await tab(u, p.library)
   await galleryNames(u, members)
+  await u.expand('.party-filter-toggle')
   await u.click(p.hideAbsent, { selector: '.party-check' })
   await galleryNames(u, [names.a, names.video])
   await u.click(p.hideAbsent, { selector: '.party-check' })
@@ -687,6 +693,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await review(u, 'Northline', fill(p.reviewVideo, { name: 'Northline' }))
   await judge(u, 'appears', 'Northline')
   await tab(u, p.library)
+  await u.expand('.party-filter-toggle')
   await u.click(p.confirmed, { selector: '.party-check' })
   await galleryNames(u, [names.video])
   await open(u, names.video)
@@ -702,6 +709,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await viewerFile(u, names.video)
   await until('restored viewer focus', () => u.view("!!document.activeElement?.closest('.party-selected-heading')"))
   await back(u)
+  await u.expand('.party-filter-toggle')
   await u.click(p.confirmed, { selector: '.party-check' })
   await galleryNames(u, members)
   await party(u, 'Rei')
@@ -791,6 +799,7 @@ async function negativeJourney(u, observer, owned) {
   await refresh(u)
   await galleryNames(u, [names.a])
   await u.expectText(page, p.partial)
+  assert.equal((await u.text(page)).split(p.partial).length - 1, 1, 'Repeated partial library notice')
   await tab(u, p.mapped)
   await mappedRows(u, [['Stage42', p.coverage_partial, l.download.downloadBtn + saved(1, 2)]])
   await u.screenshot('incomplete-map')
@@ -805,7 +814,9 @@ async function unavailableJourney(u, observer, owned) {
   await nameHeading(u, p.title)
   await u.expectText(page, p.error_unavailable)
   await u.click(p.retry, { scope: page })
+  await until('retry available again', () => u.count(page, 'button:enabled', p.retry))
   await u.expectText(page, p.error_unavailable)
+  assert.equal(await u.count(page, '[role="alert"]'), 1, 'Repeated library error')
   await u.screenshot('store-error')
   await rail(u, l.menu.rss)
   await u.click('Fixture X profile')
@@ -843,11 +854,18 @@ async function localizedSocial(u, observer, copy, tabTo, focused, checkLayout) {
     return audit.methods
   }
 
+  const tools = '.party-tools-toggle'
+  if (await u.count(null, tools + '[aria-expanded="false"]')) {
+    await activate(tools)
+    await u.first(tools + '[aria-expanded="true"]')
+  }
   await activate(trigger)
   await u.expectText(panel, copy.authorization)
+  assert.equal(await u.evaluate(selector => getComputedStyle(document.querySelector(selector)).opacity, panel),
+    '1', 'The page shows through the collection dialog as it opens')
   await until('one supported account in the collection picker', () => u.evaluate((picker) => {
     const select = document.querySelector(picker)
-    return select?.options.length === 2 && select.options[1].textContent.trim() === 'instagram · northline'
+    return select?.options.length === 2 && select.options[1].textContent.trim() === 'Instagram · northline'
   }, picker))
   assert.equal(await u.view(`document.querySelector('${picker}').value`), '')
   assert.equal(await u.count(panel, 'input[type=checkbox]'), 0)
@@ -941,8 +959,10 @@ async function localizedJourney(u, observer, owned) {
     assert(controls.length > 0)
     // Scope to the new controls. The packaged desktop's native title bar has
     // its own window controls outside the route and modal portals.
+    const badge = await u.view("document.querySelector('.party-accounts-trigger .party-count')?.textContent.trim() ?? ''")
+    const accountLabel = badge ? `${copy.accounts} ${badge}` : copy.accounts
     for (const [role, name] of expectedControls.length ? expectedControls : [
-      ['button', copy.accounts], [null, locale.partyAccounts.nav]
+      ['button', accountLabel], [null, locale.partyAccounts.nav]
     ]) {
       assert(controls.some(node => (!role || node.role.value === role) && node.name?.value === name),
         `Missing accessible control ${name}${role ? ` (${role})` : ''}`)
@@ -967,10 +987,32 @@ async function localizedJourney(u, observer, owned) {
     u.view("document.documentElement.lang === 'tr' && document.documentElement.classList.contains('dark')"))
   await rail(u, locale.partyAccounts.nav)
   await nameHeading(u, copy.title)
-  await tabTo('.party-directory-heading button:has(svg.lucide-plus)')
-  await u.key('Enter', 13)
-  await u.first('input', dialog)
-  await until('initial name field focus', () => u.view("document.activeElement.matches('.party-dialog input')"))
+  const create = '.party-directory-heading button:has(svg.lucide-plus)'
+  const openCreate = async () => {
+    await u.key('Enter', 13)
+    await u.first('input', dialog)
+    await until('initial name field focus', () => u.view("document.activeElement.matches('.party-dialog input')"))
+  }
+  await tabTo(create)
+  await openCreate()
+  await dismiss(u)
+  await until('focus returns to Create party', () => focused(create))
+  await u.cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
+  })
+  await openCreate()
+  assert(await u.evaluate(() => {
+    const panel = document.querySelector('.party-dialog')
+    const backdrop = document.querySelector('[data-slot="dialog-overlay"]')
+    return matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      [panel, backdrop].every(node => {
+        if (!node) return false
+        const style = getComputedStyle(node)
+        return style.opacity === '1' && style.animationName === 'none' &&
+          (style.transitionProperty === 'none' || style.transitionDuration === '0s')
+      })
+  }), 'Reduced motion keeps the dialog and its backdrop visible without transitions')
+  await u.cdp.send('Emulation.setEmulatedMedia', { features: [] })
   await u.cdp.send('Input.insertText', { text: name })
   await tabTo('.party-dialog button[type="submit"]')
   await u.key('Enter', 13)
@@ -991,6 +1033,26 @@ async function localizedJourney(u, observer, owned) {
   assert(await focused('.party-tabs button:first-child'))
   await u.key('Enter', 13)
   await galleryNames(u, members)
+  // Selection and preview are independent. Geometry is relative to the pane
+  // so scrolling a focused control into view cannot mask a layout change.
+  const firstTile = () => u.evaluate(() => {
+    const frame = document.querySelector('.party-page').getBoundingClientRect()
+    const tile = document.querySelector('.party-tile-media').getBoundingClientRect()
+    return [tile.x - frame.x, tile.y - frame.y, tile.width, tile.height]
+  })
+  await tabTo('.party-file-select')
+  const before = await firstTile()
+  await u.key(' ', 32)
+  await u.first('.party-move-bar')
+  assert.deepEqual(await firstTile(), before, 'Selecting a file displaced the gallery')
+  assert.equal(await u.count(null, '.party-file-select:checked'), 1)
+  assert.equal(await u.count(null, '.party-viewer'), 0)
+  await checkLayout([['button', copy.clearSelection]])
+  await tabTo('.party-move-bar button:first-of-type')
+  await u.key('Enter', 13)
+  await until('focus returns to the cleared checkbox', () => focused('.party-file-select'))
+  assert.equal(await u.count(null, '.party-file-select:checked'), 0)
+  assert.deepEqual(await firstTile(), before, 'Clearing selection displaced the gallery')
   await tabTo('.party-tile')
   await u.screenshot('turkish-library')
   await u.key('Enter', 13)
@@ -1002,6 +1064,37 @@ async function localizedJourney(u, observer, owned) {
   await link(u, { paste: accounts.instagram }, locale)
   await u.expectText('.party-heading', fill(copy.accountCount_other, { count: 2 }))
   await localizedSocial(u, observer, locale.partySocial, tabTo, focused, checkLayout)
+  // Widening replaces each disclosure with its controls. Narrowing must preserve
+  // the focused control, including when it is the return target for a dialog.
+  const resize = (width) => u.cdp.send('Emulation.setDeviceMetricsOverride', {
+    width, height: 960, deviceScaleFactor: 1, mobile: false
+  })
+  const filter = '.party-filters select'
+  await tabTo('.party-filter-toggle')
+  await resize(1600)
+  await until('wide library has no filter disclosure', () =>
+    u.view("document.querySelector('.party-filter-toggle').offsetWidth === 0"))
+  await until('widening moves focus from Filters to the account filter', () => focused(filter))
+  await resize(680)
+  await u.first('.party-filter-toggle')
+  await until('filter stays focused when the library narrows', () => focused(filter))
+  await resize(1600)
+  await rail(u, locale.partyAccounts.nav)
+  await nameHeading(u, copy.title)
+  const health = '.party-tools [data-testid="health-open"]'
+  await tabTo(health)
+  await u.key('Enter', 13)
+  await u.first('.party-health-panel', dialog)
+  await resize(680)
+  await dismiss(u)
+  await u.first('.party-tools-toggle')
+  await until('narrow directory returns focus to Check files', () => focused(health))
+  await u.key('Tab', 9, 8)
+  await u.key('Tab', 9, 8)
+  await until('Tools has keyboard focus', () => focused('.party-tools-toggle'))
+  await resize(1600)
+  await until('widening moves focus from Tools to Download posts', () =>
+    focused('.party-tools [data-testid="downloads-open"]'))
   assert.deepEqual(queue(owned), prior)
   observer.check(await observer.read())
 }

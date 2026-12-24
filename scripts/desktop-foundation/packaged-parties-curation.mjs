@@ -130,6 +130,7 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
     const img = document.querySelector('.party-review-image img')
     return img?.alt === name && img.complete && img.naturalWidth > 0
   }, filename(id)))
+  await u.expand('.party-tools-toggle')
   const openAt = performance.now()
   await u.click(c.title, { scope: '.party-page' })
   await u.first(picker)
@@ -149,7 +150,7 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
     await until(id + ' saved as ' + action, () => u.evaluate((selector, id, label) => {
       const e = document.querySelector(selector)
       return e && !e.matches(':disabled') && e.value === id && e.selectedOptions[0].textContent.includes(label)
-    }, picker, item(id), c[action]))
+    }, picker, item(id), c.decision[action]))
     await ready(id)
   }
   const fillTraining = async id => {
@@ -234,7 +235,7 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
     assert.deepEqual(await draft(), saved, 'Restart lost the saved reviews')
     for (const [id, action] of [['A', 'train'], ['C', 'train'], ['F', 'evaluate'], ['G', 'review'], [skipped, 'skip']]) {
       assert(await u.evaluate((selector, id, label) => Array.from(document.querySelector(selector).options)
-        .some(o => o.value === id && o.textContent.includes(label)), picker, item(id), c[action]))
+        .some(o => o.value === id && o.textContent.includes(label)), picker, item(id), c.decision[action]))
     }
     await select('C')
     assert.equal(await u.evaluate(sel => document.querySelector(sel).value, right), '50')
@@ -243,7 +244,7 @@ export async function curationJourney(u, observer, owned, { readDb, party, queue
     await u.expectText(dialog, c.confirm)
     assert.equal(await u.count(dialog, 'button:disabled', c.export), 1)
     if (pilot) {
-      await u.expectText(dialog, c.train + ' · 2 / 5')
+      await u.expectText(dialog, c.selection + ' · 2 / 5')
       assert(!(await u.text(dialog)).includes(c.warning))
       assert.equal(await u.evaluate(selector => document.querySelector(selector).checked,
         dialog + ' input[type=checkbox]'), false)

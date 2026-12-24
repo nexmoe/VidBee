@@ -1,0 +1,431 @@
+# Parties interface verification
+
+The [inventory](12-interface-inventory.md) records the question and exits for each screen.
+The [panel plan](13-interface-plan.md) explains why selection, confirmation, subject identity
+and pending links came first. The screenshots compare the original renderer at
+`a438f4ba2b` on the VidBeep fork with the redesign. The code review starts at
+`02529c47ec`, which also includes the fork's default pictures from linked accounts.
+The redesign covers the renderer, translated copy, tests and local Linux package.
+It leaves storage, service contracts, file operations and the installed application unchanged.
+
+## Finding your way
+
+| Task | Where to go |
+| --- | --- |
+| Find or add a party | Search by name or account in **Parties**. **Create party** keeps a profile link you arrived with. |
+| Check ownership | Open **Accounts**. Choose **Link profiles** to add an account or **Review sources** to decide which files belong to it. Check the named owners before a transfer. **Preview undo** shows the change it can reverse. A later profile link can leave an earlier transfer available to undo. |
+| Find a local file | Open **Library**. Search captions, comments, mentions and hashtags. Use **Filters** on a narrow screen. **Clear filters** restores the full library. |
+| Move files | Use the corner checkboxes, then **Move**. **Clear selection** returns to the last checkbox. **Move account files…** moves all available files for the named account, including those outside the filters. Images get new names. Future downloads use the chosen folder. |
+| Find gaps in saved posts | Open **Posts**. **Hide fully saved posts** keeps uncertain results in view. **Check files** distinguishes confirmed missing files from unavailable files and unknown totals. |
+| Review who appears | Open **Appearances** or **Review who appears** from the viewer. **Change subject** changes whose answer is edited. The queue, references, cover and visibility still belong to the party you opened. The viewer names the owner beside those actions when you review someone else. |
+| Inspect or collect social information | Choose **Social records** from **Library**. Collection requires a separate action. The export disclosure explains that a copy includes the entire library. |
+| Review or recover downloads | Open **Download posts** or **Check files**. A batch can span several parties. Pause, resume, cancel and retry apply to the whole batch. Pausing or cancelling leaves jobs already in Downloads alone. |
+| Choose pictures | A linked account can supply the default picture. Use the camera on the picture to choose or remove it. In the viewer, cover and reference choices are separate. **Training images** is available for people. |
+| Hide, forget or recover | **Hide for this party** can be reversed from **Hidden files**. **Forget from library** affects all parties and preserves files on disk. **Find again…** permits rediscovery. It cannot restore lost answers. |
+
+Secondary page actions move into **Tools** as the available width shrinks. Dialogs keep
+the same title, close control, body and action order. Focus, hover, selection, disclosures
+and opening or closing dialogs provide feedback. Selecting files leaves the gallery in place.
+
+## Focus and transitions
+
+The [screen inventory](12-interface-inventory.md#page-and-transition-matrix)
+lists the original entry and exit paths. These are the main keyboard paths in the redesigned screens.
+
+| Action | What the user sees | Where the keyboard goes |
+| --- | --- | --- |
+| Reveal **Tools** or **Filters** | Extra controls appear below the button in a narrow pane. A wider pane shows them directly. | The button stays focused until the user tabs into the group. If resizing removes the button, the first available control takes its place. |
+| Clear all filters | The library or review queue refreshes. The filter count and clear action disappear. | Library search or the account list in **Appearances**. |
+| Select a file | The gallery keeps its layout. A check mark, selection outline and bottom action row show what changed. | The checkbox remains visible. **Clear selection** returns to the last checkbox when available. |
+| Preview a file | The viewer opens above the gallery. Each file retains its own preview and selection controls. | **Close viewer** on entry. **Previous** and **Next** keep focus until that direction runs out. Closing returns to the tile or the gallery heading. |
+| Change the review subject | A search and matching people appear alongside the question. | Search first. Choosing a result or pressing Escape from the picker returns to **Change subject**. |
+| Open a dialog | The background dims. The dialog surface stays opaque. A second dialog dims the first. | Focus stays inside. On dismissal it returns to the opener when the opener still exists. |
+| Cancel or complete a move | Cancelling leaves the selection intact. Success, an incomplete move and failure each give a distinct result. | The initiating button on cancellation, or the result message after an attempted move. |
+| Hide or forget a file | Hiding names the affected party. Forgetting confirms removal from all parties. Both actions leave the file on disk. | The confirmation receives focus when the tile disappears. |
+| Check linked accounts | The status shows the current account and how many have been checked. | If a focused button becomes unavailable, focus follows the status. When the status disappears, focus returns to **Check all accounts for posts** or directory search. Background changes leave other controls alone. |
+
+With motion enabled, the background fades in and the dialog grows from 99%
+to full size over 140 ms. Text stays opaque. Closing is immediate. Reduced
+motion skips both transitions. Before the change, seven of the eleven dialogs
+opened instantly and four animated. The same opening now works whether the
+dialog was already on the page or appeared in response to the action.
+
+The renderer checks opened and closed all eleven dialogs at 390 px in the dark
+theme and 1440 px in the light theme, with both motion settings. All 44 visits
+returned focus. All 824 sampled frames kept the dialog opaque. Each of the
+22 regular openings produced one scale transition and one backdrop fade.
+The other 22 produced no transition events. The packaged Turkish journey
+also verifies reduced motion in **Create party**.
+
+## Measurements
+
+These are CSS pixels from the top of a controlled renderer viewport to the first file,
+using the same 13-file sample. The application sidebar is outside this measurement.
+The selection column measures the change in position of that file after checking it.
+
+| Viewport | Before | Redesigned | Selection before | Selection now | Long name before | Long name now |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1440 × 900 | 424 | 273 | 0 | 0 | 487 | 286 |
+| 768 × 1024 | 529 | 273 | 47 | 0 | 541 | 312 |
+| 390 × 844 | 634 | 303 | 67 | 0 | 712 | 354 |
+
+The baseline had 45 visible buttons narrower than 18 px across 93 captures. This counts
+repeated appearances of controls, including dialog close buttons. The redesigned set had
+none. This narrow-button check alone cannot establish touch or keyboard accessibility.
+
+The first keyboard pass at 320 × 568 found that the action bar could cover part or
+all of the focused control. The compact buttons now share a row and keyboard navigation
+reserves clearance for the translated hint. If the bar would cover a newly checked box,
+the pane scrolls just enough to reveal it. This changes the scroll position when needed
+and leaves each file in its original place in the gallery.
+
+The repeat pass checked 13 pairs of checkboxes and preview buttons, then the two actions,
+at 320 × 568, 390 × 844, 768 × 768 and 1440 × 900 in all 14 languages. All 1,568 focused
+controls were fully visible vertically. Clearing the selection returned focus to the
+original checkbox in all 56 runs.
+
+In the training editor, Chromium brought the text caret into view but left the
+end of the caption below the window edge. The dialog now leaves room for the
+field and its counter. A separate pass through the editor and the comparison
+view found all 244 keyboard stops visible across the four sizes.
+
+One early 390 px screenshot stopped 35 px short of the end because the
+fixture scrolled before the fonts and dialog had settled. The repeat capture
+waited for both. In 24 checks across four widths, three languages and two
+motion settings, the last button had over 32 px of clearance at the bottom.
+After checking the permission box, the tester could tab to the export button. No
+export was triggered by those checks. Another 24 checks used Enter to open
+**Preview recovery** and Escape to return to the visible preview button.
+
+The create form used to focus its name field before the dialog remembered which
+button opened it. The dialog now manages focus. The name comes first and Escape
+returns to **Create party**. With the same check on picture, account, social,
+file check, download, training, unavailable, hidden, forget and maintenance
+dialogs, focus returned to the opener in 22 of 22 cases at 390 and 1440 px.
+
+### Checks added after independent review
+
+The first three reviewers identified 11 required fixes. The following checks
+cover those changes and additional issues found while testing them.
+
+- **Keyboard navigation.** Before the fixes, 15 of 42 checks failed when
+  the window narrowed with a tool, filter or dialog in use, or when the
+  user pressed Escape in the subject results. All 42 passed after the fixes
+  in English, Arabic and German, including a forced-colors pass. A second
+  sequence of 36 checks passed too.
+- **Making the pane wider.** When a focused **Tools** or **Filters** button
+  disappears, focus moves to the first control that replaces it. Narrowing the
+  pane again keeps that control in view. All 18 cases failed before this change
+  and passed afterward. The checks covered the directory, detail tools and
+  filters, each open and closed, in English, Arabic and German. The packaged
+  Turkish journey also checks both directions and closes **Check files** after
+  a resize.
+- **Viewing and reviewing.** Deferred page responses exercise both ordinary
+  Next and returning to the previous file before the next page arrives.
+  The viewer keeps the latest choice and its focus. A simulated update from
+  another window replaces a guest's saved answer. The visible verdict, pressed
+  buttons and version sent on the next edit agree. Saving a reference for
+  the owner leaves the guest's answer visible. Hiding the file removes it from
+  the owner's queue and puts focus on the confirmation.
+- **File and account changes.** The tests verify that moving account files
+  applies to the whole account, independent of active filters. Moving a
+  selection uses only the checked file versions. A 48-file fixture exercises
+  cancellation, success, incomplete moves and failure from the last two tiles.
+  The result receives focus and remains clear of the sticky controls. These
+  tests simulate moves. A separate temporary database verifies that undoing
+  a transfer preserves a later, unrelated link.
+- **Cancelling a move.** In three of 128 trials, a browser frame ran before
+  the initiating button was enabled again. Focus went to the gallery heading.
+  Focus now returns as soon as the button is available. The same 128 trials
+  passed for selections and whole accounts across two widths and four languages.
+  Separate tests delay the next frame while cancelling or hiding a file. They
+  failed before the fix. All 48 rendered checks for closing the viewer, hiding
+  and forgetting a file passed with both motion settings.
+- **Checking linked accounts.** With three synthetic profiles and the real
+  queue, focus originally dropped to the page in 108 of 144 states as
+  controls became unavailable. A failed check could also put a row partly
+  outside the window at 320 px. After the fix, 144 dialog states and 144
+  keyboard actions kept the active controls in reach. A further 120 checks
+  covered the directory, discarding, cancellation, retry and completion
+  while the user was doing something else. The checks used 320, 390 and
+  1440 px in English, German, Arabic and Japanese. A simulated reader
+  supplied the responses. No profiles were contacted or files downloaded.
+- **Naming the status.** Native inspection showed that the focused group
+  was still named “Pause Cancel checks” after pausing or cancelling.
+  [The progress group](../../../apps/desktop/src/renderer/src/components/download/ProfileMapBatchStatus.tsx)
+  now gets its name from the current status. In a repeat native session
+  the group changed from “Checking accounts” to “Paused”, back to
+  “Checking accounts” and then “Cancelled”, with the corresponding count.
+  Escape restored focus to **Accounts**. The accessibility tree records
+  what the application exposes. It cannot show what every screen reader
+  will speak.
+- **Shared downloads and language.** The download controls describe a batch
+  that can include other parties. Post-type filters alone still show **All
+  parties**. Unavailable names fall back to counts. In Arabic, an account title
+  keeps its separator between the title and name, the post author aligns with
+  the title and the paging arrows follow reading order. The move, batch and
+  direction checks passed in all 64 combinations of eight cases, two widths
+  and four languages.
+
+## Language and accessibility checks
+
+- Comparing the eight related translation groups across all 14 languages
+  found 586 strings per language. All 8,204 entries had content, with all
+  1,442 substitution fields matching the English keys. This checks structure.
+  It cannot measure how natural a translation sounds to a native speaker.
+- The narrow dark and wide light checks used Tab and Shift+Tab in 24 dialog
+  states in both English and Arabic. Focus began inside the dialog in all 96
+  cases. Each of the 2,664 subsequent stops remained inside, fully visible
+  and unobstructed at its centre. The test included the open account,
+  transfer, recovery, download and comparison forms.
+- The weakest measured border contrast against the surrounding surface was
+  3.46 to 1 across 58 enabled fields in both themes. Text contrast was at
+  least 16.58 to 1 in those fields. The search hint fitted in all 1,008
+  combinations of language, width and field.
+- axe-core 4.14.1 reported no violations in 89 of 90 scenarios. In the wide
+  light audio viewer, the shared player names its `-0:08` control “Show duration,
+  8 seconds remaining.” The visible label and accessible name also differed
+  before this work. The [shared player](../../../apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.tsx)
+  remains a follow-up. Automated checks alone cannot settle contrast over
+  changing media, captions, time semantics or the behavior of all assistive
+  technology. The dialog traversal above checks the focus questions raised
+  by the scanner.
+
+## Visual review
+
+1. **What reads first?** The directory gives most space to names and pictures. The
+   detail header identifies the owner. The largest block is the gallery, post list,
+   current file or editor. A named question sits beside the file being reviewed.
+   In previews, affected records and the consequences lead to the decision.
+2. **Do the edges line up?** Directory rows share columns, counts and a trailing
+   arrow. Gallery controls, thumbnails and file labels use the same outer edges.
+   The last file keeps its normal width on an incomplete row. Dialogs grow with
+   their contents up to the viewport limit. Secondary tools wrap before they squeeze
+   the primary content. A stable scrollbar prevents a brief reflow on selection.
+3. **Where is colour useful?** The design uses True-black flat, seed `1720973910`,
+   with no redraw. It retains Inter Variable, uses actual portraits and media for
+   identification, and inverts the primary action. Text accompanies status colour.
+   The light theme uses the same hierarchy. The shared sidebar retains its own theme.
+4. **Do repeated numbers agree?** The directory has nine parties. Nora Reeves has
+   three accounts with 9 + 2 + 2 files. Eleven images, one video and one audio file
+   make 13. The visual queue has 8 unreviewed + 3 appears + 1 absent = 12. Two files
+   are references and one of them is the cover. The 11 posts split 6 + 2 + 3 across
+   accounts. File checks show 7 present, 1 partial, 1 never downloaded, 1 unavailable,
+   1 unknown, 0 missing and 0 changed. The partial post has 2 of 3 files. Download
+   activity shows 5 downloaded + 1 failed + 0 skipped, 3 waiting and 0 already in
+   Downloads, for 9 jobs. File, post and job totals have distinct meanings. Directory
+   numbers use right-aligned tabular figures in English.
+5. **Can users distinguish zero from unknown?** Counts display zero when measured.
+   Pending counts are omitted until known. An unknown post total shows only the
+   saved count and its status. Partial results have one warning, an unavailable
+   directory has one alert with a retry action, and the account review badge names
+   the work awaiting a decision. A tag does not count as an appearance.
+6. **Can labels be read without a key?** The only progress bar is paired with
+   completed and total jobs. File states, answers and source names are written out.
+   There is no chart legend. Long names wrap. Mixed-direction names keep their own
+   reading direction while aligning with the rest of the row.
+7. **What survives a narrow window?** At 390 px, compact rows still show type and
+   totals. Tools and filters use labelled disclosures. The viewer and forms stack
+   in reading order. Selection stays available at the bottom. At 320 px the search
+   field takes a full row when needed to keep its hint readable.
+
+The named people, organizations, account handles, dates, file paths, synthetic media,
+post counts and download activity above belong to temporary fixtures. Production
+components read the library and service responses. No sample data ships with the UI.
+
+## Evidence boundaries
+
+- **Native interaction.** The computer-use plugin was unavailable. The Linux
+  agent-desktop accessibility and screenshot tools ran against an isolated Electron
+  renderer on a private display and session bus. The 62 baseline and 26 redesigned
+  captures include repeated states, opening and dismissing dialogs, moving through
+  files, selecting and clearing, switching the subject, filtering posts and managing
+  accounts. Another 28 captures after the fixes include the owner and guest
+  descriptions, file navigation, profile linking and recovery confirmations.
+  Cancelling restored focus to **Restore backup**, **Find again…** and
+  **Create party** in the native accessibility tree. Nine further pairs of
+  screenshots and accessibility snapshots followed focus through a narrow,
+  wide and narrow pane. **Filters** handed focus to the account list. **Tools**
+  handed focus to **Download posts** in the directory and **Social records** in
+  the library. Eleven more pairs covered cancellation, clearing a selection,
+  advancing and closing the viewer, and returning from the nested recovery
+  preview. Two sets of 12 pairs covered account checks before and after
+  naming the status group. An earlier disposable fixture exited during a
+  keyboard event. After it stopped, a fresh private display used xdotool
+  for keys and agent-desktop for screenshots and accessibility snapshots.
+  Both complete sessions exited cleanly. All used synthetic data. Packaged
+  checks ran separately.
+- **Rendered inspection.** The real renderer and translations were exercised with
+  fixture services and media. The main set covers 45 scenarios at three widths.
+  The translation pass covered 26 scenarios at 390 and 1440 px in each of 14
+  languages, including Arabic in right-to-left layout. The directory and three
+  library states also ran at 320, 360 and 768 px, bringing the total to 896
+  cases. The 135 main renders and the translation pass had no flagged horizontal
+  overflow, controls crossing viewport edges or undersized buttons. The 364
+  snapshots at 390 px also checked for controls missing accessible names.
+  The design skill checked the source and ran 19 inspections at three widths
+  without warnings or failures. Visual review also caught a clipped search
+  hint, reversed name alignment, repeated notices and text showing through
+  a newly opened dialog.
+- **Component inventory.** With the same scope as the original source count, the
+  redesigned renderer has 59 functions containing JSX elements, 1,017 element
+  sites, 219 event bindings and 531 translation calls. A single source site can
+  produce many rows or controls when the user opens a library.
+- **Automated behavior.** [Workspace tests](../../../apps/desktop/test/parties/PartyWorkspaceScreen.spec.mjs)
+  cover pending links, zero counts, retry, duplicate messages, file selection,
+  focus, account scope, progress status, filters, guest answers and stale
+  confirmations.
+  [Download controls](../../../apps/desktop/test/parties/PartyDownloadsScreen.spec.mjs)
+  check global and shared batches. The [store tests](../../../apps/desktop/test/parties/PartyStore.spec.mjs)
+  verify which correction is available to undo after linking a profile.
+  [File checks](../../../apps/desktop/test/parties/PartyHealthScreen.spec.mjs) cover
+  recovery and unknown totals. [Training tests](../../../apps/desktop/test/parties/PartyCurationScreen.spec.mjs)
+  cover the editor and export decisions.
+- **Packaged desktop.** The [offline harness](../../../scripts/desktop-foundation/README.md#parties-desktop-checks)
+  uses a manifest of the unpacked build and a private profile per journey. Synthetic
+  fixtures cover Turkish keyboard use, social records, indexing, restart, partial and
+  unavailable libraries, file checks, training, download batches and a small training
+  pilot. Personal library performance remains unmeasured. No live collection
+  or installation was part of the review.
+
+## First local build, 21 December 2026
+
+The first reviewed commit was `3d78389314`. Its five repository checks
+passed with Bun 1.4.4 and Node 22.23.4. The full
+suite used byte-checked, memory-backed copies of frequently read inputs and
+disposable output directories. The commands kept their original assertions,
+timeouts and diagnostics.
+
+| Command | Result |
+| --- | --- |
+| `bun run check` | Passed, including 21 package checks, desktop types and locale validation |
+| `bun run test` | Passed, including 309 Parties tests, 4,334 transport tests and 31 package tasks |
+| `bun run deps:check` | No dependency version issues |
+| `bun run port:check` | 30 ported configurations, zero violations |
+| `bun run packets:check` | 121 documents passed |
+
+The default environment skips optional tests. With the additional reader
+dependencies, `bun run test:parties` passed all 309 tests and all 45 reader
+tests. A separate check using archived Chromium 157 and FFmpeg 9.0.2 passed
+302 browser-capture tests and 28 browser audits without skips. These checks
+do not cover optional services elsewhere in the repository. Existing
+diagnostics include the download-history hook dependencies, a large
+characterization fixture and unrelated package and extension warnings.
+
+### Packaged Parties checks
+
+The unpacked Linux build has 386 manifest entries. The SHA-256 digest of
+`resources/app.asar` is
+`a04ed6eb0d416bcbe91e98b8365ffeadc31c0b7b3666431f9194ddbed87a9317`.
+All 14 packaged journeys passed on this build. The first training seed
+stopped at version 11 after the linked-account picture change. The training
+and measurement fixtures now apply the existing twelfth migration. Both
+training journeys passed on the same package with a fresh seed. The checks
+produced 36 screenshots for review.
+
+The synthetic large library contained 100,000 files and 250,000 source
+associations. Across 240 warm visits on a temporary filesystem, the first
+48 tiles appeared in 50.3 ms at the median, 67.2 ms at the 95th percentile
+and 102.6 ms at the maximum. The 95th percentile target was 250 ms.
+Thumbnail decoding was measured separately.
+
+### Comparison with the unmodified desktop
+
+The wider [desktop comparison](../../effect-port/GOLDENS.md) used a second
+package built with the original tracked inputs from `02529c47ec`. The two
+package manifests differed only at `resources/app.asar`. All 577 primary
+answers matched each other byte for byte, including all 44 Parties answers.
+The separate unavailable-browser check also passed.
+
+The complete command still exits with four differences against the older
+saved answers on **both** packages. Auto-download, manual queue, remove and
+requeue, and refresh revision include `tiktokSignIn: "auto"` in subscription
+task settings. The [subscription settings](../../../apps/desktop/src/main/lib/SubscriptionEnqueue.model.ts)
+have passed this field through since `a05373b3`. All 44 Parties answers
+matched the saved expectations. No expectation or production setting changed.
+
+The full command stops at those four differences. The original restart
+steps were run separately against the same disposable redesign profile
+and passed all four comparisons. The independent `--downloads-only` run
+passed all 81 comparisons. The optional 21 local speech-recognition cases
+require the exact external model archive, which was unavailable.
+
+Both primary runs logged an unexpected background lookup by Brave inside
+the isolated network. The focused browser check used Chrome for Testing
+159.0.8154.6 with the [previously documented background requests](10-implementation.md#frozen-comparisons)
+disabled on each browser feature flag in a private mount. With
+`--browser-capture-only --subset browser-capture`, all 26 cases, two
+restart cases and three DNS audits passed. The host browser and the list
+of allowed names were unchanged.
+
+## After the first review
+
+The first three reviewers raised 11 required issues and five suggestions.
+The [additional checks](#checks-added-after-independent-review) cover the
+corrections. The first rerun passed 318 tests. A regression for cancellation
+brought the count to 319. Two more tests cover progress and focus while
+checking accounts. The last complete renderer run passed **321 Parties tests
+in 35 files and all 45 reader tests** with optional dependencies installed.
+
+### Packaged results by change
+
+Each of these four unpacked Linux builds has 386 manifest entries. Each passed
+all 14 journeys and the separate measurement. The journeys and measurement
+produced 36 screenshots per build. The Turkish journey covers keyboard
+navigation in both resize directions. The review journey checks the subject
+and the library owner separately.
+
+Each measurement used the same library size, 240 warm visits and the first
+48 tiles. The 95th percentile stayed under 250 ms in every run. The machine
+load varied, so the times cannot establish that one version is faster.
+
+| Change | Median | 95th percentile | Maximum | SHA-256 of `resources/app.asar` |
+| --- | ---: | ---: | ---: | --- |
+| Review corrections | 83.1 ms | 103.4 ms | 164.5 ms | `b4b9f0c2c20d149dbcc89ce50b9d3e9b7924b99ad42903e6b4fc658c1b2c9a5f` |
+| Widening the window | 50.2 ms | 56.9 ms | 61.2 ms | `d4eaf9ec653cb9ccfc2746f80a5fb3e02d97478b3ffe15e5fdb59b46db32406e` |
+| Dialog and focus timing | 50.0 ms | 55.8 ms | 109.2 ms | `aa9a3256cb3b6a61829e3c57ef5ea2ff9555161e55000896098862b479ee56d4` |
+| Account check focus | 50.4 ms | 78.9 ms | 269.9 ms | `c9a775b863c869219c5d59ff9f96a5a5261b8e1e4e858eaff8c269276f087dca` |
+
+For the first three builds, all 577 primary responses matched the control
+by digest, including all 44 Parties responses. The broad command still
+exited with the same four subscription differences on all four builds.
+The unavailable-browser comparison passed. With the isolated Chrome for
+Testing configuration, the review and dialog timing builds also passed all
+four separately run restart cases, 81 Downloads cases and five DNS audits.
+No saved answers or lists of permitted names changed.
+
+On the dialog timing build, the startup checks compared 15 packaged profiles.
+The only changes were the 27 expected additions of **Parties** to the sidebar.
+Logging and enabled telemetry passed. All 14 browser integration steps passed
+across two visible documents and five hidden captures. No captures remained
+open after completion or cancellation.
+
+### Accessible status and the final source
+
+The account focus package predates the change to the accessible name of
+the progress group. Its 14 journeys demonstrate the preceding build.
+The native follow-up exercised the name change in a separate renderer.
+A lint diagnostic then prompted an explicit `role="group"` on the Parties
+branch of the shared control. This preserves the markup observed in the
+native session. The other download dialogs keep their original wrapper.
+
+A separate Linux worker built the updated source with Node 22.23.4 and
+Bun 1.4.4. Both targeted suites passed all 20 tests, including the status
+relationship and resuming interrupted work. The worker also built the
+synthetic fixture. Its package had 380 manifest entries and an archive digest
+of `17e981457e3f2edf683c6b58dd81135f670e6f20a7978330aceae03ec55f3cf0`.
+It had the pinned media encoder and probe, with fewer optional tools. The
+worker could not launch the packaged journeys. The isolated encoder could
+not find its system loader. The worker also lacked a virtual display server
+and permission to create the required user namespace. Isolation remained
+intact. This build provides compilation and packaging evidence only.
+
+### Repository checks after review
+
+The intermediate timing revision passed the static, dependency, port and
+packet checks. A full run timed out on six unrelated bootstrap cases. A
+retry passed all 181 bootstrap, 4,334 transport and 55 service tests, then
+stopped on a file mode expectation in the legacy downloader. The test process
+had inherited a restrictive file creation mask from the private log directory.
+All 20 cases in that suite passed separately with the normal mask of `022`.
+The retries retained the original timeouts and assertions.

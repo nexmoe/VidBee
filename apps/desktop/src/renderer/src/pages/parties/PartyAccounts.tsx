@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 import { Button } from '@vidbee/ui/components/ui/button'
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle
@@ -30,8 +29,10 @@ import { openPartyProfile } from './PartyLauncher'
 import { PartyMapAccounts } from './PartyMapAccounts'
 import { failureCode, usePartyPages, usePartyQuery } from './PartyQueries'
 import { partyProfileLink } from './PartyShortcuts.model'
+import { PartyDialogContent, partySite } from './PartyUI'
 
 interface PartyAccountsProps {
+  name?: string
   partyId: string
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -74,6 +75,7 @@ export function PartyAccounts(props: PartyAccountsProps) {
 }
 
 function AccountDialog({
+  name,
   partyId,
   open,
   onOpenChange,
@@ -90,6 +92,7 @@ function AccountDialog({
   const [correction, setCorrection] = useState<Correction>()
   const [target, setTarget] = useState('')
   const [preview, setPreview] = useState<Preview>()
+  const dialogTitle = useRef<HTMLHeadingElement>(null)
   const previewTitle = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (preview) {
@@ -105,6 +108,7 @@ function AccountDialog({
   const [generation, setGeneration] = useState(0)
   const searchId = useId()
   const pasteId = useId()
+  const addressField = useRef<HTMLTextAreaElement>(null)
   const scope = JSON.stringify([partyId, generation])
   const linked = usePartyPages(scope, revision, async (cursor) => {
     const client = await partyClient()
@@ -252,26 +256,40 @@ function AccountDialog({
 
   const renderProfile = (profile: Profile) => (
     <div className="min-w-0 space-y-1">
-      <p className="break-all font-medium text-sm">
-        {profile.site && profile.account
-          ? t('partyAccounts.accountLabel', { site: profile.site, account: profile.account })
-          : profile.url}
+      <p className="party-break font-medium text-sm">
+        {profile.site && profile.account ? (
+          t('partyAccounts.accountLabel', {
+            site: partySite(profile.site),
+            account: profile.account
+          })
+        ) : (
+          <bdi dir="ltr">{profile.url}</bdi>
+        )}
       </p>
       {profile.site && profile.account && (
-        <p className="break-all text-muted-foreground text-xs">{profile.url}</p>
+        <p className="party-break party-muted">
+          <bdi dir="ltr">{profile.url}</bdi>
+        </p>
       )}
       {profile.site && (
-        <p className="text-muted-foreground text-xs">
-          {t('partyAccounts.profileCounts', { files: profile.files, posts: profile.posts })}
+        <p className="party-row party-muted">
+          <span>
+            {t('parties.localMedia')} · {profile.files}
+          </span>
+          <span>
+            {t('parties.mapped')} · {profile.posts}
+          </span>
         </p>
       )}
       {profile.owner && (
         <p className="text-sm">
           {profile.owner.id === partyId ? (
-            <span className="text-muted-foreground">{t('partyAccounts.thisParty')}</span>
+            <span className="party-muted">
+              {name ? t('partyAccounts.heldBy', { name }) : t('partyAccounts.thisParty')}
+            </span>
           ) : (
             <Link
-              className="break-words text-primary underline underline-offset-4"
+              className="party-break underline underline-offset-4"
               onClick={() => onOpenChange(false)}
               params={{ partyId: profile.owner.id }}
               to="/parties/$partyId"
@@ -291,7 +309,7 @@ function AccountDialog({
         </p>
       )}
       {query.error && (
-        <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
+        <div className="party-notice" role="alert">
           {t('partyAccounts.readFailed')}
           <Button onClick={query.retry} size="sm" variant="outline">
             {t('partyAccounts.retry')}
@@ -336,15 +354,23 @@ function AccountDialog({
       }}
       open={open}
     >
-      <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        <DialogHeader className="shrink-0 border-border/70 border-b px-5 py-4 pr-12 text-left">
-          <DialogTitle>{t('partyAccounts.title')}</DialogTitle>
+      <PartyDialogContent
+        className="party-accounts-dialog"
+        initialFocus={prefill ? addressField : true}
+      >
+        <DialogHeader>
+          <DialogTitle ref={dialogTitle} tabIndex={-1}>
+            {t('partyAccounts.title')}
+            {name && (
+              <>
+                {' · '}
+                <bdi>{name}</bdi>
+              </>
+            )}
+          </DialogTitle>
           <DialogDescription>{t('partyAccounts.description')}</DialogDescription>
         </DialogHeader>
-        <nav
-          aria-label={t('partyAccounts.sections')}
-          className="flex shrink-0 flex-wrap gap-1 border-border/70 border-b px-4 py-2"
-        >
+        <nav aria-label={t('partyAccounts.sections')} className="party-segments">
           {(
             [
               ['linked', 'partyAccounts.linked'],
@@ -364,14 +390,14 @@ function AccountDialog({
             </Button>
           ))}
         </nav>
-        <div aria-busy={busy} className="min-h-0 space-y-4 overflow-y-auto p-5">
+        <div aria-busy={busy} className="party-break space-y-4">
           {notice && (
-            <p className="text-sm" role="status">
+            <p className="party-notice" role="status">
               {t(notice)}
             </p>
           )}
           {error && (
-            <p className="text-destructive text-sm" role="alert">
+            <p className="party-notice" role="alert">
               {t(error)}
             </p>
           )}
@@ -383,18 +409,22 @@ function AccountDialog({
           {!draft && section === 'linked' && !correction && (
             <>
               {readMessage(linked)}
-              <PartyMapAccounts disabled={busy || linkedRows.length === 0} partyId={partyId} />
+              <PartyMapAccounts
+                disabled={busy || linkedRows.length === 0}
+                fallback={dialogTitle}
+                partyId={partyId}
+              />
               {linkedRows.length === 0 && !linked.loading && !linked.error && (
                 <p className="text-muted-foreground text-sm">{t('partyAccounts.noLinked')}</p>
               )}
               {linkedRows.length > 0 && (
-                <ul className="divide-y divide-border/70 rounded-md border border-border/70">
+                <ul className="party-account-list">
                   {linkedRows.map((profile) => {
                     const id = profile.accountId
                     return (
-                      <li className="space-y-2 px-3 py-2.5" key={id ?? profile.url}>
+                      <li className="space-y-4" key={id ?? profile.url}>
                         {renderProfile(profile)}
-                        <div className="flex flex-wrap gap-1">
+                        <div className="party-account-actions">
                           <Button
                             disabled={busy}
                             onClick={() => {
@@ -448,7 +478,7 @@ function AccountDialog({
                   })}
                 </ul>
               )}
-              <div className="flex flex-wrap gap-2">
+              <div className="party-row">
                 {linked.data?.next && (
                   <Button
                     disabled={busy || linked.loading}
@@ -479,7 +509,7 @@ function AccountDialog({
           )}
 
           {!draft && section === 'linked' && correction && (
-            <section className="space-y-3">
+            <section className="space-y-4">
               <Button
                 disabled={busy}
                 onClick={() => chooseSection('linked')}
@@ -495,10 +525,10 @@ function AccountDialog({
               {correction.action === 'join' ? (
                 <>
                   <p className="text-muted-foreground text-sm">{t('partyAccounts.joinHelp')}</p>
-                  <label className="flex flex-wrap items-center gap-2 font-medium text-sm">
+                  <label className="grid gap-2 font-medium text-sm">
                     {t('partyAccounts.joinTarget')}
                     <select
-                      className="h-9 max-w-full rounded-md border border-input bg-background px-2"
+                      className="min-w-0 max-w-full"
                       disabled={busy}
                       onChange={(event) => {
                         setTarget(event.target.value)
@@ -560,25 +590,27 @@ function AccountDialog({
           )}
 
           {!draft && section === 'link' && (
-            <section className="space-y-3">
-              <div className="space-y-1.5">
+            <section className="space-y-4">
+              <div className="space-y-2">
                 <label className="font-medium text-sm" htmlFor={pasteId}>
                   {t('partyAccounts.paste')}
                 </label>
                 <Textarea
                   aria-describedby={`${pasteId}-help`}
+                  dir="ltr"
                   disabled={busy}
                   id={pasteId}
                   onChange={(event) => changePaste(event.target.value)}
+                  ref={addressField}
                   rows={3}
                   value={paste}
                 />
-                <p className="text-muted-foreground text-xs" id={`${pasteId}-help`}>
+                <p className="party-muted" id={`${pasteId}-help`}>
                   {t('partyAccounts.pasteHelp')}
                 </p>
               </div>
               {urls.length > 0 && !validUrls && (
-                <p className="text-destructive text-sm" role="alert">
+                <p className="party-notice" role="alert">
                   {t('partyAccounts.invalidDraft')}
                 </p>
               )}
@@ -589,7 +621,7 @@ function AccountDialog({
               >
                 {t('partyAccounts.previewLink')}
               </Button>
-              <div className="space-y-2 border-border/70 border-t pt-3">
+              <div className="space-y-2 border-[var(--party-line)] border-t pt-4">
                 <label className="font-medium text-sm" htmlFor={searchId}>
                   {t('partyAccounts.savedProfiles')}
                 </label>
@@ -607,22 +639,19 @@ function AccountDialog({
                   <p className="text-muted-foreground text-sm">{t('partyAccounts.partial')}</p>
                 )}
                 {saved.data?.rows.length ? (
-                  <ul className="divide-y divide-border/70 rounded-md border border-border/70">
+                  <ul className="party-account-list">
                     {saved.data.rows.map((profile) => (
-                      <li
-                        className="flex items-start gap-3 px-3 py-2.5"
-                        key={profile.accountId ?? profile.url}
-                      >
+                      <li className="flex items-start gap-3" key={profile.accountId ?? profile.url}>
                         <input
                           aria-label={t('partyAccounts.selectProfile', {
                             account: profile.account,
-                            site: profile.site
+                            site: partySite(profile.site)
                           })}
                           checked={
                             !HashSet.has(recycled, profile.url) &&
                             HashSet.has(selectedProfileUrls, profile.url)
                           }
-                          className="mt-1 size-4 shrink-0 accent-primary"
+                          className="mt-1 size-5 shrink-0 accent-current"
                           disabled={
                             busy ||
                             HashSet.has(recycled, profile.url) ||
@@ -696,61 +725,45 @@ function AccountDialog({
           )}
 
           {preview ? (
-            <section
-              aria-label={t('partyAccounts.preview')}
-              className="space-y-3 rounded-md border border-border p-3"
-            >
+            <section aria-label={t('partyAccounts.preview')} className="space-y-4">
               <h3 className="font-semibold text-sm" ref={previewTitle} tabIndex={-1}>
                 {t('partyAccounts.preview')}
               </h3>
-              <p className="text-muted-foreground text-sm">
-                {t('partyAccounts.previewCounts', {
-                  files: preview.data.files,
-                  posts: preview.data.posts,
-                  uncertain: preview.data.uncertain,
-                  changes: preview.data.changes
-                })}
-              </p>
-              {preview.data.changes > 0 &&
-                (preview.draft.action === 'link' ||
-                  preview.draft.action === 'transfer' ||
-                  preview.data.gained + preview.data.existing > 0) && (
-                  <p className="text-sm">
-                    {t('partyAccounts.incoming', {
-                      gained: preview.data.gained,
-                      existing: preview.data.existing
-                    })}
-                  </p>
-                )}
-              {preview.data.changes > 0 &&
-                (preview.draft.action === 'unlink' ||
-                  preview.draft.action === 'transfer' ||
-                  preview.data.lost +
-                    preview.data.retainedByAccount +
-                    preview.data.retainedByAppearance >
-                    0) && (
-                  <p className="text-sm">
-                    {t('partyAccounts.outgoing', {
-                      lost: preview.data.lost,
-                      source: preview.data.retainedByAccount,
-                      appearance: preview.data.retainedByAppearance
-                    })}
-                  </p>
-                )}
-              <p className="text-sm">{t(`partyAccounts.effect_${preview.draft.action}`)}</p>
+              <dl className="party-metrics">
+                <div>
+                  <dt>{t('partyAccounts.changes')}</dt>
+                  <dd>{preview.data.changes}</dd>
+                </div>
+                <div>
+                  <dt>{t('parties.localMedia')}</dt>
+                  <dd>{preview.data.files}</dd>
+                </div>
+                <div>
+                  <dt>{t('parties.mapped')}</dt>
+                  <dd>{preview.data.posts}</dd>
+                </div>
+                <div>
+                  <dt>{t('partyAccounts.uncertain')}</dt>
+                  <dd>{preview.data.uncertain}</dd>
+                </div>
+              </dl>
               {preview.data.rows.length > 0 && (
-                <ul className="divide-y divide-border/70 rounded-md border border-border/70">
+                <ul className="party-account-list">
                   {preview.data.rows.map((profile, index) => (
                     <li
-                      className="space-y-1 px-3 py-2.5"
+                      className="space-y-1"
                       key={preview.draft.urls?.[index] ?? profile.accountId ?? profile.url}
                     >
                       {renderProfile(profile)}
-                      <p className="text-muted-foreground text-xs">
-                        {t(profileStates[profile.state])}
-                      </p>
+                      {preview.draft.action === 'join' &&
+                        profile.accountId === preview.draft.targetId && (
+                          <p className="font-medium text-sm">{t('partyAccounts.joinTarget')}</p>
+                        )}
+                      {(!profile.owner || profile.state !== 'claimed') && (
+                        <p className="party-muted">{t(profileStates[profile.state])}</p>
+                      )}
                       {excludedPreviewRows.includes(profile) && (
-                        <div className="flex flex-wrap gap-1">
+                        <div className="party-row">
                           <Button
                             disabled={busy}
                             onClick={() => removePastedProfile(profile.url)}
@@ -783,6 +796,7 @@ function AccountDialog({
                   ))}
                 </ul>
               )}
+              {preview.data.changes > 0 && <AccountImpact name={name} preview={preview} />}
               {blocked && (
                 <p className="text-muted-foreground text-sm" role="status">
                   {t(
@@ -792,7 +806,7 @@ function AccountDialog({
                   )}
                 </p>
               )}
-              <div className="flex flex-wrap gap-2">
+              <div className="party-row">
                 <Button disabled={busy || Boolean(blocked)} onClick={apply} size="sm">
                   {t(actionLabels[preview.draft.action])}
                 </Button>
@@ -814,7 +828,7 @@ function AccountDialog({
           ) : (
             draft &&
             error && (
-              <div className="flex flex-wrap gap-2">
+              <div className="party-row">
                 <Button
                   disabled={busy}
                   onClick={() => askPreview(draft)}
@@ -830,12 +844,52 @@ function AccountDialog({
             )
           )}
           {busy && (
-            <p className="text-sm" role="status">
+            <p className="party-notice" role="status">
               {t('partyAccounts.working')}
             </p>
           )}
         </div>
-      </DialogContent>
+      </PartyDialogContent>
     </Dialog>
+  )
+}
+
+function AccountImpact({ name, preview: { draft, data } }: { name?: string; preview: Preview }) {
+  const { t } = useTranslation()
+  const previous = data.rows[0]?.owner
+  const incoming =
+    draft.action === 'link' || draft.action === 'transfer' || data.gained + data.existing > 0
+  const outgoing =
+    draft.action === 'unlink' ||
+    draft.action === 'transfer' ||
+    data.lost + data.retainedByAccount + data.retainedByAppearance > 0
+  return (
+    <div className="party-account-impact text-sm">
+      <div>
+        <h4>{t('parties.whatChanges')}</h4>
+        <p>
+          {draft.action === 'transfer' && previous && name
+            ? t('partyAccounts.transferOwners', { previous: previous.name, next: name })
+            : t(`partyAccounts.effect_${draft.action}`)}
+        </p>
+        {incoming && <p>{t('partyAccounts.newFiles', { gained: data.gained })}</p>}
+        {outgoing && <p>{t('partyAccounts.lostFiles', { lost: data.lost })}</p>}
+      </div>
+      {(incoming || outgoing || draft.action === 'join' || draft.action === 'split') && (
+        <div>
+          <h4>{t('parties.whatStays')}</h4>
+          {draft.action === 'join' && <p>{t('partyAccounts.joinStays')}</p>}
+          {draft.action === 'split' && <p>{t('partyAccounts.splitStays')}</p>}
+          {outgoing && <p>{t('partyAccounts.answersStay')}</p>}
+          {incoming && <p>{t('partyAccounts.existingFiles', { existing: data.existing })}</p>}
+          {outgoing && (
+            <>
+              <p>{t('partyAccounts.keptSources', { source: data.retainedByAccount })}</p>
+              <p>{t('partyAccounts.keptAppearances', { appearance: data.retainedByAppearance })}</p>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   )
 }

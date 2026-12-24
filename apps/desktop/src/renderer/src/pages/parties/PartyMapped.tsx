@@ -1,6 +1,6 @@
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Post, Profile } from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
@@ -11,13 +11,17 @@ import { failureCode, usePartyPages } from './PartyQueries'
 import { EmptyPartyView, OriginLabel, PartyError, PartyPageFooter } from './PartyUI'
 
 export function PartyMapped({
+  accountFilter,
   partyId,
   accountId,
+  libraryPartial,
   revision,
   profiles
 }: {
+  accountFilter: ReactNode
   partyId: string
   accountId: string
+  libraryPartial?: boolean
   revision: number
   profiles: readonly Profile[]
 }) {
@@ -68,10 +72,13 @@ export function PartyMapped({
   }
   return (
     <section aria-label={t('parties.mapped')} className="party-view-content">
-      <div className="party-row party-between">
-        <p className="party-muted">
-          {t(autoDownload ? 'parties.mapAutoOn' : 'parties.mapAutoOff')}
-        </p>
+      <div className="party-row party-filters party-post-filters">
+        {posts.data && (
+          <strong>
+            {t('parties.mapped')} <span className="party-count">{posts.data.total}</span>
+          </strong>
+        )}
+        {accountFilter}
         <label className="party-check">
           <input
             checked={missing}
@@ -80,6 +87,9 @@ export function PartyMapped({
           />
           {t('parties.missingOnly')}
         </label>
+        <p className="party-muted">
+          {t(autoDownload ? 'parties.mapAutoOn' : 'parties.mapAutoOff')}
+        </p>
       </div>
       <PartyError code={error} />
       {queued !== undefined && <p role="status">{t('onlyFans.queued', { count: queued })}</p>}
@@ -118,7 +128,7 @@ export function PartyMapped({
         return (
           <section className="party-map-group" key={key}>
             <header className="party-row party-between">
-              <h2>
+              <h2 className="party-break">
                 <OriginLabel origin={origin} />
               </h2>
               {origin.profileUrl && (
@@ -136,7 +146,11 @@ export function PartyMapped({
                 <li className="party-post" key={post.id}>
                   <div className="party-break">
                     <strong>{post.post || t('parties.untitledPost')}</strong>
-                    {post.author && <small>{post.author}</small>}
+                    {post.author && (
+                      <small>
+                        <bdi>{post.author}</bdi>
+                      </small>
+                    )}
                   </div>
                   <span className={post.coverage === 'saved' ? 'party-confirmed' : 'party-muted'}>
                     {post.coverage === 'unavailable'
@@ -164,7 +178,12 @@ export function PartyMapped({
           </section>
         )
       })}
-      <PartyPageFooter loading={posts.loading} more={posts.more} page={posts.data} />
+      <PartyPageFooter
+        loading={posts.loading}
+        more={posts.more}
+        page={posts.data}
+        partial={posts.data?.partial || libraryPartial}
+      />
     </section>
   )
 }

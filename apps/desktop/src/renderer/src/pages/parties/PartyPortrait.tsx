@@ -90,7 +90,7 @@ function PortraitPicker({
         }
       }}
       description={t('parties.profilePictureDescription')}
-      title={t('parties.profilePicture')}
+      title={`${t('parties.profilePicture')} · ${party.name}`}
     >
       <div className="party-row">
         <Button disabled={busy} onClick={() => void save({ partyId: party.id, action: 'file' })}>
@@ -110,7 +110,7 @@ function PortraitPicker({
       <PartyError code={photos.error} retry={photos.retry} />
       {photos.loading && !photos.data && <p role="status">{t('parties.loading')}</p>}
       {photos.data?.rows.length === 0 && <p>{t('parties.noProfilePictures')}</p>}
-      <ul className="party-gallery party-gallery-compact">
+      <ul className="party-gallery party-portrait-options">
         {photos.data?.rows.map((photo) => {
           const name = fileName(photo.path)
           return (

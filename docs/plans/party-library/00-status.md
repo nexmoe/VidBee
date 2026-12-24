@@ -8,6 +8,10 @@ Benjamin subsequently requested implementation and the
 [implementation and verification record](10-implementation.md) for current
 behavior, proof and limitations. Installation and release remain separate.
 
+The December 21 interface redesign has its own [page and component inventory](12-interface-inventory.md),
+[design panel and action plan](13-interface-plan.md) and
+[interface verification record](14-interface-verification.md).
+
 The plan preserves the 20 interview decisions below and adds
 [P1 on reporting saved carousel files](07-action-plan.md#p1--report-individual-gallery-files-after-success),
 [P2 on recovery after forgetting](07-action-plan.md#p2--protect-later-forgets-during-recovery)

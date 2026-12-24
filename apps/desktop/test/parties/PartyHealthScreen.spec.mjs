@@ -131,6 +131,28 @@ it.live('narrows global health to a source, post and missing file before explici
   })
 )
 
+it.live('shows the saved count without implying a complete total when coverage is unknown', () =>
+  scenario({}, async () => {
+    const current = get('post').closest('.party-health-row')
+    expect(current.textContent).toContain('partyHealth.saved')
+    expect(current.textContent).toContain('partyHealth.missingCount')
+    calls.health.mockResolvedValueOnce({
+      scan: { phase: 'idle', checked: 0, total: 0, updatedAt: 0, scope: {} },
+      counts,
+      sources: [{ ...profile, counts }],
+      rows: [{ ...row, state: 'unknown', expected: null, missing: 0, members: [] }],
+      total: 1
+    })
+    await click('filter-unknown')
+    await vi.waitFor(() =>
+      expect(get('post').closest('.party-health-row').textContent).toContain('parties.savedFiles')
+    )
+    expect(get('post').closest('.party-health-row').textContent).not.toContain(
+      'partyHealth.missingCount'
+    )
+  })
+)
+
 it.live('keeps pagination, state filtering and scan controls scoped to the Party', () =>
   scenario({ partyId: 'P', name: 'Taylor' }, async () => {
     expect(get('party')).toBeNull()
