@@ -20,6 +20,7 @@ lacked a way to use them.
 - [A checkbox on the header selects the group](decisions/2026-12-24-group-gesture.md).
 - [Only finished, failed and cancelled items are selected](decisions/2026-12-24-active-items.md).
 - [Files stay on disk unless “Also delete files” is ticked, which deletes every file of an item](decisions/2026-12-24-delete-all-files.md).
+- [The frozen history type admits the exact file list](decisions/2026-12-24-history-type.md).
 
 Two defaults follow existing behavior. Every group header gets the checkbox:
 profiles, batches, playlists and the posts nested inside them. A group selects
@@ -39,3 +40,4 @@ missing list stay on disk and a message counts them.
 - 2026-12-24 — Benjamin settled the gesture, active items and file handling.
 - 2026-12-24 — Built group selection with [tests](../../apps/desktop/test/renderer-download-group-selection.spec.ts).
 - 2026-12-24 — Found that completed items already store their exact files. Benjamin [replaced the file ruling](decisions/2026-12-24-delete-all-files.md).
+- 2026-12-24 — Benjamin approved [one added field on the frozen history type](decisions/2026-12-24-history-type.md).

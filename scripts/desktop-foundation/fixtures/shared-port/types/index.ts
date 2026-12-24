@@ -231,6 +231,8 @@ export interface DownloadHistoryItem {
   batchAssetCount?: number
   outputDirectory?: string
   fileCount?: number
+  // Owner-approved addition (PLAN.md amendments 2026-12-24).
+  memberPaths?: string[]
   downloadedCount?: number
   skippedCount?: number
   failedCount?: number

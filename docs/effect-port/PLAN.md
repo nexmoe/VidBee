@@ -610,3 +610,11 @@ Asked for by the owner: for YouTube, use YouTube's own captions through TubeAlfr
 | Frozen legacy IPC surface (`scripts/desktop-foundation/fixtures/frozen-ipc`) | Admits three additions to the `ai` group (owner decisions 2026-12-21, "Settings field" and "Add 'Transcript only'"): `ai.checkTubeAlfredKey` and `ai.setTubeAlfredKey`, which return only `{ status, balance? }` and never the key; and `ai.queueYouTubeTranscripts`, which queues the existing subtitles-only task for selected mapped YouTube videos. Existing signatures are unchanged. The `ai-service.ts` fixture, its manifest digest, the shared ledger and `audit.expected.json` were updated together. |
 | RemoteCaptions is yt-dlp only | A `TubeAlfred` fallback wraps it for YouTube video URLs when yt-dlp returns `noCaptions`, `blocked` or `network`. Every caller of RemoteCaptions sees the same result shape. A TubeAlfred 404 (no captions) is free and counts as no transcript; other TubeAlfred failures are logged and the yt-dlp result is returned. |
 | Post-download caption import reads sidecar and embedded tracks only | For a finished YouTube video with neither, it asks RemoteCaptions (yt-dlp, then TubeAlfred) before the coordinator runs local speech recognition. |
+
+## Amendments (2026-12-24)
+
+Asked for by the owner: select a whole download group, and let "Also delete files" delete every file of an item. Design: `explorations/download-group-selection`.
+
+| Plan | Changed to |
+| --- | --- |
+| Pre-port shared types (`scripts/desktop-foundation/fixtures/shared-port/types/index.ts`) | `DownloadHistoryItem` admits one optional field, `memberPaths` (owner decision 2026-12-24, "Amend the freeze"). The shared ledger pins the fixture to its original source plus exactly that insertion. It carries the exact files recorded when a multi-file download completed. Only `history.getHistoryById` fills it; the list read leaves it out to stay under the transport limit. No procedure is added, and the `History.AddHistoryItem` payload keeps its pinned digest because the write input omits the field. |

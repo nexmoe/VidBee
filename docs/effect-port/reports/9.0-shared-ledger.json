@@ -5624,7 +5624,7 @@
       "decision": "D1",
       "deletionPhase": 10,
       "executable": true,
-      "digest": "7e801f48b596a8d1749061d6b81e439fe5193beb42001c84347579f1476888e3",
+      "digest": "5d1df871257b054b00864f342a5b90e409f7105cd8dcb1dd56ab85e49ae88782",
       "consumers": [
         "scripts/desktop-foundation/shared-ledger.mjs",
         "scripts/desktop-foundation/shared-complete.test.mjs",
