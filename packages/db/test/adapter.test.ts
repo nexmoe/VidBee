@@ -6,6 +6,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Scheduler from "effect/Scheduler";
 import * as Str from "effect/String";
 import * as Client from "effect/sql/SqlClient";
 import { layerFromHandle } from "../src/BetterSqlite.driver.js";
@@ -270,4 +271,65 @@ it("contended acquisition is an explicit synchronous-work defect", () => {
     releaseHandle(handle);
     handle.close();
   }
+});
+
+const borrowedMemory = Layer.unwrap(
+  Effect.acquireRelease(
+    Effect.sync(() => new Database(":memory:")),
+    (handle) => Effect.sync(() => handle.close())
+  ).pipe(Effect.map(layerFromHandle))
+);
+
+// The scheduler pauses a fiber once it has used its operation budget, wherever it is.
+// Sweeping the budget puts that pause at every step of the first fiber's database work.
+const contend = Effect.fnUntraced(function* <E>(work: Effect.Effect<unknown, E, Client.SqlClient>) {
+  const failures: string[] = [];
+  for (let budget = 1; budget <= 200; budget++) {
+    const holder = yield* work.pipe(
+      Effect.provideService(Scheduler.MaxOpsBeforeYield, budget),
+      Effect.forkChild({ startImmediately: true })
+    );
+    const sql = yield* Client.SqlClient;
+    const reader = yield* sql`SELECT 1 AS n`.pipe(Effect.exit);
+    const holding = yield* Fiber.await(holder);
+    if (reader._tag === "Failure") failures.push(`budget ${budget}, reader: ${Cause.pretty(reader.cause)}`);
+    if (holding._tag === "Failure") failures.push(`budget ${budget}, holder: ${Cause.pretty(holding.cause)}`);
+  }
+  return failures;
+});
+
+layer(borrowedMemory)("scheduler pauses", (it) => {
+  const insert = Effect.flatMap(Client.SqlClient, (sql) => sql`INSERT INTO probe VALUES (1)`);
+  for (const [name, work, inserted] of [
+    ["one statement", insert, 200],
+    ["raw results", Effect.flatMap(Client.SqlClient, (sql) => sql`INSERT INTO probe VALUES (1)`.raw), 200],
+    [
+      "nested transactions",
+      Effect.flatMap(Client.SqlClient, (sql) =>
+        sql.withTransaction(Effect.andThen(insert, sql.withTransaction(insert)))
+      ),
+      400,
+    ],
+  ] as const)
+    it.effect(`never happen while a fiber holds the connection for ${name}`, () =>
+      Effect.gen(function* () {
+        const sql = yield* Client.SqlClient;
+        yield* sql`DROP TABLE IF EXISTS probe`;
+        yield* sql`CREATE TABLE probe (n INTEGER)`;
+        const failures = yield* contend(work);
+        const rows = yield* sql`SELECT count(*) AS n FROM probe`;
+        expect(failures).toEqual([]);
+        expect(rows).toEqual([{ n: inserted }]);
+      })
+    );
+
+  it.effect("are allowed again after database work", () =>
+    Effect.gen(function* () {
+      const sql = yield* Client.SqlClient;
+      yield* sql.withTransaction(sql`SELECT 1`);
+      yield* sql`SELECT 1`;
+      const prevented = yield* Scheduler.PreventSchedulerYield;
+      expect(prevented).toBe(false);
+    })
+  );
 });
