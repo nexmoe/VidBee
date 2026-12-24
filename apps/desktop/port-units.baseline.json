@@ -7334,6 +7334,18 @@
       "environments": ["node", "web", "test"]
     },
     {
+      "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyFolders.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
       "file": "apps/desktop/src/shared/PartySources.model.ts",
       "partition": "strict",
       "capability": "parties",

@@ -2551,6 +2551,7 @@
     "error_claimed": "Esta conta pertence a outra entidade na biblioteca.",
     "error_cleanup": "A limpeza da biblioteca está pendente. Abra Manutenção da biblioteca para tentar novamente.",
     "error_conflict": "Houve uma alteração neste item ou na resposta em outro lugar. Confira a versão atual antes de aplicar sua alteração novamente.",
+    "error_folder": "Esta pasta não pode ser usada. Escolha uma pasta em uma unidade conectada na qual o VidBeep possa gravar.",
     "error_invalid": "Confira sua seleção e tente novamente.",
     "error_missing": "A entidade ou o arquivo não está mais disponível.",
     "error_newer": "Esta biblioteca foi criada por uma versão mais recente do VidBeep.",

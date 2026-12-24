@@ -2551,6 +2551,7 @@
     "error_claimed": "此帳號已歸屬於其他對象。",
     "error_cleanup": "媒體庫尚未清理完畢。請開啟媒體庫維護並重試。",
     "error_conflict": "此項目或判定已在別處變更。請確認目前的版本，再重新套用編輯。",
+    "error_folder": "無法使用此資料夾。請選擇已連接的磁碟上 VidBeep 可以寫入的資料夾。",
     "error_invalid": "請檢查選取的內容後再試一次。",
     "error_missing": "此對象或檔案已無法使用。",
     "error_newer": "此媒體庫是由較新版本的 VidBeep 建立的。",

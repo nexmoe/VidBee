@@ -3,6 +3,8 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
 import { CurationRequest, PreviewRequest } from "./PartyCuration.model.js";
+import { FolderChange } from "./PartyFolders.model.js";
+import { MapQueueChange } from "./PartyMapQueue.model.js";
 
 const $I = $DesktopId.create("shared/Parties.model");
 const Count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
@@ -159,6 +161,7 @@ export const FailureCode = LiteralKit([
   "recovery",
   "oversize",
   "cancelled",
+  "folder",
 ]).pipe(
   $I.annoteSchema("FailureCode", {
     description: "Recoverable conditions that a Parties view can handle without exposing database details.",
@@ -1569,6 +1572,46 @@ export const LinkResult = S.Struct({
 export type LinkResult = typeof LinkResult.Type;
 
 /**
+ * Outcome of adding post and media links to a party. `started` downloads are new, `existing` ones were already saved or
+ * under way. A skipped profile link carries its resolved address, because linking that account is a separate step.
+ *
+ * **Example** (Find the profile links that still need an account link)
+ *
+ * ```ts
+ * import * as Arr from "effect/Array"
+ * import type { AddLinksResult } from "./Parties.model.js"
+ * export const profiles = (result: AddLinksResult) =>
+ *   Arr.filter(result.skipped, (row) => row.reason === "profile")
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const AddLinksResult = S.Struct({
+  started: S.Array(Id),
+  existing: S.Array(Id),
+  link: LinkResult,
+  skipped: S.Array(
+    S.Struct({
+      url: S.String,
+      reason: LiteralKit(["profile", "collection", "failed"]),
+      message: S.NullOr(S.String),
+    })
+  ),
+}).pipe(
+  $I.annoteSchema("AddLinksResult", {
+    description: "Downloads started or found for the links, their party links, and the links that were not downloaded.",
+  })
+);
+/**
+ * Decoded outcome of adding links to a party. See {@link AddLinksResult} for the codec.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type AddLinksResult = typeof AddLinksResult.Type;
+
+/**
  * Payload codecs for the Parties procedures, keyed by their short method names. Each codec validates the shape used by its RPC.
  *
  * **Example** (Validate directory creation and versioned source review payloads)
@@ -1684,6 +1727,11 @@ export const requests = {
   Curate: CurationRequest,
   PreviewCrop: PreviewRequest,
   ExportGraph: S.Struct({}),
+  Folders: S.Struct(party),
+  SetFolder: FolderChange,
+  AddLinks: S.Struct({ ...party, urls: S.Array(Locator).check(S.isMinLength(1), S.isMaxLength(50)) }),
+  MapQueue: S.Struct({}),
+  ControlMapQueue: MapQueueChange,
 };
 /**
  * Decoded input for one Parties method, selected by its key in {@link requests}.

@@ -164,6 +164,18 @@
       "environments": ["node", "web", "test"]
     },
     {
+      "file": "apps/desktop/src/shared/PartyFolders.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/parties/PartyCuration.ts",
       "partition": "strict",
       "capability": "parties",
@@ -7359,6 +7371,24 @@
     },
     {
       "file": "apps/desktop/src/main/mcp/party-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-tool-runtime.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-folder-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-mapping-tools.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
       "environments": ["node"]

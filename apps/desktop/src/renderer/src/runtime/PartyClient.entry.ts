@@ -102,6 +102,11 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
     "Parties.Curate": invoke(client["Parties.Curate"]),
     "Parties.PreviewCrop": invoke(client["Parties.PreviewCrop"]),
     "Parties.ExportGraph": invoke(client["Parties.ExportGraph"]),
+    "Parties.Folders": invoke(client["Parties.Folders"]),
+    "Parties.SetFolder": invoke(client["Parties.SetFolder"]),
+    "Parties.AddLinks": invoke(client["Parties.AddLinks"]),
+    "Parties.MapQueue": invoke(client["Parties.MapQueue"]),
+    "Parties.ControlMapQueue": invoke(client["Parties.ControlMapQueue"]),
   };
 };
 

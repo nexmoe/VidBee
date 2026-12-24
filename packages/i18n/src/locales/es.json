@@ -2551,6 +2551,7 @@
     "error_claimed": "La cuenta ya está asignada a otra entidad.",
     "error_cleanup": "Hay una limpieza de la biblioteca pendiente. Abre Mantenimiento de la biblioteca para reintentarla.",
     "error_conflict": "Este elemento o su respuesta cambió en otro lugar. Comprueba la versión actual antes de volver a aplicar el cambio.",
+    "error_folder": "No se puede usar esta carpeta. Elige una carpeta de una unidad conectada en la que VidBeep pueda escribir.",
     "error_invalid": "Comprueba la selección y vuelve a intentarlo.",
     "error_missing": "Esta entidad o este archivo ya no está disponible.",
     "error_newer": "Esta biblioteca se creó con una versión más reciente de VidBeep.",

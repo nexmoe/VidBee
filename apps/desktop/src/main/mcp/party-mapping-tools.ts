@@ -1,0 +1,77 @@
+import * as S from 'effect/Schema'
+import { requests } from '../../shared/Parties.model'
+import { absolute, call, read } from './party-tool-runtime'
+import { type DesktopMcpTool, defineMcpSchemaTool } from './tool'
+
+/** An empty struct has no object root in JSON Schema, so a tool without input takes a record without keys. */
+const noInput = S.Record(S.String, S.Never)
+const actions = ['start', 'pause', 'resume', 'retry', 'cancel', 'set_auto_download'] as const
+/** ControlMapQueue is a union; MCP needs an object root, so every action shares one struct. */
+const queueInput = S.Struct({
+  action: S.Literals(actions),
+  partyId: S.optionalKey(requests.Get.fields.partyId),
+  url: S.optionalKey(
+    S.NonEmptyString.check(S.isMaxLength(2048)).annotate({
+      description: 'With start: one profile address, in place of partyId.'
+    })
+  ),
+  destination: S.optionalKey(absolute),
+  enabled: S.optionalKey(S.Boolean)
+}).check(
+  S.makeFilter((input) => {
+    if (input.action === 'start') {
+      return (
+        ((input.partyId === undefined) !== (input.url === undefined) &&
+          (input.destination === undefined || input.url !== undefined) &&
+          input.enabled === undefined) ||
+        'start needs either partyId, or url with an optional destination'
+      )
+    }
+    const scoped =
+      input.partyId !== undefined || input.url !== undefined || input.destination !== undefined
+    if (input.action === 'set_auto_download') {
+      return (input.enabled !== undefined && !scoped) || 'set_auto_download takes only enabled'
+    }
+    return (input.enabled === undefined && !scoped) || `${input.action} takes no other field`
+  })
+)
+
+/** The mapping queue that the window and every agent share. */
+export function createMcpPartyMappingTools(): DesktopMcpTool[] {
+  return [
+    defineMcpSchemaTool(
+      'get_map_queue',
+      'Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, current is the step under way and errors says which account and category failed and why. Poll it every few seconds until the phase is finished, cancelled or paused. A finished map appears in list_party_mapped_posts after the library scan that follows it.',
+      noInput,
+      (_input, signal) => call('MapQueue', {}, signal),
+      read
+    ),
+    defineMcpSchemaTool(
+      'control_map_queue',
+      "Control the shared mapping queue. start maps every category of all accounts linked to partyId, or of the one profile at url; with autoDownload on it also downloads what is new. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused one. set_auto_download with enabled changes the choice for the window's maps too. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account.",
+      queueInput,
+      (input, signal) => {
+        if (input.action === 'start') {
+          return call(
+            'ControlMapQueue',
+            input.partyId === undefined
+              ? {
+                  action: 'start',
+                  url: input.url ?? '',
+                  ...(input.destination === undefined ? {} : { destination: input.destination })
+                }
+              : { action: 'start', partyId: input.partyId },
+            signal
+          )
+        }
+        return call(
+          'ControlMapQueue',
+          input.action === 'set_auto_download'
+            ? { action: 'autoDownload', enabled: input.enabled === true }
+            : { action: input.action },
+          signal
+        )
+      }
+    )
+  ]
+}

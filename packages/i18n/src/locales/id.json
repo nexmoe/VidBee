@@ -2551,6 +2551,7 @@
     "error_claimed": "Akun ini sudah tertaut ke entitas lain.",
     "error_cleanup": "Pembersihan pustaka belum selesai. Buka Pemeliharaan pustaka untuk mencoba lagi.",
     "error_conflict": "Item atau jawaban ini telah diubah di tempat lain. Periksa versi terkini sebelum menerapkan lagi perubahan Anda.",
+    "error_folder": "Folder ini tidak dapat digunakan. Pilih folder di drive yang terhubung dan dapat ditulisi VidBeep.",
     "error_invalid": "Periksa pilihan Anda dan coba lagi.",
     "error_missing": "Entitas atau berkas ini tidak lagi tersedia.",
     "error_newer": "Pustaka ini dibuat dengan versi VidBeep yang lebih baru.",

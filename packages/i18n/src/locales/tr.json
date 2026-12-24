@@ -2551,6 +2551,7 @@
     "error_claimed": "Bu hesap başka bir kayda bağlı.",
     "error_cleanup": "Kütüphane temizliği henüz tamamlanmadı. Yeniden denemek için Kütüphane bakımı bölümünü açın.",
     "error_conflict": "Bu öğe veya yanıt başka bir yerde değiştirildi. Değişikliğinizi yeniden uygulamadan önce güncel sürümü kontrol edin.",
+    "error_folder": "Bu klasör kullanılamıyor. Bağlı bir sürücüde VidBeep’in yazabileceği bir klasör seçin.",
     "error_invalid": "Seçiminizi kontrol edip tekrar deneyin.",
     "error_missing": "Bu kayda veya dosyaya artık erişilemiyor.",
     "error_newer": "Bu kütüphane VidBeep’in daha yeni bir sürümünde oluşturuldu.",

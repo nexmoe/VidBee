@@ -447,6 +447,8 @@
     "src/shared/Parties.model.ts",
     "src/shared/Parties.rpc.ts",
     "src/shared/PartySourceUrls.model.ts",
+    "src/shared/PartyMapQueue.model.ts",
+    "src/shared/PartyFolders.model.ts",
     "src/shared/PartySources.model.ts",
     "src/main/lib/parties/PartyChangeWorker.model.ts",
     "src/main/lib/parties/PartyCollection.model.ts",

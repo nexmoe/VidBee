@@ -120,6 +120,8 @@
       "!**/src/shared/Parties.model.ts",
       "!**/src/shared/Parties.rpc.ts",
       "!**/src/shared/PartySourceUrls.model.ts",
+      "!**/src/shared/PartyMapQueue.model.ts",
+      "!**/src/shared/PartyFolders.model.ts",
       "!**/src/shared/PartyCuration.model.ts",
       "!**/src/shared/PartySources.model.ts",
       "!**/test/parties/PartySources.test.ts",

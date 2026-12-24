@@ -2551,6 +2551,7 @@
     "error_claimed": "Ce compte est déjà rattaché à une autre entité.",
     "error_cleanup": "Le nettoyage de la bibliothèque est en attente. Ouvrez l’écran de maintenance de la bibliothèque pour le relancer.",
     "error_conflict": "Cet élément ou cette réponse a été modifié ailleurs. Vérifiez la version actuelle avant d’appliquer de nouveau votre modification.",
+    "error_folder": "Ce dossier ne peut pas être utilisé. Choisissez un dossier sur un disque connecté où VidBeep peut écrire.",
     "error_invalid": "Vérifiez votre sélection et réessayez.",
     "error_missing": "Cette entité ou ce fichier n’est plus disponible.",
     "error_newer": "Cette bibliothèque a été créée par une version plus récente de VidBeep.",

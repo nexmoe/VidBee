@@ -2551,6 +2551,7 @@
     "error_claimed": "Another party holds this account.",
     "error_cleanup": "Library cleanup is pending. Open Library maintenance to retry.",
     "error_conflict": "This item or answer changed elsewhere. Check the current version before applying your edit again.",
+    "error_folder": "This folder cannot be used. Choose a folder on a connected drive that VidBeep may write to.",
     "error_invalid": "Check your selection and try again.",
     "error_missing": "This party or file is no longer available.",
     "error_newer": "This library was created by a newer version of VidBeep.",

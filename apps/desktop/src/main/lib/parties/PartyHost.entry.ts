@@ -1,4 +1,5 @@
 import { isDownloadTaskKind } from "@vidbee/task-queue/types";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -17,7 +18,9 @@ import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
 import { fail } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
-import type { PartyFailure, Portrait, Request, Status } from "../../../shared/Parties.model.js";
+import type { AddLinksResult, PartyFailure, Portrait, Request, Status } from "../../../shared/Parties.model.js";
+import type { FolderResult, PartyFolders } from "../../../shared/PartyFolders.model.js";
+import type { MapQueueResult, MapQueueStatus } from "../../../shared/PartyMapQueue.model.js";
 import type { AccountPicture } from "./AccountPictures.js";
 import type { MemberReport } from "./GalleryReports.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
@@ -54,6 +57,25 @@ export interface PartyDesktop {
   };
   readonly downloads?: DownloadPort;
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
+  readonly folders?: {
+    readonly read: (db: PartyServices["db"], input: Request<"Folders">) => Effect.Effect<PartyFolders, PartyFailure>;
+    readonly change: (
+      db: PartyServices["db"],
+      input: Request<"SetFolder">
+    ) => Effect.Effect<FolderResult, PartyFailure>;
+  };
+  readonly links?: {
+    /** Start or find the downloads of post links. The caller links the returned downloads to the party. */
+    readonly add: (
+      db: PartyServices["db"],
+      input: Request<"AddLinks">
+    ) => Effect.Effect<Omit<AddLinksResult, "link">, PartyFailure>;
+  };
+  /** The shared mapping queue works without an open library, except for reading a party's accounts at a start. */
+  readonly mapQueue?: {
+    readonly status: Effect.Effect<MapQueueStatus, PartyFailure>;
+    readonly control: (input: Request<"ControlMapQueue">) => Effect.Effect<MapQueueResult, PartyFailure>;
+  };
   readonly observeReports: (listener: (report: MemberReport) => void) => () => void;
   readonly pictures?: {
     readonly observe: (listener: (picture: AccountPicture) => void) => () => void;
@@ -624,6 +646,20 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     moveMedia: (input: Request<"MoveMedia">) =>
       maintain(Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable"))),
     linkMedia,
+    folders: (input: Request<"Folders">) => read((app) => desktop.folders?.read(app.db, input) ?? fail("unavailable")),
+    setFolder: (input: Request<"SetFolder">) =>
+      maintain(Effect.flatMap(acquire, (app) => desktop.folders?.change(app.db, input) ?? fail("unavailable"))),
+    addLinks: Effect.fn("PartyHost.addLinks")(function* (input: Request<"AddLinks">) {
+      const added = yield* read((app) => desktop.links?.add(app.db, input) ?? fail("unavailable"));
+      const taskIds = Arr.dedupe([...added.started, ...added.existing]);
+      const link =
+        taskIds.length === 0
+          ? { linked: 0, waiting: 0, missing: 0, already: [] }
+          : yield* linkMedia({ partyIds: [input.partyId], taskIds, linked: true });
+      return { ...added, link };
+    }),
+    mapQueue: Effect.suspend(() => desktop.mapQueue?.status ?? fail("unavailable")),
+    controlMapQueue: (input: Request<"ControlMapQueue">) => desktop.mapQueue?.control(input) ?? fail("unavailable"),
     previewAccounts,
     applyAccounts,
     forget,

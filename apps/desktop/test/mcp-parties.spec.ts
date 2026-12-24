@@ -24,7 +24,8 @@ vi.mock('../src/main/lib/parties/PartyOperations', async () => {
 })
 
 import { PartyChosenPath } from '../src/main/lib/parties/PartyChosenPath'
-import { createMcpPartyTools, MCP_PARTY_CLIENT } from '../src/main/mcp/party-tools'
+import { MCP_PARTY_CLIENT } from '../src/main/mcp/party-tool-runtime'
+import { createMcpPartyTools } from '../src/main/mcp/party-tools'
 import { PartyFailure, requests } from '../src/shared/Parties.model'
 import { PartyRpcs } from '../src/shared/Parties.rpc'
 
@@ -108,7 +109,12 @@ const calls: Record<string, readonly [string, unknown]> = {
     'move_party_media',
     { partyId: 'p', scope: { accountId: 'a' }, directory: '/tmp/media' }
   ],
-  SetPortrait: ['set_party_portrait', { partyId: 'p', source: 'remove' }]
+  SetPortrait: ['set_party_portrait', { partyId: 'p', source: 'remove' }],
+  Folders: ['get_party_folders', { partyId: 'p' }],
+  SetFolder: ['set_party_folder', { partyId: 'p', action: 'clear' }],
+  AddLinks: ['add_party_links', { partyId: 'p', urls: ['https://x.com/rei/status/1'] }],
+  MapQueue: ['get_map_queue', {}],
+  ControlMapQueue: ['control_map_queue', { action: 'start', partyId: 'p' }]
 }
 
 beforeEach(() => {
@@ -337,6 +343,70 @@ describe('Party MCP parity', () => {
     ).rejects.toThrow()
     expect(mocks.operations.SetPortrait).toHaveBeenCalledTimes(2)
     expect(mocks.operations.MoveMedia).toHaveBeenCalledTimes(1)
+  })
+
+  it('sets and clears folders with the directory in place of the dialog', async () => {
+    mocks.operations.SetFolder.mockImplementation(() =>
+      Effect.map(PartyChosenPath, Option.getOrNull)
+    )
+    const set = { partyId: 'p', action: 'set', directory: '/tmp/quartz' }
+    expect(await invoke('set_party_folder', set)).toBe('/tmp/quartz')
+    expect(mocks.operations.SetFolder.mock.calls[0][0]).toEqual({
+      partyId: 'p',
+      action: 'choose',
+      moveExisting: false
+    })
+    await invoke('set_party_folder', { ...set, accountId: 'a', moveExisting: true })
+    expect(mocks.operations.SetFolder.mock.calls[1][0]).toEqual({
+      partyId: 'p',
+      accountId: 'a',
+      action: 'choose',
+      moveExisting: true
+    })
+    expect(await invoke('set_party_folder', { partyId: 'p', action: 'clear' })).toBeNull()
+    for (const bad of [
+      { partyId: 'p', action: 'set' },
+      { ...set, directory: 'quartz' },
+      { ...set, action: 'clear' },
+      { partyId: 'p', action: 'clear', moveExisting: true }
+    ]) {
+      await expect(invoke('set_party_folder', bad), JSON.stringify(bad)).rejects.toThrow()
+    }
+    expect(mocks.operations.SetFolder).toHaveBeenCalledTimes(3)
+  })
+
+  it('maps every queue action to the shared queue and refuses mixed fields', async () => {
+    const url = 'https://vsco.co/rei'
+    for (const [input, expected] of [
+      [
+        { action: 'start', partyId: 'p' },
+        { action: 'start', partyId: 'p' }
+      ],
+      [
+        { action: 'start', url, destination: '/tmp/m' },
+        { action: 'start', url, destination: '/tmp/m' }
+      ],
+      [
+        { action: 'set_auto_download', enabled: false },
+        { action: 'autoDownload', enabled: false }
+      ],
+      ...['pause', 'resume', 'retry', 'cancel'].map((action) => [{ action }, { action }])
+    ]) {
+      await invoke('control_map_queue', input)
+      expect(mocks.operations.ControlMapQueue).toHaveBeenLastCalledWith(expected, MCP_PARTY_CLIENT)
+    }
+    mocks.operations.ControlMapQueue.mockClear()
+    for (const bad of [
+      { action: 'start' },
+      { action: 'start', partyId: 'p', url },
+      { action: 'start', partyId: 'p', destination: '/tmp/m' },
+      { action: 'pause', partyId: 'p' },
+      { action: 'set_auto_download' },
+      { action: 'import', batch: '{}' }
+    ]) {
+      await expect(invoke('control_map_queue', bad), JSON.stringify(bad)).rejects.toThrow()
+    }
+    expect(mocks.operations.ControlMapQueue).not.toHaveBeenCalled()
   })
 
   it('reports PartyFailure codes with a recovery hint', async () => {

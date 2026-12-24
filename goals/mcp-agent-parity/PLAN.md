@@ -16,13 +16,17 @@ description: Census the Desktop surface, map Parties first, then the remaining d
 | 6 | Prove Parties parity and safeguards in a unit spec. | done | `apps/desktop/test/mcp-parties.spec.ts`, 8 tests |
 | 7 | Run the Parties journey against an isolated live instance over MCP. | done | [Live rehearsal](history/2026-12-16-live.md) |
 | 8 | Regenerate the `mcp--tools-list` golden and add Party goldens. | done | [Party goldens](history/2026-12-18-goldens.md) |
-| 9 | Decide how agents get map auto-download. Decided 2026-12-18: explicit download tools; the window loop stays window-only. | done | [Window-only](history/2026-12-16-parties.md#window-only) |
+| 9 | Decide how agents get map auto-download. Decided 2026-12-18: explicit download tools; the window loop stays window-only. Step 18 replaces this. | done | [Window-only](history/2026-12-16-parties.md#window-only) |
 | 10 | Map and implement Downloads, History and Files. | done | [64 procedures, tool routes and window exclusions](history/2026-12-19-downloads.md) |
 | 11 | Map and implement Transcript, Settings and BrowserCookies. | done | [44 procedures and verification](history/2026-12-19-settings.md) |
 | 12 | Map and implement AI, account, ShareCapture and Thumbnail; record window-only exclusions. | todo | |
 | 13 | Decide how agents receive Desktop events. | done | [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md) |
 | 14 | Add an all-domain parity guard test over RPC procedures and IPC handlers. | todo | |
 | 15 | Implement bounded event replay over stateless MCP. Map event sources, document recovery reads and test cursor continuity, overflow and restart. | todo | [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md) |
+| 16 | Census party actions the window performs outside the Parties RPC, and check each against its tool. | doing | |
+| 17 | Give a party its own download folder in the window and through MCP: read, set, clear, optional move. | todo | [layout](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-layout.md), [existing files](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-existing-files.md), [scope](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-scope.md) |
+| 18 | Move the mapping queue into the main process and share it between the window and MCP. | todo | [shared queue decision](../../explorations/mcp-agent-parity/decisions/2026-12-24-shared-mapping-queue.md) |
+| 19 | Close the remaining gaps from the step 16 census. | todo | |
 
 ## Current boundary
 
@@ -38,7 +42,8 @@ Parties are mapped, implemented, rehearsed live in an isolated offline instance 
 - MCP calls run as Party client `-1`. Renderer transport clients are non-negative, so agent cursors and preview tokens never collide with a window's.
 - `map_party_account` routes like the window's “open account controls” button. Saved social maps need a category when a profile has several. OnlyFans and Fansly use the dedicated browser. Everything else is an Instagram inspection, which returns admission instead of waiting for the map.
 - Dialog-driven actions take the path an agent names through `PartyChosenPath`: graph export, curation publish, media moves (a folder) and portraits (an image). The window still opens its dialog.
-- Map auto-download stays a window behaviour (Benjamin, 2026-12-18). Agents queue mapped posts with the explicit download tools.
+- Map auto-download was a window behaviour (Benjamin, 2026-12-18). On 2026-12-24 Benjamin chose [one shared queue](../../explorations/mcp-agent-parity/decisions/2026-12-24-shared-mapping-queue.md) in the main process, so the window and agents see and control the same run.
+- A party folder is configuration, not graph data. It lives next to the account folders in `party-destinations.json`, so the Party database schema stays the same and restoring a backup keeps the folder.
 
 ## Repository checks
 

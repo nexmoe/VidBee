@@ -2551,6 +2551,7 @@
     "error_claimed": "此账号已归属其他对象。",
     "error_cleanup": "资料库尚未清理完毕。请打开资料库维护并重试。",
     "error_conflict": "此条目或判定已在其他地方更改。请查看当前版本后再应用修改。",
+    "error_folder": "无法使用此文件夹。请选择已连接的磁盘上 VidBeep 可以写入的文件夹。",
     "error_invalid": "请检查所选内容后重试。",
     "error_missing": "此对象或文件已不可用。",
     "error_newer": "此资料库由较新版本的 VidBeep 创建。",

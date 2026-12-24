@@ -2551,6 +2551,7 @@
     "error_claimed": "Dieses Konto gehört bereits zu einem anderen Akteur.",
     "error_cleanup": "Die Bibliothek muss noch bereinigt werden. Öffne die Bibliothekswartung, um es erneut zu versuchen.",
     "error_conflict": "Dieses Element oder diese Antwort wurde an anderer Stelle geändert. Prüfe die aktuelle Fassung, bevor du deine Änderung erneut anwendest.",
+    "error_folder": "Dieser Ordner kann nicht verwendet werden. Wähle einen Ordner auf einem angeschlossenen Laufwerk, in den VidBeep schreiben darf.",
     "error_invalid": "Prüfe deine Auswahl und versuche es erneut.",
     "error_missing": "Dieser Akteur oder diese Datei ist nicht mehr verfügbar.",
     "error_newer": "Diese Bibliothek wurde mit einer neueren Version von VidBeep erstellt.",

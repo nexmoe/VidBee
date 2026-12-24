@@ -2551,6 +2551,7 @@
     "error_claimed": "Questo account è assegnato a un altro soggetto.",
     "error_cleanup": "La pulizia della libreria è in sospeso. Apri Manutenzione della libreria per riprovare.",
     "error_conflict": "Questo elemento o la relativa risposta sono stati modificati altrove. Controlla la versione attuale prima di applicare di nuovo la modifica.",
+    "error_folder": "Questa cartella non può essere usata. Scegli una cartella su un’unità collegata in cui VidBeep possa scrivere.",
     "error_invalid": "Controlla la selezione e riprova.",
     "error_missing": "Questo soggetto o file non è più disponibile.",
     "error_newer": "Questa libreria è stata creata con una versione più recente di VidBeep.",

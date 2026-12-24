@@ -22,6 +22,7 @@ export const failureCode = (error: unknown): FailureCode => {
     case 'recovery':
     case 'oversize':
     case 'cancelled':
+    case 'folder':
       return error.code
     default:
       return 'unavailable'

@@ -97,6 +97,12 @@ export const partyOperations = {
   Curate: (input: Request<"Curate">, _client: number) => withPartyHost((host) => host.curate(input)),
   PreviewCrop: (input: Request<"PreviewCrop">, _client: number) => withPartyHost((host) => host.previewCrop(input)),
   ExportGraph: (_input: Request<"ExportGraph">, _client: number) => withPartyHost((host) => host.exportGraph),
+  Folders: (input: Request<"Folders">, _client: number) => withPartyHost((host) => host.folders(input)),
+  SetFolder: (input: Request<"SetFolder">, _client: number) => withPartyHost((host) => host.setFolder(input)),
+  AddLinks: (input: Request<"AddLinks">, _client: number) => withPartyHost((host) => host.addLinks(input)),
+  MapQueue: (_input: Request<"MapQueue">, _client: number) => withPartyHost((host) => host.mapQueue),
+  ControlMapQueue: (input: Request<"ControlMapQueue">, _client: number) =>
+    withPartyHost((host) => host.controlMapQueue(input)),
 } satisfies {
   readonly [K in PartyMethod]: (input: Request<K>, client: number) => Effect.Effect<unknown, PartyFailure>;
 };
