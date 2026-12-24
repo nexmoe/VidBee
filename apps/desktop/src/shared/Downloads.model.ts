@@ -7,6 +7,7 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Q from "@vidbee/task-queue/Task.model";
 import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
+import * as Struct from "effect/Struct";
 import { RpcArray, RpcMutableArray, RpcOptional } from "../renderer/src/transport/RpcField.model.js";
 import { ObservedValue, RpcObserved } from "../renderer/src/transport/RpcObservation.model.js";
 import { LegacyRejectionObservation } from "./LegacyRejection.model.js";
@@ -555,6 +556,7 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     batchAssetCount: ObservedValue.pipe(RpcOptional),
     outputDirectory: ObservedValue.pipe(RpcOptional),
     fileCount: ObservedValue.pipe(RpcOptional),
+    memberPaths: ObservedValue.pipe(RpcOptional),
     downloadedCount: ObservedValue.pipe(RpcOptional),
     skippedCount: ObservedValue.pipe(RpcOptional),
     failedCount: ObservedValue.pipe(RpcOptional),
@@ -582,8 +584,9 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
 }
 
 const makeHistoryWriteFields = () =>
+  // Exact files are only read back, so the write input keeps its frozen fields.
   DownloadHistoryItem.mapFields((fields) => ({
-    ...fields,
+    ...Struct.omit(fields, ["memberPaths"]),
     url: S.String.pipe(S.mutableKey),
     taskKind: Q.TaskKind.pipe(RpcOptional),
   }));

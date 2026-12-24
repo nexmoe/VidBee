@@ -2,11 +2,13 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import { dual } from "effect/Function";
+import { dual, pipe } from "effect/Function";
 import * as HashSet from "effect/HashSet";
+import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import { parentGroupIdOf } from "../../lib/DownloadList.model";
 import type { DownloadHistoryConfirmAction } from "./DownloadRowOperations.model";
 
 /**
@@ -53,6 +55,28 @@ export const DownloadHistorySelectionKeyActionSchema = LiteralKit(["none", "clea
  */
 export type DownloadHistorySelectionKeyAction = typeof DownloadHistorySelectionKeyActionSchema.Type;
 
+/**
+ * How much of a group's selectable membership is currently selected.
+ *
+ * **Example** (Mixed group)
+ *
+ * ```ts
+ * import { DownloadHistoryGroupSelectionSchema } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * DownloadHistoryGroupSelectionSchema.Type // => "none" | "some" | "all"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const DownloadHistoryGroupSelectionSchema = LiteralKit(["none", "some", "all"]);
+/**
+ * Group selection state inferred from {@link DownloadHistoryGroupSelectionSchema}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadHistoryGroupSelection = typeof DownloadHistoryGroupSelectionSchema.Type;
+
 const hasValue = (value: unknown): boolean => Boolean(value);
 
 type HistoryRecordShape = {
@@ -65,6 +89,9 @@ type HistoryRecordShape = {
   readonly downloadPath?: string;
   readonly progress?: { readonly percent: number };
   readonly error?: unknown;
+  readonly fileCount?: number;
+  readonly filePath?: string;
+  readonly outputDirectory?: string;
 };
 
 type ListRowShape = {
@@ -223,6 +250,233 @@ export const downloadHistoryRangeIds: {
   (rows: readonly ListRowShape[], selectableIds: readonly string[]): readonly string[];
   (selectableIds: readonly string[]): (rows: readonly ListRowShape[]) => readonly string[];
 } = dual(2, downloadHistoryRangeIdsBody);
+
+const downloadHistoryGroupIdsBody = (
+  locations: Iterable<readonly [string, { readonly groupId: string | null }]>,
+  selectableIds: readonly string[]
+): MutableHashMap.MutableHashMap<string, Array<string>> => {
+  const selectable = HashSet.fromIterable(selectableIds);
+  const groups = MutableHashMap.empty<string, Array<string>>();
+  const append = (groupId: string, id: string): void => {
+    const members = MutableHashMap.get(groups, groupId);
+    if (Option.isSome(members)) members.value.push(id);
+    else MutableHashMap.set(groups, groupId, [id]);
+  };
+  for (const [id, { groupId }] of locations) {
+    if (groupId === null || !HashSet.has(selectable, id)) continue;
+    append(groupId, id);
+    const parentId = parentGroupIdOf(groupId);
+    if (parentId !== null) append(parentId, id);
+  }
+  return groups;
+};
+
+/**
+ * Selectable ids per group header in list order, including collapsed and nested members.
+ *
+ * Active downloads are not selectable, so a group that is still running lists
+ * only its finished members. A post's items also belong to the enclosing group.
+ *
+ * **Example** (One selectable member)
+ *
+ * ```ts
+ * import * as MutableHashMap from "effect/MutableHashMap"
+ * import { downloadHistoryGroupIds } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * const groups = downloadHistoryGroupIds([["a", { groupId: "g" }], ["b", { groupId: "g" }]], ["a"])
+ * MutableHashMap.get(groups, "g") // => Option.some(["a"])
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const downloadHistoryGroupIds: {
+  (
+    locations: Iterable<readonly [string, { readonly groupId: string | null }]>,
+    selectableIds: readonly string[]
+  ): MutableHashMap.MutableHashMap<string, Array<string>>;
+  (
+    selectableIds: readonly string[]
+  ): (
+    locations: Iterable<readonly [string, { readonly groupId: string | null }]>
+  ) => MutableHashMap.MutableHashMap<string, Array<string>>;
+} = dual(2, downloadHistoryGroupIdsBody);
+
+const downloadHistoryGroupSelectionBody = (
+  groupIds: readonly string[],
+  selectedIds: ReadonlySet<string>
+): DownloadHistoryGroupSelection => {
+  const selected = Arr.countBy(groupIds, (id) => selectedIds.has(id));
+  if (selected === 0) return "none";
+  return selected === groupIds.length ? "all" : "some";
+};
+
+/**
+ * Checkbox state for a group header.
+ *
+ * **Example** (One of two members)
+ *
+ * ```ts
+ * import { downloadHistoryGroupSelection } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * void downloadHistoryGroupSelection
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const downloadHistoryGroupSelection: {
+  (groupIds: readonly string[], selectedIds: ReadonlySet<string>): DownloadHistoryGroupSelection;
+  (selectedIds: ReadonlySet<string>): (groupIds: readonly string[]) => DownloadHistoryGroupSelection;
+} = dual(2, downloadHistoryGroupSelectionBody);
+
+const downloadHistoryToggleGroupBody = (
+  selectedIds: ReadonlySet<string>,
+  groupIds: readonly string[]
+): readonly string[] => {
+  if (downloadHistoryGroupSelectionBody(groupIds, selectedIds) !== "all") {
+    return Arr.appendAll(
+      Arr.fromIterable(selectedIds),
+      Arr.filter(groupIds, (id) => !selectedIds.has(id))
+    );
+  }
+  const members = HashSet.fromIterable(groupIds);
+  return Arr.filter(Arr.fromIterable(selectedIds), (id) => !HashSet.has(members, id));
+};
+
+/**
+ * Complete a partly selected group or clear a full one, leaving other selections alone.
+ *
+ * **Example** (Complete a group)
+ *
+ * ```ts
+ * import { downloadHistoryToggleGroup } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * void downloadHistoryToggleGroup
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const downloadHistoryToggleGroup: {
+  (selectedIds: ReadonlySet<string>, groupIds: readonly string[]): readonly string[];
+  (groupIds: readonly string[]): (selectedIds: ReadonlySet<string>) => readonly string[];
+} = dual(2, downloadHistoryToggleGroupBody);
+
+/**
+ * Whether an item saved several files, so its own path names only one of them.
+ *
+ * **Example** (Eighteen-file item)
+ *
+ * ```ts
+ * import { downloadHistoryHasSeveralFiles } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * downloadHistoryHasSeveralFiles({ fileCount: 18 }) // => true
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const downloadHistoryHasSeveralFiles = (record: { readonly fileCount?: number }): boolean =>
+  (record.fileCount ?? 0) > 1;
+
+/** An item records at most this many files. The rest stay on disk. */
+const RECORDED_FILE_LIMIT = 256;
+
+/**
+ * Files recorded for the selected multi-file items, shown before they are deleted.
+ *
+ * **Example** (One multi-file item)
+ *
+ * ```ts
+ * import { downloadHistorySeveralFilesCount } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * downloadHistorySeveralFilesCount([{ fileCount: 18 }, {}]) // => 18
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const downloadHistorySeveralFilesCount = (records: ReadonlyArray<{ readonly fileCount?: number }>): number =>
+  Arr.reduce(records, 0, (sum, record) =>
+    downloadHistoryHasSeveralFiles(record) ? sum + Math.min(record.fileCount ?? 1, RECORDED_FILE_LIMIT) : sum
+  );
+
+/** Compare paths the way case-insensitive disks do. A false match only keeps a file. */
+const fileKey = (path: string): string => pipe(path, Str.replace(/\\/g, "/"), Str.normalize("NFC"), Str.toLowerCase);
+const filePathOf = (record: HistoryRecordShape): readonly string[] =>
+  record.filePath !== undefined && hasValue(record.filePath) ? [record.filePath] : [];
+
+/**
+ * Decide which files a removal may delete.
+ *
+ * Several items can record the same file, for example after a gallery is restored. Run this before
+ * the rows are removed, because their file lists go with them. An unreadable list fails here, while
+ * nothing has changed yet.
+ *
+ * **Example** (Name the effect)
+ *
+ * ```ts
+ * import { planDownloadHistoryFileDeletion } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * void planDownloadHistoryFileDeletion
+ * ```
+ *
+ * @category effects
+ * @since 0.0.0
+ */
+export const planDownloadHistoryFileDeletion = Effect.fn("planDownloadHistoryFileDeletion")(function* (input: {
+  readonly selected: readonly HistoryRecordShape[];
+  /** Everything that stays, including downloads in progress. */
+  readonly remaining: readonly HistoryRecordShape[];
+  readonly read: (id: string) => Effect.Effect<ReadonlyArray<string> | undefined, never>;
+}) {
+  const readLists = (records: readonly HistoryRecordShape[]) =>
+    Effect.forEach(
+      Arr.filter(records, downloadHistoryHasSeveralFiles),
+      (record) => Effect.map(input.read(record.id), (paths) => ({ record, paths: paths ?? [] })),
+      { concurrency: 8 }
+    );
+  const missing = (list: { readonly record: HistoryRecordShape; readonly paths: ReadonlyArray<string> }) =>
+    Math.max((list.record.fileCount ?? 1) - list.paths.length, 0);
+
+  // A download in progress has no list yet. One for the same link will save the same files.
+  const loading = HashSet.fromIterable(
+    Arr.flatMap(input.remaining, (record) =>
+      record.entryType !== "history" && typeof record.url === "string" && hasValue(record.url) ? [record.url] : []
+    )
+  );
+  const isLoading = (record: HistoryRecordShape): boolean =>
+    record.url !== undefined && record.url !== null && HashSet.has(loading, record.url);
+
+  const lists = yield* readLists(input.selected);
+  const others = yield* readLists(input.remaining);
+  const used = HashSet.fromIterable(
+    Arr.map([...Arr.flatMap(input.remaining, filePathOf), ...Arr.flatMap(others, (list) => list.paths)], fileKey)
+  );
+  // With an incomplete list, any file in that item's folder may belong to it.
+  const folders = Arr.flatMap(others, (list) => {
+    const folder = list.record.outputDirectory;
+    return missing(list) > 0 && folder !== undefined && hasValue(folder)
+      ? [`${Str.replace(/\/+$/, "")(fileKey(folder))}/`]
+      : [];
+  });
+  const isUsed = (path: string): boolean => {
+    const key = fileKey(path);
+    return HashSet.has(used, key) || Arr.some(folders, (folder) => Str.startsWith(folder)(key));
+  };
+  const kept = HashSet.fromIterable(
+    Arr.flatMap(lists, ({ record, paths }) => Arr.filter(paths, (path) => isLoading(record) || isUsed(path)))
+  );
+  return {
+    paths: Arr.filter(Arr.dedupe(Arr.flatMap(lists, (list) => list.paths)), (path) => !HashSet.has(kept, path)),
+    kept: HashSet.size(kept),
+    unlisted: Arr.reduce(lists, 0, (sum, list) => sum + missing(list)),
+    /** Failed and cancelled items often record no file, and a name guess could find another item's. */
+    singles: Arr.filter(
+      input.selected,
+      (record) =>
+        !downloadHistoryHasSeveralFiles(record) &&
+        (hasValue(record.filePath) || !(record.status === "error" || record.status === "cancelled"))
+    ),
+    /** Whether a single-file item must keep the given file. */
+    keeps: (record: HistoryRecordShape, path: string): boolean => isLoading(record) || isUsed(path),
+  };
+});
 
 const downloadHistorySelectedRecordsBody = <T extends HistoryRecordShape>(
   historyRecords: readonly T[],
@@ -552,17 +806,54 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
   readonly removeHistoryByPlaylist: (playlistId: string) => Effect.Effect<void, never>;
   readonly removeHistoryRecords: (ids: readonly string[]) => void;
   readonly removeHistoryRecordsByPlaylist: (playlistId: string) => void;
-  readonly deleteHistoryFiles: (records: readonly HistoryRecordShape[]) => Effect.Effect<void, never>;
+  /** Downloads in progress and every other row, so shared files are kept. */
+  readonly activeRecords?: readonly HistoryRecordShape[];
+  readonly deleteHistoryFiles: (
+    records: readonly HistoryRecordShape[],
+    keeps: (record: HistoryRecordShape, path: string) => boolean
+  ) => Effect.Effect<{ readonly failed: number; readonly kept: number } | void, never>;
+  readonly readMemberPaths?: (id: string) => Effect.Effect<ReadonlyArray<string> | undefined, never>;
+  /** Resolves true when the file is gone, including when it was already missing. */
+  readonly deleteMemberFile?: (filePath: string) => Effect.Effect<boolean, never>;
   readonly onPruneSelected: (ids: readonly string[]) => void;
   readonly t: (key: string, opts?: Record<string, unknown>) => string;
   readonly toast: {
     readonly success: (key: string, opts?: Record<string, unknown>) => void;
     readonly error: (key: string) => void;
+    readonly info?: (key: string) => void;
   };
   readonly logError: (message: string, error: unknown) => void;
 }) {
   const { confirmAction } = input;
+  const plan = Effect.fnUntraced(function* () {
+    const ids = HashSet.fromIterable(confirmAction.ids);
+    return yield* planDownloadHistoryFileDeletion({
+      selected: Arr.filter(input.historyRecords, (record) => HashSet.has(ids, record.id)),
+      remaining: [
+        ...Arr.filter(input.historyRecords, (record) => !HashSet.has(ids, record.id)),
+        ...(input.activeRecords ?? []),
+      ],
+      read: input.readMemberPaths ?? (() => Effect.undefined),
+    });
+  });
+  const deleteFiles = Effect.fnUntraced(function* (files: Effect.Success<ReturnType<typeof plan>>) {
+    const singles = yield* input.deleteHistoryFiles(files.singles, files.keeps);
+    let failed = files.unlisted + (singles?.failed ?? 0);
+    for (const filePath of files.paths) {
+      const deleted = yield* (input.deleteMemberFile?.(filePath) ?? Effect.succeed(false)).pipe(
+        Effect.catchCause(() => Effect.succeed(false))
+      );
+      if (!deleted) failed += 1;
+    }
+    const kept = files.kept + (singles?.kept ?? 0);
+    if (failed > 0) {
+      input.logError("Some files of removed items were not deleted:", { failed });
+      input.toast.error(input.t("history.filesNotDeleted", { count: failed }));
+    }
+    if (kept > 0) input.toast.info?.(input.t("history.filesKept", { count: kept }));
+  });
   if (confirmAction.type === "delete-selected") {
+    const files = input.alsoDeleteFiles ? yield* plan() : undefined;
     yield* input.removeHistoryItems(confirmAction.ids).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
@@ -570,11 +861,7 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
         })
       )
     );
-    if (input.alsoDeleteFiles) {
-      const idSet = HashSet.fromIterable(confirmAction.ids);
-      const recordsToDelete = Arr.filter(input.historyRecords, (record) => HashSet.has(idSet, record.id));
-      yield* input.deleteHistoryFiles(recordsToDelete);
-    }
+    if (files !== undefined) yield* deleteFiles(files);
     yield* Effect.sync(() => input.onPruneSelected(confirmAction.ids));
     yield* Effect.sync(() =>
       input.toast.success(input.t("notifications.itemsRemoved", { count: confirmAction.ids.length }))
@@ -582,8 +869,7 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
     return;
   }
   if (confirmAction.type === "delete-playlist") {
-    const idSet = HashSet.fromIterable(confirmAction.ids);
-    const playlistRecords = Arr.filter(input.historyRecords, (record) => HashSet.has(idSet, record.id));
+    const files = yield* plan();
     yield* input.removeHistoryByPlaylist(confirmAction.playlistId).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
@@ -591,7 +877,7 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
         })
       )
     );
-    yield* input.deleteHistoryFiles(playlistRecords);
+    yield* deleteFiles(files);
     yield* Effect.sync(() => input.onPruneSelected(confirmAction.ids));
     yield* Effect.sync(() =>
       input.toast.success(input.t("notifications.playlistHistoryRemoved", { count: confirmAction.ids.length }))
@@ -617,16 +903,25 @@ export const deleteDownloadHistoryFiles = Effect.fn("deleteDownloadHistoryFiles"
   readonly records: readonly T[];
   readonly downloadPath: string | undefined;
   readonly paths: (record: T, downloadPath: string) => readonly string[];
-  readonly remove: (paths: readonly string[]) => Effect.Effect<boolean, never>;
+  readonly remove: (paths: readonly string[], record: T) => Effect.Effect<boolean, never>;
   readonly warn: (ids: readonly string[]) => void;
+  /** Whether a file must stay because another item uses it. */
+  readonly keeps?: (record: T, path: string) => boolean;
 }) {
   const failedIds: string[] = [];
+  let kept = 0;
   for (const record of input.records) {
     if (record.title === undefined || !hasValue(record.title)) continue;
     const downloadPath = record.downloadPath || input.downloadPath;
     if (downloadPath === undefined || !hasValue(downloadPath)) continue;
-    const deleted = yield* input.remove(input.paths(record, downloadPath));
+    const paths = input.paths(record, downloadPath);
+    if (Arr.some(paths, (path) => input.keeps?.(record, path) === true)) {
+      kept += 1;
+      continue;
+    }
+    const deleted = yield* input.remove(paths, record);
     if (!deleted) failedIds.push(record.id);
   }
   if (failedIds.length > 0) input.warn(failedIds);
+  return { failed: failedIds.length, kept };
 });

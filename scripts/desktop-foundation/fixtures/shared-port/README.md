@@ -1,8 +1,11 @@
 # Frozen shared implementations
 
 All 55 shared disposition files are byte-for-byte from `aeb83777`. They are differential test inputs, never implementation dependencies.
+The one exception is `types/index.ts`, which adds the owner-approved optional field
+`DownloadHistoryItem.memberPaths` (PLAN.md amendments 2026-12-24). The shared ledger
+checks it against the original source plus exactly that insertion.
 
-- `types/index.ts`: `7e801f48b596a8d1749061d6b81e439fe5193beb42001c84347579f1476888e3`
+- `types/index.ts`: `5d1df871257b054b00864f342a5b90e409f7105cd8dcb1dd56ab85e49ae88782`
 - `types/auth.ts`: `4a0ef247e0f95da1db8e24caa11c4cfa819e6b0951dff2ba4f730377dc6af193`
 - `types/ipc.ts`: `e44ed57588c7eb456f11135aac17b2a4c93b43ceae0d86d39984431d3ed4b621`
 - `types/ytdlp-kernel.ts`: `9eba6e0af4e7af9c5bd0327f11469dc98f2b0f6b26db905dff32c4818b4e0aa0`

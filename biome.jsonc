@@ -237,6 +237,7 @@
       "apps/desktop/test/renderer-download-helpers.spec.ts",
       "apps/desktop/test/renderer-download-presentation.spec.ts",
       "apps/desktop/test/renderer-media-kind.spec.ts",
+      "apps/desktop/test/renderer-download-group-selection.spec.ts",
       "apps/desktop/test/renderer-download-dialog-continuation.spec.ts",
       "apps/desktop/test/renderer-download-tsx-parity.harness.ts",
       "apps/desktop/test/renderer-download-tsx-parity.spec.ts",

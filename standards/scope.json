@@ -6750,6 +6750,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadGroupSelection.tsx",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Legacy group header checkbox and bulk menu for the history list (2026-12-24).",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/PostDownloadGroup.tsx",
       "package": "vidbee",
       "classification": "pending-port",
@@ -8679,6 +8686,13 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription renderer; pure list helper ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-group-selection.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Unit and interaction tests for history group selection (2026-12-24).",
       "executable": true
     },
     {

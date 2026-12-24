@@ -136,6 +136,9 @@ class HistoryFacade {
     }
     const item = projectTaskForRendererHistory(task) ?? undefined
     if (item) {
+      if (task.output?.memberPaths) {
+        item.memberPaths = [...task.output.memberPaths]
+      }
       // Surface the persisted yt-dlp output so the renderer's Logs tab works
       // for terminal items, whose live stream is already gone.
       const log = await queue.getTaskLog(id)
