@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "resources/gallery-dl-extractors"))
+import requests
 from gallery_dl import config, exception
 from gallery_dl.extractor.common import Message
 from vk_web import VidBeeVkExtractor
@@ -69,6 +70,40 @@ class VkTests(unittest.TestCase):
         source._api = Mock(side_effect=[{"groups": [{"id": OID}]},
                                         {"count": 1, "items": [photo(1)]}, None])
         self.assertEqual(len(list(source.items())), 2)
+
+    def test_only_exhausted_429s_are_rate_limits(self):
+        # Runs gallery-dl's own request(), which swallows the final status.
+        for status, expected in [(429, "RateLimited:"), (503, "HTTP 900")]:
+            source = extractor()
+            source.initialize()
+            source._retries, source._interval_request = 0, None
+            source.log = Mock()
+            response = requests.Response()
+            response.status_code, response.reason = status, "Fixture"
+            response.url = "https://api.invalid/429"
+            source.session.request = Mock(return_value=response)
+            with self.assertRaisesRegex(exception.AbortExtraction, expected):
+                list(source.items())
+            self.assertIn(expected, source.log.error.call_args.args[0])
+
+    def test_null_response_is_not_a_complete_listing(self):
+        owner = {"response": [{"id": OID}]}
+        community = {"response": {"groups": [{"id": OID}]}}
+        null = {"response": None}
+        partial = {"response": {"count": 401, "items": []}}
+        empty = {"response": {"count": 0, "items": []}}
+        for path, replies in [(f"video/@id{OID}", [owner, null]),
+                              (f"photos/id{OID}", [owner, partial, null]),
+                              (f"clips/id{OID}", [owner, null]),
+                              (f"photos/club{OID}", [community, empty, null]),
+                              ("fixture_vk", [null]),
+                              (f"id{OID}", [null]),
+                              (f"club{OID}", [null])]:
+            source = extractor(path)
+            source._token = "fixture"
+            source.request = Mock(side_effect=list(map(reply, replies)))
+            with self.assertRaisesRegex(exception.AbortExtraction, "empty response"):
+                list(source.items())
 
     def test_wall_refused_midway_is_not_a_complete_listing(self):
         source = extractor(f"photos/club{OID}")

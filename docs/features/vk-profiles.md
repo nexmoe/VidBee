@@ -36,10 +36,13 @@ as `photo:-98765432101_42`. A numeric owner does not establish a screen name.
   for YouTube cookies.
 
 The bundled `vk_web.py` extractor uses gallery-dl's session and an anonymous
-web token, and never loads your VK cookies. It checks access before listing, retries an invalid token once and
-reports private, deactivated, missing, throttled and captcha responses.
-There is no dedicated VK sign-in or subscription support. A public profile
-can have an empty category. Visibility and playback can change after mapping.
+web token, and never loads your VK cookies. That covers mapping and photo
+downloads; video and clip downloads go through yt-dlp with the browser or cookie
+file chosen in Settings. The extractor checks access before listing, retries an
+invalid token once and reports private, deactivated, missing, throttled and
+captcha responses. There is no dedicated VK sign-in or subscription support. A
+public profile can have an empty category. Visibility and playback can change
+after mapping.
 
 Each traversal stops with an explicit error if it needs more than 250 pages
 (50,000 photo or video slots, 250,000 community wall photo slots, 25,000 clip

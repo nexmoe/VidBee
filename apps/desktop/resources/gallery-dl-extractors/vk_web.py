@@ -37,7 +37,8 @@ class VidBeeVkExtractor(Extractor):
 
     def _request(self, url, **kwargs):
         response = self.request(url, fatal=False, **kwargs)
-        if response.status_code == 429:
+        # Out of retries, gallery-dl hides the last status in a placeholder's reason.
+        if response.status_code == 900 and response.reason.startswith("'429 "):
             self._fail("RateLimited: VK returned Too Many Requests.")
         if response.status_code >= 400:
             self._fail(f"VK returned HTTP {response.status_code}.")
@@ -58,6 +59,9 @@ class VidBeeVkExtractor(Extractor):
                 data={**params, "access_token": self._token},
                 allow_redirects=False).json()
             if "response" in result:
+                # None is reserved for tolerated refusals; a null answer is not one.
+                if result["response"] is None:
+                    self._fail(f"VK {method} returned an empty response.")
                 return result["response"]
             error = result["error"]
             code = int(error["error_code"])
