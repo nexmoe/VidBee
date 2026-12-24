@@ -83,23 +83,6 @@ const stage = Effect.fnUntraced(function* (
   port: DownloadPort
 ) {
   const { db } = app;
-  const token = key();
-  const now = yield* Clock.currentTimeMillis;
-  yield* db.exec(
-    `DELETE FROM download_batch WHERE phase='preview' AND (created<=? OR session<>? OR id IN
-    (SELECT id FROM download_batch WHERE phase='preview' ORDER BY created DESC,rowid DESC LIMIT -1 OFFSET 7))`,
-    now - lifetime,
-    session
-  );
-  const encodedScope = yield* S.encodeEffect(Scope)(scope);
-  yield* db.exec(
-    "INSERT INTO download_batch(id,scope,created,phase,client,session) VALUES(?,?,?,'preview',?,?)",
-    token,
-    encodedScope,
-    now,
-    client,
-    session
-  );
   let excluded = 0;
   let unavailable = 0;
   let duplicates = 0;
@@ -128,34 +111,54 @@ const stage = Effect.fnUntraced(function* (
     return A.map(targets, (candidate) => ({ row: candidate, target: result.target, task: key() }));
   });
   const rows = yield* candidates(app, scope);
-  for (const chunk of A.chunksOf(rows, 256)) {
-    const items = yield* Effect.forEach(chunk, prepare, { concurrency: 1 });
-    const encoded = yield* encode(A.flatten(items));
+  // This waits for files, so it must stay outside the transaction. Other library work would fail meanwhile.
+  const items = yield* Effect.forEach(rows, prepare, { concurrency: 1 }).pipe(Effect.map(A.flatten));
+  const token = key();
+  const save = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
     yield* db.exec(
-      `INSERT INTO download_item(batch,identity,party,round,candidate,target,task,state)
-      SELECT ?,planned,value->>'$.row.partyId',0,value->'$.row',value->'$.target',value->>'$.task','preview'
-      FROM (SELECT value,CASE WHEN value->>'$.row.member' IS NULL THEN value->>'$.row.key'
-        ELSE json_array('member',value->>'$.row.site',value->>'$.row.member') END planned FROM json_each(?))
-      WHERE NOT EXISTS(SELECT 1 FROM download_item r WHERE r.identity=planned AND r.state IN ('pending','active'))
-      ON CONFLICT(batch,identity) DO NOTHING`,
-      token,
-      encoded
+      `DELETE FROM download_batch WHERE phase='preview' AND (created<=? OR session<>? OR id IN
+      (SELECT id FROM download_batch WHERE phase='preview' ORDER BY created DESC,rowid DESC LIMIT -1 OFFSET 7))`,
+      now - lifetime,
+      session
     );
-  }
-  const totals = yield* db.one(
-    S.Struct({ eligible: S.Int, knownBytes: S.Int, unknownSizes: S.Int }),
-    `SELECT count(*) eligible,coalesce(sum(candidate->>'$.bytes'),0) knownBytes,
-    count(*) FILTER(WHERE candidate->>'$.bytes' IS NULL) unknownSizes FROM download_item WHERE batch=?`,
-    token
-  );
-  const destinations = yield* db.rows(
-    S.Struct({ path: S.String, free: S.NullOr(S.Int) }),
-    "SELECT target->>'$.path' path,min(target->>'$.free') free FROM download_item WHERE batch=? GROUP BY path ORDER BY path",
-    token
-  );
-  const reviewed = yield* Clock.currentTimeMillis;
-  yield* db.exec("UPDATE download_batch SET created=? WHERE id=?", reviewed, token);
-  return { token, ...totals, excluded, unavailable, duplicates: duplicates + prepared - totals.eligible, destinations };
+    const encodedScope = yield* S.encodeEffect(Scope)(scope);
+    yield* db.exec(
+      "INSERT INTO download_batch(id,scope,created,phase,client,session) VALUES(?,?,?,'preview',?,?)",
+      token,
+      encodedScope,
+      now,
+      client,
+      session
+    );
+    for (const chunk of A.chunksOf(items, 256)) {
+      const encoded = yield* encode(chunk);
+      yield* db.exec(
+        `INSERT INTO download_item(batch,identity,party,round,candidate,target,task,state)
+        SELECT ?,planned,value->>'$.row.partyId',0,value->'$.row',value->'$.target',value->>'$.task','preview'
+        FROM (SELECT value,CASE WHEN value->>'$.row.member' IS NULL THEN value->>'$.row.key'
+          ELSE json_array('member',value->>'$.row.site',value->>'$.row.member') END planned FROM json_each(?))
+        WHERE NOT EXISTS(SELECT 1 FROM download_item r WHERE r.identity=planned AND r.state IN ('pending','active'))
+        ON CONFLICT(batch,identity) DO NOTHING`,
+        token,
+        encoded
+      );
+    }
+    const totals = yield* db.one(
+      S.Struct({ eligible: S.Int, knownBytes: S.Int, unknownSizes: S.Int }),
+      `SELECT count(*) eligible,coalesce(sum(candidate->>'$.bytes'),0) knownBytes,
+      count(*) FILTER(WHERE candidate->>'$.bytes' IS NULL) unknownSizes FROM download_item WHERE batch=?`,
+      token
+    );
+    const destinations = yield* db.rows(
+      S.Struct({ path: S.String, free: S.NullOr(S.Int) }),
+      "SELECT target->>'$.path' path,min(target->>'$.free') free FROM download_item WHERE batch=? GROUP BY path ORDER BY path",
+      token
+    );
+    return { ...totals, destinations };
+  });
+  const saved = yield* db.write(save);
+  return { token, ...saved, excluded, unavailable, duplicates: duplicates + prepared - saved.eligible };
 });
 
 const confirm = Effect.fnUntraced(function* (db: Store, id: string, client: number, session: string) {
@@ -277,7 +280,7 @@ export const makeDownloadBatches = (port: DownloadPort) => {
     app: PartyServices,
     scope: M.DownloadScope,
     client: number
-  ): Effect.Effect<M.DownloadPreview, M.PartyFailure> => app.db.write(stage(app, scope, client, session, port));
+  ): Effect.Effect<M.DownloadPreview, M.PartyFailure> => stage(app, scope, client, session, port);
   const start = (app: PartyServices, input: M.Request<"StartDownloads">, client: number) =>
     app.db.write(confirm(app.db, input.token, client, session));
   const control = (app: PartyServices, input: M.Request<"ControlDownloads">) => app.db.write(change(app.db, input));
