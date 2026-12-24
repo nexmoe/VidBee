@@ -92,7 +92,10 @@ async function connect(target, width = 1280, height = 820) {
   const view = async (expression) => checked(await send('Runtime.evaluate', {
     expression, returnByValue: true, awaitPromise: true
   }))
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+  const resize = (width, height) => send('Emulation.setDeviceMetricsOverride', {
+    width, height, deviceScaleFactor: 1, mobile: false
+  })
+  await resize(width, height)
   const snapshot = async (output) => {
     assert(!recording)
     recording = []
@@ -104,7 +107,7 @@ async function connect(target, width = 1280, height = 820) {
       recording = undefined
     }
   }
-  return { send, view, snapshot, close: () => socket.close() }
+  return { send, view, resize, snapshot, close: () => socket.close() }
 }
 
 function checked(response) {
@@ -363,6 +366,81 @@ async function playC(u, expectedPath) {
   assert.equal(decodeURIComponent(new URL(url).pathname), expectedPath)
   await u.click(l.transcript.player.play, { scope: stage })
   await until('video playing past the appearance', () => u.view(`document.querySelector('${stage} video')?.currentTime >= 1.7`))
+}
+
+function keyboard(u) {
+  const focused = async (selector) => u.evaluate((selector) => {
+    const node = document.activeElement
+    if (!node?.matches(selector) || !node.matches(':focus-visible')) return false
+    const rect = node.getBoundingClientRect()
+    const style = getComputedStyle(node)
+    return rect.width > 0 && rect.height > 0 && rect.right <= innerWidth &&
+      rect.left >= 0 && rect.top < innerHeight && rect.bottom > 0 &&
+      (parseFloat(style.outlineWidth) > 0 || style.boxShadow !== 'none')
+  }, selector)
+  const tabTo = async (selector) => {
+    for (let i = 0; i < 32; i++) {
+      await u.key('Tab', 9)
+      if (await focused(selector)) return
+    }
+    throw Error('Keyboard focus did not reach ' + selector)
+  }
+  return { focused, tabTo }
+}
+
+async function checkAudioPreview(u) {
+  // Tabbing into a clipped player can scroll its controls back into view.
+  // Check the playback strip and clock immediately after resizing instead.
+  const windowSize = await u.view('({ width: innerWidth, height: innerHeight })')
+  try {
+    await u.cdp.resize(540, 480)
+    await until('audio controls and a single-line clock fit the preview', () => u.evaluate((selector) => {
+      const pane = document.querySelector(selector)
+      const controls = pane?.querySelector('.transcript-audio-skin')
+      const clock = controls?.querySelector('.media-time-value')
+      if (innerWidth !== 540 || innerHeight !== 480 || !clock?.textContent) return false
+      const box = pane.getBoundingClientRect()
+      const strip = controls.getBoundingClientRect()
+      const time = document.createRange()
+      time.selectNodeContents(clock)
+      return strip.height > 0 && strip.top >= box.top && strip.bottom <= box.bottom &&
+        time.getClientRects().length === 1 && time.getBoundingClientRect().width > 0
+    }, stage))
+    // Hovering near the end used to cut off the time at the preview edge.
+    const end = await until('audio timeline ready', () => u.evaluate((selector) => {
+      const slider = document.querySelector(selector + ' .audio-time-slider:not([data-disabled])')
+      if (!slider) return false
+      slider.scrollIntoView({ block: 'center' })
+      const box = slider.getBoundingClientRect()
+      const x = box.right - 1
+      const y = box.top + box.height / 2
+      return slider.contains(document.elementFromPoint(x, y)) && { x, y }
+    }, stage))
+    await u.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...end })
+    await until('the time at the end of the timeline fits the preview', () => u.evaluate((selector) => {
+      const pane = document.querySelector(selector)
+      const label = pane?.querySelector('.media-slider-preview[data-pointing] .audio-time-slider-preview-content')
+      if (!label?.textContent || getComputedStyle(label).opacity !== '1') return false
+      const box = pane.getBoundingClientRect()
+      const time = label.getBoundingClientRect()
+      return time.width > 0 && time.left >= box.left && time.right <= box.right &&
+        time.top >= box.top && time.bottom <= box.bottom
+    }, stage))
+    await u.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
+    // Tab back from a previous hover. The pointer time can be stale at this point.
+    await keyboard(u).tabTo(stage + ' .audio-time-slider [role="slider"]')
+    await until('keyboard seek uses the current clock', () => u.evaluate((selector) => {
+      const pane = document.querySelector(selector)
+      const clock = pane.querySelector('.media-time-value')
+      const label = pane.querySelector('.audio-time-slider-preview-content')
+      const seek = document.activeElement
+      return seek.getAttribute('aria-valuenow') === '0' && !!seek.getAttribute('aria-valuetext') &&
+        clock?.getBoundingClientRect().width > 0 && clock.textContent.includes('0:00') &&
+        !label?.getClientRects().length
+    }, stage))
+  } finally {
+    await u.cdp.resize(windowSize.width, windowSize.height)
+  }
 }
 
 async function visitShortcuts(u, owner, linked) {
@@ -722,6 +800,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await open(u, names.audio)
   await viewerFile(u, names.audio)
   assert.equal(await u.count(inspector, control, p.reviewAppearances), 0)
+  await checkAudioPreview(u)
   await tab(u, p.appearances)
   await galleryNames(u, [])
   await visitShortcuts(u, 'Northline', true)
@@ -929,22 +1008,7 @@ async function localizedJourney(u, observer, owned) {
   const copy = locale.parties
   const prior = queue(owned)
   const name = 'Kuzey Sahnesi · ' + 'Fotoğrafçılar'.repeat(6)
-  const focused = async (selector) => u.evaluate((selector) => {
-    const node = document.activeElement
-    if (!node?.matches(selector) || !node.matches(':focus-visible')) return false
-    const rect = node.getBoundingClientRect()
-    const style = getComputedStyle(node)
-    return rect.width > 0 && rect.height > 0 && rect.right <= innerWidth &&
-      rect.left >= 0 && rect.top < innerHeight && rect.bottom > 0 &&
-      (parseFloat(style.outlineWidth) > 0 || style.boxShadow !== 'none')
-  }, selector)
-  const tabTo = async (selector) => {
-    for (let i = 0; i < 32; i++) {
-      await u.key('Tab', 9)
-      if (await focused(selector)) return
-    }
-    throw Error('Keyboard focus did not reach ' + selector)
-  }
+  const { focused, tabTo } = keyboard(u)
   const checkLayout = async (expectedControls = []) => {
     const overflow = await u.evaluate(() => [...document.querySelectorAll(
       '.party-page,.party-heading,.party-heading h1,.party-filters,.party-gallery,.party-viewer,.party-dialog,' +
@@ -982,7 +1046,7 @@ async function localizedJourney(u, observer, owned) {
     }
     assert.deepEqual(unnamed, [], 'Unnamed Parties controls')
   }
-  await u.cdp.send('Emulation.setDeviceMetricsOverride', { width: 680, height: 750, deviceScaleFactor: 1, mobile: false })
+  await u.cdp.resize(680, 750)
   await until('Turkish locale and dark theme', () =>
     u.view("document.documentElement.lang === 'tr' && document.documentElement.classList.contains('dark')"))
   await rail(u, locale.partyAccounts.nav)
@@ -1066,9 +1130,7 @@ async function localizedJourney(u, observer, owned) {
   await localizedSocial(u, observer, locale.partySocial, tabTo, focused, checkLayout)
   // Widening replaces each disclosure with its controls. Narrowing must preserve
   // the focused control, including when it is the return target for a dialog.
-  const resize = (width) => u.cdp.send('Emulation.setDeviceMetricsOverride', {
-    width, height: 960, deviceScaleFactor: 1, mobile: false
-  })
+  const resize = (width, height = 960) => u.cdp.resize(width, height)
   const filter = '.party-filters select'
   await tabTo('.party-filter-toggle')
   await resize(1600)
@@ -1085,6 +1147,21 @@ async function localizedJourney(u, observer, owned) {
   await tabTo(health)
   await u.key('Enter', 13)
   await u.first('.party-health-panel', dialog)
+  const lastFilter = '.party-health-filters button:last-child'
+  await u.first(lastFilter, dialog)
+  await tabTo(lastFilter)
+  // Rewrapping the filters can leave the active button below the visible
+  // part of the dialog. Check it before another keystroke can scroll it back.
+  await resize(680, 360)
+  await until('the focused file filter stays visible in a shorter dialog', () => u.evaluate((selector) => {
+    const node = document.activeElement
+    const panel = node?.closest('.party-dialog')
+    if (innerHeight !== 360 || !panel || !node.matches(selector) || !node.matches(':focus-visible')) return false
+    const bounds = panel.getBoundingClientRect()
+    const rect = node.getBoundingClientRect()
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    return rect.top >= bounds.top + 4 && rect.bottom <= bounds.bottom - 4 && node.contains(hit)
+  }, lastFilter))
   await resize(680)
   await dismiss(u)
   await u.first('.party-tools-toggle')

@@ -505,7 +505,7 @@ export function PartyViewer({
       }}
     >
       <div className="party-stage-column">
-        <div className="party-stage">
+        <div className="party-stage" data-kind={item.kind}>
           {src && decodeFailed !== src && current?.kind === 'image' && (
             <ZoomPanImage
               alt={fileName(current.path)}
@@ -576,21 +576,24 @@ export function PartyViewer({
               <ChevronRight aria-hidden="true" />
             </Button>
           </div>
-          {src && item.kind === 'image' && decodeFailed !== src && (
+          {/* Keep space for the zoom row while the file opens so the controls stay in view. */}
+          {item.kind === 'image' && (src ? decodeFailed !== src : checked.loading) && (
             <div className="party-row">
               <Button
                 aria-label={t('parties.zoomOut')}
+                disabled={!src}
                 onClick={() => zoom.current?.zoomOut()}
                 size="sm"
                 variant="ghost"
               >
                 <Minus aria-hidden="true" />
               </Button>
-              <Button onClick={() => zoom.current?.fit()} size="sm" variant="ghost">
+              <Button disabled={!src} onClick={() => zoom.current?.fit()} size="sm" variant="ghost">
                 {t('parties.fit')}
               </Button>
               <Button
                 aria-label={t('parties.zoomIn')}
+                disabled={!src}
                 onClick={() => zoom.current?.zoomIn()}
                 size="sm"
                 variant="ghost"

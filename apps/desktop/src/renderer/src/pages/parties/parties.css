@@ -445,9 +445,11 @@ div:has(> .party-page) {
   margin-block: 0.5rem 1rem;
 }
 .party-tabs button {
-  min-inline-size: 0;
+  min-inline-size: min-content;
   min-block-size: 2.75rem;
   padding-block: 0.625rem;
+  overflow-wrap: break-word;
+  text-wrap: balance;
   color: var(--party-dim);
   border-block-end: 2px solid transparent;
   font-weight: 500;
@@ -642,7 +644,11 @@ div:has(> .party-page) {
 }
 .party-move-bar .party-move-feedback {
   margin-block: 0 0.5rem;
-  padding: 0.5rem 0.75rem;
+  padding: 0;
+  padding-inline-start: 0.5rem;
+  background: transparent;
+  border-radius: 0;
+  font-weight: 500;
 }
 .party-removal-feedback,
 .party-view-content > .party-notice[tabindex] {
@@ -652,10 +658,12 @@ div:has(> .party-page) {
   :is(button, input, select, textarea, summary, a, .party-notice[tabindex]):not(
     .party-move-bar *
   ) {
+  scroll-margin-block-start: 0.5rem;
   scroll-margin-block-end: var(--party-move-clearance, 9rem);
 }
 .party-selected {
   margin-block-end: 1.5rem;
+  scroll-margin-block-start: 0.5rem;
 }
 .party-selected-heading {
   padding-block-end: 0.5rem;
@@ -682,12 +690,33 @@ div:has(> .party-page) {
   max-inline-size: 100%;
   max-block-size: 100%;
 }
+.party-stage .transcript-audio-skin {
+  overflow-wrap: normal;
+}
+/* Keep the time inside a narrow player. At the start, align the label's left
+   edge with the pointer. At the end, align its right edge. */
+.party-stage .audio-time-slider .media-slider-preview {
+  min-inline-size: 0;
+}
+.party-stage .audio-time-slider-preview-content {
+  translate: calc(-1 * var(--media-slider-pointer, 50%))
+    var(--media-hidden-preview-offset);
+}
+/* The preview remembers the last pointer position. Keyboard users have the live clock. */
+.party-stage
+  .audio-time-slider
+  .media-slider-preview:not([data-pointing], [data-dragging]) {
+  display: none;
+}
 .party-viewer-controls {
   margin-block-start: 0.75rem;
   gap: 0.5rem;
 }
-.party-viewer-controls button[aria-label] {
+.party-viewer-controls button {
   min-inline-size: var(--party-hit);
+  scroll-margin-block: 0.5rem;
+}
+.party-viewer-controls button[aria-label] {
   padding-inline: 0.5rem;
 }
 .party-origin {
@@ -890,6 +919,7 @@ div:has(> .party-page) {
   max-inline-size: min(36rem, calc(100% - 1.5rem));
   padding: var(--party-pad);
   overflow-y: auto;
+  scroll-padding-block: 0.5rem;
   overscroll-behavior: contain;
   text-align: start;
   border: 1px solid var(--party-line);
@@ -1683,7 +1713,7 @@ div:has(> .party-page) {
     --party-hit: 2.75rem;
   }
   .party-tabs {
-    gap: 1rem;
+    gap: 0 0.5rem;
     justify-content: space-between;
     margin-block: 0.25rem 0.75rem;
   }
@@ -1719,6 +1749,16 @@ div:has(> .party-page) {
   .party-gallery-compact .party-tile-media {
     inline-size: 5rem;
   }
+  .party-stage {
+    max-block-size: max(10rem, 30dvh);
+  }
+  /* Let the artwork shrink before the playback controls are clipped. */
+  .party-stage[data-kind="audio"] {
+    max-block-size: max(12rem, 30dvh);
+  }
+  .party-stage[data-kind="audio"] :has(+ .transcript-audio-skin) {
+    min-block-size: 0;
+  }
   .party-viewer-controls > .party-row {
     gap: 0.25rem;
   }
@@ -1750,6 +1790,64 @@ div:has(> .party-page) {
   }
   .party-index .party-row {
     justify-content: flex-start;
+  }
+}
+@container parties (max-width: 22rem) {
+  .party-stage .audio-controls-content {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    border-radius: 0.625rem;
+  }
+  .party-stage .audio-time-slider-group {
+    order: 1;
+    flex-basis: 100%;
+    min-block-size: 2.25rem;
+  }
+  .party-move-bar {
+    padding: 0.5rem;
+  }
+  .party-move-bar button.inline-flex.bg-primary {
+    padding-inline: 0.5rem;
+  }
+  .party-move-bar button > svg {
+    display: none;
+  }
+}
+@container parties (width < 18.75rem) {
+  .party-tabs {
+    flex-wrap: wrap;
+  }
+  .party-tabs button {
+    flex: auto;
+    min-inline-size: 0;
+  }
+}
+/* In a short, single-column library a full tile can be taller than the
+   space above the move bar. Use the same rows before and after opening a file. */
+@media (max-height: 34rem) {
+  @container parties (width < 18.75rem) {
+    .party-view-content .party-tile {
+      flex-direction: row;
+      align-items: center;
+    }
+    .party-view-content .party-tile-media {
+      inline-size: 5rem;
+      aspect-ratio: 4 / 3;
+    }
+    .party-selected-heading {
+      flex-wrap: nowrap;
+      text-wrap: balance;
+    }
+    .party-view-content:has(.party-move-bar) .party-stage[data-kind="image"] {
+      max-block-size: 8rem;
+    }
+    .party-stage .party-empty {
+      padding: 0.5rem;
+      gap: 0.5rem;
+    }
+    .party-viewer-controls {
+      gap: 0.25rem;
+    }
   }
 }
 @media (max-width: 36rem) {

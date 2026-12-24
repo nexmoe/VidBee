@@ -8,12 +8,19 @@ and pending links came first. The screenshots compare the original renderer at
 The redesign covers the renderer, translated copy, tests and local Linux package.
 It leaves storage, service contracts, file operations and the installed application unchanged.
 
+For the current result, start with [the checks before the third review](#checks-before-the-third-review).
+The [task guide](#finding-your-way), [keyboard paths](#focus-and-transitions)
+and [before and after measurements](#measurements) cover the interface.
+[Evidence boundaries](#evidence-boundaries) separates the desktop, renderer
+and source inspections.
+
 ## Finding your way
 
 | Task | Where to go |
 | --- | --- |
 | Find or add a party | Search by name or account in **Parties**. **Create party** keeps a profile link you arrived with. |
 | Check ownership | Open **Accounts**. Choose **Link profiles** to add an account or **Review sources** to decide which files belong to it. Check the named owners before a transfer. **Preview undo** shows the change it can reverse. A later profile link can leave an earlier transfer available to undo. |
+| Check for new posts | In **Accounts**, choose **Check all accounts for posts**. When another party or a separate profile already has a check in progress, a message explains which check the buttons control. |
 | Find a local file | Open **Library**. Search captions, comments, mentions and hashtags. Use **Filters** on a narrow screen. **Clear filters** restores the full library. |
 | Move files | Use the corner checkboxes, then **Move**. **Clear selection** returns to the last checkbox. **Move account files…** moves all available files for the named account, including those outside the filters. Images get new names. Future downloads use the chosen folder. |
 | Find gaps in saved posts | Open **Posts**. **Hide fully saved posts** keeps uncertain results in view. **Check files** distinguishes confirmed missing files from unavailable files and unknown totals. |
@@ -37,12 +44,12 @@ lists the original entry and exit paths. These are the main keyboard paths in th
 | Reveal **Tools** or **Filters** | Extra controls appear below the button in a narrow pane. A wider pane shows them directly. | The button stays focused until the user tabs into the group. If resizing removes the button, the first available control takes its place. |
 | Clear all filters | The library or review queue refreshes. The filter count and clear action disappear. | Library search or the account list in **Appearances**. |
 | Select a file | The gallery keeps its layout. A check mark, selection outline and bottom action row show what changed. | The checkbox remains visible. **Clear selection** returns to the last checkbox when available. |
-| Preview a file | The viewer opens above the gallery. Each file retains its own preview and selection controls. | **Close viewer** on entry. **Previous** and **Next** keep focus until that direction runs out. Closing returns to the tile or the gallery heading. |
-| Change the review subject | A search and matching people appear alongside the question. | Search first. Choosing a result or pressing Escape from the picker returns to **Change subject**. |
+| Preview a file | The viewer opens above the gallery. Each file retains its own preview and selection controls. | **Close viewer** on entry. **Previous** and **Next** keep focus while available. **Close viewer** stays reachable while another page loads or a file cannot open. Closing returns to the tile or the gallery heading. |
+| Change the review subject | A search and matching people appear alongside the question. | Search first. Choosing a result or pressing Escape returns to **Change subject**. During a save, Escape returns to the question while the button is disabled. |
 | Open a dialog | The background dims. The dialog surface stays opaque. A second dialog dims the first. | Focus stays inside. On dismissal it returns to the opener when the opener still exists. |
-| Cancel or complete a move | Cancelling leaves the selection intact. Success, an incomplete move and failure each give a distinct result. | The initiating button on cancellation, or the result message after an attempted move. |
-| Hide or forget a file | Hiding names the affected party. Forgetting confirms removal from all parties. Both actions leave the file on disk. | The confirmation receives focus when the tile disappears. |
-| Check linked accounts | The status shows the current account and how many have been checked. | If a focused button becomes unavailable, focus follows the status. When the status disappears, focus returns to **Check all accounts for posts** or directory search. Background changes leave other controls alone. |
+| Cancel or complete a move | Cancelling leaves the selection intact. Success, an incomplete move and failure each give a distinct result. | The initiating button on cancellation, or the result message after an attempted move. When moving a selection fails, the error appears beside the retry controls. |
+| Hide or forget a file | Hiding names the affected party. Forgetting confirms removal from all parties. Both actions leave the file on disk and remove it from the pending move selection. | Each successful removal focuses a fresh confirmation. This includes consecutive removals from **Unavailable files** in **Library** and **Posts**. |
+| Check linked accounts | The status gives the current count. If the controls affect another check, they share the explanation shown above them. | If a focused button becomes unavailable, focus follows the status. When the status disappears, focus returns to **Check all accounts for posts**, the dialog title if that button is unavailable, or directory search. Background changes leave other controls alone. |
 
 With motion enabled, the background fades in and the dialog grows from 99%
 to full size over 140 ms. Text stays opaque. Closing is immediate. Reduced
@@ -169,10 +176,14 @@ cover those changes and additional issues found while testing them.
 
 ## Language and accessibility checks
 
-- Comparing the eight related translation groups across all 14 languages
+- The first comparison of eight related translation groups across all 14 languages
   found 586 strings per language. All 8,204 entries had content, with all
   1,442 substitution fields matching the English keys. This checks structure.
-  It cannot measure how natural a translation sounds to a native speaker.
+  The second review added two messages per language about checks started
+  elsewhere. At `53eb7929`, a new comparison found 588 strings per language.
+  All 8,232 entries had content. Each language matched all 103 English
+  substitution fields. These checks cannot measure how natural a translation
+  sounds to a native speaker.
 - The narrow dark and wide light checks used Tab and Shift+Tab in 24 dialog
   states in both English and Arabic. Focus began inside the dialog in all 96
   cases. Each of the 2,664 subsequent stops remained inside, fully visible
@@ -267,10 +278,12 @@ components read the library and service responses. No sample data ships with the
   without warnings or failures. Visual review also caught a clipped search
   hint, reversed name alignment, repeated notices and text showing through
   a newly opened dialog.
-- **Component inventory.** With the same scope as the original source count, the
-  redesigned renderer has 59 functions containing JSX elements, 1,017 element
-  sites, 219 event bindings and 531 translation calls. A single source site can
-  produce many rows or controls when the user opens a library.
+- **Component inventory.** With the same scope as the original source count,
+  the renderer at `53eb7929` has 60 functions containing JSX elements,
+  1,021 element sites, 222 event bindings and 533 translation calls.
+  [PartyGallery](../../../apps/desktop/src/renderer/src/pages/parties/PartyUI.tsx)
+  now groups each tile with its checkbox and keeps the move controls in reach.
+  A single source site can produce many rows or controls in a library.
 - **Automated behavior.** [Workspace tests](../../../apps/desktop/test/parties/PartyWorkspaceScreen.spec.mjs)
   cover pending links, zero counts, retry, duplicate messages, file selection,
   focus, account scope, progress status, filters, guest answers and stale
@@ -364,7 +377,7 @@ The first three reviewers raised 11 required issues and five suggestions.
 The [additional checks](#checks-added-after-independent-review) cover the
 corrections. The first rerun passed 318 tests. A regression for cancellation
 brought the count to 319. Two more tests cover progress and focus while
-checking accounts. The last complete renderer run passed **321 Parties tests
+checking accounts. The first review's complete renderer run passed **321 Parties tests
 in 35 files and all 45 reader tests** with optional dependencies installed.
 
 ### Packaged results by change
@@ -400,14 +413,14 @@ Logging and enabled telemetry passed. All 14 browser integration steps passed
 across two visible documents and five hidden captures. No captures remained
 open after completion or cancellation.
 
-### Accessible status and the final source
+### Accessible status after the first review
 
 The account focus package predates the change to the accessible name of
 the progress group. Its 14 journeys demonstrate the preceding build.
 The native follow-up exercised the name change in a separate renderer.
-A lint diagnostic then prompted an explicit `role="group"` on the Parties
-branch of the shared control. This preserves the markup observed in the
-native session. The other download dialogs keep their original wrapper.
+At `26a70b93` the Parties branch of the shared control used an explicit
+`role="group"`. The next worker run flagged it for replacement with a
+native element. The other download dialogs kept their original wrapper.
 
 A separate Linux worker built the updated source with Node 22.23.4 and
 Bun 1.4.4. Both targeted suites passed all 20 tests, including the status
@@ -429,3 +442,324 @@ stopped on a file mode expectation in the legacy downloader. The test process
 had inherited a restrictive file creation mask from the private log directory.
 All 20 cases in that suite passed separately with the normal mask of `022`.
 The retries retained the original timeouts and assertions.
+
+## After the second review
+
+The second panel rechecked the first panel's required fixes at `26a70b93`.
+It cleared those 11 issues and identified eight more, plus four suggestions.
+The repairs in `246dc117` and `53eb7929` cover the following paths.
+
+- **Account checks.** The shared status now uses a named native fieldset in
+  Parties. Its name follows the current count and state. When a different
+  party or a separate profile started the check, the explanation is visible
+  and also describes the group and each action. A profile address is never
+  used to explain that distinction. Tests cover paused and failed checks,
+  discarding with no linked accounts, a failed account read and focus
+  already on another control.
+- **Language.** All 14 languages include the two new explanations. Ten
+  languages still described some steps in terms of processing sources or
+  batches. They now use the same account-check language as the start button.
+  The Arabic directory and detail views use consistent file counts.
+- **File viewer.** Selecting a different file, navigating back, changing
+  filters or closing the viewer ends the current visit. A late response can
+  update the library without replacing a newer selection. Resolving a file
+  to its verified identity keeps the pending action with that visit. Failed
+  reads and a delayed next page have a keyboard destination. Escape from
+  the subject search also works while an answer is being saved.
+- **Appearances.** An explanation beside the question now requires a
+  refreshed, editable file and a matching answer about the owner. A test
+  moves the 48th file to the next page while it still matches the filter.
+  That alone must never trigger a message saying the answer changed the list.
+  Other cases cover a different subject and a failed read.
+- **Selection and removal.** Cancelled and rejected removals preserve the
+  selection. A successful hide or forget removes the affected file and
+  preserves the versions of the others. The confirmation stays outside the
+  individual tabs. Successful removal suppresses the dialog's usual return
+  to its opener so the confirmation can receive focus. Cancelling keeps
+  the usual return path.
+- **Move controls.** The bar keeps its explanation at the 500-file limit.
+  It reserves space for the actual height of the translated controls,
+  including the error and retry actions. A failed selection move takes two
+  Tab presses from the error to **Move**, regardless of the size of the gallery.
+
+### Regression checks
+
+The expanded workspace suite passed 16 of 37 cases against the preceding
+source with the new tests overlaid. The first repair passed 30. Four cases
+exposed an enabled-button selector mismatch in the test environment and
+two caught the dialog reclaiming focus after a removal. A test that clicked
+through 500 files exceeded the normal timeout. The revised fixture starts
+with 499 checked files in a 501-file gallery and uses the real controls to
+cross the limit and return. It passed in 612 ms. No timeout was raised.
+
+All 37 cases passed on the follow-up patch, along with the desktop type
+checks, formatting and lint checks on the four changed files, and the
+locale check. The final test fixture also supplies the profile address
+used as a list key. The preceding native captures predate the fieldset,
+the two account messages and the change in position of the filter message.
+
+### Renderer recheck at `53eb7929`
+
+The committed source passed all 37 workspace tests again without the
+fixture warning. Two offline Chromium runs each covered all 56 combinations
+of 14 languages and four sizes. The narrow sizes used the dark theme and
+the two wider sizes used the light theme. The measured run included CJK
+fonts and Arabic right-to-left layout.
+
+| Pane | Gallery shift on selection | Largest bar at the limit | Largest bar with an error at the limit |
+| --- | ---: | ---: | ---: |
+| 320 × 568 | 0 px | 228 px | 336 px |
+| 390 × 844 | 0 px | 168 px | 276 px |
+| 768 × 768 | 0 px | 109 px | 196 px |
+| 1440 × 900 | 0 px | 67 px | 112 px |
+
+Heights are rounded up to whole pixels. The gallery reserved the measured
+bar height plus 12 px in all four sizes. The tallest translated error at
+320 px can take more than half the pane. Keeping the buttons beside the
+error lets the user retry or clear the selection without crossing the gallery.
+The limit fixture mounted the last three checkboxes with 499 files already
+selected. The separate workspace test mounted all 501.
+
+The 1,568 gallery keyboard stops stayed visible and unobstructed at their
+centres. The 448 account states passed the checks for accessible names,
+descriptions, focus and overflow. The runs covered retry, checks for a
+different party and a separate profile, returning from the dialog, and
+removal confirmations in **Library** and **Posts**. The fixture used real
+renderer components, translations and queue logic with synthetic data and
+a simulated reader. All 560 measured requests stayed inside the fixture.
+No downloads, script exceptions or browser console errors were recorded.
+The fixture build logged a React compiler runtime directive warning.
+This evidence covers the renderer in isolation.
+
+### Packaged recheck at `53eb7929`
+
+The first worker build at `26a70b93` lacked the download engine. Five
+isolated starts reached the engine warning and could not reach the sidebar.
+A later build at `246dc117` passed the localized steps and timed out waiting
+for social collection to cancel. The synthetic database showed a failed
+post check. Both the application revision and the available tools changed
+for the next run, so the cause of that timeout remains uncertain.
+
+The Linux worker rebuilt `53eb7929` with the bundled download tools, Node,
+FFmpeg and ffprobe. A read-only runtime supplied the system loader, Xvfb,
+ExifTool, xdotool and ImageMagick for the isolated runs. The unpacked
+application archive had SHA-256
+`763abf6465862d6b2f6e899d08cb17a5a87e06f382fbd2b2495542d69d19ec5e`.
+All 14 journeys passed. The Turkish keyboard journey checked both resize
+directions, long names and focus restoration. The social, index, missing
+library, file checks, training, download and pilot journeys also completed.
+
+In a separate run with 100,000 files and 250,000 source associations, the
+first 48 tiles painted in 67.2 ms at the median and 171.3 ms at the 95th
+percentile across 240 warm visits. The maximum was 525.8 ms. The 95th
+percentile for decoding the first viewport was 191.1 ms. The 250 ms paint
+target applies to the 95th percentile. At visits 70 and 240 the closed view
+left one document, 297 DOM nodes and 185 event listeners in both samples.
+
+### Reverse navigation and resizing
+
+An additional 278 synthetic cases at `53eb7929` included reverse navigation
+with the selection limit and a move error visible, plus resizing during a
+paused account check. All checkbox centres and focus outlines stayed visible.
+The first pass missed two issues because it moved forward or measured the
+dialog at a fixed width.
+
+- In Russian at 320 × 568, moving backwards could clip the top of a file
+  tile by about 3 px. The bottom of the preview could lose about 5 px.
+- In Japanese, shrinking the Accounts dialog after pausing a different
+  party's check left **Resume** focused but hid its centre. About 28 px
+  of the button lay outside the dialog until the next keystroke.
+
+The first follow-up made room for the focus outline above each tile and
+removed the extra padding around an error inside the move bar. It also
+kept the active control in view when a dialog changed size. The observer
+belongs to the open dialog and disconnects on dismissal. It never assigns
+focus to a different control.
+
+The repeat found no clipped focus outlines or obscured centres in 3,796
+observations. All 56 forward cases passed again. The maximum height of
+the move bar with the error and limit fell by 16 px at each width. The
+Japanese **Resume** button stayed inside the dialog. The Turkish packaged
+journey now also shrinks **Check files** to 680 × 360 with the last filter
+focused. It checks the edges and centre of that filter before another
+keystroke can scroll it back.
+
+### Opening a preview on a short screen
+
+Opening a file after a failed move clears the error and shortens the bar.
+At 320 × 568, the focused button stayed visible while the bar covered
+the bottom 17 px of the Russian preview and 6 px of the Japanese preview.
+Scrolling to **Close viewer** revealed the media but left the Russian file
+count above the pane. On a short, narrow screen, the viewer now leaves
+more space for controls and scrolls the full heading into view when needed.
+
+An additional check caught a second change in height. In seven languages,
+the image controls appeared after the viewer had already measured the room
+available. The new row overlapped the bar in 14 of 28 openings with motion
+enabled or reduced. In German, the controls initially ended at 404 px.
+They reached 456 px when the zoom buttons appeared. The bar began at
+420 px. Tabbing into the controls would scroll them back into view,
+so the check now measures the layout before the next key press.
+
+The viewer reserves space for image controls while the file opens. The
+buttons remain disabled during that initial check. With no files selected,
+the bottom of the scroll pane takes the place of the move bar in the
+calculation. The workspace test uses a delayed response and checks both
+exact contact and a one-pixel overlap. It also clears the selection and
+checks the lower edge of a short window.
+
+### A short, single-column library
+
+The next renderer run passed all 56 openings at 320 × 568. It checked the
+counter, **Close viewer**, image, previous and next buttons and zoom controls
+before the first Tab. All 4,224 backward keyboard stops across the main
+sizes had visible focus and an unobstructed centre. One Portuguese navigation
+attempt timed out and passed separately on retry.
+
+At 320 × 480, a full-width thumbnail with its name and source could be
+taller than the space above a failed move and the 500-file warning. In the
+German example, the tile needed 226 px and only 219 px were available.
+Scrolling to the top hid the bottom of the focus outline.
+
+A comparison of both layouts covered 14 languages, both motion settings,
+a long party name and the selection limit. The original tiles clipped at
+208 of 924 backward stops. Compact rows clipped at none of the same 924
+stops. The smallest gap was 7.55 px. All 448 measured rows stayed in place
+on selection. All 28 returns from the preview restored focus to the file.
+
+The library uses those rows when a short pane has room for only one column.
+The layout stays the same before and after checking a file. A narrow move
+bar gives its space to the action and count. Removing the decorative folder
+icon stopped the German and Russian words for **Move** breaking in the
+middle. When the bar is present on a short screen, the image preview leaves
+room for zoom and navigation.
+
+One control was still harder to hit. In English, **Fit** was 27 px wide
+between two 44 px buttons. The viewer now gives all three controls the
+same minimum width.
+
+### Playback in a narrow preview
+
+The first layout checks used an image placeholder for several media types.
+With a real two-second MP3, the centre of **Play** was hidden in all 16
+narrow cases. In Russian at 320 × 480, the artwork took 144 px of the
+160 px preview. The clock wrapped one character per line. Pressing Tab
+scrolled the player by 66 px and concealed the problem from a keyboard
+check alone. A two-second WebM kept its controls visible in all 16 cases.
+
+Giving the player 224 px covered part of **Previous** and **Next** with
+the move bar. Keeping the time on one line still let the timeline cross
+the speed control. The better layout lets the artwork shrink, reserves
+192 px for audio on short screens and gives the timeline its own row in
+a narrow pane. That leaves the rest of the shared player unchanged.
+
+The comparison covered seven combinations of size, language and selection.
+All 73 keyboard stops were visible with no scrolling inside the player.
+At 320 × 480 the clock took one line and the navigation buttons cleared
+the bar by 8.6 px. The packaged journey now checks the strip and the clock
+with a synthetic WAV at 540 × 480 before sending another key.
+
+The same comparison exposed a second issue at 390 px. The last letters of
+the Russian words for **Library** and **Posts** fell onto a line by
+themselves. A tab now keeps whole words together. On the smallest panes
+the buttons can move to a second row.
+
+### Results on earlier inputs
+
+Each replacement build used a fresh copy of the source and synthetic data.
+The table separates incomplete runs from checks on the final input. The
+identifiers here are the first eight digits of the patch SHA-256, including
+the final line break.
+
+| Patch | Result and follow-up |
+| --- | --- |
+| `7b0ccfcd` | The first download orchestration run timed out at quit. All 14 journeys passed after the unchanged retry. The first 48 files painted in 156.1 ms at the 95th percentile. |
+| `93045386` | All 14 journeys passed. Two measurements hit the eight-second deadline and the recovery tests timed out. Lint also identified a condition that could be written more simply. |
+| `75574915` | Simplifying that condition cleared lint. All four static checks, 340 Parties tests and 45 readers passed. Ten startup comparisons differed in prompt order and nine timed out. A repeat stopped before reporting an exit code. The package passed the localized journey before timing out in social records. |
+| `03436c5c` | All four static checks and six default package journeys passed. Five recovery cases timed out, then the unchanged retry passed 340 Parties tests and 45 readers. The operating system stopped the test process under memory pressure during startup tests. The renderer check exposed the audio issue above. |
+| `9d3a9a99` | The four static checks, 340 Parties tests and 45 readers passed. Four of 181 desktop startup cases exceeded five seconds. A separate transport run passed 4,318 of 4,334 tests. Failures included timeouts and a difference in notification height between two runs of the unchanged base. |
+
+The built-in prompts have the same file contents and modes on the original
+and redesigned revisions. On the worker, ext4 returned those directories in
+a different order from Git. The ten startup differences also occurred on
+the unchanged control. The separate comparison used a memory-backed copy
+of the same prompts in Git order. Test assertions, timeouts and saved
+expectations stayed intact.
+
+### First recheck with playable audio
+
+The `9d3a9a99` renderer passed 56 combinations of language and size with
+1,568 forward keyboard stops and 448 account states. No gallery shifted
+on selection. One German page load timed out during a separate navigation
+check and passed unchanged on retry. In the 320 × 480 Russian preview,
+all ten keyboard stops were reachable. The 278 × 192 px preview held a
+278 × 76 px playback strip and a 274 × 36 px timeline. The time stayed
+on one line and the player did not scroll vertically.
+
+The Linux package passed 14 distinct journeys. The first run passed the
+Turkish dialog resize and the English WAV check before a second window
+exceeded the eight-second limit while opening another party. All six
+journeys in that group passed on an unchanged retry. The workers lost
+their sessions after recording those results. The large-library timing
+run had not started. The separate media sweep contained an Arabic page
+load timeout and incomplete measurements near the 300 px layout change.
+Those rows are excluded from the completed counts.
+
+### Why the tabs need an 8 px gap
+
+On one Linux system, the Russian labels appeared to need 305 px in a
+300 px pane. On a second system, they fit. The app bundles the Latin
+subset of Inter. Chromium reported Noto Sans for the Cyrillic letters
+on the second system. The active button uses a heavier weight, so the
+check measured all three buttons together with each one active in turn.
+
+A separate font comparison reproduced the wider measurements with
+DejaVu Sans. The table gives the distance the navigation extended beyond
+the 300 px pane. No words split in either comparison.
+
+| Active view | With 12 px gaps | With 8 px gaps |
+| --- | ---: | ---: |
+| Library | 5.23 px | 0 px |
+| Posts | 5.88 px | 0 px |
+| Appearances | 3.70 px | 0 px |
+
+Noto Sans and Liberation Sans fit with both spacings. The change sets
+a minimum gap and distributes spare space between buttons. With the
+worker’s usual fonts, all three Russian buttons fit in a single 64 px
+row at 300 and 301 px. At 299 px, the last button moved to a second row
+and each row was 44 px high.
+
+## Checks before the third review
+
+On 24 December 2026 the follow-up patch moved onto `bb80528a`, the merge of
+the reviewed branch. No incoming commit touched its files. These checks ran
+on the workstation with Node 22.23.4.
+
+| Check | Result |
+| --- | --- |
+| `check`, `port:check`, `deps:check`, `packets:check` | Passed |
+| Parties tests | 340 passed in 35 files with a 40-second timeout |
+| Reader tests | 42 passed, three skipped without the optional dependencies |
+| Default packaged journeys | All six passed: localized, social, index, restart, negative and unavailable |
+
+The first Parties run used the normal five-second limit while the machine was
+under heavy load. Six database and integration cases failed, five of them by
+timing out. All six passed with the longer limit.
+
+The packaged run covers the shorter **Check files** dialog and the audio
+preview at 540 × 480, including the time at the end of the timeline and
+keyboard seeking. The `app.asar` SHA-256 was
+`4a0599d31ffc5902915d6dd82c2be2ad85e355d4890af6e9adf9081c64f36efe`.
+
+A fresh clone of `893ff26d` then ran every part of `bun run test`, the
+extension build and the Linux package build. Two tests and one setup hook
+timed out under load in the transport and services suites. All three passed
+with longer limits.
+
+The packaged goldens matched 573 of 577 cases. The other four are
+subscription records from 19 November. They lack the `tiktokSignIn` setting
+that `main` gained on 16 December in `a05373b3`.
+
+The other eight packaged journeys, the large-library timing and the sweep of
+14 languages were not repeated on this version. Their latest results are in
+the sections above.
