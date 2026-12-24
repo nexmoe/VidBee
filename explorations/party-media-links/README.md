@@ -32,6 +32,8 @@ These follow existing behavior and Benjamin has not ruled on them.
   playlist, channel or feed is refused with a message, because one paste should
   not start a large download.
 - A link that was downloaded before is linked instead of downloaded again.
+- A profile link opens the existing Link account dialog. If a paste holds several,
+  only the first opens it.
 - Media linked by hand stays when the account it came from is unlinked.
 
 ## Known limits
@@ -39,8 +41,6 @@ These follow existing behavior and Benjamin has not ruled on them.
 - If content was forgotten and one file of a download cannot be read, a file of
   that download which was unlinked can return on the next scan.
 - A download of more than 256 files links at most 256.
-- A profile link opens the existing Link account dialog. If a paste holds several,
-  only the first opens it.
 
 ## Shape
 

@@ -177,6 +177,7 @@ export async function observe(mutation) {
       }
       if (
         id.startsWith('@renderer/components/') ||
+        id === '@renderer/pages/parties/PartyLinkHost' ||
         id.startsWith('./hooks/') ||
         id.startsWith('./lib/') ||
         id.startsWith('@vidbee/ui/')
