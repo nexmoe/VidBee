@@ -1295,10 +1295,12 @@ const mappingQueueRendererSites = [
   { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 567, "invoke") },
   // 2026-12-24 (feat/party-media-links): a link pasted on a party page downloads through existing
   // procedures; no procedure is added.
-  { procedure: "Downloads.StartPlaylistDownload", site: anchor(partyPasteSite, 59, "invoke") },
-  { procedure: "Downloads.StartDownload", site: anchor(partyPasteSite, 78, "invoke") },
-  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 106, "invoke") },
-  { procedure: "Downloads.ResolveUrl", site: anchor(partyPasteSite, 122, "invoke") },
+  { procedure: "Downloads.StartPlaylistDownload", site: anchor(partyPasteSite, 55, "invoke") },
+  // 2026-12-24 (fix/parties-round-3): a link saved before counts only while its file still exists.
+  { procedure: "Files.FileExists", site: anchor(partyPasteSite, 70, "invoke") },
+  { procedure: "Downloads.StartDownload", site: anchor(partyPasteSite, 85, "invoke") },
+  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 105, "invoke") },
+  { procedure: "Downloads.ResolveUrl", site: anchor(partyPasteSite, 137, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,
