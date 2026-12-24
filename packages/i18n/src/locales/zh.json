@@ -2696,6 +2696,28 @@
     "toReview": "待确认 {{count}} 项",
     "memberPosition": "第 {{current}} 项，共 {{total}} 项"
   },
+  "partyMedia": {
+    "link": "将媒体关联到对象…",
+    "linkTitle": "关联到对象",
+    "linkHelp": "文件会加入所选每个对象的媒体库。其中出现的人仍需单独确认。下载项：{{count}}",
+    "confirm": "关联",
+    "selected": "已选择：{{count}}",
+    "newParty": "新建对象",
+    "linked": "已关联到 {{names}}。下载项：{{count}}",
+    "waiting": "未完成的下载会在完成后显示。",
+    "missing": "没有已保存文件的下载：{{count}}",
+    "noFiles": "这些下载没有可关联的已保存文件。",
+    "undo": "撤销",
+    "undone": "已移除关联。",
+    "started": "正在为 {{name}} 下载。链接：{{count}}",
+    "existing": "已下载过。已关联到 {{name}}。",
+    "collection": "此链接是个人主页、频道或播放列表。请在首页下载，然后关联所需文件。",
+    "failed": "无法开始下载此链接。",
+    "linkedByYou": "由你关联",
+    "unlink": "取消关联",
+    "unlinked": "已移除关联。文件仍保留在磁盘上。",
+    "pasteHint": "在此粘贴媒体链接，即可为该对象下载。"
+  },
   "partyAccounts": {
     "nav": "对象",
     "openParty": "打开 {{name}} · {{site}} / {{account}}",

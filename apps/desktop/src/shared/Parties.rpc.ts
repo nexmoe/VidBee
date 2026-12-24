@@ -66,6 +66,8 @@ export const PartyRpcs = RpcGroup.make(
   operation("Details", M.page(M.Detail)),
   operation("OpenMedia", M.Media),
   operation("ResolveSources", M.CorrectionResult),
+  operation("LinkMedia", M.LinkResult),
+  operation("UnlinkMedia", M.Delta),
   operation("Verify", M.Tile),
   operation("Judge", M.Delta),
   operation("SetReference", M.Delta),

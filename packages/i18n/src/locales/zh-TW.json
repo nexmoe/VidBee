@@ -2696,6 +2696,28 @@
     "toReview": "待確認 {{count}} 筆",
     "memberPosition": "第 {{current}} 項，共 {{total}} 項"
   },
+  "partyMedia": {
+    "link": "將媒體連結到對象…",
+    "linkTitle": "連結到對象",
+    "linkHelp": "檔案會加入所選每個對象的媒體庫。其中出現的人仍需另外確認。下載項目：{{count}}",
+    "confirm": "連結",
+    "selected": "已選取：{{count}}",
+    "newParty": "新增對象",
+    "linked": "已連結到 {{names}}。下載項目：{{count}}",
+    "waiting": "未完成的下載會在完成後顯示。",
+    "missing": "沒有已儲存檔案的下載：{{count}}",
+    "noFiles": "這些下載沒有可連結的已儲存檔案。",
+    "undo": "復原",
+    "undone": "已移除連結。",
+    "started": "正在為 {{name}} 下載。連結：{{count}}",
+    "existing": "已下載過。已連結到 {{name}}。",
+    "collection": "此連結是個人檔案、頻道或播放清單。請在首頁下載，再連結所需檔案。",
+    "failed": "無法開始下載此連結。",
+    "linkedByYou": "由你連結",
+    "unlink": "取消連結",
+    "unlinked": "已移除連結。檔案仍保留在磁碟上。",
+    "pasteHint": "在此貼上媒體連結，即可為此對象下載。"
+  },
   "partyAccounts": {
     "nav": "對象",
     "openParty": "開啟 {{name}} · {{site}} / {{account}}",

@@ -48,6 +48,7 @@ import {
   getQualityLabel
 } from '../components/download/download-item-utils'
 import { opensImageDetail } from '../lib/MediaKind.model'
+import { partyLinkRequestAtom } from '../pages/parties/PartyLinkItem'
 import { TranscriptPage } from '../pages/Transcript'
 import type { TranscriptInfoFields } from '../pages/TranscriptInfo.model'
 import type { TranscriptRouteProps } from '../pages/TranscriptRoute.props'
@@ -68,6 +69,11 @@ function useTranscriptRouteNavigation() {
   const fromParty = useLocation({
     select: ({ state }) => 'fromParty' in state && state.fromParty === true
   })
+  const requestPartyLink = useSetAtom(partyLinkRequestAtom)
+  const linkToParty = useCallback(
+    () => requestPartyLink([downloadId]),
+    [downloadId, requestPartyLink]
+  )
   const goBack = useCallback(() => {
     if (fromParty && router.history.canGoBack()) {
       router.history.back()
@@ -92,6 +98,7 @@ function useTranscriptRouteNavigation() {
     routeTab,
     routeThreadId,
     goBack,
+    linkToParty,
     selectTab,
     openDownload: (id: string, conversation?: { promptId: string; threadId?: string }) => {
       void navigate({

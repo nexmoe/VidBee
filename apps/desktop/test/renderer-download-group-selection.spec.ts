@@ -319,3 +319,29 @@ it("right-clicking a header selects that group and keeps a wider selection that 
     assert.deepEqual([boxState(document, "ally"), boxState(document, "mida")], ["false", "true"]);
   });
 }, 180_000);
+
+it("offers the party link for selected downloads that have or will have a file", async () => {
+  await mountHistory(async (document) => {
+    const button = () => document.querySelector('[data-testid="download-selection-link-party"]');
+    const menuItem = (root: ParentNode) =>
+      [...root.querySelectorAll('[data-ui-stub="ContextMenuItem"]')].find((node) =>
+        node.textContent?.includes("partyMedia.link")
+      );
+    assert.equal(button(), null);
+    await settle(() => pick(group(document, "ally"), '[role="checkbox"]').click());
+    assert.ok(button());
+    const item = menuItem(document);
+    assert.ok(item);
+    assert.equal(item.hasAttribute("disabled"), false);
+    await settle(() => pick(group(document, "ally"), "button[aria-expanded]").click());
+    for (const id of ["a1", "a3"])
+      await settle(() =>
+        pick(document, `[data-download-id="${id}"]`).dispatchEvent(
+          new MouseEvent("click", { bubbles: true, ctrlKey: true })
+        )
+      );
+    // Only the cancelled item is left.
+    assert.equal(boxState(document, "ally"), "indeterminate");
+    assert.equal(button(), null);
+  });
+}, 180_000);

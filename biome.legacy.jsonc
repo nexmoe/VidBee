@@ -104,6 +104,7 @@
       "!**/src/main/lib/parties/PartyFilesWorker.model.ts",
       "!**/src/main/lib/parties/PartyHost.entry.ts",
       "!**/src/main/lib/parties/PartyLibrary.ts",
+      "!**/src/main/lib/parties/PartyLinks.ts",
       "!**/src/main/lib/parties/PartyMedia.ts",
       "!**/src/main/lib/parties/PartyOperations.ts",
       "!**/src/main/lib/parties/AccountPictures.ts",

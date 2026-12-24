@@ -65,7 +65,9 @@ import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { buildTranscriptPlaybackInput } from '../../lib/transcript-playback-source'
 import { flyCoverToPlaylistButton } from '../../lib/transcript-playlist-fly'
+import { partyLinkRequestAtom } from '../../pages/parties/PartyLinkItem'
 import { PartyHistoryNotice } from '../../pages/parties/PartyShortcuts'
+import { canLinkToParty } from '../../pages/parties/PartyShortcuts.model'
 import type { DownloadRecord } from '../../store/downloads'
 import {
   addDownloadAtom,
@@ -167,6 +169,7 @@ export function UnifiedDownloadHistory({
   const addPlaylistItems = useSetAtom(addPlaybackPlaylistItemsAtom)
   const takePlaybackSession = useSetAtom(takePlaybackSessionAtom)
   const store = useStore()
+  const requestPartyLink = useSetAtom(partyLinkRequestAtom)
   const settings = useAtomValue(settingsAtom)
   const extensionConnection = useExtensionCookieConnection()
   const [platformFilter, setPlatformFilter] = useState(ALL_DOWNLOAD_PLATFORM_FILTER)
@@ -651,6 +654,7 @@ export function UnifiedDownloadHistory({
     }
   }
 
+  const linkableIds = selectedRecords.filter(canLinkToParty).map((record) => record.id)
   const selectionMenu =
     selectedRecords.length > 0 ? (
       <DownloadSelectionContextMenuItems
@@ -859,8 +863,10 @@ export function UnifiedDownloadHistory({
             clearLabel={t('history.clearSelection')}
             countLabel={selectionSummary}
             deleteLabel={t('history.deleteSelected')}
+            linkToPartyLabel={t('partyMedia.link')}
             onAddToPlaylist={handleAddSelectedToPlaylist}
             onDelete={handleRequestDeleteSelected}
+            onLinkToParty={linkableIds.length > 0 ? () => requestPartyLink(linkableIds) : undefined}
             onToggleSelectAll={toggleSelectAll}
             selectAllLabel={t('history.selectAll')}
           />

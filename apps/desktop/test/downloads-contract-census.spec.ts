@@ -1210,6 +1210,15 @@ const shiftGroupSelectionSite = shiftSite([
   [mappingHistorySite, 487, 487, 28],
   [mappingHistorySite, 508, 517, 31],
 ]);
+// 2026-12-24 (feat/party-media-links): the "Link to party" imports, atom and actions.
+// The existing calls did not change.
+const shiftPartyLinkSite = shiftSite([
+  [layoutSite, 1, 99_999, 1],
+  [mappingHistorySite, 1, 99_999, 3],
+  [`${rendererRoot}components/download/DownloadSelectionContextMenuItems.tsx`, 1, 99_999, 2],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 1, 169, 3],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 170, 99_999, 4],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1251,6 +1260,7 @@ const imageDetailSite = `${rendererRoot}pages/ImageDetail.tsx`;
 const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
 // Mapping one Instagram category now also inspects through the queue callback.
 const mapFollowSite = `${rendererRoot}lib/map-auto-download.ts`;
+const partyPasteSite = `${rendererRoot}pages/parties/usePartyPaste.ts`;
 const mappingQueueRendererSites = [
   { procedure: "Downloads.InspectInstagramProfile", site: anchor(batchSite, 45, "invoke") },
   { procedure: "Downloads.MapSocialProfile", site: anchor(batchSite, 74, "invoke") },
@@ -1283,6 +1293,12 @@ const mappingQueueRendererSites = [
   { procedure: "History.GetHistoryById", site: anchor(mappingHistorySite, 562, "invoke") },
   { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 518, "invoke") },
   { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 567, "invoke") },
+  // 2026-12-24 (feat/party-media-links): a link pasted on a party page downloads through existing
+  // procedures; no procedure is added.
+  { procedure: "Downloads.StartPlaylistDownload", site: anchor(partyPasteSite, 59, "invoke") },
+  { procedure: "Downloads.StartDownload", site: anchor(partyPasteSite, 78, "invoke") },
+  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 106, "invoke") },
+  { procedure: "Downloads.ResolveUrl", site: anchor(partyPasteSite, 122, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,
@@ -1641,8 +1657,12 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftGroupSelectionSite(
-                    shiftThumbnailSite(shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site)))))
+                  shiftPartyLinkSite(
+                    shiftGroupSelectionSite(
+                      shiftThumbnailSite(
+                        shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                      )
+                    )
                   )
                 )
               ),

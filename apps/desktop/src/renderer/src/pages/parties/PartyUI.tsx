@@ -249,7 +249,9 @@ export function TileLabel({ item }: { item: Tile }) {
         ) : (
           <>
             {t(`parties.kind_${item.kind}`)} ·{' '}
-            {t('parties.sourceCount', { count: item.sourceCount })}
+            {item.linked
+              ? t('partyMedia.linkedByYou')
+              : t('parties.sourceCount', { count: item.sourceCount })}
           </>
         )}
       </small>

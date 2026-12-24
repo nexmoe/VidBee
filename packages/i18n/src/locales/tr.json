@@ -2696,6 +2696,28 @@
     "toReview": "İncelenecek · {{count}}",
     "memberPosition": "{{current}} / {{total}}"
   },
+  "partyMedia": {
+    "link": "Medyayı kayda bağla…",
+    "linkTitle": "Kayıtlara bağla",
+    "linkHelp": "Dosyalar seçtiğiniz her kaydın kitaplığına eklenir. İçinde kimin göründüğü ayrı bir yanıttır. İndirmeler: {{count}}.",
+    "confirm": "Bağla",
+    "selected": "Seçilen: {{count}}",
+    "newParty": "Yeni kayıt",
+    "linked": "{{names}} ile bağlandı. İndirmeler: {{count}}.",
+    "waiting": "Tamamlanmamış indirmeler bitince görünür.",
+    "missing": "Kayıtlı dosyası olmayan indirmeler: {{count}}.",
+    "noFiles": "Bu indirmelerin bağlanacak kayıtlı dosyası yok.",
+    "undo": "Geri al",
+    "undone": "Bağlantılar kaldırıldı.",
+    "started": "{{name}} için indiriliyor. Bağlantılar: {{count}}.",
+    "existing": "Zaten indirilmiş. {{name}} ile bağlandı.",
+    "collection": "Bu bağlantı bir profil, kanal veya oynatma listesi. Ana sayfada indirin, ardından istediğiniz dosyaları bağlayın.",
+    "failed": "Bu bağlantı başlatılamadı.",
+    "linkedByYou": "Sizin bağladığınız",
+    "unlink": "Kayıttan ayır",
+    "unlinked": "Bağlantı kaldırıldı. Dosya diskte kalır.",
+    "pasteHint": "Bu kayıt için indirmek üzere buraya bir medya bağlantısı yapıştırın."
+  },
   "partyDownloads": {
     "title": "Gönderileri indir",
     "description": "Gönderileri seçin. Başlamadan önce dosya boyutlarını ve boş alanı kontrol edin.",

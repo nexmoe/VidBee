@@ -82,6 +82,8 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
     "Parties.Details": invoke(client["Parties.Details"]),
     "Parties.OpenMedia": invoke(client["Parties.OpenMedia"]),
     "Parties.ResolveSources": invoke(client["Parties.ResolveSources"]),
+    "Parties.LinkMedia": invoke(client["Parties.LinkMedia"]),
+    "Parties.UnlinkMedia": invoke(client["Parties.UnlinkMedia"]),
     "Parties.Verify": invoke(client["Parties.Verify"]),
     "Parties.Judge": invoke(client["Parties.Judge"]),
     "Parties.SetReference": invoke(client["Parties.SetReference"]),

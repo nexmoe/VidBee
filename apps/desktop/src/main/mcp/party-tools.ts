@@ -395,6 +395,16 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       'SetExcluded',
       'Exclude an item from the party library or restore it. Files stay on disk.'
     ),
+    procedure(
+      'link_party_media',
+      'LinkMedia',
+      'Link downloads (task IDs) to one or more parties by hand, or remove those links with linked=false. Linked files join the party library once their download finishes. This claims no account and answers no appearance.'
+    ),
+    procedure(
+      'unlink_party_item',
+      'UnlinkMedia',
+      'Remove one hand-linked item from a party. The file stays on disk and other parties keep it.'
+    ),
     procedure('list_party_exclusions', 'Exclusions', `List excluded items. ${paging}`, read),
     procedure(
       'list_party_unavailable',

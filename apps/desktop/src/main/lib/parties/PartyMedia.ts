@@ -158,9 +158,10 @@ export const makeMedia = ({
     const tile = yield* library.tile(input.partyId, input.itemId);
     const links = yield* db.rows(
       TaskLink,
-      `SELECT DISTINCT task_id taskId FROM observation
-      WHERE occurrence_id=? AND state IN ('supported','attached') LIMIT 12`,
-      file.id
+      `SELECT task_id taskId FROM observation WHERE occurrence_id=? AND state IN ('supported','attached')
+      UNION SELECT task_id FROM party_item WHERE item_id=? LIMIT 12`,
+      file.id,
+      file.itemId
     );
     let taskId: string | null = null;
     for (const link of links) {

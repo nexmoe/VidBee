@@ -362,7 +362,17 @@ export const makeEvidence = (db: Store) => {
             account.handle
           )
         : account;
-    if (reviewer === undefined || reviewer.owner === null) {
+    // A file the user linked by hand keeps its source for captions and search. This claims no account.
+    const manual =
+      reviewer !== undefined &&
+      reviewer.owner === null &&
+      (yield* db.number(
+        `SELECT EXISTS(SELECT 1 FROM party_item l JOIN occurrence o ON o.item_id=l.item_id
+        WHERE o.path=? AND o.stamp=? AND o.current=1) n`,
+        source.path,
+        stamp
+      )) === 1;
+    if (reviewer === undefined || (reviewer.owner === null && !manual)) {
       // This temporary preview index is tied to a task, never included in a recovery copy.
       if ((yield* hasIgnores) === 0)
         yield* db.exec(
@@ -481,6 +491,12 @@ export const makeEvidence = (db: Store) => {
           file.stamp,
           file.path
         );
+  const carryLinks = (from: string, to: string) =>
+    db.exec(
+      "INSERT OR IGNORE INTO party_item(party_id,item_id,task_id) SELECT party_id,?,task_id FROM party_item WHERE item_id=?",
+      to,
+      from
+    );
   // An edit creates a new file version. Carry acquisition evidence but never a judgment or cover.
   const replace = (old: Location, stamp: string | null, digest?: string, changedBytes = false) =>
     db.write(
@@ -508,6 +524,7 @@ export const makeEvidence = (db: Store) => {
         }
         const next = yield* newOccurrence(row.path, stamp, row.saved, digest);
         yield* probeState(next, "changed");
+        yield* carryLinks(row.itemId, next.itemId);
         yield* db.exec(
           `INSERT OR IGNORE INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
       SELECT lower(hex(randomblob(16))),?,observed_id,account_id,listing,post,member,task_id,reason,state
@@ -551,6 +568,7 @@ export const makeEvidence = (db: Store) => {
       yield* db.exec("UPDATE OR IGNORE promoted_member SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
       yield* db.exec("UPDATE OR IGNORE social_member SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
     }
+    yield* carryLinks(row.itemId, target);
     yield* db.exec("DELETE FROM content WHERE id=?", row.itemId);
     if (prior !== undefined && edited === 0) yield* reconnect(prior.id, row.stamp, row.saved);
   });
@@ -684,12 +702,16 @@ export const makeEvidence = (db: Store) => {
   const linkedFile = (id: string) =>
     db.number(
       `SELECT EXISTS(SELECT 1 FROM observation s
-    JOIN claim c ON c.account_id=s.account_id WHERE s.occurrence_id=?) n`,
+    JOIN claim c ON c.account_id=s.account_id WHERE s.occurrence_id=?)
+    OR EXISTS(SELECT 1 FROM party_item l JOIN occurrence o ON o.item_id=l.item_id WHERE o.id=?) n`,
+      id,
       id
     );
   const removeTask = (taskId: string) =>
     db.write(
       Effect.gen(function* () {
+        // Files that were already linked stay with the party.
+        yield* db.exec("DELETE FROM party_link WHERE task_id=?", taskId);
         yield* db.exec("DELETE FROM pending_member WHERE task_id=?", taskId);
         yield* db.exec("DELETE FROM pending_gap WHERE task_id=?", taskId);
         yield* db.exec("DELETE FROM discovery WHERE task_id=?", taskId);
@@ -702,7 +724,8 @@ export const makeEvidence = (db: Store) => {
     db.first(
       Location,
       `${locationQuery} WHERE i.sha IS NULL AND o.available=1 AND o.id>?
-    AND EXISTS(SELECT 1 FROM observation s JOIN claim c ON c.account_id=s.account_id WHERE s.occurrence_id=o.id)
+    AND (EXISTS(SELECT 1 FROM observation s JOIN claim c ON c.account_id=s.account_id WHERE s.occurrence_id=o.id)
+      OR EXISTS(SELECT 1 FROM party_item WHERE item_id=o.item_id))
     ORDER BY o.id LIMIT 1`,
       after
     );
@@ -740,6 +763,8 @@ export const makeEvidence = (db: Store) => {
     social,
     ingest,
     location,
+    newOccurrence,
+    ignored,
     current,
     replace,
     publish,

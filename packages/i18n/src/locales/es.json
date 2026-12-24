@@ -2696,6 +2696,28 @@
     "toReview": "{{count}} por revisar",
     "memberPosition": "{{current}} de {{total}}"
   },
+  "partyMedia": {
+    "link": "Vincular contenido a una entidad…",
+    "linkTitle": "Vincular a entidades",
+    "linkHelp": "Los archivos se añaden a la biblioteca de cada entidad que selecciones. Quién aparece en ellos se responde aparte. Descargas: {{count}}.",
+    "confirm": "Vincular",
+    "selected": "Seleccionadas: {{count}}",
+    "newParty": "Nueva entidad",
+    "linked": "Vinculado a {{names}}. Descargas: {{count}}.",
+    "waiting": "Las descargas sin terminar aparecerán cuando finalicen.",
+    "missing": "Descargas sin archivo guardado: {{count}}.",
+    "noFiles": "Estas descargas no tienen ningún archivo guardado para vincular.",
+    "undo": "Deshacer",
+    "undone": "Vínculos eliminados.",
+    "started": "Descargando para {{name}}. Enlaces: {{count}}.",
+    "existing": "Ya estaba descargado. Vinculado a {{name}}.",
+    "collection": "Este enlace es un perfil, un canal o una lista. Descárgalo en Inicio y luego vincula los archivos que quieras.",
+    "failed": "No se pudo iniciar este enlace.",
+    "linkedByYou": "Vinculado por ti",
+    "unlink": "Desvincular de la entidad",
+    "unlinked": "Vínculo eliminado. El archivo sigue en el disco.",
+    "pasteHint": "Pega aquí un enlace para descargarlo para esta entidad."
+  },
   "partyDownloads": {
     "title": "Descargar publicaciones",
     "description": "Elige las publicaciones y comprueba el tamaño de los archivos y el espacio libre antes de empezar.",

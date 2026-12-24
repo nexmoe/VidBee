@@ -2696,6 +2696,28 @@
     "toReview": "{{count}} à vérifier",
     "memberPosition": "{{current}} sur {{total}}"
   },
+  "partyMedia": {
+    "link": "Associer le média à une entité…",
+    "linkTitle": "Associer à des entités",
+    "linkHelp": "Les fichiers rejoignent la bibliothèque de chaque entité sélectionnée. Les personnes qui y apparaissent restent une réponse distincte. Téléchargements : {{count}}.",
+    "confirm": "Associer",
+    "selected": "Sélection : {{count}}",
+    "newParty": "Nouvelle entité",
+    "linked": "Associé à {{names}}. Téléchargements : {{count}}.",
+    "waiting": "Les téléchargements en cours apparaîtront une fois terminés.",
+    "missing": "Téléchargements sans fichier enregistré : {{count}}.",
+    "noFiles": "Ces téléchargements n’ont aucun fichier enregistré à associer.",
+    "undo": "Annuler",
+    "undone": "Associations supprimées.",
+    "started": "Téléchargement pour {{name}}. Liens : {{count}}.",
+    "existing": "Déjà téléchargé. Associé à {{name}}.",
+    "collection": "Ce lien est un profil, une chaîne ou une playlist. Téléchargez-le depuis l’accueil, puis associez les fichiers voulus.",
+    "failed": "Impossible de lancer ce lien.",
+    "linkedByYou": "Associé par vous",
+    "unlink": "Dissocier de l’entité",
+    "unlinked": "Association supprimée. Le fichier reste sur le disque.",
+    "pasteHint": "Collez ici un lien vers un média pour le télécharger pour cette entité."
+  },
   "partyDownloads": {
     "title": "Télécharger des publications",
     "description": "Choisissez les publications, puis vérifiez la taille des fichiers et l’espace libre avant de commencer.",
