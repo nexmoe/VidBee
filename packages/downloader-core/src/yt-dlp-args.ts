@@ -345,6 +345,24 @@ const isTikTokUrl = (url: string): boolean => {
   }
 };
 
+/** Return whether a URL uses a VK video domain. */
+const isVkUrl = (url: string): boolean => {
+  try {
+    const host = Str.toLowerCase(new URL(url).hostname);
+    return A.some(["vk.com", "vk.ru", "vkvideo.ru"], (domain) => hostMatchesDomain(host, domain));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * VK gives many uploads the same title, and yt-dlp skips a download whose name
+ * already exists. The item id leads the name, where `--trim-filenames` (applied
+ * to the whole path) cannot cut it off.
+ */
+const identifyVkTemplate = (template: string): string =>
+  Str.startsWith("%(extractor)s_%(id)s")(template) ? template : `%(id)s ${Str.replace(", %(id)s", "")(template)}`;
+
 export type SubtitleDownloadSkipReason = typeof SubtitleSkipReason.Type;
 
 /**
@@ -756,12 +774,13 @@ export const buildDownloadArgs = Effect.fn("DownloadArguments.buildDownloadArgs"
   args.push(embedChapters ? "--embed-chapters" : "--no-embed-chapters");
 
   const baseDownloadPath = trim(options.customDownloadPath) || trim(settings.downloadPath) || fallbackDownloadPath;
-  const defaultFilenameTemplate = FilenameStyleFunctions.resolveFilenameTemplate(
+  const styleTemplate = FilenameStyleFunctions.resolveFilenameTemplate(
     settings.filenameStyle,
     options.type,
     settings.shareWatermark,
     settings.filenameViaVidBee
   );
+  const defaultFilenameTemplate = isVkUrl(options.url) ? identifyVkTemplate(styleTemplate) : styleTemplate;
   const filenameTemplate = sanitizeFilenameTemplateWithFallbackDataFirst(
     options.customFilenameTemplate ?? defaultFilenameTemplate,
     defaultFilenameTemplate

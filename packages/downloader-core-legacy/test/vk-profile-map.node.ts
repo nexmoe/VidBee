@@ -14,6 +14,7 @@ import {
   shouldUseGalleryDl
 } from '../src/gallery-dl-executor'
 import { normalizeVkUrl } from '../src/vk'
+import { buildDownloadArgs } from '../src/yt-dlp-args'
 import { isMappedProfilePostUrl, resolveMappedProfileSource } from '../src/mapped-profile-source'
 import { SocialProfileManager } from '../src/social-profile-manager'
 
@@ -190,4 +191,23 @@ for (const phase of ['prepare', 'after']) console.log('__VIDBEE_GDL__\\t' + phas
   const folder = path.join(root, 'VK', segment)
   assert.equal(event.result.output.outputDirectory, folder)
   assert.equal(event.result.output.filePath, path.join(folder, 'fixture.jpg'))
+})
+
+test('VK videos that share a title get distinct file names', () => {
+  const template = (url: string, filenameStyle: 'pretty' | 'nerdy' | 'classic') => {
+    const args = buildDownloadArgs(
+      { url, type: 'video' },
+      '/downloads',
+      { filenameStyle, filenameViaVidBee: false },
+      []
+    )
+    return path.basename(args[args.indexOf('-o') + 1] ?? '')
+  }
+  for (const url of ['https://vk.com/clip1_2', 'https://vk.ru/video-3_4', 'https://vkvideo.ru/video1_2']) {
+    // The id leads, so the whole-path length limit cannot cut it off.
+    assert.ok(template(url, 'pretty').startsWith('%(id)s %(title)s'))
+    assert.equal(template(url, 'nerdy').split('%(id)s').length, 2)
+    assert.ok(template(url, 'classic').startsWith('%(extractor)s_%(id)s'))
+  }
+  assert.ok(template('https://example.com/vk.com', 'pretty').startsWith('%(title)s'))
 })

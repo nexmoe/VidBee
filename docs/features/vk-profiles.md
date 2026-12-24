@@ -29,7 +29,11 @@ as `photo:-98765432101_42`. A numeric owner does not establish a screen name.
 - **Videos** and **Clips** include only uploads owned by the selected profile.
   Added videos, foreign clips and restricted or deleted stubs are skipped.
   The map stores VK permalinks. Yt-dlp resolves each download afresh and uses
-  the ordinary video destination and filename settings.
+  the ordinary video destination and filename settings. File names start with
+  the VK item id, because VK repeats titles and yt-dlp skips a name that
+  already exists. A filename template you set yourself is left as it is.
+  Some VK videos are YouTube embeds. Those download from YouTube, which can ask
+  for YouTube cookies.
 
 The bundled `vk_web.py` extractor uses gallery-dl's session and an anonymous
 web token, and never loads your VK cookies. It checks access before listing, retries an invalid token once and
