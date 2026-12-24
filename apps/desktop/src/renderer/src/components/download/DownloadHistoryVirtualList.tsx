@@ -24,13 +24,15 @@ import { downloadListGeometryRows, downloadListRowOffset } from '../../lib/downl
 import type { DownloadListModel } from '../../lib/download-list-rows'
 import { readDownloadListScrollMargin } from '../../lib/download-list-scroll-margin'
 import { locateDownloadTransferTarget } from '../../lib/download-transfer-locate'
+import { PartyLinkItem } from '../../pages/parties/PartyLinkItem'
 import {
   PartyShortcutButton,
   PartyShortcutItem,
   usePartyShortcuts
 } from '../../pages/parties/PartyShortcuts'
-import { historyPartyProfile } from '../../pages/parties/PartyShortcuts.model'
+import { canLinkToParty, historyPartyProfile } from '../../pages/parties/PartyShortcuts.model'
 import type { DownloadRecord } from '../../store/downloads'
+import { DownloadGroupSelection } from './DownloadGroupSelection'
 import {
   downloadHistoryVirtualOverscan,
   estimateDownloadHistoryRowSize
@@ -38,11 +40,15 @@ import {
 import { DownloadTaskTree } from './DownloadTaskTree'
 import { PlaylistDownloadGroup } from './PlaylistDownloadGroup'
 import { PostDownloadGroup } from './PostDownloadGroup'
+import { downloadHistoryGroupSelection } from './UnifiedDownloadHistoryPresentation.model'
 
 const VIRTUAL_OVERSCAN = downloadHistoryVirtualOverscan
 
 interface DownloadHistoryVirtualListProps {
   expandPlaylist: (groupId: string) => void
+  groupContextMenu?: ReactNode
+  /** Selectable ids per group header, including collapsed members. */
+  groupIds?: MutableHashMap.MutableHashMap<string, string[]>
   isPlaylistExpanded: (groupId: string) => boolean
   listRef: RefObject<HTMLDivElement | null>
   model: DownloadListModel
@@ -50,6 +56,7 @@ interface DownloadHistoryVirtualListProps {
   onDeletePlaylist?: (playlistId: string, title: string, ids: string[]) => void
   onRetryGroupFailed?: (records: DownloadRecord[]) => void
   onSelectIds: (ids: string[]) => void
+  onToggleGroup?: (ids: string[]) => void
   onTogglePlaylist: (groupId: string) => void
   onToggleSelect: (id: string, modifiers?: DownloadSelectionModifiers) => void
   prefixRef: RefObject<HTMLDivElement | null>
@@ -72,6 +79,8 @@ const estimateRowSize = (row: DownloadListModel['rows'][number] | undefined): nu
  */
 export function DownloadHistoryVirtualList({
   expandPlaylist,
+  groupContextMenu,
+  groupIds,
   isPlaylistExpanded,
   listRef,
   model,
@@ -79,6 +88,7 @@ export function DownloadHistoryVirtualList({
   onDeletePlaylist,
   onRetryGroupFailed,
   onSelectIds,
+  onToggleGroup,
   onTogglePlaylist,
   onToggleSelect,
   prefixRef,
@@ -316,6 +326,12 @@ export function DownloadHistoryVirtualList({
     }
   }
 
+  /** Selectable members of a group header, or none when the group cannot be selected. */
+  const selectableGroupIds = (groupId: string | undefined): string[] =>
+    groupId && groupIds
+      ? Option.getOrElse(MutableHashMap.get(groupIds, groupId), (): string[] => [])
+      : []
+
   /** Update the selection before a row opens its right-click or overflow menu. */
   const handleContextMenuCapture = (event: MouseEvent<HTMLDivElement>): void => {
     handleMarqueeContextMenu(event)
@@ -329,7 +345,45 @@ export function DownloadHistoryVirtualList({
     const id = row?.dataset.downloadId
     if (id) {
       onContextMenuSelect?.(id)
+      return
     }
+    // A fully selected group keeps any wider selection, as a selected row does.
+    const members = selectableGroupIds(
+      event.target.closest<HTMLElement>('[data-download-group-id]')?.dataset.downloadGroupId
+    )
+    if (members.length > 0 && downloadHistoryGroupSelection(members, selectedIds) !== 'all') {
+      onSelectIds(members)
+    }
+  }
+
+  /** Give a header its selection controls when at least one member can be selected. */
+  const withGroupSelection = (
+    group: { groupId: string; nested?: boolean; title: string },
+    renderHeader: (onToggle: (event: MouseEvent) => void) => ReactNode
+  ): ReactNode => {
+    const members = selectableGroupIds(group.groupId)
+    if (!onToggleGroup || members.length === 0) {
+      return renderHeader(() => onTogglePlaylist(group.groupId))
+    }
+    return (
+      <DownloadGroupSelection
+        contextMenu={groupContextMenu}
+        groupId={group.groupId}
+        nested={group.nested}
+        onToggle={() => onToggleGroup(members)}
+        selection={downloadHistoryGroupSelection(members, selectedIds)}
+        selectionActive={selectionActive}
+        title={group.title}
+      >
+        {renderHeader((event) => {
+          if (event.metaKey || event.ctrlKey) {
+            onToggleGroup(members)
+            return
+          }
+          onTogglePlaylist(group.groupId)
+        })}
+      </DownloadGroupSelection>
+    )
   }
 
   return (
@@ -385,29 +439,36 @@ export function DownloadHistoryVirtualList({
             }}
           >
             {row.kind === 'post' ? (
-              <PostDownloadGroup
-                expanded={isPlaylistExpanded(row.groupId)}
-                onRetryFailed={onRetryGroupFailed}
-                onToggle={() => onTogglePlaylist(row.groupId)}
-                partyShortcut={partyShortcut}
-                records={row.records}
-                url={row.url}
-              />
+              withGroupSelection(
+                { groupId: row.groupId, nested: true, title: row.url },
+                (onToggle) => (
+                  <PostDownloadGroup
+                    expanded={isPlaylistExpanded(row.groupId)}
+                    onRetryFailed={onRetryGroupFailed}
+                    onToggle={onToggle}
+                    partyShortcut={partyShortcut}
+                    records={row.records}
+                    url={row.url}
+                  />
+                )
+              )
             ) : row.kind === 'playlist' ? (
-              <PlaylistDownloadGroup
-                expanded={isPlaylistExpanded(row.groupId)}
-                groupId={row.groupId}
-                isPlaylist={row.isPlaylist}
-                onDeletePlaylist={row.isPlaylist ? onDeletePlaylist : undefined}
-                onRetryFailed={onRetryGroupFailed}
-                onToggle={() => onTogglePlaylist(row.groupId)}
-                partyShortcut={partyShortcut}
-                platformDomain={row.platformDomain}
-                platformLabel={row.platformLabel}
-                records={row.records}
-                title={row.title}
-                totalCount={row.totalCount}
-              />
+              withGroupSelection({ groupId: row.groupId, title: row.title }, (onToggle) => (
+                <PlaylistDownloadGroup
+                  expanded={isPlaylistExpanded(row.groupId)}
+                  groupId={row.groupId}
+                  isPlaylist={row.isPlaylist}
+                  onDeletePlaylist={row.isPlaylist ? onDeletePlaylist : undefined}
+                  onRetryFailed={onRetryGroupFailed}
+                  onToggle={onToggle}
+                  partyShortcut={partyShortcut}
+                  platformDomain={row.platformDomain}
+                  platformLabel={row.platformLabel}
+                  records={row.records}
+                  title={row.title}
+                  totalCount={row.totalCount}
+                />
+              ))
             ) : (
               <DownloadTaskTree
                 contextIds={contextIds}
@@ -416,7 +477,12 @@ export function DownloadHistoryVirtualList({
                 isTabStop={row.record.id === tabStopId}
                 matchingIds={matchingIds}
                 onToggleSelect={onToggleSelect}
-                partyMenuItem={profile && <PartyShortcutItem profile={profile} />}
+                partyMenuItem={
+                  <>
+                    {canLinkToParty(row.record) && <PartyLinkItem taskIds={[row.record.id]} />}
+                    {profile && <PartyShortcutItem profile={profile} />}
+                  </>
+                }
                 selectedIds={selectedIds}
                 selectionActive={selectionActive}
                 selectionContextMenu={selectionContextMenu}

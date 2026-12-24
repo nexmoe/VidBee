@@ -5,6 +5,7 @@ import { Sidebar } from '@renderer/components/ui/sidebar'
 import { Toaster } from '@renderer/components/ui/sonner'
 import { TitleBar } from '@renderer/components/ui/title-bar'
 import { WhatsNewHost } from '@renderer/components/whats-new/WhatsNewDialog'
+import { PartyLinkHost } from '@renderer/pages/parties/PartyLinkHost'
 import { AGENT_WORKSPACE_ID } from '@shared/agent-chat'
 import { AGENT_NOTIFICATION_OPEN_CHANNEL } from '@shared/agent-notifications'
 import { APP_ICON_SHOW_HOME_CHANNEL } from '@shared/app-icon-menu'
@@ -541,6 +542,7 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
         </main>
 
         <TranscriptPlaybackHost />
+        <PartyLinkHost />
         <Toaster
           offset={playbackBarHeight > 0 ? playbackBarHeight + 16 : undefined}
           richColors={true}

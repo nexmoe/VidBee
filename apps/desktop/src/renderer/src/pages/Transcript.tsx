@@ -16,7 +16,7 @@ import { resolveMediaDurationMs } from "@renderer/lib/transcript-speakers";
 import { speakersFromSegments } from "@renderer/lib/transcript-stream";
 import * as A from "effect/Array";
 import * as O from "effect/Option";
-import { Captions, ChevronLeft, PanelRightClose, PanelRightOpen, RotateCw, Sparkles } from "lucide-react";
+import { Captions, ChevronLeft, PanelRightClose, PanelRightOpen, RotateCw, Sparkles, UsersRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
@@ -128,9 +128,11 @@ interface TranscriptHeaderProps
   expandLabel: string;
   exportLabel: string;
   failed: boolean;
+  linkPartyLabel: string;
   onBack: () => void;
   onExport: () => void;
   onForce: () => void;
+  onLinkParty: () => void;
   onRetry: () => void;
   onToggleCaptions: () => void;
   onUpgrade: () => void;
@@ -203,9 +205,11 @@ function TranscriptHeader({
   expandLabel,
   exportLabel,
   failed,
+  linkPartyLabel,
   onBack,
   onExport,
   onForce,
+  onLinkParty,
   onRetry,
   onToggleCaptions,
   onUpgrade,
@@ -240,6 +244,14 @@ function TranscriptHeader({
       </div>
       <NoDrag className="flex shrink-0 items-center gap-1.5">
         {sourceSwitch}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button aria-label={linkPartyLabel} className="h-8 w-8" onClick={onLinkParty} size="icon" variant="ghost">
+              <UsersRound />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{linkPartyLabel}</TooltipContent>
+        </Tooltip>
         {canUpgrade ? (
           <Button onClick={onUpgrade} size="sm" variant="ghost">
             {upgradeLabel}
@@ -319,6 +331,7 @@ export function TranscriptPage({
     routeTab,
     routeThreadId,
     goBack,
+    linkToParty,
     selectTab: onRouteTabChange,
     openDownload,
   } = useNavigation();
@@ -529,7 +542,9 @@ export function TranscriptPage({
         failed={failed}
         onBack={goBack}
         onExport={handleExport}
+        linkPartyLabel={t("partyMedia.link")}
         onForce={() => void handleForce()}
+        onLinkParty={linkToParty}
         onRetry={() => void handleRetry()}
         onToggleCaptions={toggleCaptions}
         onUpgrade={() => setUpgradeOpen(true)}
@@ -556,6 +571,7 @@ export function TranscriptPage({
       handleExport,
       handleForce,
       handleRetry,
+      linkToParty,
       mediaPath,
       noSpeech,
       ready,

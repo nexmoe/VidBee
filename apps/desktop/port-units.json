@@ -1766,10 +1766,22 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadGroupSelection.tsx",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/PostDownloadGroup.tsx",
       "partition": "legacy",
       "capability": "9.1-downloads",
       "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-group-selection.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
     },
     {
       "file": "apps/desktop/test/renderer-media-kind.spec.ts",
@@ -7472,6 +7484,12 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/parties/PartyLinks.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/parties/PartyLibrary.ts",
       "partition": "strict",
       "capability": "parties",
@@ -7575,6 +7593,42 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyQueries.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyLinkHost.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyLinkItem.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyLinkDialog.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/CreateParty.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyMediaLinks.model.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/usePartyPaste.ts",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["web"]

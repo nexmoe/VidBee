@@ -9,6 +9,7 @@ import { settingsManager } from '../../settings.compatibility'
 import { resolveBundledResourcesPath } from '../bundled-resources-path'
 import { toSharedSettings } from '../command-utils'
 import { getDatabaseConnection } from '../database'
+import { downloadEngine } from '../download-facade'
 import { ffmpegManager } from '../ffmpeg-manager'
 import { galleryDlManager } from '../gallery-dl-manager'
 import { installGalleryReports } from '../parties/GalleryReports'
@@ -159,6 +160,7 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
     observeReports: installGalleryReports,
     queue: {
       get: (id) => getDesktopTaskQueueRef().get(id),
+      starting: (id) => downloadEngine.getPendingStart(id) !== undefined,
       list: (cursor) => getDesktopTaskQueueRef().list({ status: 'completed', limit: 48, cursor }),
       subscription: (taskId, subscriptionId) => {
         const db = getDatabaseConnection().sqlite

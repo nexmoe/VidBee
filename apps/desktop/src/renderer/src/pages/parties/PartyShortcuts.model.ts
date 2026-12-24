@@ -40,3 +40,7 @@ export const subscriptionPartyProfile = (sourceKind: string, sourceUrl: unknown)
 export const isPartyShortcut = (profile: Profile) =>
   (profile.state === 'unclaimed' && profile.owner === null) ||
   (profile.state === 'claimed' && profile.owner !== null)
+
+/** A failed or cancelled download has no file to link. Retrying it makes it linkable again. */
+export const canLinkToParty = ({ status }: { status: string }): boolean =>
+  status !== 'error' && status !== 'cancelled'

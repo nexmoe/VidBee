@@ -12,10 +12,11 @@ import { phaseStartProjection } from './downloads-phase-start-projection.mjs'
 import { automationLifecycle, openObservedEventStream } from './downloads-sse.mjs'
 
 const exec = promisify(execFile)
-// bunx --bun puts a "node" symlink to Bun ahead of the installed Node, and a machine
-// can hold several Bun installs. The packaged runner and its loader need native Node:
-// Bun would run the loader file as the script and exit successfully. File names do not
-// identify the runtime behind a shim, so ask each candidate.
+// bunx --bun puts a "node" symlink to Bun ahead of the installed Node. Every copy of the same
+// Bun version shares that symlink, so it can point to a different copy than the one running
+// here. The packaged runner and its loader need native Node: Bun would run the loader file as
+// the script and exit successfully. File names do not identify the runtime behind a shim, so
+// ask each candidate.
 const findNativeNode = (searchPath) =>
   searchPath
     .split(path.delimiter)

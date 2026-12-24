@@ -1,0 +1,337 @@
+// @vitest-environment happy-dom
+
+import { it } from '@effect/vitest'
+import * as Effect from 'effect/Effect'
+import { createInstance } from 'i18next'
+import { createStore, Provider } from 'jotai'
+import { createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { I18nextProvider } from 'react-i18next'
+import { afterEach, expect, vi } from 'vitest'
+import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
+import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
+import {
+  classifyPastedLink,
+  linkMedia,
+  sameMediaLink,
+  undoLink
+} from '../../src/renderer/src/pages/parties/PartyMediaLinks.model.js'
+import { usePartyPaste } from '../../src/renderer/src/pages/parties/usePartyPaste.js'
+import { downloadRecordsAtom } from '../../src/renderer/src/store/downloads.js'
+import { fromPromise } from '../LegacyRejectionTest.driver.js'
+
+const fixture = vi.hoisted(() => ({
+  client: {},
+  navigate: vi.fn(),
+  download: {},
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() }
+}))
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original()),
+  useNavigate: () => fixture.navigate
+}))
+vi.mock('sonner', () => ({ toast: fixture.toast }))
+vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
+  bindPartyDocument: () => () => undefined,
+  isPartyClientAvailable: () => true,
+  partyClient: async () => fixture.client
+}))
+vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
+  ipcServices: { download: fixture.download },
+  ipcEvents: { on: vi.fn(), removeListener: vi.fn() }
+}))
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+}
+
+const m = en.partyMedia
+const wait = (assertion) => vi.waitFor(assertion, { interval: 10 })
+const button = (text) =>
+  [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === text)
+const talk = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+const post = 'https://www.instagram.com/p/StageSet/'
+const parties = [
+  { id: 'band', name: 'Northline', kind: 'collective' },
+  { id: 'rei', name: 'Rei', kind: 'person' }
+]
+
+afterEach(() => {
+  vi.clearAllMocks()
+  document.body.replaceChildren()
+})
+
+const screen = (element, check) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const root = createRoot(host)
+      yield* Effect.addFinalizer(() => Effect.sync(() => root.unmount()))
+      const store = createStore()
+      fixture.client['Parties.LinkMedia'] = vi.fn(async ({ taskIds, linked }) => ({
+        linked: linked ? taskIds.length : 0,
+        waiting: 0,
+        missing: 0,
+        already: []
+      }))
+      fixture.client['Parties.Find'] = vi.fn(async () => ({
+        rows: parties,
+        total: 2,
+        next: null,
+        partial: false,
+        revision: 1
+      }))
+      Object.assign(fixture.download, {
+        resolveUrl: vi.fn(async (url) => url),
+        startDownload: vi.fn(async () => true),
+        startPlaylistDownload: vi.fn(),
+        cancelDownload: vi.fn(async () => true)
+      })
+      yield* fromPromise(async () => {
+        const i18n = createInstance()
+        await i18n.init({ lng: 'en', resources: { en: { translation: en } } })
+        root.render(
+          createElement(Provider, { store }, createElement(I18nextProvider, { i18n }, element))
+        )
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        await check(store)
+      })
+    })
+  )
+
+const paste = (text, target = document.body) => {
+  const event = new Event('paste', { bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'clipboardData', {
+    value: {
+      files: [],
+      items: [],
+      types: ['text/plain'],
+      getData: (type) => (type === 'text/plain' ? text : '')
+    }
+  })
+  target.dispatchEvent(event)
+  return event
+}
+function Page() {
+  usePartyPaste(parties[0])
+  return createElement(
+    'div',
+    null,
+    createElement('input', { type: 'search' }),
+    createElement('input', { type: 'checkbox' })
+  )
+}
+
+it('separates single media from profiles and collections', () => {
+  const kinds = {
+    [talk]: 'media',
+    [post]: 'media',
+    'https://youtu.be/dQw4w9WgXcQ?list=RDdQw4w9WgXcQ': 'media',
+    'https://x.com/northline/status/123': 'media',
+    'https://www.instagram.com/northline/': 'profile',
+    'https://www.youtube.com/playlist?list=PL123': 'collection',
+    'https://www.reddit.com/r/music/': 'collection',
+    'https://vk.com/photo1_2': 'media',
+    'https://vk.ru/video-1_2': 'media',
+    'https://vk.com/clip1_2': 'media',
+    'https://vk.ru/northline': 'profile',
+    'https://example.test/clip.mp4': 'media'
+  }
+  for (const [url, kind] of Object.entries(kinds)) {
+    expect(classifyPastedLink(url).kind, url).toBe(kind)
+  }
+  expect(classifyPastedLink(`${talk}&list=RDx&index=2&start_radio=1`)).toEqual({
+    kind: 'media',
+    url: talk
+  })
+  expect(classifyPastedLink('https://www.facebook.com/photo/?fbid=123&set=a.456')).toEqual({
+    kind: 'media',
+    url: 'https://www.facebook.com/photo/?fbid=123'
+  })
+  expect(sameMediaLink(`${talk}&list=RDx`, talk)).toBe(true)
+  expect(sameMediaLink(`${post}?igsh=abc`, post)).toBe(true)
+  expect(sameMediaLink('https://m.vk.com/photo1_2', 'https://vk.ru/photo1_2')).toBe(true)
+  expect(sameMediaLink(undefined, post)).toBe(false)
+  expect(sameMediaLink('https://www.instagram.com/p/Other/', post)).toBe(false)
+})
+
+it.live('downloads pasted links once and links them to the open party', () =>
+  screen(createElement(Page), async () => {
+    expect(paste(`${talk}\n${post}`).defaultPrevented).toBe(true)
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    const calls = fixture.download.startDownload.mock.calls
+    expect(calls.map(([, { url }]) => url)).toEqual([talk, post])
+    const ids = calls.map(([id]) => id)
+    expect(fixture.client['Parties.LinkMedia']).toHaveBeenCalledExactlyOnceWith({
+      partyIds: ['band'],
+      taskIds: ids,
+      linked: true
+    })
+    const [message, { action }] = fixture.toast.success.mock.calls[0]
+    expect(message).toBe('Downloading for Northline. Links: 2.')
+    action.onClick()
+    await wait(() => expect(fixture.download.cancelDownload).toHaveBeenCalledTimes(2))
+    expect(fixture.client['Parties.LinkMedia']).toHaveBeenLastCalledWith({
+      partyIds: ['band'],
+      taskIds: ids,
+      linked: false
+    })
+  })
+)
+
+it.live('links the saved copy when the pasted media was already downloaded', () =>
+  screen(createElement(Page), async (store) => {
+    fixture.download.startDownload.mockResolvedValue(false)
+    store.set(
+      downloadRecordsAtom,
+      new Map([['history:old', { id: 'old', url: `${post}?igsh=x`, status: 'completed' }]])
+    )
+    paste(post)
+    await wait(() =>
+      expect(fixture.toast.success.mock.calls[0]?.[0]).toBe(
+        'Already downloaded. Linked to Northline.'
+      )
+    )
+    fixture.toast.success.mock.calls[0][1].action.onClick()
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(2))
+    expect(fixture.download.cancelDownload).not.toHaveBeenCalled()
+  })
+)
+
+const link = (extra) => async () => ({ linked: 1, waiting: 0, missing: 0, already: [], ...extra })
+
+it.live('links the usable copy and offers no undo for a link the party already had', () =>
+  screen(createElement(Page), async (store) => {
+    fixture.download.startDownload.mockResolvedValue(false)
+    fixture.client['Parties.LinkMedia'].mockImplementation(
+      link({ already: [{ partyId: 'band', taskIds: ['video'] }] })
+    )
+    const rows = [
+      { id: 'failed', status: 'error', type: 'video' },
+      { id: 'audio', status: 'completed', type: 'audio' },
+      { id: 'video', status: 'completed', type: 'video' }
+    ]
+    store.set(
+      downloadRecordsAtom,
+      new Map(rows.map((row) => [`history:${row.id}`, { ...row, url: post }]))
+    )
+    paste(post)
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.client['Parties.LinkMedia'].mock.calls[0][0].taskIds).toEqual(['video'])
+    expect(fixture.toast.success.mock.calls[0][1].action).toBeUndefined()
+  })
+)
+
+it.live('says so when a pasted link added nothing', () =>
+  screen(createElement(Page), async () => {
+    fixture.client['Parties.LinkMedia'].mockImplementation(link({ linked: 0, missing: 1 }))
+    paste(post)
+    await wait(() => expect(fixture.toast.error.mock.calls[0]?.[0]).toBe(m.noFiles))
+    expect(fixture.toast.success).not.toHaveBeenCalled()
+  })
+)
+
+it.live('cancels only the downloads that the paste started', () =>
+  screen(createElement(Page), async (store) => {
+    store.set(
+      downloadRecordsAtom,
+      new Map([['active:running', { id: 'running', url: talk, status: 'downloading' }]])
+    )
+    fixture.download.startPlaylistDownload.mockResolvedValue({
+      entries: [{ downloadId: 'running' }, { downloadId: 'fresh' }]
+    })
+    paste('https://onlyfans.com/123/northline')
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    fixture.toast.success.mock.calls[0][1].action.onClick()
+    await wait(() =>
+      expect(fixture.download.cancelDownload).toHaveBeenCalledExactlyOnceWith('fresh')
+    )
+  })
+)
+
+it.live('undoes only the links that the action added', () =>
+  screen(null, async () => {
+    await undoLink(['band', 'rei'], ['a', 'b'], [{ partyId: 'band', taskIds: ['a'] }])
+    expect(fixture.client['Parties.LinkMedia'].mock.calls).toEqual([
+      [{ partyIds: ['band'], taskIds: ['b'], linked: false }],
+      [{ partyIds: ['rei'], taskIds: ['a', 'b'], linked: false }]
+    ])
+  })
+)
+
+it.live('leaves text fields and dialogs alone and routes other links safely', () =>
+  screen(createElement(Page), async () => {
+    const [search, check] = document.querySelectorAll('input')
+    expect(paste(talk, search).defaultPrevented).toBe(false)
+    expect(paste('no link here').defaultPrevented).toBe(false)
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.append(dialog)
+    expect(paste(talk).defaultPrevented).toBe(false)
+    dialog.remove()
+    paste('https://www.instagram.com/northline/')
+    await wait(() =>
+      expect(fixture.navigate).toHaveBeenCalledExactlyOnceWith({
+        to: '/parties/$partyId',
+        params: { partyId: 'band' },
+        search: { link: 'https://www.instagram.com/northline/' }
+      })
+    )
+    paste('https://www.youtube.com/playlist?list=PL123')
+    await wait(() => expect(fixture.toast.error.mock.calls[0]?.[0]).toBe(m.collection))
+    expect(fixture.download.startDownload).not.toHaveBeenCalled()
+    expect(paste(talk, check).defaultPrevented).toBe(true)
+    await wait(() => expect(fixture.download.startDownload).toHaveBeenCalledTimes(1))
+  })
+)
+
+const close = vi.fn()
+it.live('links many downloads to several chosen parties and can undo it', () =>
+  screen(createElement(PartyLinkDialog, { close, taskIds: ['a', 'b', 'c'] }), async () => {
+    await wait(() => expect(document.querySelectorAll('.party-link-option')).toHaveLength(2))
+    expect(button(m.confirm).disabled).toBe(true)
+    for (const box of document.querySelectorAll('.party-link-option input')) {
+      box.click()
+    }
+    await wait(() => expect(button(m.confirm).disabled).toBe(false))
+    button(m.confirm).click()
+    await wait(() => expect(close).toHaveBeenCalledTimes(1))
+    const request = { partyIds: expect.any(Array), taskIds: ['a', 'b', 'c'] }
+    const { calls } = fixture.client['Parties.LinkMedia'].mock
+    expect(calls).toEqual([[{ ...request, linked: true }]])
+    expect([...calls[0][0].partyIds].sort()).toEqual(['band', 'rei'])
+    fixture.toast.success.mock.calls[0][1].action.onClick()
+    await wait(() => expect(calls).toHaveLength(2))
+    expect(calls[1]).toEqual([{ ...calls[0][0], linked: false }])
+  })
+)
+
+it.live('keeps the choice and explains a failed link', () =>
+  screen(createElement(PartyLinkDialog, { close, taskIds: ['a'] }), async () => {
+    await wait(() => expect(document.querySelectorAll('.party-link-option')).toHaveLength(2))
+    fixture.client['Parties.LinkMedia'].mockRejectedValueOnce({ code: 'cleanup' })
+    document.querySelector('.party-link-option input').click()
+    await wait(() => expect(button(m.confirm).disabled).toBe(false))
+    button(m.confirm).click()
+    await wait(() => expect(document.body.textContent).toContain(en.parties.error_cleanup))
+    expect(document.querySelector('.party-link-option input').checked).toBe(true)
+    expect(close).not.toHaveBeenCalled()
+  })
+)
+
+it.live('sends large selections in bounded requests', () =>
+  screen(null, async () => {
+    const ids = Array.from({ length: 1101 }, (_, index) => `task-${index}`)
+    expect(await linkMedia(['band'], ids, true)).toEqual({
+      linked: 1101,
+      waiting: 0,
+      missing: 0,
+      already: []
+    })
+    const sizes = fixture.client['Parties.LinkMedia'].mock.calls.map(
+      ([{ taskIds }]) => taskIds.length
+    )
+    expect(sizes).toEqual([500, 500, 101])
+  })
+)

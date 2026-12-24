@@ -65,7 +65,9 @@ import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { buildTranscriptPlaybackInput } from '../../lib/transcript-playback-source'
 import { flyCoverToPlaylistButton } from '../../lib/transcript-playlist-fly'
+import { partyLinkRequestAtom } from '../../pages/parties/PartyLinkItem'
 import { PartyHistoryNotice } from '../../pages/parties/PartyShortcuts'
+import { canLinkToParty } from '../../pages/parties/PartyShortcuts.model'
 import type { DownloadRecord } from '../../store/downloads'
 import {
   addDownloadAtom,
@@ -96,11 +98,14 @@ import {
   downloadHistoryConfirmDialogCopy,
   downloadHistoryContextMenuSelectDecision,
   downloadHistoryFilteredRecords,
+  downloadHistoryGroupIds,
   downloadHistoryPruneSelectedIds,
   downloadHistoryRangeIds,
   downloadHistorySelectableIds,
   downloadHistorySelectedRecords,
   downloadHistorySelectionKeyAction,
+  downloadHistorySeveralFilesCount,
+  downloadHistoryToggleGroup,
   downloadHistoryVisibleIds,
   runDownloadHistoryConfirmAction,
   runDownloadHistoryRetryGroupFailed,
@@ -164,6 +169,7 @@ export function UnifiedDownloadHistory({
   const addPlaylistItems = useSetAtom(addPlaybackPlaylistItemsAtom)
   const takePlaybackSession = useSetAtom(takePlaybackSessionAtom)
   const store = useStore()
+  const requestPartyLink = useSetAtom(partyLinkRequestAtom)
   const settings = useAtomValue(settingsAtom)
   const extensionConnection = useExtensionCookieConnection()
   const [platformFilter, setPlatformFilter] = useState(ALL_DOWNLOAD_PLATFORM_FILTER)
@@ -334,6 +340,10 @@ export function UnifiedDownloadHistory({
     () => downloadHistorySelectableIds(listModel.locations.keys(), visibleHistoryIds),
     [listModel.locations, visibleHistoryIds]
   )
+  const groupIds = useMemo(
+    () => downloadHistoryGroupIds(listModel.locations, selectableIds),
+    [listModel.locations, selectableIds]
+  )
   const rangeIds = useMemo(
     () => downloadHistoryRangeIds(listModel.rows, selectableIds),
     [listModel.rows, selectableIds]
@@ -366,6 +376,11 @@ export function UnifiedDownloadHistory({
       return
     }
     clearSelection()
+  }
+
+  /** Select every finished member of a group, or clear them when all are selected. */
+  const handleToggleGroup = (ids: string[]): void => {
+    setSelectedIds((previous) => new Set(downloadHistoryToggleGroup(previous, ids)))
   }
 
   /** Confirm removal of the same selection used by the toolbar and context menu. */
@@ -468,23 +483,42 @@ export function UnifiedDownloadHistory({
     [confirmAction, translate]
   )
 
-  const deleteHistoryFiles = (records: DownloadRecord[]): Promise<void> =>
+  // Removing one group can delete far more files than items, so name the number.
+  const multiFileCount = useMemo(() => {
+    if (confirmAction?.type !== 'delete-selected') {
+      return 0
+    }
+    const ids = new Set(confirmAction.ids)
+    return downloadHistorySeveralFilesCount(historyRecords.filter((record) => ids.has(record.id)))
+  }, [confirmAction, historyRecords])
+
+  const deleteHistoryFiles = (
+    records: DownloadRecord[],
+    keeps: (record: DownloadRecord, path: string) => boolean
+  ): Promise<{ readonly failed: number; readonly kept: number }> =>
     Effect.runPromise(
       deleteDownloadHistoryFiles({
         records,
         downloadPath: settings.downloadPath,
+        keeps,
+        // A recorded file is exact. Only older items without one need a guess from the name.
         paths: (record, downloadPath) =>
-          buildFilePathCandidates(
-            downloadPath,
-            record.title ?? '',
-            resolveDownloadExtension(record),
-            record.savedFileName,
-            record.filePath
-          ),
-        remove: (filePaths) =>
+          record.filePath
+            ? [record.filePath]
+            : buildFilePathCandidates(
+                downloadPath,
+                record.title ?? '',
+                resolveDownloadExtension(record),
+                record.savedFileName
+              ),
+        remove: (filePaths, record) =>
           Effect.tryPromise({
-            try: () =>
-              tryFileOperation([...filePaths], (filePath) => ipcServices.fs.deleteFile(filePath)),
+            try: async () =>
+              (await tryFileOperation([...filePaths], (filePath) =>
+                ipcServices.fs.deleteFile(filePath)
+              )) ||
+              // A recorded file that is already gone needs no deletion.
+              Boolean(record.filePath && !(await ipcServices.fs.fileExists(record.filePath))),
             catch: (error) => error
           }).pipe(Effect.orDie),
         warn: (failedIds) => logger.warn('Failed to delete some playlist files:', failedIds)
@@ -520,16 +554,28 @@ export function UnifiedDownloadHistory({
             }).pipe(Effect.orDie),
           removeHistoryRecords: (ids) => removeHistoryRecords([...ids]),
           removeHistoryRecordsByPlaylist,
-          deleteHistoryFiles: (records) =>
+          activeRecords: allRecords.filter((record) => record.entryType !== 'history'),
+          deleteHistoryFiles: (records, keeps) =>
             Effect.tryPromise({
-              try: () => deleteHistoryFiles([...records] as DownloadRecord[]),
+              try: () => deleteHistoryFiles([...records] as DownloadRecord[], keeps),
+              catch: (error) => error
+            }).pipe(Effect.orDie),
+          readMemberPaths: (id) =>
+            Effect.tryPromise({
+              try: async () => (await ipcServices.history.getHistoryById(id))?.memberPaths,
+              catch: (error) => error
+            }).pipe(Effect.orDie),
+          deleteMemberFile: (filePath) =>
+            Effect.tryPromise({
+              try: () => ipcServices.fs.deleteFile(filePath, true),
               catch: (error) => error
             }).pipe(Effect.orDie),
           onPruneSelected: (ids) => pruneSelectedIds([...ids]),
           t: translate,
           toast: {
             success: (key, opts) => toast.success(key, opts),
-            error: (key) => toast.error(key)
+            error: (key) => toast.error(key),
+            info: (key) => toast.info(key)
           },
           logError: (message, error) => logger.error(message, error)
         })
@@ -595,7 +641,7 @@ export function UnifiedDownloadHistory({
         event.target instanceof Element &&
         Boolean(
           event.target.closest(
-            '[data-download-id], button, a, input, [role="checkbox"], [data-download-list-prefix]'
+            '[data-download-id], [data-download-group-id], button, a, input, [role="checkbox"], [data-download-list-prefix]'
           )
         ),
       metaKey: event.metaKey,
@@ -607,6 +653,16 @@ export function UnifiedDownloadHistory({
       listRef.current?.focus({ preventScroll: true })
     }
   }
+
+  const linkableIds = selectedRecords.filter(canLinkToParty).map((record) => record.id)
+  const selectionMenu =
+    selectedRecords.length > 0 ? (
+      <DownloadSelectionContextMenuItems
+        onAddToPlaylist={handleAddSelectedToPlaylist}
+        onDelete={handleRequestDeleteSelected}
+        records={[...selectedRecords] as DownloadRecord[]}
+      />
+    ) : undefined
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: library group scopes keyboard events for the list and floating toolbar
@@ -773,6 +829,8 @@ export function UnifiedDownloadHistory({
           ) : (
             <DownloadHistoryVirtualList
               expandPlaylist={expand}
+              groupContextMenu={selectionMenu}
+              groupIds={groupIds}
               isPlaylistExpanded={isExpanded}
               listRef={listRef}
               model={listModel}
@@ -782,20 +840,13 @@ export function UnifiedDownloadHistory({
                 void handleRetryGroupFailed(records)
               }}
               onSelectIds={selectIds}
+              onToggleGroup={handleToggleGroup}
               onTogglePlaylist={toggle}
               onToggleSelect={selectItem}
               prefixRef={prefixRef}
               selectedIds={selectedIds}
               selectionActive={selectedCount > 0}
-              selectionContextMenu={
-                selectedRecords.length > 1 ? (
-                  <DownloadSelectionContextMenuItems
-                    onAddToPlaylist={handleAddSelectedToPlaylist}
-                    onDelete={handleRequestDeleteSelected}
-                    records={[...selectedRecords] as DownloadRecord[]}
-                  />
-                ) : undefined
-              }
+              selectionContextMenu={selectedRecords.length > 1 ? selectionMenu : undefined}
               viewport={viewport}
             />
           )}
@@ -812,8 +863,10 @@ export function UnifiedDownloadHistory({
             clearLabel={t('history.clearSelection')}
             countLabel={selectionSummary}
             deleteLabel={t('history.deleteSelected')}
+            linkToPartyLabel={t('partyMedia.link')}
             onAddToPlaylist={handleAddSelectedToPlaylist}
             onDelete={handleRequestDeleteSelected}
+            onLinkToParty={linkableIds.length > 0 ? () => requestPartyLink(linkableIds) : undefined}
             onToggleSelectAll={toggleSelectAll}
             selectAllLabel={t('history.selectAll')}
           />
@@ -832,7 +885,13 @@ export function UnifiedDownloadHistory({
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{confirmContent.title}</DialogTitle>
-              <DialogDescription>{confirmContent.description}</DialogDescription>
+              <DialogDescription>
+                {alsoDeleteFiles && confirmAction?.type === 'delete-selected'
+                  ? t('history.confirmDeleteSelectedFilesDescription', {
+                      count: confirmAction.ids.length
+                    })
+                  : confirmContent.description}
+              </DialogDescription>
               {confirmAction && <PartyHistoryNotice />}
             </DialogHeader>
             {confirmAction?.type === 'delete-selected' && (
@@ -849,6 +908,11 @@ export function UnifiedDownloadHistory({
                   {t('history.alsoDeleteFiles')}
                 </label>
               </div>
+            )}
+            {alsoDeleteFiles && multiFileCount > 0 && (
+              <p className="text-muted-foreground text-sm">
+                {t('history.multiFileDeleteCount', { count: multiFileCount })}
+              </p>
             )}
             <DialogFooter>
               <Button

@@ -196,7 +196,7 @@ div:has(> .party-page) {
   inset-block-start: calc(50% - 0.5rem);
   pointer-events: none;
 }
-.party-page .party-search input {
+:is(.party-page, .party-dialog) .party-search input {
   padding-inline-start: 2.25rem;
   background: var(--party-step);
 }
@@ -1005,6 +1005,34 @@ div:has(> .party-page) {
 }
 .party-form select {
   inline-size: 100%;
+}
+.party-link-options {
+  display: grid;
+  max-block-size: min(20rem, 45vh);
+  overflow-y: auto;
+}
+.party-link-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0.25rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+.party-link-option:hover {
+  background: var(--accent);
+}
+.party-link-option .party-cover {
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+  font-size: 0.75rem;
+}
+.party-link-option bdi {
+  overflow-wrap: anywhere;
+}
+.party-link-new {
+  margin-inline-end: auto;
 }
 .party-actions,
 .party-impact,

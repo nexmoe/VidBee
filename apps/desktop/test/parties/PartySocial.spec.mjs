@@ -319,6 +319,8 @@ for (const order of ['author first', 'author last']) {
         })
       )
       expect(ids(yield* gallery(app, publisher))).toEqual([])
+      yield* app.db.exec('DROP TABLE party_item')
+      yield* app.db.exec('DROP TABLE party_link')
       storage.close()
       const restored = yield* open()
       expect(ids(yield* gallery(restored, publisher))).toEqual([first.id])

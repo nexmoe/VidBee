@@ -115,7 +115,11 @@ export const makeHistory = <
     const row = yield* queue.get(id);
     const present = Boolean(row);
     if (!P.isNotNullish(row) || !present || !HashSet.has(terminal, row.status)) return undefined;
-    return (yield* projection.projectHistory(row)) ?? undefined;
+    const item = (yield* projection.projectHistory(row)) ?? undefined;
+    // Exact files stay out of the list read, which must remain small, and load with one item.
+    const memberPaths = row.output?.memberPaths;
+    if (item !== undefined && memberPaths !== undefined) Object.assign(item, { memberPaths: [...memberPaths] });
+    return item;
   });
   const unique = (ids: ReadonlyArray<string>) => {
     let seen = HashSet.empty<string>();

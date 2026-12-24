@@ -16,7 +16,6 @@ import {
 } from 'lucide-react'
 import {
   type FocusEvent,
-  type FormEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -29,8 +28,6 @@ import { useTranslation } from 'react-i18next'
 import type {
   FailureCode,
   LibraryQuery,
-  Party,
-  PartyKind,
   Status,
   Summary,
   Tile
@@ -40,13 +37,13 @@ import { DownloadDialog } from '../components/download/DownloadDialog'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { partyClient } from '../runtime/PartyClient.entry'
+import { CreateParty } from './parties/CreateParty'
 import { PartyAccounts } from './parties/PartyAccounts'
 import { PartyCuration } from './parties/PartyCuration'
 import { PartyDownloads } from './parties/PartyDownloads'
 import { PartyHealth } from './parties/PartyHealth'
 import {
   ForgetPartyItem,
-  PartyDialog,
   PartyExclusions,
   PartyMaintenance,
   PartyUnavailable
@@ -65,9 +62,9 @@ import {
   partySite
 } from './parties/PartyUI'
 import { PartyViewer } from './parties/PartyViewer'
+import { usePartyPaste } from './parties/usePartyPaste'
 import './parties/parties.css'
 
-const partyKinds = ['person', 'organization', 'collective'] as const
 const mediaKinds = ['image', 'video', 'audio'] as const
 const views = ['library', 'mapped', 'appearances'] as const
 const verdicts = ['unjudged', 'appears', 'absent'] as const
@@ -113,100 +110,6 @@ function PartyTools({ children }: { children: ReactNode }) {
         {children}
       </div>
     </>
-  )
-}
-
-function CreateParty({
-  close,
-  created,
-  link
-}: {
-  close: () => void
-  created: (party: Party) => void
-  link?: string
-}) {
-  const { t } = useTranslation()
-  const [name, setName] = useState('')
-  const [kind, setKind] = useState<PartyKind>('person')
-  const [error, setError] = useState<FailureCode>()
-  const [busy, setBusy] = useState(false)
-  const request = useRef<{ name: string; kind: PartyKind; id: string } | undefined>(undefined)
-  const create = async (event: FormEvent) => {
-    event.preventDefault()
-    const trimmed = name.trim()
-    if (!trimmed || busy) {
-      return
-    }
-    if (request.current?.name !== trimmed || request.current.kind !== kind) {
-      request.current = { name: trimmed, kind, id: crypto.randomUUID() }
-    }
-    setBusy(true)
-    setError(undefined)
-    try {
-      created(
-        await (await partyClient())['Parties.Create']({
-          name: trimmed,
-          kind,
-          requestId: request.current.id
-        })
-      )
-    } catch (reason) {
-      setError(failureCode(reason))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <PartyDialog
-      close={() => {
-        if (!busy) {
-          close()
-        }
-      }}
-      description={link ? t('parties.chooseForLink', { url: link }) : t('parties.createHelp')}
-      title={t('parties.create')}
-    >
-      <form className="party-form" onSubmit={(event) => void create(event)}>
-        <label>
-          {t('parties.name')}
-          <Input
-            disabled={busy}
-            maxLength={160}
-            onChange={(event) => setName(event.target.value)}
-            required
-            value={name}
-          />
-        </label>
-        <label>
-          {t('parties.partyKind')}
-          <select
-            disabled={busy}
-            onChange={(event) => {
-              const choice = partyKinds.find((value) => value === event.target.value)
-              if (choice) {
-                setKind(choice)
-              }
-            }}
-            value={kind}
-          >
-            {partyKinds.map((value) => (
-              <option key={value} value={value}>
-                {t(`parties.kind_${value}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <PartyError code={error} />
-        <div className="party-actions">
-          <Button disabled={busy} onClick={close} type="button" variant="outline">
-            {t('parties.cancel')}
-          </Button>
-          <Button disabled={busy || !name.trim()} type="submit">
-            {t('parties.create')}
-          </Button>
-        </div>
-      </form>
-    </PartyDialog>
   )
 }
 
@@ -863,6 +766,7 @@ function PartyDetail({
     </p>
   )
   const data = party.data
+  usePartyPaste(data)
   const reviewHint = data?.uncertain
     ? t('parties.uncertainSources', { count: data.uncertain })
     : undefined
@@ -1197,6 +1101,12 @@ function PartyDetail({
                     onRevision={index.acceptRevision}
                     onTarget={setTarget}
                     onTranscript={openTranscript}
+                    onUnlink={(itemId) => {
+                      removeFromSelection(viewer.originalId ?? shown.id, itemId)
+                      if (viewer.session === activeSession.current) {
+                        confirmRemoval(t('partyMedia.unlinked'), true)
+                      }
+                    }}
                     party={data}
                     previous={before ? () => selectViewer(before, 'previous') : undefined}
                     review={view === 'appearances'}
@@ -1261,6 +1171,7 @@ function PartyDetail({
                         ? 'parties.noAppearances'
                         : 'parties.noMedia'
                   )}
+                  {!hasFilters && view === 'library' && <> {t('partyMedia.pasteHint')}</>}
                 </EmptyPartyView>
               )}
               <PartyGallery

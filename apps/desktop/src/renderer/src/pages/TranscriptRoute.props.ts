@@ -175,6 +175,7 @@ export interface TranscriptRouteProps {
     readonly routeTab: string | undefined;
     readonly routeThreadId: string | undefined;
     readonly goBack: () => void;
+    readonly linkToParty: () => void;
     readonly selectTab: (tab: string, threadId: string | null) => void;
     readonly openDownload: (id: string, conversation?: { promptId: string; threadId?: string }) => void;
   };

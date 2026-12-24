@@ -424,6 +424,7 @@ export const DownloadHistoryItem = S.Struct({
   batchAssetCount: S.Finite.pipe(S.UndefinedOr, S.optionalKey, S.mutableKey),
   outputDirectory: S.String.pipe(S.UndefinedOr, S.optionalKey, S.mutableKey),
   fileCount: S.Finite.pipe(S.UndefinedOr, S.optionalKey, S.mutableKey),
+  memberPaths: S.Array(S.String).pipe(S.mutable, S.UndefinedOr, S.optionalKey, S.mutableKey),
   downloadedCount: S.Finite.pipe(S.UndefinedOr, S.optionalKey, S.mutableKey),
   skippedCount: S.Finite.pipe(S.UndefinedOr, S.optionalKey, S.mutableKey),
   failedCount: S.Finite.pipe(S.UndefinedOr, S.optionalKey, S.mutableKey),

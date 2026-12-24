@@ -2,7 +2,7 @@ import { DownloadPlatformIcon } from '@vidbee/ui/components/ui/download-platform
 import { useAtomValue } from 'jotai'
 import { selectAtom } from 'jotai/utils'
 import { ChevronDown, ChevronRight, RotateCw, Trash2 } from 'lucide-react'
-import { Fragment, useMemo } from 'react'
+import { Fragment, type MouseEvent, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { downloadLivePatchesAtom } from '../../store/download-live-patch'
 import type { DownloadRecord } from '../../store/downloads'
@@ -21,7 +21,7 @@ interface PlaylistDownloadGroupProps {
   isPlaylist?: boolean
   onDeletePlaylist?: (playlistId: string, title: string, ids: string[]) => void
   onRetryFailed?: (records: DownloadRecord[]) => void
-  onToggle: () => void
+  onToggle: (event: MouseEvent) => void
   platformDomain?: string | null
   platformLabel?: string | null
   records: DownloadRecord[]

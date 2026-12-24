@@ -33,6 +33,8 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('../../src/renderer/src/components/download/DownloadDialog.js', () => ({
   DownloadDialog: () => null
 }))
+// Pasting has its own spec. It needs the desktop bridge, which this screen does not.
+vi.mock('../../src/renderer/src/pages/parties/usePartyPaste.js', () => ({ usePartyPaste: vi.fn() }))
 vi.mock('../../src/renderer/src/lib/batch-profile-mapping.js', () => ({
   profileMapBusy: (state) => state?.phase === 'mapping' || state?.phase === 'paused',
   profileMapQueue: {

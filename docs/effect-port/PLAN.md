@@ -613,9 +613,17 @@ Asked for by the owner: for YouTube, use YouTube's own captions through TubeAlfr
 
 ## Amendments (2026-12-24)
 
+Asked for by the owner: select a whole download group, and let "Also delete files" delete every file of an item. Design: `explorations/download-group-selection`.
+
+| Plan | Changed to |
+| --- | --- |
+| Pre-port shared types (`scripts/desktop-foundation/fixtures/shared-port/types/index.ts`) | `DownloadHistoryItem` admits one optional field, `memberPaths` (owner decision 2026-12-24, "Amend the freeze"). The shared ledger pins the fixture to its original source plus exactly that insertion. It carries the exact files recorded when a multi-file download completed. Only `history.getHistoryById` fills it; the list read leaves it out to stay under the transport limit. No procedure is added, and the `History.AddHistoryItem` payload keeps its pinned digest because the write input omits the field. |
+
+## Amendments (2026-12-24, VK profile mapper)
+
 Asked for by the owner (a VK profile mapper).
 
 | Plan | Changed to |
 | --- | --- |
-| Mapped profiles include the freeze-time platforms plus LinkedIn and YouTube | The Effect and legacy saved-map schemas admit `vk`. The wrong-shape characterization was re-recorded with only the VK enum addition. Both social MCP tool descriptions include VK. Parties schema 13 rebuilds the stored graph view for vk.com. |
+| Mapped profiles include the freeze-time platforms plus LinkedIn and YouTube | The Effect and legacy saved-map schemas admit `vk`. The wrong-shape characterization was re-recorded with only the VK enum addition. Both social MCP tool descriptions include VK. Parties schema 14 rebuilds the stored graph view for vk.com. |
 | The frozen task kinds include the earlier LinkedIn amendment | `vk-media` completes like other gallery directory tasks for VK photos. Videos and clips use ordinary yt-dlp video tasks. The legacy declarations, characterization and bootstrap lists, MCP tool-list golden and `History.AddHistoryItem` payload digest reflect the addition. The freeze-time identity record remains unchanged. |

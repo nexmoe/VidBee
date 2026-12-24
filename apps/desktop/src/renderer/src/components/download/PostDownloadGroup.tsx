@@ -8,7 +8,7 @@ import {
   Play,
   RotateCw
 } from 'lucide-react'
-import { Fragment } from 'react'
+import { Fragment, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useRowThumbnail } from '../../hooks/use-row-thumbnail'
@@ -26,7 +26,7 @@ interface PostDownloadGroupProps {
   partyShortcut?: React.ReactNode
   expanded: boolean
   onRetryFailed?: (records: DownloadRecord[]) => void
-  onToggle: () => void
+  onToggle: (event: MouseEvent) => void
   records: DownloadRecord[]
   url: string
 }

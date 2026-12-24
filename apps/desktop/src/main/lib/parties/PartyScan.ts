@@ -35,6 +35,8 @@ export interface TaskPage {
 export interface PartyQueue {
   readonly get: (taskId: string) => Readonly<Task> | undefined;
   readonly list: (cursor: string | null) => TaskPage;
+  /** True while an accepted download is still being prepared and has no task yet. */
+  readonly starting?: (taskId: string) => boolean;
   readonly subscription: (taskId: string, subscriptionId?: string) => SourceProfile | null;
 }
 /**
@@ -183,12 +185,12 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
           inputs.push({ source, stamp });
           continue;
         }
-        if (!H.has(linked, locator(source.profile))) continue;
         const existing = yield* evidence.location(source.path);
         if (existing?.stamp === stamp && existing.sha !== null) {
           inputs.push({ source, stamp });
           continue;
         }
+        if (!H.has(linked, locator(source.profile))) continue;
         const verified = yield* Effect.result(files.verify(source.path, stamp, false));
         if (Result.isFailure(verified) || (yield* files.inspect(source.path)) !== stamp) {
           partial = true;
@@ -255,7 +257,11 @@ const savePictures = Effect.fnUntraced(function* ({ picture, services }: ScanInp
 export const scanLibrary = Effect.fnUntraced(function* (input: ScanInputs) {
   const { services, userData, queue } = input;
   const { evidence, media } = services;
-  if (queue !== undefined) yield* reconcilePending(services, queue);
+  if (queue !== undefined) {
+    yield* reconcilePending(services, queue);
+    // Runs before sources are matched so that a linked file can also record where it came from.
+    yield* services.links.settle({ get: queue.get, thorough: true });
+  }
   const knownProfiles = yield* evidence.known;
   const index = yield* loadPartySourceIndex({ userData, knownProfiles });
   const inventory = partySourceInventory({ index });
