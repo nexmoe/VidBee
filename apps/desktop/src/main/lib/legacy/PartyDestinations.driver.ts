@@ -9,6 +9,7 @@ import * as S from 'effect/Schema'
 import { PartyFailure } from '../../../shared/Parties.model'
 import { parsePartyProfile } from '../../../shared/PartySourceUrls.model'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
+import { fileVersion } from '../parties/PartyEvidence'
 import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { fail, type Store, TextId } from '../parties/PartyStore'
@@ -173,7 +174,11 @@ export function makeMediaDestinations(
   relocate: (from: string, to: string) => Promise<void>
 ): NonNullable<PartyDesktop['destinations']> {
   const started = Date.now()
-  const moveOne = Effect.fnUntraced(function* (db: Store, file: File, directory: string) {
+  const moveOne = Effect.fnUntraced(function* (db: Store, saved: File, directory: string) {
+    // After a restart the record can still hold the drive's former number. Move the file as it is now.
+    const found = yield* io(() => namedStamp(saved.path))
+    const file =
+      found && fileVersion(found) === fileVersion(saved.stamp) ? { ...saved, stamp: found } : saved
     const copy = yield* io(() => stageMedia(file, directory))
     if (!copy) {
       return { moved: false, retained: false }
@@ -198,12 +203,13 @@ export function makeMediaDestinations(
         Effect.gen(function* () {
           yield* db.one(
             TextId,
-            `UPDATE occurrence SET path=?,stamp=? WHERE id=? AND path=? AND stamp=?
+            `UPDATE occurrence SET path=?,stamp=? WHERE id=? AND path=? AND stamp IN (?,?)
         AND current=1 AND available=1 RETURNING id`,
             copy.path,
             copy.stamp,
             file.id,
             file.path,
+            saved.stamp,
             file.stamp
           )
           yield* db.advance()

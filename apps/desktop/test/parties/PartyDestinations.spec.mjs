@@ -189,3 +189,47 @@ it('sends a queued VK photo to the account destination', () =>
     }
     expect(routePartyTask(root, { input: photo }).input.options.customDownloadPath).toBe(directory)
   }))
+
+for (const scanned of [false, true]) {
+  // A scan can save the present number while the copy is being checked.
+  it(`moves a file whose drive got another number${scanned ? ' that a scan saves meanwhile' : ''}`, () =>
+    fixture(async ({ db, file, target, make }) => {
+      const present = await namedStamp(file)
+      const former = present.replace(/^1:(\d+):/, (_, drive) => `1:${BigInt(drive) + 7n}:`)
+      const store = (stamp) => Effect.runPromise(db.exec('UPDATE occurrence SET stamp=?', stamp))
+      await store(former)
+      const owner = make(async () => {
+        if (scanned) {
+          await store(present)
+        }
+      })
+      expect(await Effect.runPromise(owner.move(db, account))).toEqual({
+        moved: 1,
+        cancelled: false
+      })
+      expect(existsSync(file)).toBe(false)
+      expect(readFileSync(target, 'utf8')).toBe('fixture')
+      expect(
+        await Effect.runPromise(
+          db.number(
+            'SELECT count(*) n FROM occurrence WHERE path=? AND stamp=?',
+            target,
+            await namedStamp(target)
+          )
+        )
+      ).toBe(1)
+    }))
+}
+
+it('never moves a file that changed after the drive got another number', () =>
+  fixture(async ({ db, file, target, make }) => {
+    const former = (await namedStamp(file)).replace(
+      /^1:(\d+):/,
+      (_, drive) => `1:${BigInt(drive) + 7n}:`
+    )
+    await Effect.runPromise(db.exec('UPDATE occurrence SET stamp=?', former))
+    writeFileSync(file, 'replacement')
+    await expect(Effect.runPromise(make(async () => {}).move(db, account))).rejects.toBeDefined()
+    expect(readFileSync(file, 'utf8')).toBe('replacement')
+    expect(existsSync(target)).toBe(false)
+  }))

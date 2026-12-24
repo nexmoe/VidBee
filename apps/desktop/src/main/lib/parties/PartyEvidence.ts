@@ -84,6 +84,21 @@ const Location = S.Struct({
  */
 export type Location = typeof Location.Type;
 /**
+ * Read a file version without its drive number. Linux can give a mounted drive another number after a restart,
+ * while the file number, size and times stay with the file.
+ *
+ * **Example** (Recognize a file after a restart)
+ *
+ * ```ts
+ * import { fileVersion } from "./PartyEvidence.js"
+ * export const same = fileVersion("1:54:9001:2048:17:18") === fileVersion("1:56:9001:2048:17:18")
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const fileVersion = (stamp: string) => Str.replace(/^1:\d+:/, "1:")(stamp);
+/**
  * Join the file version at a path with its content and verification state. Callers choose whether to include obsolete versions.
  *
  * **Example** (Restrict a file lookup to the latest occurrence)
@@ -497,6 +512,105 @@ export const makeEvidence = (db: Store) => {
       to,
       from
     );
+  // Give one record the post evidence of another record of the same file. When both hold the same
+  // post member, its tags and collection runs move to the member that stays.
+  const carryPosts = Effect.fnUntraced(function* (from: string, to: string) {
+    yield* db.exec("UPDATE OR IGNORE social_member SET occurrence_id=? WHERE occurrence_id=?", to, from);
+    for (const table of ["social_source", "social_tag"])
+      yield* db.exec(
+        `UPDATE OR IGNORE ${table} AS evidence SET member_id=kept.id FROM social_member old JOIN social_member kept
+        ON kept.post_id=old.post_id AND kept.member=old.member
+        WHERE evidence.member_id=old.id AND old.occurrence_id=? AND kept.occurrence_id=?`,
+        from,
+        to
+      );
+  });
+  // Bring the decisions on two records of one file together before one of the rows is dropped.
+  // The version cannot tell them apart: a copied decision starts again at version 1, and joining
+  // two accounts raises the version without any decision.
+  const carryDecisions = Effect.fnUntraced(function* (row: Location, older: Location) {
+    const same = `p.observed_id=s.observed_id AND p.listing=s.listing AND p.post=s.post AND p.member=s.member
+      AND p.task_id=s.task_id AND p.reason=s.reason`;
+    // An earlier decision counts as long as the current record was never decided or reopened.
+    yield* db.exec(
+      `UPDATE observation AS s SET state=p.state FROM observation p WHERE s.occurrence_id=? AND p.occurrence_id=?
+      AND ${same} AND p.state IN ('attached','dismissed') AND s.state IN ('supported','uncertain')
+      AND s.version=1+(SELECT count(*) FROM correction_member WHERE observation_id=s.id)`,
+      row.id,
+      older.id
+    );
+    // A decision on the current record is always the later one. Keep the version, so undo still works.
+    yield* db.exec(
+      `UPDATE observation AS s SET state=p.state FROM observation p WHERE s.occurrence_id=? AND p.occurrence_id=?
+      AND ${same} AND p.state IN ('attached','dismissed') AND s.state<>p.state`,
+      older.id,
+      row.id
+    );
+    // Keep the row that has an undo history.
+    yield* db.exec(
+      `DELETE FROM observation AS s WHERE occurrence_id=? AND version=1 AND EXISTS(
+      SELECT 1 FROM observation p WHERE p.occurrence_id=? AND p.version>1 AND ${same})`,
+      row.id,
+      older.id
+    );
+    yield* db.exec("UPDATE OR IGNORE observation SET occurrence_id=? WHERE occurrence_id=?", row.id, older.id);
+  });
+  // A drive can get back a number that an older record of the same file still holds. Keep the
+  // current record and give it the older evidence. Verified content wins, then the older one.
+  const absorb = Effect.fnUntraced(function* (row: Location, older: Location) {
+    yield* carryDecisions(row, older);
+    yield* db.exec("UPDATE OR IGNORE promoted_member SET occurrence_id=? WHERE occurrence_id=?", row.id, older.id);
+    yield* carryPosts(older.id, row.id);
+    const [kept, dropped] = row.sha === null ? [older.itemId, row.itemId] : [row.itemId, older.itemId];
+    yield* db.exec("UPDATE occurrence SET item_id=?,saved=max(saved,?) WHERE id=?", kept, older.saved, row.id);
+    yield* db.exec("DELETE FROM occurrence WHERE id=?", older.id);
+    if (dropped === kept) return;
+    yield* carryLinks(dropped, kept);
+    yield* db.exec("DELETE FROM content WHERE id=?", dropped);
+  });
+  // Save the drive's present number for files that are otherwise unchanged. Nothing the
+  // library shows depends on it, so an open preview stays valid and no tile is rebuilt. Only
+  // joining two records of one file is a change that the library can show.
+  const renumber = Effect.fnUntraced(function* (
+    files: ReadonlyArray<{ readonly path: string; readonly stamp: string; readonly found: string | null }>
+  ) {
+    const moved = A.filter(
+      files,
+      ({ stamp, found }) => found !== null && found !== stamp && fileVersion(found) === fileVersion(stamp)
+    );
+    if (moved.length === 0) return;
+    yield* db.write(
+      Effect.gen(function* () {
+        const waiting = yield* db.number("SELECT EXISTS(SELECT 1 FROM dirty) n");
+        let merged = false;
+        for (const { path, stamp, found } of moved) {
+          const older = yield* db.first(Location, `${locationQuery} WHERE o.path=? AND o.stamp=?`, path, found);
+          const row = older === undefined ? undefined : yield* location(path);
+          if (
+            older !== undefined &&
+            row?.stamp === stamp &&
+            (row.sha === null || older.sha === null || row.itemId === older.itemId)
+          ) {
+            yield* absorb(row, older);
+            merged = true;
+          }
+          // Records with different verified bytes are left for the usual replacement.
+          yield* db.exec(
+            `UPDATE occurrence SET stamp=? WHERE path=? AND stamp=? AND current=1
+            AND NOT EXISTS(SELECT 1 FROM occurrence WHERE path=? AND stamp=?)`,
+            found,
+            path,
+            stamp,
+            path,
+            found
+          );
+          yield* db.exec("UPDATE pending_member SET stamp=? WHERE path=? AND stamp=?", found, path, stamp);
+        }
+        if (merged) yield* db.advance();
+        else if (waiting === 0) yield* db.exec("DELETE FROM dirty");
+      })
+    );
+  });
   // An edit creates a new file version. Carry acquisition evidence but never a judgment or cover.
   const replace = (old: Location, stamp: string | null, digest?: string, changedBytes = false) =>
     db.write(
@@ -566,7 +680,7 @@ export const makeEvidence = (db: Store) => {
     } else {
       yield* db.exec("UPDATE OR IGNORE observation SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
       yield* db.exec("UPDATE OR IGNORE promoted_member SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
-      yield* db.exec("UPDATE OR IGNORE social_member SET occurrence_id=? WHERE occurrence_id=?", prior.id, row.id);
+      yield* carryPosts(row.id, prior.id);
     }
     yield* carryLinks(row.itemId, target);
     yield* db.exec("DELETE FROM content WHERE id=?", row.itemId);
@@ -766,6 +880,7 @@ export const makeEvidence = (db: Store) => {
     newOccurrence,
     ignored,
     current,
+    renumber,
     replace,
     publish,
     stage,

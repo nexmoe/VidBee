@@ -92,10 +92,12 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile) => {
       if (result.state === 'missing') {
         return 'missing'
       }
-      if (result.state === 'present') {
-        MutableHashMap.set(devices, path, result.device)
-      } else {
+      if (result.state !== 'present') {
         uncertain = true
+      } else if (expected === undefined || expected === result.device) {
+        // Another number may be the same drive after a restart, or a stray file in the
+        // empty mount folder of an unplugged one. Never let it confirm a later deletion.
+        MutableHashMap.set(devices, path, result.device)
       }
     }
     return uncertain ? 'unavailable' : 'present'

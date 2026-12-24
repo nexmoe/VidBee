@@ -94,8 +94,9 @@ export const makeRecovery = ({
     const sha = yield* library.forgettable(input);
     let copies = yield* evidence.copies(input.itemId);
     while (copies.length > 0) {
-      for (const copy of copies) {
-        const result = yield* probePartyLocation({ files, file: copy });
+      for (const saved of copies) {
+        const result = yield* probePartyLocation({ evidence, files, file: saved });
+        const copy = result.file;
         if (result.state === "unavailable") {
           yield* evidence.probeState(copy, "unavailable");
           return yield* fail("unavailable");

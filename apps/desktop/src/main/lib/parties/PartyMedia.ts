@@ -25,7 +25,8 @@ export interface PartyFiles {
 }
 
 /**
- * Check an indexed version without treating an inaccessible volume as a deleted file.
+ * Check an indexed version without treating an inaccessible volume as a deleted file. A new drive number alone is
+ * saved first, so the returned file and stamp agree whenever the file itself did not change.
  *
  * **Example** (Check the volume before offering recovery)
  *
@@ -37,13 +38,28 @@ export interface PartyFiles {
  * @category services
  * @since 0.0.0
  */
-export const probePartyLocation = ({ files, file }: { readonly files: PartyFiles; readonly file: Location }) =>
-  files.probe?.(file.path, file.stamp) ??
-  files
-    .inspect(file.path)
-    .pipe(
-      Effect.map((stamp) => (stamp === null ? ({ state: "missing" } as const) : ({ state: "present", stamp } as const)))
-    );
+export const probePartyLocation = Effect.fnUntraced(function* ({
+  evidence,
+  files,
+  file,
+}: {
+  readonly evidence: Evidence;
+  readonly files: PartyFiles;
+  readonly file: Location;
+}) {
+  const found = yield* files.probe?.(file.path, file.stamp) ??
+    files
+      .inspect(file.path)
+      .pipe(
+        Effect.map((stamp) =>
+          stamp === null ? ({ state: "missing" } as const) : ({ state: "present", stamp } as const)
+        )
+      );
+  if (found.state !== "present" || found.stamp === file.stamp) return { ...found, file };
+  yield* evidence.renumber([{ path: file.path, stamp: file.stamp, found: found.stamp }]);
+  const current = yield* evidence.current(file.id);
+  return { ...found, file: current?.stamp === found.stamp ? current : file };
+});
 
 const Answer = S.Struct({ verdict: M.Tile.fields.verdict, version: S.Int });
 const PortraitRow = S.Struct({ picture: M.Portrait });
@@ -82,8 +98,9 @@ export const makeMedia = ({
 }) => {
   // A manual check never hashes or imports replacement bytes. Background
   // reconciliation owns that work and uses the same volume-aware observation.
-  const checkHealth = Effect.fnUntraced(function* (file: Location) {
-    const current = yield* probePartyLocation({ files, file });
+  const checkHealth = Effect.fnUntraced(function* (saved: Location) {
+    const current = yield* probePartyLocation({ evidence, files, file: saved });
+    const { file } = current;
     if (current.state === "unavailable") yield* evidence.probeState(file, "unavailable");
     else if (current.state === "missing") yield* evidence.replace(file, null);
     else if (current.state === "present") {
@@ -93,11 +110,11 @@ export const makeMedia = ({
     }
     return current;
   });
-  const reconcile = Effect.fnUntraced(function* (file: Location) {
-    const current = yield* checkHealth(file);
+  const reconcile = Effect.fnUntraced(function* (saved: Location) {
+    const current = yield* checkHealth(saved);
     if (current.state === "unavailable") return yield* fail("unavailable");
     if (current.state !== "present") return false;
-    const stamp = current.stamp;
+    const { file, stamp } = current;
     if (stamp === file.stamp) return true;
     if ((yield* evidence.hasIgnores) === 1) {
       yield* evidence.replace(file, null, undefined, true);
@@ -130,9 +147,10 @@ export const makeMedia = ({
     let unavailable = false;
     while (true) {
       const batch = yield* evidence.copies(input.itemId, after);
-      for (const file of batch) {
-        after = file;
-        const probeResult = yield* probePartyLocation({ files, file });
+      for (const saved of batch) {
+        after = saved;
+        const probeResult = yield* probePartyLocation({ evidence, files, file: saved });
+        const { file } = probeResult;
         if (probeResult.state === "unavailable") {
           yield* evidence.probeState(file, "unavailable");
           unavailable = true;
