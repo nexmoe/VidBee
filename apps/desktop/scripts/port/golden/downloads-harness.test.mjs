@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, realpathSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -15,12 +14,20 @@ import { automationLifecycle, openObservedEventStream } from './downloads-sse.mj
 const exec = promisify(execFile)
 // bunx --bun puts a "node" symlink to Bun ahead of the installed Node, and a machine
 // can hold several Bun installs. The packaged runner and its loader need native Node:
-// Bun would run the loader file as the script and exit successfully.
-const node = process.versions.bun
-  ? process.env.PATH.split(path.delimiter)
-      .map((directory) => path.join(directory, 'node'))
-      .find((file) => existsSync(file) && !path.basename(realpathSync(file)).startsWith('bun'))
-  : process.execPath
+// Bun would run the loader file as the script and exit successfully. File names do not
+// identify the runtime behind a shim, so ask each candidate.
+const findNativeNode = (searchPath) =>
+  searchPath
+    .split(path.delimiter)
+    .map((directory) => path.join(directory, 'node'))
+    .find(
+      (file) =>
+        spawnSync(file, ['-e', "process.stdout.write(process.versions.bun ? 'bun' : 'node')"], {
+          encoding: 'utf8',
+          timeout: 10_000
+        }).stdout === 'node'
+    )
+const node = process.versions.bun ? findNativeNode(process.env.PATH) : process.execPath
 if (!node) {
   throw new Error('Native Node is required for Downloads harness tests')
 }
@@ -67,6 +74,27 @@ const loader = `
     return next(specifier, context)
   }
 `
+
+it('selects native Node by its runtime, not its file name', async () => {
+  const dir = await mkdtemp(path.join(process.cwd(), '.native-node-'))
+  try {
+    const install = async (name, script) => {
+      const bin = path.join(dir, name)
+      await mkdir(bin)
+      await writeFile(path.join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+      await symlink(name, path.join(bin, 'node'))
+      return bin
+    }
+    // Like Bun given an unknown loader, this exits successfully without running Node.
+    const shim = await install('runtime-shim', 'exit 0')
+    const native = await install('bundled-node', `exec '${node}' "$@"`)
+    expect(findNativeNode([path.join(dir, 'missing'), shim, native].join(path.delimiter))).toBe(
+      path.join(native, 'node')
+    )
+  } finally {
+    await rm(dir, { force: true, recursive: true })
+  }
+})
 
 it('rejects missing, duplicate and extra observations in the Downloads worker', async () => {
   const dir = await mkdtemp(path.join(process.cwd(), '.downloads-worker-'))
