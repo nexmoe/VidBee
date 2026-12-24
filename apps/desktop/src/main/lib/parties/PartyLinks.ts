@@ -291,10 +291,13 @@ export const makeLinks = ({
   /** Reading a file for the first time can change its record under an open page or a waiting Undo. */
   const verifiedItem = Effect.fnUntraced(function* (input: M.Request<"UnlinkMedia">) {
     const { partyId } = input;
-    const itemId = session.resolved(input.itemId, input.version);
-    if (itemId === undefined) return input;
+    const file = session.resolved(input.itemId, input.version);
+    if (file === undefined) return input;
+    const { itemId } = file;
     if (itemId === input.itemId) return { partyId, itemId, version: input.version + 1 };
-    // The file joined another copy. Links that copy already had must survive.
+    // The file joined another copy. A later edit moved it to a record of its own, with its links.
+    if ((yield* evidence.location(file.path))?.itemId !== itemId) return input;
+    // Links that copy already had must survive.
     const links = yield* db.number("SELECT count(*) n FROM party_item WHERE party_id=? AND item_id=?", partyId, itemId);
     return links > 1 ? input : { partyId, itemId };
   });

@@ -2110,3 +2110,32 @@ it.live('Undo refuses a restored file that was edited after it was read', () =>
     })
   })
 )
+
+it.live('Undo refuses a restored copy that was edited after it was read', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const files = gallery(f)
+    const copy = f.media('copy.jpg')
+    f.tasks.set('copy', completed('copy', afterHours, copy))
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const other = await create(call, 'Southline')
+      await refresh(call)
+      await linkMedia(call, [other.id], ['copy'])
+      await settled(call)
+      const [kept] = (await libraryOf(call, other.id)).rows
+      const id = await partial(call, files)
+      const result = await relinkUnread(f, call, id, files.second, readFileSync(copy))
+      expect((await libraryOf(call, id)).rows.map((row) => row.id)).toContain(kept.id)
+      writeFileSync(files.second, 'edited afterwards')
+      await refresh(call)
+      await settled(call)
+      const before = (await libraryOf(call, id)).rows.map((row) => row.id)
+      expect(paths(await libraryOf(call, id))).toContain(files.second)
+      await expect(undoLink([id], result)).rejects.toMatchObject({ _tag: 'PartyFailure' })
+      expect((await libraryOf(call, id)).rows.map((row) => row.id)).toEqual(before)
+    })
+  })
+)
