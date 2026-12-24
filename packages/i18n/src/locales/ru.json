@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "Также удалить файлы",
     "multiFileDeleteCount": "Файлы, удаляемые из элементов с несколькими файлами: {{count}}",
     "filesNotDeleted": "Файлы, которые не удалось удалить: {{count}}",
+    "filesKept": "Файлы сохранены, так как их использует другой элемент: {{count}}",
     "confirmDeletePlaylistTitle": "Удалить историю плейлиста?",
     "confirmDeletePlaylistDescription": "Удалить {{count}} элементов из {{title}} и удалить их файлы.",
     "copyToClipboard": "Копировать в буфер обмена",

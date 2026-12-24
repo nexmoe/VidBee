@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "同时删除文件",
     "multiFileDeleteCount": "将从多文件项目中删除的文件：{{count}}",
     "filesNotDeleted": "无法删除的文件：{{count}}",
+    "filesKept": "因其他项目正在使用而保留的文件：{{count}}",
     "confirmDeletePlaylistTitle": "移除播放列表历史记录？",
     "confirmDeletePlaylistDescription": "从 {{title}} 移除 {{count}} 项并删除其文件。",
     "copyToClipboard": "复制到剪贴板",

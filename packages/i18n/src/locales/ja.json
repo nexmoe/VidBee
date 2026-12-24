@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "ファイルも削除",
     "multiFileDeleteCount": "複数ファイルの項目から削除されるファイル: {{count}}",
     "filesNotDeleted": "削除できなかったファイル: {{count}}",
+    "filesKept": "別の項目が使用しているため残したファイル: {{count}}",
     "confirmDeletePlaylistTitle": "プレイリスト履歴を削除しますか？",
     "confirmDeletePlaylistDescription": "{{title}} から {{count}} 件を削除し、ファイルを削除します。",
     "copyToClipboard": "クリップボードにコピー",

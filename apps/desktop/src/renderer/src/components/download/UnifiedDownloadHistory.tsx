@@ -489,23 +489,33 @@ export function UnifiedDownloadHistory({
     return downloadHistorySeveralFilesCount(historyRecords.filter((record) => ids.has(record.id)))
   }, [confirmAction, historyRecords])
 
-  const deleteHistoryFiles = (records: DownloadRecord[]): Promise<void> =>
+  const deleteHistoryFiles = (
+    records: DownloadRecord[],
+    keeps: (record: DownloadRecord, path: string) => boolean
+  ): Promise<{ readonly failed: number; readonly kept: number }> =>
     Effect.runPromise(
       deleteDownloadHistoryFiles({
         records,
         downloadPath: settings.downloadPath,
+        keeps,
+        // A recorded file is exact. Only older items without one need a guess from the name.
         paths: (record, downloadPath) =>
-          buildFilePathCandidates(
-            downloadPath,
-            record.title ?? '',
-            resolveDownloadExtension(record),
-            record.savedFileName,
-            record.filePath
-          ),
-        remove: (filePaths) =>
+          record.filePath
+            ? [record.filePath]
+            : buildFilePathCandidates(
+                downloadPath,
+                record.title ?? '',
+                resolveDownloadExtension(record),
+                record.savedFileName
+              ),
+        remove: (filePaths, record) =>
           Effect.tryPromise({
-            try: () =>
-              tryFileOperation([...filePaths], (filePath) => ipcServices.fs.deleteFile(filePath)),
+            try: async () =>
+              (await tryFileOperation([...filePaths], (filePath) =>
+                ipcServices.fs.deleteFile(filePath)
+              )) ||
+              // A recorded file that is already gone needs no deletion.
+              Boolean(record.filePath && !(await ipcServices.fs.fileExists(record.filePath))),
             catch: (error) => error
           }).pipe(Effect.orDie),
         warn: (failedIds) => logger.warn('Failed to delete some playlist files:', failedIds)
@@ -541,9 +551,10 @@ export function UnifiedDownloadHistory({
             }).pipe(Effect.orDie),
           removeHistoryRecords: (ids) => removeHistoryRecords([...ids]),
           removeHistoryRecordsByPlaylist,
-          deleteHistoryFiles: (records) =>
+          activeRecords: allRecords.filter((record) => record.entryType !== 'history'),
+          deleteHistoryFiles: (records, keeps) =>
             Effect.tryPromise({
-              try: () => deleteHistoryFiles([...records] as DownloadRecord[]),
+              try: () => deleteHistoryFiles([...records] as DownloadRecord[], keeps),
               catch: (error) => error
             }).pipe(Effect.orDie),
           readMemberPaths: (id) =>
@@ -560,7 +571,8 @@ export function UnifiedDownloadHistory({
           t: translate,
           toast: {
             success: (key, opts) => toast.success(key, opts),
-            error: (key) => toast.error(key)
+            error: (key) => toast.error(key),
+            info: (key) => toast.info(key)
           },
           logError: (message, error) => logger.error(message, error)
         })

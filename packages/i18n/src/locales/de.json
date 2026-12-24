@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "Dateien ebenfalls löschen",
     "multiFileDeleteCount": "Zu löschende Dateien aus Elementen mit mehreren Dateien: {{count}}",
     "filesNotDeleted": "Dateien, die nicht gelöscht werden konnten: {{count}}",
+    "filesKept": "Dateien behalten, weil ein anderes Element sie verwendet: {{count}}",
     "confirmDeletePlaylistTitle": "Playlist-Verlauf entfernen?",
     "confirmDeletePlaylistDescription": "{{count}} Elemente aus {{title}} entfernen und ihre Dateien löschen.",
     "copyToClipboard": "In Zwischenablage kopieren",

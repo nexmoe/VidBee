@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "Elimina anche i file",
     "multiFileDeleteCount": "File da eliminare dagli elementi con più file: {{count}}",
     "filesNotDeleted": "File che non è stato possibile eliminare: {{count}}",
+    "filesKept": "File conservati perché usati da un altro elemento: {{count}}",
     "confirmDeletePlaylistTitle": "Rimuovere la cronologia della playlist?",
     "confirmDeletePlaylistDescription": "Rimuovi {{count}} elementi da {{title}} ed elimina i loro file.",
     "copyToClipboard": "Copia negli appunti",

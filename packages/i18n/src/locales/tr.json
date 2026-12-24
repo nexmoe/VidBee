@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "Dosyaları da sil",
     "multiFileDeleteCount": "Çok dosyalı öğelerden silinecek dosyalar: {{count}}",
     "filesNotDeleted": "Silinemeyen dosyalar: {{count}}",
+    "filesKept": "Başka bir öğe kullandığı için saklanan dosyalar: {{count}}",
     "confirmDeletePlaylistTitle": "Oynatma listesi geçmişini silmek ister misiniz?",
     "confirmDeletePlaylistDescription": "{{title}} öğesinden {{count}} öğeyi kaldır ve dosyalarını sil.",
     "copyToClipboard": "Panoya kopyala",

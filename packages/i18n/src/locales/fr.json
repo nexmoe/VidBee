@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "Supprimer aussi les fichiers",
     "multiFileDeleteCount": "Fichiers à supprimer des éléments à plusieurs fichiers : {{count}}",
     "filesNotDeleted": "Fichiers qui n’ont pas pu être supprimés : {{count}}",
+    "filesKept": "Fichiers conservés car un autre élément les utilise : {{count}}",
     "confirmDeletePlaylistTitle": "Supprimer l'historique de la playlist ?",
     "confirmDeletePlaylistDescription": "Supprimer {{count}} éléments de {{title}} et supprimer leurs fichiers.",
     "copyToClipboard": "Copier dans le presse-papiers",

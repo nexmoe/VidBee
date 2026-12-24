@@ -1207,7 +1207,8 @@ const shiftThumbnailSite = shiftSite([
 const shiftGroupSelectionSite = shiftSite([
   [mappingHistorySite, 181, 222, 3],
   [mappingHistorySite, 435, 435, 12],
-  [mappingHistorySite, 487, 517, 21],
+  [mappingHistorySite, 487, 487, 28],
+  [mappingHistorySite, 508, 517, 31],
 ]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
@@ -1279,8 +1280,9 @@ const mappingQueueRendererSites = [
     procedure: "Files.OpenExternal",
     site: anchor(`${rendererRoot}components/download/PostDownloadGroup.tsx`, 116, "invoke"),
   }, // 2026-12-24 (feat/download-group-selection): bulk removal reads and deletes exact file lists.
-  { procedure: "History.GetHistoryById", site: anchor(mappingHistorySite, 551, "invoke") },
-  { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 556, "invoke") },
+  { procedure: "History.GetHistoryById", site: anchor(mappingHistorySite, 562, "invoke") },
+  { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 518, "invoke") },
+  { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 567, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,

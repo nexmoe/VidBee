@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "Também excluir arquivos",
     "multiFileDeleteCount": "Arquivos a excluir de itens com vários arquivos: {{count}}",
     "filesNotDeleted": "Arquivos que não puderam ser excluídos: {{count}}",
+    "filesKept": "Arquivos mantidos porque outro item os usa: {{count}}",
     "confirmDeletePlaylistTitle": "Remover histórico da playlist?",
     "confirmDeletePlaylistDescription": "Remover {{count}} itens de {{title}} e excluir seus arquivos.",
     "copyToClipboard": "Copiar para área de transferência",

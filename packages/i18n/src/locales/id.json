@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "Hapus juga file",
     "multiFileDeleteCount": "File yang akan dihapus dari item multi-file: {{count}}",
     "filesNotDeleted": "File yang tidak dapat dihapus: {{count}}",
+    "filesKept": "File dipertahankan karena digunakan item lain: {{count}}",
     "confirmDeletePlaylistTitle": "Hapus riwayat playlist?",
     "confirmDeletePlaylistDescription": "Hapus {{count}} item dari {{title}} dan hapus file-nya.",
     "copyToClipboard": "Salin ke clipboard",

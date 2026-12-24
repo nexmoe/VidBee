@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "파일도 삭제",
     "multiFileDeleteCount": "다중 파일 항목에서 삭제되는 파일: {{count}}",
     "filesNotDeleted": "삭제하지 못한 파일: {{count}}",
+    "filesKept": "다른 항목에서 사용 중이어서 유지한 파일: {{count}}",
     "confirmDeletePlaylistTitle": "재생목록 기록을 제거할까요?",
     "confirmDeletePlaylistDescription": "{{title}}에서 {{count}}개 항목을 제거하고 파일을 삭제합니다.",
     "copyToClipboard": "클립보드에 복사",

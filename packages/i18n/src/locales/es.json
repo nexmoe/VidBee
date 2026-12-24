@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "También eliminar archivos",
     "multiFileDeleteCount": "Archivos que se eliminarán de elementos con varios archivos: {{count}}",
     "filesNotDeleted": "Archivos que no se pudieron eliminar: {{count}}",
+    "filesKept": "Archivos conservados porque otro elemento los usa: {{count}}",
     "confirmDeletePlaylistTitle": "¿Eliminar historial de la lista de reproducción?",
     "confirmDeletePlaylistDescription": "Eliminar {{count}} elementos de {{title}} y borrar sus archivos.",
     "copyToClipboard": "Copiar al portapapeles",

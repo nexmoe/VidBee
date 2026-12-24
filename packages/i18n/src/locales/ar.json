@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "احذف الملفات أيضًا",
     "multiFileDeleteCount": "الملفات التي ستُحذف من العناصر متعددة الملفات: {{count}}",
     "filesNotDeleted": "الملفات التي تعذّر حذفها: {{count}}",
+    "filesKept": "الملفات المحتفظ بها لأن عنصرًا آخر يستخدمها: {{count}}",
     "confirmDeletePlaylistTitle": "إزالة سجل قائمة التشغيل؟",
     "confirmDeletePlaylistDescription": "إزالة {{count}} عنصرًا من {{title}} وحذف ملفاتها.",
     "copyToClipboard": "نسخ إلى الحافظة",

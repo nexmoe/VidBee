@@ -348,6 +348,7 @@
     "alsoDeleteFiles": "Also delete files",
     "multiFileDeleteCount": "Files to delete from multi-file items: {{count}}",
     "filesNotDeleted": "Files that could not be deleted: {{count}}",
+    "filesKept": "Files kept because another item uses them: {{count}}",
     "confirmDeletePlaylistTitle": "Remove playlist history?",
     "confirmDeletePlaylistDescription": "Remove {{count}} items from {{title}} and delete their files.",
     "copyToClipboard": "Copy to clipboard",

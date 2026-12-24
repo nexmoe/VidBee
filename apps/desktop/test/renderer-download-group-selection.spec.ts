@@ -5,6 +5,7 @@ import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
 import { act } from "react";
 import {
+  deleteDownloadHistoryFiles,
   downloadHistoryGroupIds,
   downloadHistoryGroupSelection,
   downloadHistorySeveralFilesCount,
@@ -112,7 +113,7 @@ const removal = Effect.fnUntraced(function* (alsoDeleteFiles: boolean) {
     readMemberPaths: (id) =>
       Effect.suspend(() => {
         calls.push(["read", id]);
-        return id === "lost" ? Effect.die("unreadable") : Effect.succeed(lists[id]);
+        return Effect.succeed(lists[id]);
       }),
     deleteMemberFile: (filePath) =>
       Effect.sync(() => {
@@ -133,15 +134,126 @@ it.effect("removal reads exact file lists first, then deletes every listed file"
       ["read", "three"],
       ["read", "capped"],
       ["read", "lost"],
+      ["read", "unselected"],
       ["remove", 4],
       ["single", ["one"]],
       ["file", "/x/1"],
       ["file", "/x/2"],
       ["file", "/x/3"],
       ["file", "/y/1"],
-      // One refused, three past the recorded list and two with no readable list.
+      // One refused, three past the recorded list and two with no recorded list.
       ["error", 'history.filesNotDeleted:{"count":6}'],
     ]);
+  })
+);
+
+type Row = Parameters<typeof runDownloadHistoryConfirmAction>[0]["historyRecords"][number];
+/** Remove rows with their files and return what was deleted and reported. */
+const removeWithFiles = Effect.fnUntraced(function* (
+  ids: readonly string[],
+  rows: readonly Row[],
+  lists: Record<string, readonly string[]> = {},
+  active: readonly Row[] = []
+) {
+  const deleted: string[] = [];
+  const messages: string[] = [];
+  let removed = false;
+  const exit = yield* Effect.exit(
+    runDownloadHistoryConfirmAction({
+      confirmAction: { type: "delete-selected", ids: [...ids] },
+      alsoDeleteFiles: true,
+      historyRecords: rows,
+      activeRecords: active,
+      removeHistoryItems: () => Effect.sync(() => void (removed = true)),
+      removeHistoryByPlaylist: () => Effect.void,
+      removeHistoryRecords: () => undefined,
+      removeHistoryRecordsByPlaylist: () => undefined,
+      deleteHistoryFiles: (records, keeps) =>
+        deleteDownloadHistoryFiles({
+          records,
+          downloadPath: "/d",
+          keeps,
+          paths: (record) => [record.filePath ?? `/d/${record.title}.mp4`],
+          remove: (paths) => Effect.sync(() => deleted.push(...paths) > 0),
+          warn: () => undefined,
+        }),
+      readMemberPaths: (id) => (id === "unreadable" ? Effect.die("unreadable") : Effect.succeed(lists[id])),
+      deleteMemberFile: (path) => Effect.sync(() => deleted.push(path) > 0),
+      onPruneSelected: () => undefined,
+      t: (key, opts) => `${key}:${opts?.count}`,
+      toast: {
+        success: () => undefined,
+        error: (message) => messages.push(message),
+        info: (message) => messages.push(message),
+      },
+      logError: () => undefined,
+    })
+  );
+  return { deleted, messages, removed, ok: exit._tag === "Success" };
+});
+const historyRow = (id: string, row: Partial<Row> = {}): Row => ({ id, entryType: "history", title: id, ...row });
+
+it.effect("removal keeps files that another item also records", () =>
+  Effect.gen(function* () {
+    // Restoring a gallery leaves two items with the same files. Disks may ignore letter case.
+    const rows = [
+      historyRow("old", { fileCount: 3 }),
+      historyRow("restored", { fileCount: 2 }),
+      historyRow("post", { filePath: "/g/3.jpg" }),
+    ];
+    const lists = { old: ["/g/1.jpg", "/g/2.jpg", "/g/3.jpg"], restored: ["/g/1.jpg", "/G/2.JPG"] };
+    assert.deepEqual(yield* removeWithFiles(["old"], rows, lists), {
+      deleted: [],
+      messages: ["history.filesKept:3"],
+      removed: true,
+      ok: true,
+    });
+    assert.deepEqual((yield* removeWithFiles(["post"], rows, lists)).deleted, [], "a single file is protected too");
+    const all = yield* removeWithFiles(["old", "restored", "post"], rows, lists);
+    assert.deepEqual([...new Set(all.deleted.map((path) => path.toLowerCase()))].sort(), [
+      "/g/1.jpg",
+      "/g/2.jpg",
+      "/g/3.jpg",
+    ]);
+  })
+);
+
+it.effect("removal keeps files that an incomplete list or a running download may use", () =>
+  Effect.gen(function* () {
+    const link = "https://example.test/post";
+    const rows = [
+      historyRow("inside", { filePath: "/big/9.jpg" }),
+      historyRow("beside", { filePath: "/bigger/9.jpg" }),
+      historyRow("big", { fileCount: 500, outputDirectory: "/big/" }),
+      historyRow("again", { filePath: "/x/1.jpg", url: link }),
+    ];
+    const result = yield* removeWithFiles(["inside", "beside", "again"], rows, { big: ["/big/1.jpg"] }, [
+      { id: "running", url: link },
+    ]);
+    assert.deepEqual(result.deleted, ["/bigger/9.jpg"]);
+    assert.deepEqual(result.messages, ["history.filesKept:2"]);
+  })
+);
+
+it.effect("removal never guesses the file of a failed or cancelled item", () =>
+  Effect.gen(function* () {
+    const rows = [
+      historyRow("failed", { status: "error", title: "Clip" }),
+      historyRow("cancelled", { status: "cancelled", title: "Clip" }),
+      historyRow("partial", { status: "error", filePath: "/d/partial.mp4" }),
+      historyRow("older", { status: "completed", title: "Older" }),
+    ];
+    const result = yield* removeWithFiles(["failed", "cancelled", "partial", "older"], rows);
+    assert.deepEqual(result.deleted, ["/d/partial.mp4", "/d/Older.mp4"]);
+  })
+);
+
+it.effect("removal changes nothing when a file list cannot be read", () =>
+  Effect.gen(function* () {
+    const rows = [historyRow("one", { filePath: "/d/one.mp4" }), historyRow("unreadable", { fileCount: 2 })];
+    for (const ids of [["one"], ["one", "unreadable"]]) {
+      assert.deepEqual(yield* removeWithFiles(ids, rows), { deleted: [], messages: [], removed: false, ok: false });
+    }
   })
 );
 
@@ -149,6 +261,7 @@ it.effect("removal leaves every file alone unless deletion is ticked", () =>
   Effect.gen(function* () {
     assert.deepEqual(yield* removal(false), [["remove", 4]]);
     assert.equal(downloadHistorySeveralFilesCount([{ fileCount: 18 }, { fileCount: 1 }, {}]), 18);
+    assert.equal(downloadHistorySeveralFilesCount([{ fileCount: 500 }]), 256, "an item records at most 256 files");
   })
 );
 
