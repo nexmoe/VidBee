@@ -4,6 +4,7 @@ import { normalizePinterestUrl } from '@vidbee/downloader-core/pinterest'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
 import { normalizeThreadsUrl } from '@vidbee/downloader-core/threads'
 import { normalizeTikTokPhotoUrl } from '@vidbee/downloader-core/tiktok-photo'
+import { normalizeVkUrl } from '@vidbee/downloader-core/vk'
 
 export const isFacebookGalleryUrl = (value: string): boolean =>
   normalizeFacebookGalleryUrl(value) !== null
@@ -222,6 +223,10 @@ export const isPlaylistLikeUrl = (value: string): boolean => {
   }
   if (isOnlyFansPostUrl(value) || isOnlyFansListUrl(value)) {
     return true
+  }
+  // VK adds `list` to the address of one photo, video or clip opened from a list.
+  if (normalizeVkUrl(value)?.id !== undefined) {
+    return false
   }
   try {
     const parsed = new URL(value)

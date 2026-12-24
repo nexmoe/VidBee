@@ -180,6 +180,20 @@ it.live('downloads pasted links once and links them to the open party', () =>
   })
 )
 
+it.live('downloads a VK item opened from a list as one item and keeps its list key', () =>
+  screen(createElement(Page), async () => {
+    // yt-dlp sends the list key to VK. Some videos open only with it.
+    const urls = [
+      'https://vk.com/video-1_2?list=ln-abc123',
+      'https://vk.com/photo-1_2?list=album-1_3'
+    ]
+    paste(urls.join('\n'))
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.download.startDownload.mock.calls.map(([, { url }]) => url)).toEqual(urls)
+    expect(fixture.download.startPlaylistDownload).not.toHaveBeenCalled()
+  })
+)
+
 it.live('links the saved copy when the pasted media was already downloaded', () =>
   screen(createElement(Page), async (store) => {
     fixture.download.startDownload.mockResolvedValue(false)
