@@ -3,13 +3,13 @@ import { Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import type { FailureCode } from '../../../../shared/Parties.model'
+import type { FailureCode, LinkResult } from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { CreateParty } from './CreateParty'
 import { PartyDialog } from './PartyMaintenance'
-import { LINK_PARTY_LIMIT, linkMedia } from './PartyMediaLinks.model'
+import { hasNewLinks, LINK_PARTY_LIMIT, linkMedia, undoLink } from './PartyMediaLinks.model'
 import { failureCode, usePartyPages } from './PartyQueries'
 import { EmptyPartyView, PartyCover, PartyError, PartyPageFooter } from './PartyUI'
 import './parties.css'
@@ -38,9 +38,9 @@ export function PartyLinkDialog({
     })
   )
   const count = HashMap.size(chosen)
-  const undo = async (partyIds: readonly string[]) => {
+  const undo = async (partyIds: readonly string[], already: LinkResult['already']) => {
     try {
-      await linkMedia(partyIds, taskIds, false)
+      await undoLink(partyIds, taskIds, already)
       toast.success(t('partyMedia.undone'))
     } catch (reason) {
       toast.error(t(`parties.error_${failureCode(reason)}`))
@@ -72,7 +72,12 @@ export function PartyLinkDialog({
               ]
                 .filter(Boolean)
                 .join(' ') || undefined,
-            action: { label: t('partyMedia.undo'), onClick: () => void undo(partyIds) }
+            action: hasNewLinks(partyIds, result)
+              ? {
+                  label: t('partyMedia.undo'),
+                  onClick: () => void undo(partyIds, result.already)
+                }
+              : undefined
           }
         )
       }

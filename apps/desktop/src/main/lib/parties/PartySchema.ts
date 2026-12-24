@@ -748,10 +748,11 @@ export const thirteenthSchema: ReadonlyArray<string> = [
   ) STRICT`,
   "CREATE INDEX party_link_task ON party_link(task_id,party_id)",
   "CREATE INDEX party_link_waiting ON party_link(task_id) WHERE completed IS NULL",
+  // Downloads with the same bytes share an item. Each keeps its own row, so removing one link leaves the other.
   `CREATE TABLE party_item (
     party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
     item_id TEXT NOT NULL REFERENCES content ON DELETE CASCADE,
-    task_id TEXT NOT NULL, PRIMARY KEY(party_id,item_id)
+    task_id TEXT NOT NULL, PRIMARY KEY(party_id,item_id,task_id)
   ) STRICT`,
   "CREATE INDEX party_item_content ON party_item(item_id,party_id)",
   "CREATE INDEX party_item_task ON party_item(task_id,party_id)",

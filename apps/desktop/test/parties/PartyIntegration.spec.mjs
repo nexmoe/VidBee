@@ -259,12 +259,16 @@ const mount = Effect.fnUntraced(function* (role = 'visible', options = mounts) {
   return { transport, release }
 })
 
+// A busy machine can need more than the default second for a scan.
 const settled = (call) =>
-  vi.waitFor(async () => {
-    const status = await call('Status', {})
-    expect(status).toMatchObject({ scanning: false, lastRefresh: expect.any(Number) })
-    return status
-  })
+  vi.waitFor(
+    async () => {
+      const status = await call('Status', {})
+      expect(status).toMatchObject({ scanning: false, lastRefresh: expect.any(Number) })
+      return status
+    },
+    { timeout: 15_000 }
+  )
 
 const refresh = async (call) => {
   await call('Refresh', {})
@@ -281,6 +285,8 @@ const create = (call, name = 'Northline', kind = 'collective') =>
   call('Create', { name, kind, requestId: `fixture-${name.trim()}` })
 
 const link = async (call, partyId, urls) => {
+  // A scan that is still running would make the preview stale.
+  await settled(call)
   const preview = await call('PreviewAccounts', { action: 'link', partyId, urls })
   expect(preview.token).toEqual(expect.any(String))
   await call('ApplyAccounts', { token: preview.token })
@@ -1646,7 +1652,8 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
       expect(await linkMedia(call, [band, label], ['talk', 'post', 'queued', 'gone'])).toEqual({
         linked: 2,
         waiting: 1,
-        missing: 1
+        missing: 1,
+        already: []
       })
       await vi.waitFor(async () => {
         for (const id of [band, label]) {
@@ -1670,7 +1677,8 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
       expect(await linkMedia(call, [band], ['pasted'])).toEqual({
         linked: 0,
         waiting: 1,
-        missing: 0
+        missing: 0,
+        already: []
       })
       f.starting.delete('pasted')
       const pasted = f.media('pasted.mp4')
@@ -1680,6 +1688,8 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
       })
 
       // One file leaves one party. The other party and the file itself keep it.
+      // A scan records the file's hash as a new version, so read the row after it.
+      await settled(call)
       const row = byPath(await libraryOf(call, band), second)
       await call('UnlinkMedia', request(band, row))
       expect(paths(await libraryOf(call, band))).not.toContain(second)
@@ -1699,6 +1709,108 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
       const media = byPath(await libraryOf(call, label), video)
       expect((await call('OpenMedia', request(label, media))).path).toBe(video)
       f.checkBytes()
+    })
+  })
+)
+
+it.live('keeps the first party when an edited download is linked to a second one', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const { a, b, task } = instagramFixture(f)
+    task.output.memberPaths = [a, b]
+    f.tasks.set(task.id, task)
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: hand } = await create(call, 'By hand')
+      const { id: claimed } = await create(call, 'Claimed')
+      const { id: later } = await create(call, 'Later')
+      await refresh(call)
+      f.report(task, [a, b])
+      await link(call, claimed, [instagram])
+      await refresh(call)
+      await linkMedia(call, [hand], [task.id])
+      await vi.waitFor(async () => {
+        expect(paths(await libraryOf(call, hand))).toEqual([a, b])
+      })
+      await settled(call)
+      writeFileSync(b, 'edited after the last scan')
+      await linkMedia(call, [later], [task.id])
+      await vi.waitFor(async () => {
+        expect(paths(await libraryOf(call, later))).toEqual([a, b])
+      })
+      await refresh(call)
+      for (const id of [hand, claimed]) {
+        expect(paths(await libraryOf(call, id))).toEqual([a, b])
+      }
+
+      // Media linked by hand does not leave with the account.
+      await linkMedia(call, [claimed], [task.id])
+      await vi.waitFor(async () => {
+        expect((await libraryOf(call, claimed)).rows.every(({ linked }) => linked)).toBe(true)
+      })
+      const { accountId } = (await call('Profiles', { partyId: claimed })).rows[0]
+      const preview = await call('PreviewAccounts', {
+        action: 'unlink',
+        partyId: claimed,
+        accountId
+      })
+      expect(preview.lost).toBe(0)
+      await call('ApplyAccounts', { token: preview.token })
+      await settled(call)
+      expect(paths(await libraryOf(call, claimed))).toEqual([a, b])
+    })
+  })
+)
+
+it.live('links every reported file of an older gallery and reports links it already had', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const all = [f.media('p1.jpg'), f.media('p2.jpg'), f.media('p3.jpg')]
+    const task = completed('old', stage, all[0])
+    f.tasks.set('old', task)
+    f.tasks.set('manifest', completed('manifest', recap, f.media('social-media.sqlite')))
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id } = await create(call)
+      const { id: other } = await create(call, 'Southline')
+      f.report(task, all)
+      await vi.waitFor(() => expect(pendingPaths(f)).toEqual(all))
+      expect(await linkMedia(call, [id], ['old', 'manifest'])).toEqual({
+        linked: 1,
+        waiting: 0,
+        missing: 1,
+        already: []
+      })
+      await vi.waitFor(async () => {
+        expect(paths(await libraryOf(call, id))).toEqual(all)
+      })
+      expect((await linkMedia(call, [id, other], ['old'])).already).toEqual([
+        { partyId: id, taskIds: ['old'] }
+      ])
+
+      // Two downloads of the same bytes share one item. Both links still count as existing.
+      const copies = [f.media('c1.jpg', 'same bytes'), f.media('c2.jpg', 'same bytes')]
+      copies.forEach((path, index) => {
+        f.tasks.set(`copy${index}`, completed(`copy${index}`, soundcheck, path))
+      })
+      const { id: third } = await create(call, 'Eastline')
+      await linkMedia(call, [third], ['copy0', 'copy1'])
+      await vi.waitFor(async () => {
+        expect((await libraryOf(call, third)).rows).toHaveLength(1)
+      })
+      await settled(call)
+      const again = await linkMedia(call, [third], ['copy0', 'copy1'])
+      expect(again.already).toEqual([{ partyId: third, taskIds: ['copy0', 'copy1'] }])
+
+      // Unlinking the last file of a download ends its link.
+      await linkMedia(call, [third], ['copy1'], false)
+      await settled(call)
+      await call('UnlinkMedia', request(third, (await libraryOf(call, third)).rows[0]))
+      expect((await linkMedia(call, [third], ['copy0'])).already).toEqual([])
     })
   })
 )
@@ -1725,6 +1837,7 @@ it.live(
           expect((await libraryOf(call, id)).rows).toHaveLength(1)
           expect((await libraryOf(call, other)).rows).toHaveLength(1)
         })
+        await settled(call)
         const mine = await call('Verify', request(id, (await libraryOf(call, id)).rows[0]))
         const theirs = await call('Verify', request(other, (await libraryOf(call, other)).rows[0]))
         expect(theirs.id).toBe(mine.id)

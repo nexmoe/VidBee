@@ -330,6 +330,21 @@ const pinnedAdditions: ReadonlyArray<{
 const withPinnedAdditions = (markup: string): string =>
   pinnedAdditions.reduce((current, addition) => addition.apply(current), markup);
 
+/**
+ * 2026-12-24 (feat/party-media-links): menus and the selection toolbar gain one action that links media to a party.
+ * Its state depends on the records, which the base markup does not show, so the exact action is left out here.
+ * renderer-download-group-selection.spec.ts checks where it appears and when it is enabled.
+ */
+const partyLinkActions = [
+  /<div data-ui-stub="ContextMenuItem"(?: disabled="")?><span data-lucide="UsersRound" aria-hidden="true" class="size-4"><\/span>partyMedia\.link<\/div>/g,
+  /<div data-ui-stub="Tooltip"><div data-ui-stub="TooltipTrigger"><button data-ui-stub="Button" aria-label="partyMedia\.link" [^>]*><span data-lucide="UsersRound"><\/span><\/button><\/div><div data-ui-stub="TooltipContent" side="top">partyMedia\.link<\/div><\/div>/g,
+];
+const withoutPartyLink = (value: unknown): unknown => {
+  if (typeof value === "string") return partyLinkActions.reduce((markup, action) => markup.replace(action, ""), value);
+  if (Array.isArray(value)) return value.map(withoutPartyLink);
+  return value;
+};
+
 /** Apply the pinned additions to the markup snapshots a legacy trace records. */
 const pinTraceMarkup = (value: unknown): unknown => {
   if (typeof value === "string") return withPinnedAdditions(value);
@@ -341,7 +356,7 @@ const assertPair = (legacy: MountResult, port: MountResult, label: string) => {
   assert.ok(typeof legacy.markup === "string", `${label}: legacy markup`);
   assert.ok(typeof port.markup === "string", `${label}: port markup`);
   assert.ok(!legacy.markup.includes("Something went wrong!") && !port.markup.includes("Something went wrong!"));
-  const actual = normalizeMarkup(port.markup);
+  const actual = String(withoutPartyLink(normalizeMarkup(port.markup)));
   const expected = withPinnedAdditions(normalizeMarkup(legacy.markup));
   if (actual !== expected) {
     let index = 0;
@@ -357,7 +372,7 @@ const assertPair = (legacy: MountResult, port: MountResult, label: string) => {
     );
   }
   assert.deepEqual(
-    structuredClone(normalizeTrace(port.trace)),
+    structuredClone(withoutPartyLink(normalizeTrace(port.trace))),
     structuredClone(pinTraceMarkup(normalizeTrace(legacy.trace))),
     `${label}: traces`
   );

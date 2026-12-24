@@ -1549,9 +1549,15 @@ export type DownloadBatch = typeof DownloadBatch.Type;
  * @category schemas
  * @since 0.0.0
  */
-export const LinkResult = S.Struct({ linked: Count, waiting: Count, missing: Count }).pipe(
+export const LinkResult = S.Struct({
+  linked: Count,
+  waiting: Count,
+  missing: Count,
+  already: S.Array(S.Struct({ partyId: Id, taskIds: S.Array(Id) })),
+}).pipe(
   $I.annoteSchema("LinkResult", {
-    description: "Downloads that have finished, downloads still to finish and downloads that no longer exist.",
+    description:
+      "Downloads that have finished, still have to finish or no longer exist, and the links each party already had.",
   })
 );
 /**

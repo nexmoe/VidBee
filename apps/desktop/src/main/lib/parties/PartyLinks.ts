@@ -16,13 +16,15 @@ type LinkQueue = Pick<PartyQueue, "get" | "starting">;
 type ReadTask = LinkQueue["get"];
 
 const Waiting = S.Struct({ taskId: S.String });
-const sidecar = /\.(?:json|jsonl|txt|vtt|srt|ass|lrc|nfo|description|part|ytdl)$/i;
+const sidecar = /\.(?:sqlite|json|jsonl|txt|vtt|srt|ass|lrc|nfo|description|part|ytdl)$/i;
+
+const mediaPaths = (paths: ReadonlyArray<string>): ReadonlyArray<string> =>
+  A.dedupe(A.filter(paths, (path) => path !== "" && !sidecar.test(path)));
 
 /** Files of one finished download. A profile item lists its members, other downloads name one file. */
 const savedPaths = (task: Readonly<Task>): ReadonlyArray<string> => {
   const members = task.output?.memberPaths;
-  const paths = members === undefined || members.length === 0 ? [task.output?.filePath ?? ""] : members;
-  return A.dedupe(A.filter(paths, (path) => path !== "" && !sidecar.test(path)));
+  return mediaPaths(members === undefined || members.length === 0 ? [task.output?.filePath ?? ""] : members);
 };
 
 const isFileless = (task: Readonly<Task>): boolean => task.status === "completed" && savedPaths(task).length === 0;
@@ -52,6 +54,12 @@ export const makeLinks = ({
   readonly library: Library;
   readonly files: PartyFiles;
 }) => {
+  /** Older galleries saved no member list with the download. The library still knows the files that were reported. */
+  const reportedPaths = Effect.fnUntraced(function* (task: Readonly<Task>) {
+    const rows = yield* evidence.reconciliationPaths(task.id, task.createdAt, task.enteredStatusAt);
+    return mediaPaths(A.map(rows, ({ path }) => path));
+  });
+
   const forget = (input: M.Request<"LinkMedia">) =>
     db.write(
       Effect.gen(function* () {
@@ -69,7 +77,7 @@ export const makeLinks = ({
   const link = Effect.fnUntraced(function* (input: M.Request<"LinkMedia">, queue: LinkQueue) {
     if (!input.linked) {
       yield* forget(input);
-      return { linked: 0, waiting: 0, missing: 0 };
+      return { linked: 0, waiting: 0, missing: 0, already: [] };
     }
     const ids: string[] = [];
     let linked = 0;
@@ -77,7 +85,10 @@ export const makeLinks = ({
     for (const id of A.dedupe(input.taskIds)) {
       const task = queue.get(id);
       // A finished download without a file can never add anything.
-      const gone = task === undefined ? queue.starting?.(id) !== true : isFileless(task);
+      const gone =
+        task === undefined
+          ? queue.starting?.(id) !== true
+          : isFileless(task) && (yield* reportedPaths(task)).length === 0;
       if (gone) {
         missing++;
         continue;
@@ -86,11 +97,19 @@ export const makeLinks = ({
       if (task?.status === "completed") linked++;
     }
     const now = yield* Clock.currentTimeMillis;
-    yield* db.write(
+    const already = yield* db.write(
       Effect.gen(function* () {
+        const links: { readonly partyId: string; readonly taskIds: ReadonlyArray<string> }[] = [];
         for (const partyId of A.dedupe(input.partyIds)) {
           yield* db.one(M.PartyLabel, "SELECT id,name,kind FROM party WHERE id=?", partyId);
+          const taskIds: string[] = [];
           for (const id of ids) {
+            const had = yield* db.number(
+              "SELECT EXISTS(SELECT 1 FROM party_link WHERE party_id=? AND task_id=?) n",
+              partyId,
+              id
+            );
+            if (had === 1) taskIds.push(id);
             // Linking again restores files that were unlinked since.
             yield* db.exec(
               `INSERT INTO party_link(party_id,task_id,created) VALUES(?,?,?)
@@ -100,10 +119,12 @@ export const makeLinks = ({
               now
             );
           }
+          if (taskIds.length > 0) links.push({ partyId, taskIds });
         }
+        return links;
       })
     );
-    return { linked, waiting: ids.length - linked, missing };
+    return { linked, waiting: ids.length - linked, missing, already };
   });
 
   const settleTask = Effect.fnUntraced(function* (task: Readonly<Task>, get: ReadTask, thorough: boolean) {
@@ -111,7 +132,9 @@ export const makeLinks = ({
     const generation = (yield* db.metadata).generation;
     const found: { readonly path: string; readonly stamp: string; readonly digest?: string }[] = [];
     let deferred = false;
-    for (const path of savedPaths(task)) {
+    const saved = savedPaths(task);
+    const complete = task.output?.memberPaths !== undefined && task.output.memberPaths.length > 0;
+    for (const path of complete ? saved : A.dedupe([...saved, ...(yield* reportedPaths(task))])) {
       const stamp = yield* files.inspect(path);
       if (stamp === null) continue;
       const existing = yield* evidence.location(path);
@@ -132,6 +155,11 @@ export const makeLinks = ({
       found.push({ path, stamp, digest: digest.success });
     }
     if (found.length === 0) return;
+    for (const { path, stamp, digest } of found) {
+      // An edited file keeps its other parties and sources, as a scan would record it.
+      const known = yield* evidence.location(path);
+      if (known !== undefined && known.stamp !== stamp) yield* evidence.replace(known, stamp, digest);
+    }
     yield* db.write(
       Effect.gen(function* () {
         const current = get(task.id);
@@ -198,13 +226,23 @@ export const makeLinks = ({
     db.write(
       Effect.gen(function* () {
         yield* library.eligible(input, true);
-        const removed = yield* db.first(
+        const removed = yield* db.rows(
           Waiting,
           "DELETE FROM party_item WHERE party_id=? AND item_id=? RETURNING task_id taskId",
           input.partyId,
           input.itemId
         );
-        if (removed === undefined) return yield* fail("conflict");
+        if (removed.length === 0) return yield* fail("conflict");
+        // A finished link ends with its last file, so linking the download again counts as new.
+        for (const { taskId } of removed)
+          yield* db.exec(
+            `DELETE FROM party_link WHERE party_id=? AND task_id=? AND completed IS NOT NULL
+            AND NOT EXISTS(SELECT 1 FROM party_item WHERE party_id=? AND task_id=?)`,
+            input.partyId,
+            taskId,
+            input.partyId,
+            taskId
+          );
         return yield* db.advance();
       })
     );

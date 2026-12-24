@@ -6,15 +6,23 @@ import { useNavigate } from '@tanstack/react-router'
 import { classifyDataTransfer } from '@vidbee/ui/lib/ingest'
 import { isPlaylistLikeUrl } from '@vidbee/ui/lib/url-kind'
 import { shouldIgnoreAddUrlShortcutTarget } from '@vidbee/ui/lib/use-add-url-shortcut'
+import * as HashSet from 'effect/HashSet'
 import { useStore } from 'jotai'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import type { LinkResult } from '../../../../shared/Parties.model'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { addDownloadAtom, downloadRecordsAtom, removeDownloadAtom } from '../../store/downloads'
 import { settingsAtom } from '../../store/settings'
-import { classifyPastedLink, linkMedia, sameMediaLink } from './PartyMediaLinks.model'
+import {
+  classifyPastedLink,
+  findSavedMedia,
+  hasNewLinks,
+  linkMedia,
+  undoLink
+} from './PartyMediaLinks.model'
 import { failureCode } from './PartyQueries'
 
 const UNDO_DURATION = 10_000
@@ -33,6 +41,9 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
   /** Return the IDs started for one link, or the ID of the download that already holds it. */
   const start = async (url: string): Promise<{ started: string[]; existing: string[] }> => {
     const settings = store.get(settingsAtom)
+    const known = HashSet.fromIterable(
+      Array.from(store.get(downloadRecordsAtom).values(), (record) => record.id)
+    )
     const type = settings.oneClickDownloadType
     const request = {
       url,
@@ -46,7 +57,12 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     // A post on some sites expands to several downloads.
     if (isPlaylistLikeUrl(url)) {
       const result = await ipcServices.download.startPlaylistDownload(request)
-      return { started: result.entries.map((entry) => entry.downloadId), existing: [] }
+      const ids = result.entries.map((entry) => entry.downloadId)
+      // An entry that was already downloading keeps its ID. Undo must not cancel it.
+      return {
+        started: ids.filter((id) => !HashSet.has(known, id)),
+        existing: ids.filter((id) => HashSet.has(known, id))
+      }
     }
     const id = `download_${Date.now()}_${Math.random().toString(36).slice(7)}`
     store.set(addDownloadAtom, {
@@ -67,15 +83,18 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
       throw error
     }
     store.set(removeDownloadAtom, id)
-    const existing = [...store.get(downloadRecordsAtom).values()].find((record) =>
-      sameMediaLink(record.url, url)
-    )
+    const existing = findSavedMedia(store.get(downloadRecordsAtom).values(), url, type)
     return { started: [], existing: existing ? [existing.id] : [] }
   }
 
-  const undo = async (partyId: string, started: string[], linked: string[]) => {
+  const undo = async (
+    partyId: string,
+    started: string[],
+    linked: string[],
+    already: LinkResult['already']
+  ) => {
     try {
-      await linkMedia([partyId], linked, false)
+      await undoLink([partyId], linked, already)
       // Cancelling a finished download has no effect. Its file stays in the history.
       const records = store.get(downloadRecordsAtom)
       const finished = [...records.values()]
@@ -121,20 +140,27 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     const linked = [...started, ...existing]
     if (linked.length > 0) {
       try {
-        await linkMedia([target.id], linked, true)
-        toast.success(
-          t(started.length > 0 ? 'partyMedia.started' : 'partyMedia.existing', {
-            count: linked.length,
-            name: target.name
-          }),
-          {
-            duration: UNDO_DURATION,
-            action: {
-              label: t('partyMedia.undo'),
-              onClick: () => void undo(target.id, started, linked)
+        const result = await linkMedia([target.id], linked, true)
+        const total = result.linked + result.waiting
+        if (total === 0) {
+          toast.error(t('partyMedia.noFiles'))
+        } else {
+          toast.success(
+            t(started.length > 0 ? 'partyMedia.started' : 'partyMedia.existing', {
+              count: total,
+              name: target.name
+            }),
+            {
+              duration: UNDO_DURATION,
+              action: hasNewLinks([target.id], result)
+                ? {
+                    label: t('partyMedia.undo'),
+                    onClick: () => void undo(target.id, started, linked, result.already)
+                  }
+                : undefined
             }
-          }
-        )
+          )
+        }
       } catch (error) {
         logger.error('Failed to link pasted media to a party:', error)
         toast.error(t(`parties.error_${failureCode(error)}`))

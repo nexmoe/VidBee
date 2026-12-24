@@ -167,7 +167,7 @@ export const makeDirectory = ({
       ...ids,
       partyId
     );
-  // Count each visible item once. A confirmed appearance takes precedence
+  // Media linked by hand stays, so it is not leaving. Count each visible item once. A confirmed appearance takes precedence
   // when both a second source and a positive answer retain the item.
   const departures = (accountId: string) =>
     db.one(
@@ -177,7 +177,8 @@ export const makeDirectory = ({
           SELECT 1 FROM account_item other WHERE other.item_id=g.item_id
           AND other.party_id=g.party_id AND other.account_id<>g.account_id)) retainedByAccount,
         count(*) FILTER (WHERE g.verdict='appears') retainedByAppearance
-      FROM account_item g WHERE g.account_id=? AND g.party_id IS NOT NULL AND g.excluded=0 AND ${showTile}`,
+      FROM account_item g WHERE g.account_id=? AND g.party_id IS NOT NULL AND g.excluded=0 AND ${showTile}
+        AND NOT EXISTS(SELECT 1 FROM party_item l WHERE l.party_id=g.party_id AND l.item_id=g.item_id)`,
       accountId
     );
   const profileFor = Effect.fnUntraced(function* (row: Account): Effect.fn.Return<M.Profile, M.PartyFailure> {

@@ -13,7 +13,8 @@ import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkD
 import {
   classifyPastedLink,
   linkMedia,
-  sameMediaLink
+  sameMediaLink,
+  undoLink
 } from '../../src/renderer/src/pages/parties/PartyMediaLinks.model.js'
 import { usePartyPaste } from '../../src/renderer/src/pages/parties/usePartyPaste.js'
 import { downloadRecordsAtom } from '../../src/renderer/src/store/downloads.js'
@@ -71,7 +72,8 @@ const screen = (element, check) =>
       fixture.client['Parties.LinkMedia'] = vi.fn(async ({ taskIds, linked }) => ({
         linked: linked ? taskIds.length : 0,
         waiting: 0,
-        missing: 0
+        missing: 0,
+        already: []
       }))
       fixture.client['Parties.Find'] = vi.fn(async () => ({
         rows: parties,
@@ -139,6 +141,10 @@ it('separates single media from profiles and collections', () => {
     kind: 'media',
     url: talk
   })
+  expect(classifyPastedLink('https://www.facebook.com/photo/?fbid=123&set=a.456')).toEqual({
+    kind: 'media',
+    url: 'https://www.facebook.com/photo/?fbid=123'
+  })
   expect(sameMediaLink(`${talk}&list=RDx`, talk)).toBe(true)
   expect(sameMediaLink(`${post}?igsh=abc`, post)).toBe(true)
   expect(sameMediaLink(undefined, post)).toBe(false)
@@ -185,6 +191,67 @@ it.live('links the saved copy when the pasted media was already downloaded', () 
     fixture.toast.success.mock.calls[0][1].action.onClick()
     await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(2))
     expect(fixture.download.cancelDownload).not.toHaveBeenCalled()
+  })
+)
+
+const link = (extra) => async () => ({ linked: 1, waiting: 0, missing: 0, already: [], ...extra })
+
+it.live('links the usable copy and offers no undo for a link the party already had', () =>
+  screen(createElement(Page), async (store) => {
+    fixture.download.startDownload.mockResolvedValue(false)
+    fixture.client['Parties.LinkMedia'].mockImplementation(
+      link({ already: [{ partyId: 'band', taskIds: ['video'] }] })
+    )
+    const rows = [
+      { id: 'failed', status: 'error', type: 'video' },
+      { id: 'audio', status: 'completed', type: 'audio' },
+      { id: 'video', status: 'completed', type: 'video' }
+    ]
+    store.set(
+      downloadRecordsAtom,
+      new Map(rows.map((row) => [`history:${row.id}`, { ...row, url: post }]))
+    )
+    paste(post)
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.client['Parties.LinkMedia'].mock.calls[0][0].taskIds).toEqual(['video'])
+    expect(fixture.toast.success.mock.calls[0][1].action).toBeUndefined()
+  })
+)
+
+it.live('says so when a pasted link added nothing', () =>
+  screen(createElement(Page), async () => {
+    fixture.client['Parties.LinkMedia'].mockImplementation(link({ linked: 0, missing: 1 }))
+    paste(post)
+    await wait(() => expect(fixture.toast.error.mock.calls[0]?.[0]).toBe(m.noFiles))
+    expect(fixture.toast.success).not.toHaveBeenCalled()
+  })
+)
+
+it.live('cancels only the downloads that the paste started', () =>
+  screen(createElement(Page), async (store) => {
+    store.set(
+      downloadRecordsAtom,
+      new Map([['active:running', { id: 'running', url: talk, status: 'downloading' }]])
+    )
+    fixture.download.startPlaylistDownload.mockResolvedValue({
+      entries: [{ downloadId: 'running' }, { downloadId: 'fresh' }]
+    })
+    paste('https://onlyfans.com/123/northline')
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    fixture.toast.success.mock.calls[0][1].action.onClick()
+    await wait(() =>
+      expect(fixture.download.cancelDownload).toHaveBeenCalledExactlyOnceWith('fresh')
+    )
+  })
+)
+
+it.live('undoes only the links that the action added', () =>
+  screen(null, async () => {
+    await undoLink(['band', 'rei'], ['a', 'b'], [{ partyId: 'band', taskIds: ['a'] }])
+    expect(fixture.client['Parties.LinkMedia'].mock.calls).toEqual([
+      [{ partyIds: ['band'], taskIds: ['b'], linked: false }],
+      [{ partyIds: ['rei'], taskIds: ['a', 'b'], linked: false }]
+    ])
   })
 )
 
@@ -251,7 +318,12 @@ it.live('keeps the choice and explains a failed link', () =>
 it.live('sends large selections in bounded requests', () =>
   screen(null, async () => {
     const ids = Array.from({ length: 1101 }, (_, index) => `task-${index}`)
-    expect(await linkMedia(['band'], ids, true)).toEqual({ linked: 1101, waiting: 0, missing: 0 })
+    expect(await linkMedia(['band'], ids, true)).toEqual({
+      linked: 1101,
+      waiting: 0,
+      missing: 0,
+      already: []
+    })
     const sizes = fixture.client['Parties.LinkMedia'].mock.calls.map(
       ([{ taskIds }]) => taskIds.length
     )
