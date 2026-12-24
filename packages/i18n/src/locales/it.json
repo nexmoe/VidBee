@@ -52,6 +52,7 @@
     "here": "qui",
     "homepage": "Homepage",
     "notifications": {
+      "appImageUnavailable": "Il file AppImage originale è mancante o non disponibile. Scarica l’AppImage più recente dalla pagina dei download e installalo manualmente.",
       "checkingUpdates": "Ricerca aggiornamenti...",
       "downloadError": "Errore nel download dell'aggiornamento",
       "downloadUpdate": "Scarica e installa l'aggiornamento {{version}}?",
@@ -65,6 +66,7 @@
       "updateDownloaded": "Aggiornamento scaricato, riavvia per installare",
       "updateDownloadedVersion": "Aggiornamento {{version}} scaricato, riavvia per installare",
       "updateError": "Errore nel controllo degli aggiornamenti: {{error}}",
+      "updateInstallError": "Impossibile riavviare per installare l’aggiornamento: {{error}}",
       "unknownErrorFallback": "Errore sconosciuto"
     },
     "resources": {

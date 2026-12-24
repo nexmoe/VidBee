@@ -52,6 +52,7 @@
     "here": "此处",
     "homepage": "主页",
     "notifications": {
+      "appImageUnavailable": "原始 AppImage 丢失或不可用。请从下载页面下载最新版 AppImage 并手动安装。",
       "checkingUpdates": "正在查找更新...",
       "downloadError": "下载更新失败",
       "downloadUpdate": "下载并安装更新 {{version}}？",
@@ -65,6 +66,7 @@
       "updateDownloaded": "更新已下载，重启以安装",
       "updateDownloadedVersion": "下载更新 {{version}}，重新启动安装",
       "updateError": "检查更新失败: {{error}}",
+      "updateInstallError": "无法重启以安装更新：{{error}}",
       "unknownErrorFallback": "未知错误"
     },
     "resources": {

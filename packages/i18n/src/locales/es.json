@@ -52,6 +52,7 @@
     "here": "aquí",
     "homepage": "Página de inicio",
     "notifications": {
+      "appImageUnavailable": "El AppImage original no se encuentra o no está disponible. Descarga e instala manualmente el AppImage más reciente desde la página de descargas.",
       "checkingUpdates": "Buscando actualizaciones...",
       "downloadError": "Error al descargar la actualización",
       "downloadUpdate": "¿Descargar e instalar la actualización {{version}}?",
@@ -65,6 +66,7 @@
       "updateDownloaded": "Actualización descargada, reinicia para instalar",
       "updateDownloadedVersion": "Actualización {{version}} descargada, reinicia para instalar",
       "updateError": "Error al verificar actualizaciones: {{error}}",
+      "updateInstallError": "No se pudo reiniciar para instalar la actualización: {{error}}",
       "unknownErrorFallback": "Error desconocido"
     },
     "resources": {

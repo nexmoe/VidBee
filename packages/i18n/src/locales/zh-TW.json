@@ -52,6 +52,7 @@
     "here": "此處",
     "homepage": "首頁",
     "notifications": {
+      "appImageUnavailable": "原始 AppImage 遺失或無法使用。請從下載頁面下載最新版 AppImage，並手動安裝。",
       "checkingUpdates": "正在搜尋更新...",
       "downloadError": "下載更新失敗",
       "downloadUpdate": "下載並安裝更新 {{version}}？",
@@ -65,6 +66,7 @@
       "updateDownloaded": "更新已下載，重新啟動以安裝",
       "updateDownloadedVersion": "下載更新 {{version}}，重新啟動安裝",
       "updateError": "檢查更新失敗：{{error}}",
+      "updateInstallError": "無法重新啟動以安裝更新：{{error}}",
       "unknownErrorFallback": "未知錯誤"
     },
     "resources": {

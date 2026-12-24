@@ -52,6 +52,7 @@
     "here": "здесь",
     "homepage": "Главная страница",
     "notifications": {
+      "appImageUnavailable": "Исходный файл AppImage отсутствует или недоступен. Скачайте последнюю версию AppImage со страницы загрузки и установите её вручную.",
       "checkingUpdates": "Поиск обновлений...",
       "downloadError": "Не удалось загрузить обновление",
       "downloadUpdate": "Загрузить и установить обновление {{version}}?",
@@ -65,6 +66,7 @@
       "updateDownloaded": "Обновление загружено, перезапустите для установки",
       "updateDownloadedVersion": "Обновление {{version}} загружено, перезапустите для установки",
       "updateError": "Не удалось проверить обновления: {{error}}",
+      "updateInstallError": "Не удалось перезапустить приложение для установки обновления: {{error}}",
       "unknownErrorFallback": "Неизвестная ошибка"
     },
     "resources": {

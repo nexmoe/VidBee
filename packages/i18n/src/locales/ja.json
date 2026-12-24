@@ -52,6 +52,7 @@
     "here": "ここ",
     "homepage": "ホームページ",
     "notifications": {
+      "appImageUnavailable": "元のAppImageが見つからないか、利用できません。ダウンロードページから最新のAppImageをダウンロードし、手動でインストールしてください。",
       "checkingUpdates": "アップデートを検索中...",
       "downloadError": "アップデートのダウンロードに失敗",
       "downloadUpdate": "アップデート{{version}}をダウンロードしてインストールしますか？",
@@ -65,6 +66,7 @@
       "updateDownloaded": "アップデートがダウンロードされました。再起動してインストールしてください",
       "updateDownloadedVersion": "アップデート {{version}} をダウンロードしました。再起動してインストールしてください",
       "updateError": "アップデートの確認に失敗：{{error}}",
+      "updateInstallError": "更新をインストールするための再起動に失敗しました: {{error}}",
       "unknownErrorFallback": "不明なエラー"
     },
     "resources": {

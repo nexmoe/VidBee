@@ -33,6 +33,7 @@ import { syncDesktopAnalytics } from './lib/desktop-analytics'
 import { addRendererBreadcrumb, setRendererTelemetryEnabled } from './lib/glitchtip'
 import { ipcEvents, ipcServices } from './lib/ipc'
 import { logger } from './lib/logger'
+import { restartToInstallUpdate } from './lib/restart-to-install-update'
 import { continueDesktopSignIn, openSettingsTab } from './lib/settings-navigation'
 import {
   isTranscriptDetailPathname,
@@ -455,7 +456,7 @@ export function AppLayout() {
         action: {
           label: i18n.t('about.notifications.restartNowAction'),
           onClick: () => {
-            void ipcServices.update.quitAndInstall()
+            void restartToInstallUpdate()
           }
         }
       })
