@@ -30,6 +30,7 @@ import * as Control from '../src/main/lib/DownloadsControl.driver.ts'
 import { DownloadsFacadeHost } from '../src/main/lib/DownloadsFacadeHost.service.ts'
 import * as QueueEvents from '../src/main/lib/download-queue-events.ts'
 import * as ControlEntry from '../src/main/lib/legacy/DownloadsCleanup.entry.ts'
+import { parsePartyProfile } from '../src/shared/PartySourceUrls.model.ts'
 
 const source = execFileSync(
   'git',
@@ -123,6 +124,8 @@ const loadBase = (f, compiled = code) => {
     '@vidbee/downloader-core-legacy/social-media': { SocialMediaOptionsSchema },
     '@vidbee/downloader-core-legacy/fansly-profile': { FanslyCommandSchema },
     './yt-dlp-info': { fetchPlaylistInfo: f.fetch },
+    // Pure. It names the channel of a playlist and none of these addresses is one.
+    '../../shared/PartySourceUrls.model': { parsePartyProfile },
     './social-profile-manager': {
       getSocialProfileManager: () => (f.acquireSocial ? f.acquireSocial() : f.social)
     },

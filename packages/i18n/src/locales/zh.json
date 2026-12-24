@@ -2829,6 +2829,20 @@
     "splitStays": "原账号仍与此对象关联。",
     "transferOwners": "{{previous}} 将把此账号及其来源转给 {{next}}。"
   },
+  "partyFolders": {
+    "title": "下载文件夹",
+    "general": "通用文件夹",
+    "party": "与该对象相同",
+    "partyHint": "已关联账号的新下载以及在此粘贴的链接会保存到这个文件夹，并按网站分类。如果账号有自己的文件夹，则优先使用。",
+    "accountHint": "此账号的新文件会直接保存到你选择的文件夹。",
+    "choose": "选择文件夹…",
+    "useGeneral": "使用通用文件夹",
+    "useParty": "使用该对象的文件夹",
+    "moveParty": "同时移动该对象的现有文件",
+    "moveAccount": "同时移动此账号的现有文件",
+    "saved": "文件夹已更新。",
+    "cleared": "已取消文件夹设置。已保存的文件保留在原处。"
+  },
   "partyDownloads": {
     "title": "下载帖子",
     "description": "选择帖子，开始下载前请检查文件大小和可用空间。",

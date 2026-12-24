@@ -146,6 +146,24 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/legacy/PartyFolders.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/PartyRoutes.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/PartyLinks.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/DownloadReconciliation.entry.ts",
       "partition": "legacy",
       "capability": "parties",
@@ -7659,6 +7677,12 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/pages/parties/usePartyPaste.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyFolder.tsx",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["web"]

@@ -437,7 +437,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'move_party_media',
-      "Move a party's files into directory: every file of one linked account (scope.accountId, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version). Returns moved, cancelled and incomplete counts. The window asks with a folder dialog; here directory replaces it.",
+      "Move a party's files into directory: every file of one linked account (scope.accountId, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
       S.Struct({ ...requests.MoveMedia.fields, directory: absolute }),
       ({ directory, ...input }, signal) =>
         run(

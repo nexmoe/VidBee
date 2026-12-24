@@ -16,7 +16,7 @@ import { makeHealthRecovery } from "./PartyHealthRecovery.js";
 import { healthScan } from "./PartyHealthScan.js";
 import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
-import { fail } from "./PartyStore.js";
+import { fail, TextId } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { AddLinksResult, PartyFailure, Portrait, Request, Status } from "../../../shared/Parties.model.js";
 import type { FolderResult, PartyFolders } from "../../../shared/PartyFolders.model.js";
@@ -63,13 +63,12 @@ export interface PartyDesktop {
       db: PartyServices["db"],
       input: Request<"SetFolder">
     ) => Effect.Effect<FolderResult, PartyFailure>;
+    /** Save which accounts follow a party folder, so that a dispatch needs no open library. */
+    readonly refresh: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
   readonly links?: {
     /** Start or find the downloads of post links. The caller links the returned downloads to the party. */
-    readonly add: (
-      db: PartyServices["db"],
-      input: Request<"AddLinks">
-    ) => Effect.Effect<Omit<AddLinksResult, "link">, PartyFailure>;
+    readonly add: (input: Request<"AddLinks">) => Effect.Effect<Omit<AddLinksResult, "link">, PartyFailure>;
   };
   /** The shared mapping queue works without an open library, except for reading a party's accounts at a start. */
   readonly mapQueue?: {
@@ -139,6 +138,11 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   const gate = Semaphore.makeUnsafe(64);
   const exclusive = gate.withPermits(64);
   const events = Semaphore.makeUnsafe(1);
+  // A stale projection sends new downloads to a former folder. It must not close the library.
+  const refreshFolders = (db: PartyServices["db"]) =>
+    (desktop.folders?.refresh(db) ?? Effect.void).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("Party folders could not be refreshed", cause))
+    );
   const acquire = opening.withPermit(
     Effect.gen(function* () {
       if (stopped) return yield* fail("cancelled");
@@ -160,6 +164,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       // Draft recovery must not prevent browsing the graph. Resume independently
       // rejects a draft from a different database or cleanup generation.
       if (desktop.curation !== undefined) yield* desktop.curation.reconcile(db).pipe(Effect.ignore);
+      // Also covers a restored backup and a transfer that was interrupted before its refresh.
+      yield* refreshFolders(db);
       services = instance;
       return instance;
     })
@@ -429,6 +435,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       Effect.gen(function* () {
         const app = yield* acquire;
         const result = yield* app.directory.apply(client, token, desktop.changes?.commit);
+        yield* refreshFolders(app.db);
         const id = runningId;
         if (
           id !== undefined &&
@@ -647,10 +654,15 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       maintain(Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable"))),
     linkMedia,
     folders: (input: Request<"Folders">) => read((app) => desktop.folders?.read(app.db, input) ?? fail("unavailable")),
-    setFolder: (input: Request<"SetFolder">) =>
-      maintain(Effect.flatMap(acquire, (app) => desktop.folders?.change(app.db, input) ?? fail("unavailable"))),
+    setFolder: (input: Request<"SetFolder">) => {
+      const change = (app: PartyServices) => desktop.folders?.change(app.db, input) ?? fail("unavailable");
+      // Only moving files needs the library for itself. The claims behind the projection cannot change under a permit.
+      return input.action === "choose" && input.moveExisting ? maintain(Effect.flatMap(acquire, change)) : read(change);
+    },
     addLinks: Effect.fn("PartyHost.addLinks")(function* (input: Request<"AddLinks">) {
-      const added = yield* read((app) => desktop.links?.add(app.db, input) ?? fail("unavailable"));
+      yield* read((app) => app.db.one(TextId, "SELECT id FROM party WHERE id=?", input.partyId));
+      // Reading an address can take minutes. Library maintenance must not wait for it.
+      const added = yield* desktop.links?.add(input) ?? fail("unavailable");
       const taskIds = Arr.dedupe([...added.started, ...added.existing]);
       const link =
         taskIds.length === 0

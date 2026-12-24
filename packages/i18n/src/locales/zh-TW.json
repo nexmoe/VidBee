@@ -2829,6 +2829,20 @@
     "splitStays": "原帳號仍與此對象連結。",
     "transferOwners": "{{previous}} 將把此帳號及其來源移轉給 {{next}}。"
   },
+  "partyFolders": {
+    "title": "下載資料夾",
+    "general": "通用資料夾",
+    "party": "與此對象相同",
+    "partyHint": "已連結帳號的新下載以及在此貼上的連結會儲存到這個資料夾，並依網站分類。如果帳號有自己的資料夾，則優先使用。",
+    "accountHint": "這個帳號的新檔案會直接儲存到你選擇的資料夾。",
+    "choose": "選擇資料夾…",
+    "useGeneral": "使用通用資料夾",
+    "useParty": "使用此對象的資料夾",
+    "moveParty": "同時移動此對象的現有檔案",
+    "moveAccount": "同時移動這個帳號的現有檔案",
+    "saved": "資料夾已更新。",
+    "cleared": "已取消資料夾設定。已儲存的檔案保留在原處。"
+  },
   "partyDownloads": {
     "title": "下載貼文",
     "description": "選擇貼文，開始下載前請檢查檔案大小和可用空間。",

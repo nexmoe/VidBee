@@ -73,6 +73,7 @@ const photos = ['lake', 'trail', 'ridge'].map((id, index) => ({
   verdict: 'unjudged',
   reference: false
 }))
+const folders = { general: '/fixture/general', directory: null, accounts: [] }
 const page = (rows, revision = 1) => ({
   rows,
   total: rows.length,
@@ -128,6 +129,7 @@ const workspace = (id, check) =>
         'Parties.OpenMedia': async ({ itemId }) => photos.find((row) => row.id === itemId),
         'Parties.Details': async ({ section }) =>
           page(section === 'parties' ? [{ party: guest, verdict: 'absent', version: 4 }] : [], 2),
+        'Parties.Folders': vi.fn(async ({ partyId }) => ({ partyId, ...folders })),
         'Parties.MoveMedia': vi.fn(async () => ({ cancelled: true })),
         'Parties.Judge': vi.fn(async () => ({ revision: 2 }))
       }
@@ -1467,4 +1469,115 @@ it.live(
       await wait(() => expect(onForgot).toHaveBeenCalledWith(3))
       expect(client['Parties.Forget']).toHaveBeenCalledExactlyOnceWith({ token: 'token-2' })
     })
+)
+
+const folderSummary = (scope = document) => scope.querySelector('.party-folder summary')
+
+it.live('chooses, moves into and clears the download folder of a party', () =>
+  workspace('folder', async ({ client, render }) => {
+    const copy = en.partyFolders
+    const chosen = '/fixture/northline'
+    let saved = { partyId: 'folder', ...folders }
+    client['Parties.Folders'].mockImplementation(async () => saved)
+    client['Parties.SetFolder'] = vi.fn(async ({ action, moveExisting }) => {
+      saved = { ...saved, directory: action === 'choose' ? chosen : null }
+      return { folders: saved, moved: moveExisting ? 3 : 0, cancelled: false }
+    })
+    render()
+    await wait(() => expect(folderSummary()?.textContent).toContain(copy.general))
+    const control = find('.party-folder')
+    expect(control.textContent).toContain(folders.general)
+    expect(button(copy.useGeneral, control)).toBeUndefined()
+    button(copy.choose, control).click()
+    await wait(() => expect(folderSummary().textContent).toContain(chosen))
+    expect(client['Parties.SetFolder']).toHaveBeenLastCalledWith({
+      partyId: 'folder',
+      action: 'choose',
+      moveExisting: false
+    })
+    expect(control.querySelector('[role="status"]').textContent).toBe(copy.saved)
+    const reads = client['Parties.Library'].mock.calls.length
+    control.querySelector('input[type="checkbox"]').click()
+    button(copy.choose, control).click()
+    await wait(() =>
+      expect(control.querySelector('[role="status"]')?.textContent).toBe(
+        p.moveDone.replace('{{count}}', '3')
+      )
+    )
+    expect(client['Parties.SetFolder'].mock.calls[1][0].moveExisting).toBe(true)
+    await wait(() => expect(client['Parties.Library'].mock.calls.length).toBeGreaterThan(reads))
+    button(copy.useGeneral, control).click()
+    await wait(() => expect(folderSummary().textContent).toContain(copy.general))
+    expect(client['Parties.SetFolder']).toHaveBeenLastCalledWith({
+      partyId: 'folder',
+      action: 'clear'
+    })
+    expect(control.querySelector('[role="status"]').textContent).toBe(copy.cleared)
+  })
+)
+
+it.live('changes nothing after a cancelled folder dialog and explains a folder it cannot use', () =>
+  workspace('folder-refused', async ({ client, render }) => {
+    const copy = en.partyFolders
+    const dialog = Promise.withResolvers()
+    client['Parties.SetFolder'] = vi
+      .fn()
+      .mockReturnValueOnce(dialog.promise)
+      .mockRejectedValueOnce({ code: 'folder' })
+      .mockResolvedValueOnce({ folders, moved: 1, incomplete: 2, cancelled: false })
+    render()
+    await wait(() => expect(folderSummary()).toBeTruthy())
+    const control = find('.party-folder')
+    control.open = true
+    const choose = button(copy.choose, control)
+    choose.focus()
+    choose.click()
+    await wait(() => expect(choose.disabled).toBe(true))
+    choose.blur()
+    dialog.resolve({ folders, moved: 0, cancelled: true })
+    await wait(() => expect(choose.disabled).toBe(false))
+    expect(document.activeElement === choose).toBe(true)
+    expect(control.querySelector('[role]')).toBeNull()
+    choose.click()
+    await wait(() =>
+      expect(control.querySelector('[role="alert"]')?.textContent).toBe(p.error_folder)
+    )
+    choose.click()
+    await wait(() =>
+      expect(control.querySelector('[role="alert"]')?.textContent).toContain(
+        p.moveIncomplete.replace('{{count}}', '2')
+      )
+    )
+    expect(folderSummary().textContent).toContain(copy.general)
+  })
+)
+
+it.live('gives a linked account its own folder inside the account list', () =>
+  workspace('folder-account', async ({ client, render }) => {
+    const copy = en.partyFolders
+    let saved = { partyId: 'folder-account', ...folders, directory: '/fixture/northline' }
+    client['Parties.Folders'].mockImplementation(async () => saved)
+    client['Parties.SetFolder'] = vi.fn(async ({ accountId }) => {
+      saved = { ...saved, accounts: [{ accountId, directory: '/fixture/publisher' }] }
+      return { folders: saved, moved: 0, cancelled: false }
+    })
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
+    const control = find('[role="dialog"] .party-folder')
+    expect(folderSummary(control.parentElement).textContent).toContain(copy.party)
+    expect(control.textContent).toContain('/fixture/northline')
+    button(copy.choose, control).click()
+    await wait(() =>
+      expect(control.querySelector('summary').textContent).toContain('/fixture/publisher')
+    )
+    expect(client['Parties.SetFolder']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'folder-account',
+      accountId: 'one',
+      action: 'choose',
+      moveExisting: false
+    })
+    expect(button(copy.useParty, control)).toBeTruthy()
+  })
 )

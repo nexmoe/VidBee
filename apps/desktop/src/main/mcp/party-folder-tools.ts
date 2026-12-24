@@ -61,7 +61,7 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
     procedure(
       'add_party_links',
       'AddLinks',
-      "Download up to 50 post or media links into a party, as pasting them on the party's page does: one-click settings, the party's folder, and each file linked to the party when its download has finished. started lists new download ids and existing the ones that were already saved or under way; read them with list_tasks or get_task. A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post."
+      "Download up to 50 post or media links into a party, as pasting them on the party's page does: one-click settings, the party's folder, and each file linked to the party when its download has finished. started lists new download ids and existing the ones that were already saved or under way; read them with list_tasks or get_task. A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post. reason=failed could not be started; message says why when the app knows."
     )
   ]
 }

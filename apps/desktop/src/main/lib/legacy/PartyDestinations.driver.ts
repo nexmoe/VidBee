@@ -1,13 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, existsSync, readFileSync } from 'node:fs'
-import { copyFile, lstat, rename, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute, join } from 'node:path'
+import { access, copyFile, lstat, mkdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Executor } from '@vidbee/task-queue-legacy'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
+import * as Semaphore from 'effect/Semaphore'
 import { PartyFailure } from '../../../shared/Parties.model'
-import { parsePartyProfile } from '../../../shared/PartySourceUrls.model'
+import {
+  browserRoute,
+  parsePartyPost,
+  parsePartyProfile
+} from '../../../shared/PartySourceUrls.model'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { fileVersion } from '../parties/PartyEvidence'
 import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
@@ -15,25 +20,36 @@ import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { fail, type Store, TextId } from '../parties/PartyStore'
 
 type Context = Parameters<Executor['run']>[0]
-const File = S.Struct({
+export const File = S.Struct({
   id: S.String,
   path: S.String,
   stamp: S.String,
   kind: S.String,
   sha: S.NullOr(S.String)
 })
-type File = typeof File.Type
+export type File = typeof File.Type
+const io = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: run,
+    catch: () => PartyFailure.make({ code: 'unavailable' })
+  })
+
 const Routes = S.Record(S.String, S.String)
+export type Routes = typeof Routes.Type
 const routesFile = (root: string) => join(root, 'party-destinations.json')
 const digest = (key: string) => createHash('sha256').update(key).digest('hex')
-const accountKey = (site: string, handle: string) =>
+export const accountKey = (site: string, handle: string) =>
   digest(JSON.stringify([site, handle.toLowerCase()]))
-const assetKey = (input: Context['input']) =>
+export const assetKey = (input: Context['input']) =>
   digest(JSON.stringify([input.url, input.options?.onlyFansMediaId]))
+/** The folder of a party. Account and asset keys are plain digests, so they never meet these prefixes. */
+export const partyKey = (partyId: string) => `party:${partyId}`
+/** The party that an account belongs to, saved so that a dispatch needs no open library. */
+export const memberKey = (site: string, handle: string) => `member:${accountKey(site, handle)}`
 const contextSchema = S.Struct({ account: S.String, site: S.String })
-const cache: { root: string; routes: typeof Routes.Type } = { root: '', routes: {} }
+const cache: { root: string; routes: Routes } = { root: '', routes: {} }
 
-function routes(root: string) {
+export function routes(root: string): Routes {
   if (cache.root !== root) {
     const path = routesFile(root)
     cache.routes = existsSync(path)
@@ -44,58 +60,209 @@ function routes(root: string) {
   return cache.routes
 }
 
+const saving = Semaphore.makeUnsafe(1)
+/** Replace the saved routes in one step. Two changes never overwrite each other. */
+export const saveRoutes = (root: string, update: (current: Routes) => Routes) =>
+  saving.withPermit(
+    io(async () => {
+      const current = routes(root)
+      const next = update(current)
+      if (JSON.stringify(next) === JSON.stringify(current)) {
+        return
+      }
+      const path = routesFile(root)
+      const temp = `${path}.${randomUUID()}`
+      await writeFile(temp, JSON.stringify(next), { flag: 'wx', mode: 0o600 })
+      await rename(temp, path)
+      cache.routes = next
+    }).pipe(Effect.uninterruptible)
+  )
+
+/** The own folder of one account. Its files are saved there directly. */
 export function profileDestination(root: string, url: string) {
   const profile = parsePartyProfile(url)
   return profile ? routes(root)[accountKey(profile.site, profile.account)] : undefined
 }
 
-// Apply the saved root at dispatch, including manual retries restored from the queue.
-export function routePartyTask(root: string, context: Context): Context {
+/** The folder of the party that an account is linked to. It takes the place of the general folder. */
+export function partyDestination(root: string, url: string) {
+  const profile = parsePartyProfile(url)
+  return profile ? memberFolder(routes(root), profile) : undefined
+}
+
+interface Account {
+  readonly site: string
+  readonly account: string
+}
+const memberFolder = (saved: Routes, { site, account }: Account) => {
+  const party = saved[memberKey(site, account)]
+  return party ? saved[partyKey(party)] : undefined
+}
+
+/** What a dispatch asks the desktop. Tests and older callers can leave it out. */
+export interface RouteHost {
+  /** The general download folder as it is set now. */
+  readonly general: () => string
+  /** The profile that a subscription follows. */
+  readonly subscription?: (taskId: string, subscriptionId?: string) => Account | null
+  /** The linked account that a post without an author in its address was mapped from. */
+  readonly author?: (site: string, post: string) => Account | null
+}
+
+export const isInside = (folder: string, path: string) => {
+  const rest = relative(folder, path)
+  return !(rest === '..' || rest.startsWith(`..${sep}`) || isAbsolute(rest))
+}
+/** The part of a path below the general folder, or undefined when it lies elsewhere or in a party folder. */
+export function belowGeneral(saved: Routes, generals: readonly string[], path: string) {
+  if (!isAbsolute(path)) {
+    return
+  }
+  const deepest = (folders: readonly string[]) =>
+    folders
+      .filter((folder) => isAbsolute(folder) && isInside(folder, path))
+      .map((folder) => resolve(folder))
+      .sort((first, second) => second.length - first.length)[0]
+  const general = deepest(generals)
+  const party = deepest(
+    Object.entries(saved).flatMap(([key, folder]) => (key.startsWith('party:') ? [folder] : []))
+  )
+  // A party folder can lie below the general folder. Its files already are where they belong.
+  if (general === undefined || (party !== undefined && party.length >= general.length)) {
+    return
+  }
+  return relative(general, path)
+}
+
+const routed = [
+  'video',
+  'audio',
+  'social-media',
+  'vk-media',
+  'instagram-profile-category',
+  'subscription-item'
+]
+const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
+const settingsPath = S.Struct({ downloadPath: S.String })
+
+/** The accounts that a task can belong to, the most certain first. */
+function* taskAccounts({ input, taskId }: Context, host?: RouteHost): Generator<Account> {
+  const options = input.options ?? {}
+  if (typeof options.profileCreator === 'string' && typeof options.onlyFansProfile === 'string') {
+    yield {
+      site: browserRoute(options.onlyFansProfile)?.site ?? 'onlyfans',
+      account: options.profileCreator
+    }
+  }
+  const source = options.sourceContext
+  if (S.is(contextSchema)(source)) {
+    yield parsePartyProfile(source.account) ?? source
+  }
+  const subscription = host?.subscription?.(
+    taskId,
+    text(input.subscriptionId) ?? text(options.subscriptionId)
+  )
+  if (subscription) {
+    yield subscription
+  }
+  const listed = text(options.playlistUrl)
+  const profile = parsePartyProfile(input.url) ?? (listed ? parsePartyProfile(listed) : null)
+  if (profile) {
+    yield profile
+  }
+  const post = parsePartyPost(input.url)
+  const author = post?.author
+    ? { site: post.site, account: post.author }
+    : post && !S.is(contextSchema)(source)
+      ? host?.author?.(post.site, post.post)
+      : null
+  if (author) {
+    yield author
+  }
+}
+
+/** Find the folder for one task among the saved routes. */
+export function routeTask(saved: Routes, context: Context, host?: RouteHost): Context {
   const { input } = context
   const options = input.options
   if (
     !options ||
     options.socialInspect ||
-    (input.kind !== 'video' &&
-      input.kind !== 'social-media' &&
-      input.kind !== 'vk-media' &&
-      input.kind !== 'instagram-profile-category')
+    !routed.includes(input.kind) ||
+    Object.keys(saved).length === 0
   ) {
     return context
   }
-  const source = options.sourceContext
-  const directory =
-    routes(root)[assetKey(input)] ??
-    (typeof options.profileCreator === 'string' && typeof options.onlyFansProfile === 'string'
-      ? routes(root)[accountKey('onlyfans', options.profileCreator)]
-      : undefined) ??
-    (S.is(contextSchema)(source)
-      ? (profileDestination(root, source.account) ??
-        routes(root)[accountKey(source.site, source.account)])
-      : undefined)
-  if (!(directory && isAbsolute(directory))) {
-    return context
-  }
-  return {
+  const at = (changes: Record<string, unknown>): Context => ({
     ...context,
-    input: {
-      ...input,
-      options: {
-        ...options,
-        downloadPath: directory,
-        customDownloadPath: directory,
-        galleryDlBaseDirectory: directory,
-        galleryDlDirectoryTemplate: directory,
-        galleryDlDirectorySegments: undefined
+    input: { ...input, options: { ...options, ...changes } }
+  })
+  let flat: string | undefined = saved[assetKey(input)]
+  let party: string | undefined
+  if (!flat) {
+    for (const account of taskAccounts(context, host)) {
+      flat = saved[accountKey(account.site, account.account)]
+      party ??= memberFolder(saved, account)
+      if (flat) {
+        break
       }
     }
   }
+  if (flat && isAbsolute(flat)) {
+    return at({
+      downloadPath: flat,
+      customDownloadPath: flat,
+      galleryDlBaseDirectory: flat,
+      galleryDlDirectoryTemplate: flat,
+      galleryDlDirectorySegments: undefined
+    })
+  }
+  if (!(party && isAbsolute(party))) {
+    return context
+  }
+  const folder = party
+  const settings = options.settings
+  const generals = [
+    ...(S.is(settingsPath)(settings) ? [settings.downloadPath] : []),
+    ...(host ? [host.general()] : [])
+  ]
+  const move = (path: string) => {
+    const rest = belowGeneral(saved, generals, path)
+    return rest === undefined ? path : join(folder, rest)
+  }
+  const chosen = text(options.customDownloadPath) ?? text(options.downloadPath)
+  const path = chosen === undefined ? folder : move(chosen)
+  const template = text(options.galleryDlDirectoryTemplate)
+  const base = text(options.galleryDlBaseDirectory)
+  // Without a custom path the engine adds its usual subfolders to this folder.
+  return path === chosen
+    ? context
+    : at({
+        downloadPath: path,
+        customDownloadPath: path,
+        ...(base ? { galleryDlBaseDirectory: move(base) } : {}),
+        ...(template ? { galleryDlDirectoryTemplate: move(template) } : {})
+      })
 }
 
-const io = <A>(run: () => Promise<A>) =>
+// Apply the saved folders at dispatch, including manual retries restored from the queue.
+export const routePartyTask = (root: string, context: Context, host?: RouteHost): Context =>
+  routeTask(routes(root), context, host)
+
+/** Refuse a folder that cannot take a file before anything is saved. A missing folder is created. */
+export const prepareFolder = (directory: string) =>
   Effect.tryPromise({
-    try: run,
-    catch: () => PartyFailure.make({ code: 'unavailable' })
+    try: async () => {
+      if (!isAbsolute(directory)) {
+        throw new Error('Not an absolute path')
+      }
+      await mkdir(directory, { recursive: true })
+      if (!(await stat(directory)).isDirectory()) {
+        throw new Error('Not a folder')
+      }
+      await access(directory, constants.W_OK + constants.X_OK)
+    },
+    catch: () => PartyFailure.make({ code: 'folder' })
   })
 
 async function fingerprint(path: string, stamp: string) {
@@ -161,19 +328,16 @@ async function removeUnchanged(path: string, stamp: string) {
   await unlink(path)
 }
 
-const columns =
+export const columns =
   'SELECT o.id,o.path,o.stamp,c.kind,c.sha FROM occurrence o JOIN content c ON c.id=o.item_id'
-const current = 'o.current=1 AND o.available=1'
+export const current = 'o.current=1 AND o.available=1'
 
 export class QueueRollbackFailure extends Error {}
 
-export function makeMediaDestinations(
-  root: string,
-  choose: () => Promise<string | undefined>,
-  task: PartyDesktop['queue']['get'],
-  relocate: (from: string, to: string) => Promise<void>
-): NonNullable<PartyDesktop['destinations']> {
-  const started = Date.now()
+type Tasks = PartyDesktop['queue']['get']
+
+/** Move saved files with verified copies. The library and the queue follow each file. */
+export function makeFileMover(task: Tasks, relocate: (from: string, to: string) => Promise<void>) {
   const moveOne = Effect.fnUntraced(function* (db: Store, saved: File, directory: string) {
     // After a restart the record can still hold the drive's former number. Move the file as it is now.
     const found = yield* io(() => namedStamp(saved.path))
@@ -223,6 +387,99 @@ export function makeMediaDestinations(
     const removed = yield* Effect.isSuccess(io(() => removeUnchanged(file.path, file.stamp)))
     return { moved: removed, retained: !removed }
   })
+  /** The downloads that saved a file and that the queue still knows. */
+  const downloads = Effect.fnUntraced(function* (db: Store, files: readonly File[]) {
+    const found: { readonly taskId: string; readonly input: Context['input'] }[] = []
+    for (const file of files) {
+      const owners = yield* db.rows(
+        TextId,
+        'SELECT DISTINCT task_id id FROM observation WHERE occurrence_id=?',
+        file.id
+      )
+      for (const { id } of owners) {
+        const input = task(id)?.input
+        if (input) {
+          found.push({ taskId: id, input })
+        }
+      }
+    }
+    return found
+  })
+  /** Move each file into its folder. One failed file does not stop the others. */
+  const moveFiles = Effect.fnUntraced(function* (
+    db: Store,
+    files: readonly { readonly file: File; readonly directory: string }[]
+  ) {
+    let moved = 0
+    let incomplete = 0
+    let committed = 0
+    const placed: {
+      readonly taskId: string
+      readonly input: Context['input']
+      readonly directory: string
+    }[] = []
+    for (const { file, directory } of files) {
+      const owners = yield* downloads(db, [file])
+      const outcome = yield* io(() => mkdir(directory, { recursive: true })).pipe(
+        Effect.andThen(moveOne(db, file, directory)),
+        Effect.orElseSucceed(() => null)
+      )
+      if (outcome === null) {
+        incomplete++
+        continue
+      }
+      committed++
+      if (outcome.retained) {
+        incomplete++
+      }
+      if (outcome.moved) {
+        moved++
+      }
+      placed.push(...owners.map((owner) => ({ ...owner, directory })))
+    }
+    return { moved, incomplete, committed, placed }
+  })
+  return { moveOne, moveFiles, downloads }
+}
+export type FileMover = ReturnType<typeof makeFileMover>
+
+/** The files that an account's own downloads saved. */
+export const accountFiles = (db: Store, accountId: string) =>
+  db.rows(
+    File,
+    `${columns} WHERE ${current} AND EXISTS (
+      SELECT 1 FROM observation b WHERE b.occurrence_id=o.id AND b.account_id=? AND b.state IN ('supported','attached'))`,
+    accountId
+  )
+
+const Handle = S.Struct({ site: S.String, handle: S.String })
+/** The route keys of an account linked to the party, including the names of accounts merged into it. */
+export const accountKeys = Effect.fnUntraced(function* (
+  db: Store,
+  partyId: string,
+  accountId: string
+) {
+  const handles = yield* db.rows(
+    Handle,
+    `SELECT DISTINCT a.site,a.handle FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
+      WHERE c.account_id=? AND c.party_id=?`,
+    accountId,
+    partyId
+  )
+  if (handles.length === 0) {
+    return yield* fail('missing')
+  }
+  return handles.map(({ site, handle }) => accountKey(site, handle))
+})
+
+export function makeMediaDestinations(
+  root: string,
+  choose: () => Promise<string | undefined>,
+  task: Tasks,
+  relocate: (from: string, to: string) => Promise<void>
+): NonNullable<PartyDesktop['destinations']> {
+  const started = Date.now()
+  const { moveOne, moveFiles } = makeFileMover(task, relocate)
   return {
     move: Effect.fnUntraced(function* (db, { partyId, scope }) {
       const chosen = yield* PartyChosenPath
@@ -230,27 +487,11 @@ export function makeMediaDestinations(
       if (!directory) {
         return { moved: 0, cancelled: true }
       }
-      if (!isAbsolute(directory)) {
-        return yield* fail('unavailable')
-      }
-      const updates: Record<string, string> = {}
+      let keys: string[] = []
       let files: File[] = []
       if ('accountId' in scope) {
-        const profile = yield* db.one(
-          S.Struct({ site: S.String, handle: S.String }),
-          'SELECT site,handle FROM account JOIN claim ON claim.account_id=account.id WHERE account.id=? AND party_id=?',
-          scope.accountId,
-          partyId
-        )
-        updates[accountKey(profile.site, profile.handle)] = directory
-        files = [
-          ...(yield* db.rows(
-            File,
-            `${columns} WHERE ${current} AND EXISTS (
-          SELECT 1 FROM observation b WHERE b.occurrence_id=o.id AND b.account_id=? AND b.state IN ('supported','attached'))`,
-            scope.accountId
-          ))
-        ]
+        keys = yield* accountKeys(db, partyId, scope.accountId)
+        files = [...(yield* accountFiles(db, scope.accountId))]
       } else {
         for (const item of scope.items) {
           const file = yield* db.one(
@@ -267,45 +508,19 @@ export function makeMediaDestinations(
           }
         }
       }
-      let moved = 0
-      let incomplete = 0
-      let committed = 0
-      for (const file of files) {
-        const owners = yield* db.rows(
-          TextId,
-          'SELECT DISTINCT task_id id FROM observation WHERE occurrence_id=?',
-          file.id
-        )
-        const outcome = yield* moveOne(db, file, directory).pipe(Effect.orElseSucceed(() => null))
-        if (outcome === null) {
-          incomplete++
-          continue
-        }
-        committed++
-        if (outcome.retained) {
-          incomplete++
-        }
-        if (outcome.moved) {
-          moved++
-        }
-        for (const owner of owners) {
-          const input = task(owner.id)?.input
-          if (input) {
-            updates[assetKey(input)] = directory
-          }
-        }
-      }
+      yield* prepareFolder(directory)
+      const { moved, incomplete, committed, placed } = yield* moveFiles(
+        db,
+        files.map((file) => ({ file, directory }))
+      )
       if (incomplete && !committed) {
         return yield* fail('unavailable')
       }
-      yield* io(async () => {
-        const next = { ...routes(root), ...updates }
-        const path = routesFile(root)
-        const temp = `${path}.${randomUUID()}`
-        await writeFile(temp, JSON.stringify(next), { flag: 'wx', mode: 0o600 })
-        await rename(temp, path)
-        cache.routes = next
-      })
+      yield* saveRoutes(root, (saved) => ({
+        ...saved,
+        ...Object.fromEntries(keys.map((key) => [key, directory])),
+        ...Object.fromEntries(placed.map(({ input }) => [assetKey(input), directory]))
+      }))
       return { moved, cancelled: false, ...(incomplete ? { incomplete } : {}) }
     }),
     nameImages: Effect.fnUntraced(function* (db) {

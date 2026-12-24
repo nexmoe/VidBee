@@ -2829,6 +2829,20 @@
     "splitStays": "기존 계정은 계속 연결됩니다.",
     "transferOwners": "이 계정과 해당 출처가 {{previous}}에서 {{next}}(으)로 이전됩니다."
   },
+  "partyFolders": {
+    "title": "다운로드 폴더",
+    "general": "일반 폴더",
+    "party": "이 대상과 동일",
+    "partyHint": "연결된 계정과 여기에 붙여넣은 링크의 새 다운로드는 사이트별로 정리되어 이 폴더에 저장됩니다. 계정에 지정한 폴더가 있으면 그 폴더를 먼저 사용합니다.",
+    "accountHint": "이 계정의 새 파일은 선택한 폴더에 바로 저장됩니다.",
+    "choose": "폴더 선택…",
+    "useGeneral": "일반 폴더 사용",
+    "useParty": "대상의 폴더 사용",
+    "moveParty": "이 대상의 기존 파일도 이동",
+    "moveAccount": "이 계정의 기존 파일도 이동",
+    "saved": "폴더가 변경되었습니다.",
+    "cleared": "폴더 지정을 해제했습니다. 저장된 파일은 그대로 유지됩니다."
+  },
   "partyDownloads": {
     "title": "게시물 다운로드",
     "description": "게시물을 선택하고 시작 전에 파일 크기와 여유 공간을 확인하세요.",

@@ -187,6 +187,7 @@ const run = async (mode, scenario, shape) => {
         'node:events': { EventEmitter },
         '../utils/logger': { scopedLoggers: { download: { warn: f.host.warn } } },
         './task-queue-host': {
+          dispatchInput: (task) => task.input,
           getDesktopTaskQueue: () => ({
             get getTaskLog() {
               return f.host.getTaskLog

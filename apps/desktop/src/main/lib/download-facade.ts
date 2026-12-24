@@ -58,6 +58,7 @@ import {
 } from '@vidbee/task-queue-legacy'
 import { appendCappedLog } from '../../compatibility/shared/live-log'
 import { buildPendingDownloadItem } from '../../compatibility/shared/utils/pending-download'
+import { parsePartyProfile } from '../../shared/PartySourceUrls.model'
 import type {
   DownloadItem,
   DownloadOptions,
@@ -81,6 +82,7 @@ import { getSocialProfileManager } from './social-profile-manager'
 import { socialSessionManager } from './social-session-manager'
 import {
   applyDesktopQueueConcurrency,
+  dispatchInput,
   getDesktopFanslyProfiles,
   getDesktopInstagramProfileInspector,
   getDesktopOnlyFansProfiles,
@@ -100,6 +102,19 @@ const NON_TERMINAL: ReadonlySet<Task['status']> = new Set([
   'paused',
   'retry-scheduled'
 ])
+
+/**
+ * Replaces the general download folder for one start. A symbol, because options from the renderer
+ * or an agent must not be able to set it.
+ */
+export const generalFolder = Symbol('general folder')
+
+const settingsFor = (options: object) => {
+  const settings = settingsManager.getAll()
+  return generalFolder in options && typeof options[generalFolder] === 'string'
+    ? { ...settings, downloadPath: options[generalFolder] }
+    : settings
+}
 
 const ensureDirectoryExists = (dir?: string): void => {
   if (!dir) {
@@ -145,7 +160,7 @@ const reserveSequentialIndex = (dir: string): number => {
 }
 
 const applySequentialFilename = (options: DownloadOptions): DownloadOptions => {
-  const settings = settingsManager.getAll()
+  const settings = settingsFor(options)
   if (!settings.sequentialFilenames || options.customFilenameTemplate?.trim()) {
     return options
   }
@@ -167,7 +182,7 @@ const hydrateMediaDownloadMetadata = async (options: DownloadOptions): Promise<D
 const savedProfileSource = Symbol('saved profile source')
 
 const buildTaskInput = (id: string, options: DownloadOptions): TaskInput => {
-  const settings = settingsManager.getAll()
+  const settings = settingsFor(options)
   const downloadPath = options.customDownloadPath?.trim() || settings.downloadPath || ''
   return {
     url: options.url,
@@ -622,6 +637,19 @@ class DownloadFacade extends EventEmitter {
 
   // ───────────── Queue control ─────────────
 
+  /** The saved, queued or starting download that makes another start of the same media a duplicate. */
+  findExistingDownload(options: DownloadOptions): string | undefined {
+    const input = buildTaskInput('', options)
+    const saved = this.queue.findDuplicateDownload(input)
+    if (saved) {
+      return saved.id
+    }
+    const identity = downloadIdentity(input)
+    return identity
+      ? [...this.pendingStarts].find(([, pending]) => pending.identity === identity)?.[0]
+      : undefined
+  }
+
   /** Reject duplicate requests before displaying or hydrating another pending download. */
   startDownload(id: string, options: DownloadOptions): boolean {
     this.subscribeOnce()
@@ -659,7 +687,7 @@ class DownloadFacade extends EventEmitter {
         const pathResolvedOptions =
           resolveSocialSource(hydratedOptions.url) && !hydratedOptions.singleVideo
             ? hydratedOptions
-            : applyAutoVideoDownloadPath(hydratedOptions, settingsManager.getAll())
+            : applyAutoVideoDownloadPath(hydratedOptions, settingsFor(hydratedOptions))
         const finalOptions = applySequentialFilename(pathResolvedOptions)
         ensureDirectoryExists(finalOptions.customDownloadPath)
         // Pass the renderer-generated id through so optimistic-UI rows merge
@@ -706,7 +734,7 @@ class DownloadFacade extends EventEmitter {
       return
     }
     try {
-      const options = task.input.options ?? {}
+      const options = dispatchInput(task).options ?? {}
       let configured = ''
       if (typeof options.customDownloadPath === 'string') {
         configured = options.customDownloadPath
@@ -863,7 +891,9 @@ class DownloadFacade extends EventEmitter {
   async startPlaylistDownload(options: PlaylistDownloadOptions): Promise<PlaylistDownloadResult> {
     this.subscribeOnce()
     await startDesktopTaskQueue()
-    const playlist = await this.getPlaylistInfo(options.url)
+    const loadPlaylist = this.getPlaylistInfo.bind(this)
+    const { url } = options
+    const playlist = await loadPlaylist(url)
     const groupId = `playlist_group_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     if (playlist.entryCount === 0) {
       logger.warn('Playlist has no entries:', options.url)
@@ -897,12 +927,14 @@ class DownloadFacade extends EventEmitter {
       selected = options[playlistSelector](playlist.entries)
     }
 
-    const settings = settingsManager.getAll()
+    const settings = settingsFor(options)
     const resolvedDownloadPath =
       options.customDownloadPath?.trim() ||
       path.join(settings.downloadPath, 'Playlists', sanitizePathSegment(playlist.title))
     ensureDirectoryExists(resolvedDownloadPath)
 
+    // The entries of a channel carry no author. Its address decides whose folder they go to.
+    const channel = parsePartyProfile(url)
     const entries: PlaylistDownloadResult['entries'] = []
     const playlistGroupKey = `playlist:${groupId}`
     for (const entry of planPlaylistDownloadOrder(selected)) {
@@ -929,7 +961,8 @@ class DownloadFacade extends EventEmitter {
               playlistTitle: playlist.title,
               playlistSize: selected.length,
               mediaKind: entry.mediaKind,
-              origin: 'manual'
+              origin: 'manual',
+              ...(channel ? { playlistUrl: channel.url } : {})
             }
           },
           priority: PRIORITY_USER,

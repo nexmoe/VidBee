@@ -2720,6 +2720,20 @@
     "unlinked": "Collegamento rimosso. Il file resta sul disco.",
     "pasteHint": "Incolla qui il link di un contenuto per scaricarlo per questo soggetto."
   },
+  "partyFolders": {
+    "title": "Cartella dei download",
+    "general": "Cartella generale",
+    "party": "La stessa di questo soggetto",
+    "partyHint": "I nuovi download degli account collegati e dei link incollati qui vengono salvati in questa cartella, suddivisi per sito. La cartella propria di un account ha la precedenza.",
+    "accountHint": "I nuovi file di questo account vengono salvati direttamente nella cartella scelta.",
+    "choose": "Scegli cartella…",
+    "useGeneral": "Usa la cartella generale",
+    "useParty": "Usa la cartella del soggetto",
+    "moveParty": "Sposta anche i file esistenti di questo soggetto",
+    "moveAccount": "Sposta anche i file esistenti di questo account",
+    "saved": "Cartella aggiornata.",
+    "cleared": "Cartella rimossa dalle impostazioni. I file salvati restano dove sono."
+  },
   "partyDownloads": {
     "title": "Scarica post",
     "description": "Scegli i post, poi controlla le dimensioni dei file e lo spazio libero prima di iniziare.",

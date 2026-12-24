@@ -2720,6 +2720,20 @@
     "unlinked": "Vínculo removido. O arquivo continua no disco.",
     "pasteHint": "Cole aqui um link de mídia para baixá-lo para esta entidade."
   },
+  "partyFolders": {
+    "title": "Pasta de downloads",
+    "general": "Pasta geral",
+    "party": "A mesma desta entidade",
+    "partyHint": "Os novos downloads das contas vinculadas e dos links colados aqui são salvos nesta pasta, separados por site. A pasta própria de uma conta tem prioridade.",
+    "accountHint": "Os novos arquivos desta conta são salvos diretamente na pasta escolhida.",
+    "choose": "Escolher pasta…",
+    "useGeneral": "Usar a pasta geral",
+    "useParty": "Usar a pasta da entidade",
+    "moveParty": "Mover também os arquivos existentes desta entidade",
+    "moveAccount": "Mover também os arquivos existentes desta conta",
+    "saved": "Pasta atualizada.",
+    "cleared": "Pasta removida das configurações. Os arquivos salvos continuam onde estão."
+  },
   "partyDownloads": {
     "title": "Baixar publicações",
     "description": "Escolha as publicações e confira o tamanho dos arquivos e o espaço livre antes de começar.",
