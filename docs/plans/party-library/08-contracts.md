@@ -229,7 +229,7 @@ renderer-supplied SQL, arbitrary paths or filesystem requests.
 | `Details`, `OpenMedia` | Item, party, version and detail section → paged evidence, paths or appearances. Open → checked existing viewer input for that member or a recoverable failure. |
 | `ResolveSources` | Up to 100 versioned associations plus attach, dismiss or reopen → changed, skipped and conflicted IDs. Commit valid rows and report each exception. |
 | `Judge`, `SetReference`, `SetExcluded`, `Exclusions` | Party, verified item and expected version plus action → resulting state and affected revisions. Page exclusions separately for reversal. |
-| `LinkMedia`, `UnlinkMedia` | Up to 20 parties and 500 download IDs plus linked or not → linked, waiting and missing counts. Party, item and version → link removed, file kept. A link never claims an account or answers who appears. |
+| `LinkMedia`, `UnlinkMedia` | Up to 20 parties and 500 download IDs plus linked or not → linked, waiting and missing counts, the links each party already had and the unlinked files that come back. Party, item and version → link removed, file kept. A link never claims an account or answers who appears. |
 | `PreviewForget`, `Forget` | Verified item → paged affected sets, totals and token. Token → completed removal or explicit cleanup state. |
 | `ListIgnores`, `ClearIgnore` | Page → fingerprint abbreviations with unique opaque selections. Selection and revision → cleared. Never recover prior metadata from these entries. |
 
