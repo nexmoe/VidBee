@@ -55,6 +55,7 @@
     "here": "here",
     "homepage": "Homepage",
     "notifications": {
+      "appImageUnavailable": "The original AppImage is missing or unavailable. Download and manually install the latest AppImage from the download page.",
       "checkingUpdates": "Looking for updates...",
       "downloadError": "Failed to download update",
       "downloadUpdate": "Download and install update {{version}}?",
@@ -68,6 +69,7 @@
       "updateDownloaded": "Update downloaded, restart to install",
       "updateDownloadedVersion": "Update {{version}} downloaded, restart to install",
       "updateError": "Failed to check for updates: {{error}}",
+      "updateInstallError": "Failed to restart to install the update: {{error}}",
       "unknownErrorFallback": "Unknown error"
     },
     "resources": {

@@ -52,6 +52,7 @@
     "here": "di sini",
     "homepage": "Beranda",
     "notifications": {
+      "appImageUnavailable": "AppImage asli hilang atau tidak tersedia. Unduh AppImage terbaru dari halaman unduhan dan instal secara manual.",
       "checkingUpdates": "Mencari pembaruan...",
       "downloadError": "Gagal mengunduh pembaruan",
       "downloadUpdate": "Unduh dan instal pembaruan {{version}}?",
@@ -65,6 +66,7 @@
       "updateDownloaded": "Pembaruan diunduh, mulai ulang untuk menginstal",
       "updateDownloadedVersion": "Pembaruan {{version}} diunduh, mulai ulang untuk menginstal",
       "updateError": "Gagal memeriksa pembaruan: {{error}}",
+      "updateInstallError": "Gagal memulai ulang untuk menginstal pembaruan: {{error}}",
       "unknownErrorFallback": "Kesalahan tidak diketahui"
     },
     "resources": {

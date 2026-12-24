@@ -1,6 +1,6 @@
 import { Button } from '@renderer/components/ui/button'
 import { Card, CardContent } from '@renderer/components/ui/card'
-import { ipcServices } from '@renderer/lib/ipc'
+import { restartToInstallUpdate } from '@renderer/lib/restart-to-install-update'
 import { updateReadyAtom } from '@renderer/store/update'
 import { useAtomValue } from 'jotai'
 import { RefreshCw } from 'lucide-react'
@@ -21,7 +21,7 @@ export function UpdateRestartNotice() {
     : t('about.notifications.updateDownloaded')
 
   const handleRestart = () => {
-    void ipcServices.update.quitAndInstall()
+    void restartToInstallUpdate()
   }
 
   return (

@@ -52,6 +52,7 @@
     "here": "hier",
     "homepage": "Startseite",
     "notifications": {
+      "appImageUnavailable": "Die ursprüngliche AppImage-Datei fehlt oder ist nicht verfügbar. Lade die neueste AppImage-Datei von der Downloadseite herunter und installiere sie manuell.",
       "checkingUpdates": "Suche nach Updates...",
       "downloadError": "Update konnte nicht heruntergeladen werden",
       "downloadUpdate": "Update {{version}} herunterladen und installieren?",
@@ -65,6 +66,7 @@
       "updateDownloaded": "Update heruntergeladen, neu starten zum Installieren",
       "updateDownloadedVersion": "Update {{version}} heruntergeladen, neu starten zum Installieren",
       "updateError": "Update-Prüfung fehlgeschlagen: {{error}}",
+      "updateInstallError": "Neustart zum Installieren des Updates fehlgeschlagen: {{error}}",
       "unknownErrorFallback": "Unbekannter Fehler"
     },
     "resources": {

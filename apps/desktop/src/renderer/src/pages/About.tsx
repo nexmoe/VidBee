@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ipcEvents, ipcServices } from '../lib/ipc'
 import { logger } from '../lib/logger'
+import { restartToInstallUpdate } from '../lib/restart-to-install-update'
 import { buildLocalizedVidBeeUrl, withDesktopCampaignUtm, withDesktopUtm } from '../lib/url'
 import { updateAvailableAtom, updateReadyAtom } from '../store/update'
 import { ytdlpKernelStatusAtom } from '../store/ytdlp-kernel'
@@ -149,7 +150,7 @@ export function About() {
   }
 
   const handleRestartToUpdate = () => {
-    void ipcServices.update.quitAndInstall()
+    void restartToInstallUpdate()
   }
 
   const handleCheckForUpdates = async () => {

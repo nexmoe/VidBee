@@ -1,7 +1,29 @@
+import { statSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
 import { app } from 'electron'
 import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
 import { prepareAppQuit } from '../../lib/app-quit'
 import { canUseAppAutoUpdater, isMicrosoftStore } from '../../lib/app-update-policy'
+
+type UpdateInstallResult =
+  | { success: true }
+  | {
+      success: false
+      reason: 'appimage-unavailable' | 'already-installing' | 'disabled' | 'updater-error'
+    }
+
+const isOriginalAppImageAvailable = (): boolean => {
+  const appImage = process.env.APPIMAGE
+  if (!(appImage && isAbsolute(appImage)) || appImage.includes('\0')) {
+    return false
+  }
+
+  try {
+    return statSync(appImage).isFile()
+  } catch {
+    return false
+  }
+}
 
 const isNewerVersion = (latest: string, current: string): boolean => {
   const toSegments = (version: string) =>
@@ -32,6 +54,8 @@ const isNewerVersion = (latest: string, current: string): boolean => {
 
 class UpdateService extends IpcService {
   static readonly groupName = 'update'
+
+  private installInProgress = false
 
   @IpcMethod()
   async checkForUpdates(
@@ -90,16 +114,46 @@ class UpdateService extends IpcService {
     }
   }
 
-  /** Finish shutdown work before the updater takes ownership of quit and restart. */
+  /** Reject unavailable AppImages before shutdown; let the updater own installation and restart. */
   @IpcMethod()
-  async quitAndInstall(_context: IpcContext): Promise<void> {
+  async quitAndInstall(_context: IpcContext): Promise<UpdateInstallResult> {
     if (!canUseAppAutoUpdater) {
-      return
+      return { success: false, reason: 'disabled' }
+    }
+    if (this.installInProgress) {
+      return { success: false, reason: 'already-installing' }
     }
 
-    const { autoUpdater } = await import('electron-updater')
-    await prepareAppQuit()
-    autoUpdater.quitAndInstall()
+    this.installInProgress = true
+    let delegated = false
+    try {
+      const { autoUpdater, AppImageUpdater } = await import('electron-updater')
+      if (
+        process.platform === 'linux' &&
+        autoUpdater instanceof AppImageUpdater &&
+        !isOriginalAppImageAvailable()
+      ) {
+        return { success: false, reason: 'appimage-unavailable' }
+      }
+
+      await prepareAppQuit()
+      let failed = false
+      const onError = () => {
+        failed = true
+      }
+      autoUpdater.once('error', onError)
+      try {
+        autoUpdater.quitAndInstall()
+        delegated = !failed
+      } finally {
+        autoUpdater.removeListener('error', onError)
+      }
+      return failed ? { success: false, reason: 'updater-error' } : { success: true }
+    } finally {
+      if (!delegated) {
+        this.installInProgress = false
+      }
+    }
   }
 
   @IpcMethod()

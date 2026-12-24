@@ -52,6 +52,7 @@
     "here": "ici",
     "homepage": "Page d'accueil",
     "notifications": {
+      "appImageUnavailable": "Le fichier AppImage d’origine est introuvable ou indisponible. Téléchargez la dernière version de l’AppImage depuis la page de téléchargement et installez-la manuellement.",
       "checkingUpdates": "Recherche de mises à jour...",
       "downloadError": "Échec du téléchargement de la mise à jour",
       "downloadUpdate": "Télécharger et installer la mise à jour {{version}} ?",
@@ -65,6 +66,7 @@
       "updateDownloaded": "Mise à jour téléchargée, redémarrez pour installer",
       "updateDownloadedVersion": "Mise à jour {{version}} téléchargée, redémarrez pour installer",
       "updateError": "Échec de la vérification des mises à jour : {{error}}",
+      "updateInstallError": "Impossible de redémarrer pour installer la mise à jour : {{error}}",
       "unknownErrorFallback": "Erreur inconnue"
     },
     "resources": {

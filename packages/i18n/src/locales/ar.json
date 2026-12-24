@@ -52,6 +52,7 @@
     "here": "هنا",
     "homepage": "الصفحة الرئيسية",
     "notifications": {
+      "appImageUnavailable": "ملف AppImage الأصلي مفقود أو غير متاح. نزّل أحدث ملف AppImage من صفحة التنزيل وثبّته يدويًا.",
       "checkingUpdates": "البحث عن التحديثات...",
       "downloadError": "فشل في تنزيل التحديث",
       "downloadUpdate": "تنزيل وتثبيت التحديث {{version}}؟",
@@ -65,6 +66,7 @@
       "updateDownloaded": "تم تنزيل التحديث، أعد التشغيل للتثبيت",
       "updateDownloadedVersion": "تم تنزيل التحديث {{version}}، أعد التشغيل للتثبيت",
       "updateError": "فشل في التحقق من التحديثات: {{error}}",
+      "updateInstallError": "تعذّرت إعادة التشغيل لتثبيت التحديث: {{error}}",
       "unknownErrorFallback": "خطأ غير معروف"
     },
     "resources": {

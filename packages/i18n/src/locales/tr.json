@@ -52,6 +52,7 @@
     "here": "burada",
     "homepage": "Ana Sayfa",
     "notifications": {
+      "appImageUnavailable": "Orijinal AppImage dosyası eksik veya kullanılamıyor. İndirme sayfasından en son AppImage dosyasını indirip elle yükleyin.",
       "checkingUpdates": "Güncellemeler aranıyor...",
       "downloadError": "Güncelleme indirilemedi",
       "downloadUpdate": "{{version}} güncellemesini indirip yüklemek ister misiniz?",
@@ -65,6 +66,7 @@
       "updateDownloaded": "Güncelleme indirildi, yüklemek için yeniden başlatın",
       "updateDownloadedVersion": "{{version}} güncellemesi indirildi, yüklemek için yeniden başlatın",
       "updateError": "Güncellemeleri kontrol edemedi: {{error}}",
+      "updateInstallError": "Güncellemeyi yüklemek için yeniden başlatılamadı: {{error}}",
       "unknownErrorFallback": "Bilinmeyen hata"
     },
     "resources": {
