@@ -602,6 +602,10 @@ describe('Party MCP parity', () => {
       await expect(invoke('control_map_queue', bad), JSON.stringify(bad)).rejects.toThrow()
     }
     expect(mocks.operations.ControlMapQueue).not.toHaveBeenCalled()
+    // A description that follows a check of our own is missing from the schema that agents read.
+    expect(toolNamed('control_map_queue').definition.inputSchema.properties).toMatchObject({
+      url: { maxLength: 2048, description: expect.stringMatching(/one profile address/) }
+    })
   })
 
   it('reports PartyFailure codes with a recovery hint', async () => {

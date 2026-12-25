@@ -35,9 +35,9 @@ const queueInput = S.Struct({
   action: S.Literals(actions),
   partyId: S.optionalKey(requests.Get.fields.partyId),
   url: S.optionalKey(
-    S.NonEmptyString.check(S.isMaxLength(2048), mappable).annotate({
-      description: 'With start: one profile address, in place of partyId.'
-    })
+    S.NonEmptyString.check(S.isMaxLength(2048))
+      .annotate({ description: 'With start: one profile address, in place of partyId.' })
+      .check(mappable)
   ),
   destination: S.optionalKey(absolute),
   runId: S.optionalKey(MapQueueState.fields.runId),
