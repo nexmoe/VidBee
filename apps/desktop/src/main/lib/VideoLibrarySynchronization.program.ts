@@ -1,5 +1,9 @@
+import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
+import { constFalse } from "effect/Function";
+import * as O from "effect/Option";
 import * as P from "effect/Predicate";
+import * as Result from "effect/Result";
 import * as Str from "effect/String";
 import { carry } from "./MediaFiles.driver.js";
 import { SourceFiles } from "./SourceFiles.service.js";
@@ -30,6 +34,8 @@ export interface VideoSynchronizationHost {
     readonly running: (id: string) => unknown;
     readonly relocateTranscript: (from: string, to: string) => void;
   };
+  /** Folders that take the place of the general one for some downloads, such as those of a party. */
+  readonly folders?: () => ReadonlyArray<string>;
   /** Successful group await continuation supplied by the application boundary. */
   readonly grouped: Effect.Effect<void>;
   /** Rejected group await continuation retained by the Promise facade. */
@@ -42,7 +48,8 @@ export interface VideoSynchronizationHost {
 }
 
 /**
- * Groups completed owned videos after the active-agent guard. Queue references
+ * Groups completed owned videos after the active-agent guard. A video is owned
+ * inside the root or one of the folders that take its place. Queue references
  * move before transcript references; transcript failure reverses the queue move,
  * and a failed reverse move takes precedence. Documents publish serially after
  * grouping succeeds. This operation owns no queue, connection or runtime.
@@ -63,6 +70,12 @@ export const makeVideoSynchronization = Effect.fnUntraced(function* (host: Video
   const library = yield* VideoLibrary;
   const observe = <A>(operation: string, read: () => A) =>
     Effect.try({ try: read, catch: (original) => carry(operation, original) });
+  const holds = (folder: string, source: string) => {
+    const relative = host.paths.relative(host.realpath(folder), host.realpath(source));
+    return !(Str.isEmpty(relative) || Str.startsWith("..")(relative) || host.paths.isAbsolute(relative));
+  };
+  // A folder that is not there, such as one on a drive that is not connected, holds nothing.
+  const reached = O.liftThrowable(holds);
   return Effect.fnUntraced(function* (downloadId: string, documents: ReadonlyArray<VideoSkillDocument>) {
     const queue = yield* observe("library.queue", host.queue);
     const task = yield* observe("library.task", () => queue?.get(downloadId));
@@ -71,11 +84,15 @@ export const makeVideoSynchronization = Effect.fnUntraced(function* (host: Video
     const source = yield* sources.resolve(task);
     if (source === null || Str.isEmpty(source)) return;
     const root = yield* observe("library.root", host.root);
-    if (!P.isString(root) || Str.isEmpty(root)) return;
-    const relative = yield* observe("library.ownership", () =>
-      host.paths.relative(host.realpath(root), host.realpath(source))
+    const general = yield* Effect.result(
+      observe("library.ownership", () => P.isString(root) && !Str.isEmpty(root) && holds(root, source))
     );
-    if (Str.isEmpty(relative) || Str.startsWith("..")(relative) || host.paths.isAbsolute(relative)) return;
+    if (!Result.getOrElse(general, constFalse)) {
+      const placed = yield* observe("library.folders", () =>
+        A.some(host.folders?.() ?? [], (folder) => O.getOrElse(reached(folder, source), constFalse))
+      );
+      if (!placed) return yield* Effect.fromResult(general).pipe(Effect.asVoid);
+    }
     const database = yield* observe("library.database", host.database);
     const running = yield* observe("library.running", () => database.running(downloadId));
     const hasRunning = Boolean(running);
