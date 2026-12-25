@@ -327,6 +327,7 @@ export type Status = typeof Status.Type;
  *     url: "https://x.com/quartz_demo",
  *     accountId: "acct-41",
  *     owner: null,
+ *     standing: "live",
  *     state: "unclaimed",
  *     files: 3,
  *     posts: 2,
@@ -339,6 +340,7 @@ export type Status = typeof Status.Type;
  * @since 0.0.0
  */
 export const Profile = S.Struct({
+  standing: LiteralKit(["live", "historical"]),
   site: S.String,
   account: S.String,
   url: S.String,
@@ -431,17 +433,28 @@ export type Party = typeof Party.Type;
  */
 export const AccountDraft = S.Struct({
   ...party,
-  action: LiteralKit(["link", "unlink", "transfer", "join", "split", "undo"]),
+  action: LiteralKit(["link", "unlink", "transfer", "join", "split", "retire", "restore", "undo"]),
+  footprints: S.optionalKey(
+    S.Array(S.Struct({ site: Locator, handle: Locator })).check(S.isMinLength(1), S.isMaxLength(100))
+  ),
   urls: S.optionalKey(S.Array(Locator).check(S.isMaxLength(100))),
   accountId: S.optionalKey(Id),
   targetId: S.optionalKey(Id),
   undoId: S.optionalKey(Id),
   observationIds: S.optionalKey(S.Array(Id).check(S.isMaxLength(100))),
-}).pipe(
-  $I.annoteSchema("AccountDraft", {
-    description: "A proposed ownership or identity change that needs an impact preview.",
-  })
-);
+})
+  .check(
+    S.makeFilter(
+      (draft) =>
+        draft.footprints === undefined ||
+        (draft.action === "link" && draft.urls === undefined && draft.accountId === undefined)
+    )
+  )
+  .pipe(
+    $I.annoteSchema("AccountDraft", {
+      description: "A proposed ownership or identity change that needs an impact preview.",
+    })
+  );
 /**
  * Decoded proposal sent to the account impact preview. See {@link AccountDraft} for the codec and example.
  *
@@ -469,6 +482,7 @@ export type AccountDraft = typeof AccountDraft.Type;
  *       url: "https://x.com/quartz_demo",
  *       accountId: "acct-41",
  *       owner: null,
+ *       standing: "live",
  *       state: "unclaimed",
  *       files: 3,
  *       posts: 2,
@@ -625,6 +639,7 @@ export type Tile = typeof Tile.Type;
  *     site: "x", account: "quartz_demo", listing: "media",
  *     url: "https://x.com/quartz_demo/status/17",
  *     profileUrl: "https://x.com/quartz_demo",
+ *     standing: "live",
  *     post: "17",
  *     author: "quartz_demo",
  *     expected: 3,
@@ -639,6 +654,7 @@ export type Tile = typeof Tile.Type;
  * @since 0.0.0
  */
 export const Post = S.Struct({
+  standing: Profile.fields.standing,
   id: Id,
   ...Origin.fields,
   url: S.String,

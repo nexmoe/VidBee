@@ -2818,6 +2818,11 @@
     "pasteHint": "在此貼上媒體連結，即可為此對象下載。"
   },
   "partyAccounts": {
+    "former": "曾用使用者名稱",
+    "retire": "停用帳號",
+    "restore": "恢復帳號",
+    "effect_retire": "保留帳號及其檔案，停止對此帳號進行映射和下載。",
+    "effect_restore": "重新允許映射和下載此帳號的內容。",
     "nav": "對象",
     "openParty": "開啟 {{name}} · {{site}} / {{account}}",
     "linkToParty": "將帳號連結到對象 · {{site}} / {{account}}",

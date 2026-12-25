@@ -996,6 +996,11 @@ describe('Party MCP parity', () => {
       maxLength: expect.any(Number),
       description: expect.stringContaining('find_parties')
     })
+    expect(field('preview_party_accounts', 'footprints')).toMatchObject({
+      maxItems: 100,
+      minItems: 1
+    })
+    expect(field('preview_party_accounts', 'accountId').description).toMatch(/retire, restore/)
     expect(field('preview_party_accounts', 'partyId').description).toMatch(/receives/)
     expect(field('control_map_queue', 'runId').description).toMatch(/get_map_queue/)
     expect(field('list_party_sources', 'state').description).toMatch(/Default uncertain/)
@@ -1010,6 +1015,48 @@ describe('Party MCP parity', () => {
         )
       }
     }
+  })
+
+  it('passes former names and standing changes through the account preview', async () => {
+    const footprint = { site: 'instagram', handle: 'old_rei' }
+    for (const extra of [
+      { urls: ['https://x.com/rei'] },
+      { accountId: 'a' },
+      { action: 'retire' }
+    ]) {
+      await expect(
+        invoke('preview_party_accounts', {
+          partyId: 'p',
+          action: 'link',
+          footprints: [footprint],
+          ...extra
+        })
+      ).rejects.toThrow()
+    }
+    for (const draft of [
+      { partyId: 'p', action: 'link', footprints: [footprint] },
+      { partyId: 'p', action: 'retire', accountId: 'a' },
+      { partyId: 'p', action: 'restore', accountId: 'a' }
+    ]) {
+      await invoke('preview_party_accounts', draft)
+      expect(mocks.operations.PreviewAccounts).toHaveBeenLastCalledWith(draft, MCP_PARTY_CLIENT)
+    }
+    await expect(
+      invoke('preview_party_accounts', {
+        partyId: 'p',
+        action: 'link',
+        footprints: Array.from({ length: 101 }, () => footprint)
+      })
+    ).rejects.toThrow()
+  })
+
+  it('keeps former names off the single-account mapper', async () => {
+    mocks.operations.Profiles.mockImplementation(() =>
+      Effect.succeed({ rows: [{ accountId: 'a', standing: 'historical' }], next: null })
+    )
+    await expect(invoke('map_party_account', { partyId: 'p', accountId: 'a' })).rejects.toThrow(
+      /historical/
+    )
   })
 
   it('maps a linked account with the mapper the Desktop controls use', async () => {

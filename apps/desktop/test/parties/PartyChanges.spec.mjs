@@ -11,6 +11,7 @@ import {
   partyChangeWorkerPath
 } from '../../src/main/lib/legacy/PartyChanges.driver.js'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
 
 let scripts
 beforeAll(async () => {
@@ -105,5 +106,41 @@ it.effect('an invalid worker reply cannot become a successful commit', () =>
     writeFileSync(path, "require('node:worker_threads').parentPort.postMessage({kind:'committed'})")
     const changes = makePartyChanges(root, path)
     expect((yield* Effect.flip(changes.commit(draft, 0))).code).toBe('unavailable')
+  })
+)
+
+it.effect(
+  'sends a footprint and its standing corrections through the desktop worker with preview tokens',
+  Effect.fnUntraced(function* () {
+    const { storage, changes } = yield* fixture()
+    const db = yield* storage.open
+    const { directory } = makePartyServices({ db, storage, files: {}, liveTask: () => false })
+    const { id: partyId } = yield* directory.create({
+      name: 'Rei',
+      kind: 'person',
+      requestId: 'rei'
+    })
+    const apply = Effect.fnUntraced(function* (input) {
+      const preview = yield* directory.preview(1, { partyId, ...input }, changes.prepare)
+      expect(preview.token).toBeTypeOf('string')
+      yield* directory.apply(1, preview.token, changes.commit)
+      return (yield* directory.profiles(1, { partyId })).rows[0]
+    })
+    const former = yield* apply({
+      action: 'link',
+      footprints: [{ site: 'snapchat', handle: 'reiold' }]
+    })
+    expect(former).toMatchObject({
+      standing: 'historical',
+      url: 'https://www.snapchat.com/@reiold'
+    })
+    const { accountId } = former
+    expect(yield* apply({ action: 'restore', accountId })).toMatchObject({
+      standing: 'live',
+      accountId
+    })
+    expect(yield* apply({ action: 'retire', accountId })).toEqual(former)
+    const { undoId } = yield* directory.get(partyId)
+    expect(yield* apply({ action: 'undo', undoId })).toMatchObject({ standing: 'live', accountId })
   })
 )

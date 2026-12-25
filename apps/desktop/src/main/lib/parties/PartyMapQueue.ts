@@ -46,6 +46,7 @@ export interface MapSource {
  */
 export interface MapQueuePort {
   readonly accounts: (partyId: string) => Effect.Effect<ReadonlyArray<MapAccount>, MapProblem>;
+  readonly canMap: (partyId: string | null, url: string) => Effect.Effect<boolean, MapProblem>;
   /** True once the application shuts its mappers down. A step that ends after that was cut off, not finished. */
   readonly closing: () => boolean;
   /** Name a category by the key of its source, or null when the address no longer offers it. */
@@ -184,7 +185,14 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   let unsaved = false;
 
   const ending = () => stopped || port.closing();
-  const wanted = Effect.sync(() => !(stopping || ending()) && batch?.enabled === true && (choice ?? true));
+  // A mapper can ask to download several times after it started. Check the
+  // current claim each time, including after a pause or a library change.
+  const wanted = (account: MapAccount) =>
+    Effect.suspend(() =>
+      !(stopping || ending()) && batch?.enabled === true && (choice ?? true)
+        ? port.canMap(batch.partyId, account.url).pipe(Effect.orElseSucceed(() => false))
+        : Effect.succeed(false)
+    );
   const counts = () => {
     if (batch === null) return { total: view?.total ?? 0, processed: view?.processed ?? 0 };
     const entries = batch.entries ?? [];
@@ -263,10 +271,10 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     yield* unlessEnding;
     const { key } = source;
     const skip = O.exists(entryAt(index), (entry) => A.contains(entry.done, key) || has(entry.failed, key));
-    if (skip) return;
+    if (skip || !(yield* port.canMap(batch?.partyId ?? null, account.url))) return;
     const label = { ...accountLabel(account), category: source.category, labelKey: source.labelKey };
     show({ phase: "mapping", current: label });
-    const mapped = yield* source.map(wanted).pipe(guarded, Effect.result);
+    const mapped = yield* source.map(wanted(account)).pipe(guarded, Effect.result);
     yield* unlessEnding;
     if (Result.isFailure(mapped)) failStep(index, key, label, mapped.failure);
     else {
@@ -280,6 +288,10 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   });
   const mapAccount = Effect.fnUntraced(function* (index: number, { account, complete }: MapEntry) {
     if (complete) return;
+    if (!(yield* port.canMap(batch?.partyId ?? null, account.url))) {
+      change(index, (entry) => ({ ...entry, complete: true, pending: [], failed: [] }));
+      return;
+    }
     yield* unlessEnding;
     const label = accountLabel(account);
     show({ phase: "mapping", current: label });
@@ -300,9 +312,9 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     for (const { key, label } of pending) {
       if (has(failed, key)) continue;
       yield* unlessEnding;
-      if (yield* wanted) {
+      if (yield* wanted(account)) {
         show({ phase: "downloading", current: label });
-        const queued = yield* port.download(account, key, wanted).pipe(guarded, Effect.result);
+        const queued = yield* port.download(account, key, wanted(account)).pipe(guarded, Effect.result);
         yield* unlessEnding;
         if (Result.isFailure(queued)) {
           failStep(index, key, label, queued.failure);

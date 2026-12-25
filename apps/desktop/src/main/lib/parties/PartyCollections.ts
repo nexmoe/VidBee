@@ -80,10 +80,10 @@ export const makeCollections = ({
 }) => {
   const accountFor = Effect.fnUntraced(function* (partyId: string, accountId: string) {
     const row = yield* db.one(Account, `${accountQuery} WHERE a.id=?`, accountId);
-    if (row.owner !== partyId || row.canonical !== null) return yield* fail("claimed");
+    if (row.standing !== "live" || row.owner !== partyId || row.canonical !== null) return yield* fail("claimed");
     if (
       (yield* db.number(
-        `SELECT count(DISTINCT coalesce(canonical,id)) n FROM account WHERE site=? AND handle=?`,
+        `SELECT count(DISTINCT coalesce(canonical,id)) n FROM account WHERE standing='live' AND site=? AND handle=?`,
         row.site,
         row.handle
       )) !== 1

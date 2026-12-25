@@ -3032,6 +3032,11 @@
     "librarySearchHelp": "Açıklamalarda, yorumlarda, @bahsetmelerde ve #etiketlerde ara"
   },
   "partyAccounts": {
+    "former": "Eski kullanıcı adı",
+    "retire": "Hesabı devre dışı bırak",
+    "restore": "Hesabı yeniden etkinleştir",
+    "effect_retire": "Hesabı ve dosyalarını koruyup bu hesaptan eşleme ve indirme işlemlerini durdur.",
+    "effect_restore": "Bu hesaptan eşleme ve indirme işlemlerine yeniden izin ver.",
     "nav": "Kişiler, kuruluşlar ve gruplar",
     "openParty": "{{name}} kaydını aç · {{site}} / {{account}}",
     "linkToParty": "Hesabı kayda bağla · {{site}} / {{account}}",

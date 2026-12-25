@@ -210,6 +210,8 @@ export const recoveryCandidates = Effect.fnUntraced(function* (app: PartyService
     FROM evidence e CROSS JOIN slots s USING(account_id,mapped_id,slot)
     CROSS JOIN occurrence o ON o.id=e.occurrence_id
     LEFT JOIN promoted_member pm ON pm.task_id=e.task_id AND pm.occurrence_id=e.occurrence_id
+    JOIN account a ON a.id=e.account_id AND a.standing='live'
+    JOIN mapped_post m ON m.id=e.mapped_id JOIN account origin ON origin.id=m.observed_id AND origin.standing='live'
     WHERE s.status=1 AND e.status=1 AND e.task_id<>'' AND e.task_id NOT LIKE 'publisher:%'
       AND (? IS NULL OR e.item_id=?) GROUP BY e.task_id ORDER BY e.task_id`,
     ...query.args,

@@ -67,7 +67,8 @@ const queryRows = (app: PartyServices, selection: ReturnType<typeof healthSelect
       WHEN d.state IN ('missing','partial') AND d.missing>0 THEN 'missing'
       WHEN d.state='partial' THEN 'partial'
       WHEN d.state='present' THEN 'excluded' ELSE 'unavailable' END kind
-  FROM posts d JOIN mapped_post m ON m.id=d.mapped_id JOIN account a ON a.id=d.observed_id
+  FROM posts d JOIN mapped_post m ON m.id=d.mapped_id JOIN account a ON a.id=d.observed_id AND a.standing='live'
+  JOIN account selected ON selected.id=d.account_id AND selected.standing='live'
   LEFT JOIN receipts r ON r.account_id=d.account_id AND r.mapped_id=d.mapped_id AND d.state IN ('missing','partial')
   ORDER BY d.party_id,d.account_id,d.listing,d.mapped_id,r.task_id`,
       ...selection.args

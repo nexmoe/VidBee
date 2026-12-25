@@ -3032,6 +3032,11 @@
     "librarySearchHelp": "Cerca tra didascalie, commenti, @menzioni e #hashtag"
   },
   "partyAccounts": {
+    "former": "Nome utente precedente",
+    "retire": "Disattiva account",
+    "restore": "Riattiva account",
+    "effect_retire": "Conserva l’account e i suoi file e interrompi l’indicizzazione e il download dei post.",
+    "effect_restore": "Consenti di nuovo l’indicizzazione e il download dei post di questo account.",
     "nav": "Soggetti",
     "openParty": "Apri {{name}} · {{site}} / {{account}}",
     "linkToParty": "Collega account a un soggetto · {{site}} / {{account}}",

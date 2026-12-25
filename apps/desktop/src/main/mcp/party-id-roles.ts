@@ -27,7 +27,7 @@ const forTool: Record<string, Record<string, string>> = {
     partyId:
       'Id of the party whose accounts change, from find_parties. For transfer it is the party that receives the account.',
     accountId:
-      'accountId from list_party_profiles: the account to unlink, transfer, join or split. For link it may be an unclaimed account.',
+      'accountId from list_party_profiles: the account to retire, restore, unlink, transfer, join or split. For link it may be an unclaimed account.',
     targetId: 'Only for join: accountId of the account that remains after joining.',
     observationIds:
       'Only for split: id values from list_party_sources that belong to the new account. That tool lists one state per call.',

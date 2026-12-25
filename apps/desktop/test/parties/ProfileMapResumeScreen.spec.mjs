@@ -27,6 +27,7 @@ let cleanup = []
 const connect = (map) => {
   const download = vi.fn()
   const queue = makePartyMapQueue({
+    canMap: () => Effect.succeed(true),
     accounts: () => Effect.succeed([{ url, name: 'Fixture', site: 'instagram' }]),
     closing: () => false,
     describe: (_url, key) => ({ category: key, labelKey: null }),

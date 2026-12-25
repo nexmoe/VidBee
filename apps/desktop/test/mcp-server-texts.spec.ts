@@ -164,6 +164,7 @@ describe('Texts of the Desktop MCP server', () => {
     const { tools } = await client.listTools()
     const text = tools.find(({ name }) => name === 'preview_party_accounts')?.description ?? ''
     // PartyStore.spec.mjs shows that one such row takes the token away from the new accounts beside it.
+    expectOrder(text, 'footprints', 'site', 'handle', 'action=retire', 'action=restore')
     expectOrder(text, 'token is null', 'invalid', 'ambiguous', 'another party', 'action=transfer')
   })
 

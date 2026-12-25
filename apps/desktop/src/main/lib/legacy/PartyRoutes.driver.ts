@@ -40,7 +40,7 @@ const mappedAuthor = (site: string, post: string): Author | null => {
     library.open.rows(
       Author,
       `SELECT DISTINCT a.site,a.handle account FROM mapped_post m JOIN account a ON a.id=m.observed_id
-        WHERE m.post=? AND a.site=? AND m.listing<>'tagged' LIMIT 2`,
+        WHERE m.post=? AND a.standing='live' AND a.site=? AND m.listing<>'tagged' LIMIT 2`,
       post,
       site
     )

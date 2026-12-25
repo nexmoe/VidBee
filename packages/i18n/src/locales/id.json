@@ -3032,6 +3032,11 @@
     "librarySearchHelp": "Cari takarir, komentar, @sebutan, dan #tagar"
   },
   "partyAccounts": {
+    "former": "Nama pengguna lama",
+    "retire": "Nonaktifkan akun",
+    "restore": "Aktifkan kembali akun",
+    "effect_retire": "Simpan akun beserta filenya dan hentikan pemetaan dan pengunduhan dari akun ini.",
+    "effect_restore": "Izinkan kembali pemetaan dan pengunduhan dari akun ini.",
     "nav": "Entitas",
     "openParty": "Buka {{name}} · {{site}} / {{account}}",
     "linkToParty": "Tautkan akun ke entitas · {{site}} / {{account}}",

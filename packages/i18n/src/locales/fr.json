@@ -3032,6 +3032,11 @@
     "librarySearchHelp": "Rechercher dans les légendes, les commentaires, les @mentions et les #hashtags"
   },
   "partyAccounts": {
+    "former": "Ancien identifiant",
+    "retire": "Désactiver le compte",
+    "restore": "Réactiver le compte",
+    "effect_retire": "Conserver le compte et ses fichiers et arrêter l’indexation et le téléchargement de ses publications.",
+    "effect_restore": "Autoriser à nouveau l’indexation et le téléchargement des publications de ce compte.",
     "nav": "Entités",
     "openParty": "Ouvrir {{name}} · {{site}} / {{account}}",
     "linkToParty": "Associer le compte à une entité · {{site}} / {{account}}",

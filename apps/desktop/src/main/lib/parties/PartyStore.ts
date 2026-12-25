@@ -7,6 +7,7 @@ import { PartyFailure } from "../../../shared/Parties.model.js";
 import {
   eighthSchema,
   eleventhSchema,
+  fifteenthSchema,
   fifthSchema,
   fourteenthSchema,
   fourthSchema,
@@ -180,7 +181,8 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 11 ? eleventhSchema : []),
         ...(current < 12 ? twelfthSchema : []),
         ...(current < 13 ? thirteenthSchema : []),
-        ...fourteenthSchema,
+        ...(current < 14 ? fourteenthSchema : []),
+        ...fifteenthSchema,
       ];
       yield* write(
         Effect.gen(function* () {

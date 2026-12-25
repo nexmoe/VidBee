@@ -3032,6 +3032,11 @@
     "librarySearchHelp": "Buscar en descripciones, comentarios, @menciones y #hashtags"
   },
   "partyAccounts": {
+    "former": "Nombre de usuario anterior",
+    "retire": "Retirar cuenta",
+    "restore": "Restaurar cuenta",
+    "effect_retire": "Conservar la cuenta y sus archivos y dejar de indexar y descargar sus publicaciones.",
+    "effect_restore": "Volver a permitir la indexación y descarga de las publicaciones de esta cuenta.",
     "nav": "Entidades",
     "openParty": "Abrir {{name}} · {{site}} / {{account}}",
     "linkToParty": "Vincular cuenta a una entidad · {{site}} / {{account}}",

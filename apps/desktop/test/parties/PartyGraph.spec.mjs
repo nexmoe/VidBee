@@ -2,6 +2,7 @@ import { expect, it } from '@effect/vitest'
 import Database from 'better-sqlite3'
 import { graphContext, graphSchema } from '../../src/main/lib/parties/PartyGraph.js'
 import {
+  fifteenthSchema,
   fourthSchema,
   initialSchema,
   secondSchema,
@@ -12,7 +13,13 @@ const fixture = (test) => {
   const db = new Database(':memory:')
   try {
     db.pragma('foreign_keys=ON')
-    for (const ddl of [...initialSchema, ...secondSchema, ...thirdSchema, ...fourthSchema]) {
+    for (const ddl of [
+      ...initialSchema,
+      ...secondSchema,
+      ...thirdSchema,
+      ...fourthSchema,
+      ...fifteenthSchema
+    ]) {
       db.exec(ddl)
     }
     const installed = db

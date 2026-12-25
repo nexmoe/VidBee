@@ -62,7 +62,7 @@ export function PartyMapped({
   )
   const groups = MutableHashMap.empty<string, Post[]>()
   for (const post of posts.data?.rows ?? []) {
-    const key = JSON.stringify([post.profileUrl, post.listing])
+    const key = JSON.stringify([post.profileUrl, post.listing, post.standing])
     const group = Option.getOrUndefined(MutableHashMap.get(groups, key))
     if (group) {
       group.push(post)
@@ -103,7 +103,10 @@ export function PartyMapped({
               </Button>
             ) : (
               profiles
-                .filter((profile) => !accountId || profile.accountId === accountId)
+                .filter(
+                  (profile) =>
+                    profile.standing === 'live' && (!accountId || profile.accountId === accountId)
+                )
                 .map((profile) => (
                   <Button
                     key={profile.url}
@@ -131,7 +134,7 @@ export function PartyMapped({
               <h2 className="party-break">
                 <OriginLabel origin={origin} />
               </h2>
-              {origin.profileUrl && (
+              {origin.standing === 'live' && origin.profileUrl && (
                 <Button
                   onClick={() => openPartyProfile(origin.profileUrl)}
                   size="sm"
@@ -158,16 +161,17 @@ export function PartyMapped({
                       : t(`parties.coverage_${post.coverage}`)}
                   </span>
                   <span className="party-muted">
-                    {(post.coverage === 'unavailable' || post.coverage === 'partial') && (
-                      <Button
-                        disabled={recovering !== undefined}
-                        onClick={() => void recover(post.id)}
-                        size="sm"
-                        variant="outline"
-                      >
-                        {t('download.downloadBtn')}
-                      </Button>
-                    )}
+                    {post.standing === 'live' &&
+                      (post.coverage === 'unavailable' || post.coverage === 'partial') && (
+                        <Button
+                          disabled={recovering !== undefined}
+                          onClick={() => void recover(post.id)}
+                          size="sm"
+                          variant="outline"
+                        >
+                          {t('download.downloadBtn')}
+                        </Button>
+                      )}
                     {post.expected === null
                       ? t('parties.savedFiles', { count: post.saved })
                       : t('parties.postFiles', { saved: post.saved, expected: post.expected })}

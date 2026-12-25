@@ -97,8 +97,8 @@ const readMembers = Effect.fnUntraced(function* (
         Member,
         `SELECT DISTINCT a.site,a.handle,c.party_id party FROM account a
           JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
-          WHERE a.canonical IS NULL OR NOT EXISTS(
-            SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle AND b.canonical IS NULL)`
+          WHERE a.standing='live' AND (a.canonical IS NULL OR NOT EXISTS(
+            SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle AND b.standing='live' AND b.canonical IS NULL))`
       )
     : []
   const merged = known
@@ -158,7 +158,7 @@ export function makePartyFolders(host: {
     const names = yield* db.rows(
       Linked,
       `SELECT a.id,a.site,a.handle FROM claim c JOIN account a ON a.id=c.account_id
-        WHERE c.party_id=? ORDER BY a.id`,
+        WHERE c.party_id=? AND a.standing='live' ORDER BY a.id`,
       partyId
     )
     const accounts = names.flatMap(({ id, site, handle }) => {

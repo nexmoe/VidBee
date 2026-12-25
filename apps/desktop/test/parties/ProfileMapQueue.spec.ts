@@ -80,6 +80,7 @@ const open = (
   options: Partial<MapQueuePort> & { readonly linked?: MapAccount[] } = {}
 ) =>
   makePartyMapQueue({
+    canMap: () => Effect.succeed(true),
     accounts: () => Effect.succeed(options.linked ?? accounts.slice(0, 1)),
     closing: () => false,
     describe: (_url, key) => ({ category: key, labelKey: `label.${key}` }),
@@ -117,6 +118,30 @@ const reaches = (queue: PartyMapQueue, phase: string) =>
 const startParty = { action: 'start', partyId: 'party-1' } as const
 
 describe('one shared mapping queue', () => {
+  it('checks retirement between mapping, automatic downloads and later categories', async () => {
+    let live = true
+    const answers: boolean[] = []
+    const later = vi.fn(async () => true)
+    const download = vi.fn(() => Effect.void)
+    const queue = open(
+      [
+        step('posts', async (_account, wanted) => {
+          answers.push(await wanted())
+          live = false
+          answers.push(await wanted())
+          return true
+        }),
+        step('stories', later)
+      ],
+      { canMap: () => Effect.succeed(live), download }
+    )
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect(answers).toEqual([true, false])
+    expect(later).not.toHaveBeenCalled()
+    expect(download).not.toHaveBeenCalled()
+  })
+
   it('maps a large party one source at a time and keeps going after a failure', async () => {
     let active = 0
     let peak = 0
@@ -816,6 +841,7 @@ describe('the sites of the queue', () => {
     const file = join(folder, 'map-queue.json')
     const queue = makePartyMapQueue(
       makeMapQueuePort({
+        canMap: () => Effect.succeed(true),
         accounts: () => Effect.succeed([]),
         closing: () => false,
         engine: engine as unknown as MapEngine,
@@ -1116,7 +1142,7 @@ describe('the accounts of a party', () => {
     return {
       rows: accounts
         .slice(start, next)
-        .map(({ name, site, url }) => ({ site, account: name, url })),
+        .map(({ name, site, url }) => ({ site, account: name, url, standing: 'live' })),
       next: next < accounts.length ? String(next) : null
     }
   }
@@ -1136,6 +1162,17 @@ describe('the accounts of a party', () => {
     ])
     expect((await send(queue, { action: 'cancel' })).queue).toBeNull()
     party.profiles.mockReset()
+  })
+
+  it('skips former names even when listed before a live account at the same URL', async () => {
+    const live = page(undefined, 1).rows[0]
+    party.profiles.mockReturnValueOnce(
+      Effect.succeed({
+        rows: [{ ...live, standing: 'historical', account: 'former' }, live],
+        next: null
+      })
+    )
+    expect(await Effect.runPromise(linkedMapAccounts('party-1'))).toEqual(accounts.slice(0, 1))
   })
 
   it('reads every page and starts again when the library changes in between', async () => {

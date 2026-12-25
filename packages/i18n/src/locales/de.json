@@ -3032,6 +3032,11 @@
     "librarySearchHelp": "Beitragstexte, Kommentare, @Erwähnungen und #Hashtags durchsuchen"
   },
   "partyAccounts": {
+    "former": "Früherer Benutzername",
+    "retire": "Konto stilllegen",
+    "restore": "Konto reaktivieren",
+    "effect_retire": "Konto und Dateien behalten und keine weiteren Beiträge erfassen oder herunterladen.",
+    "effect_restore": "Beiträge dieses Kontos wieder erfassen und herunterladen lassen.",
     "nav": "Akteure",
     "openParty": "{{name}} öffnen · {{site}} / {{account}}",
     "linkToParty": "Konto mit Akteur verknüpfen · {{site}} / {{account}}",

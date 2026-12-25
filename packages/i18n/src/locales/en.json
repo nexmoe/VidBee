@@ -3032,6 +3032,11 @@
     "librarySearchHelp": "Search captions, comments, @mentions and #hashtags"
   },
   "partyAccounts": {
+    "former": "Former handle",
+    "retire": "Retire account",
+    "restore": "Restore account",
+    "effect_retire": "Keep the account and its files, and stop mapping and downloading from it.",
+    "effect_restore": "Allow mapping and downloading from this account again.",
     "nav": "Parties",
     "openParty": "Open {{name}} · {{site}} / {{account}}",
     "linkToParty": "Link account to party · {{site}} / {{account}}",

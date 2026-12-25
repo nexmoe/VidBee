@@ -1,11 +1,11 @@
 import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as MutableHashSet from "effect/MutableHashSet";
+import * as HashSet from "effect/HashSet";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
-import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
+import { parsePartyProfile, profileForAccount } from "../../../shared/PartySourceUrls.model.js";
 import { Account, accountQuery, showTile, visible } from "./PartyEvidence.js";
 import { fail, key } from "./PartyStore.js";
 import type { SourceProfile } from "../../../shared/PartySources.model.js";
@@ -46,7 +46,8 @@ const CorrectionRow = S.Struct({
   target_version: S.NullOr(S.Int),
 });
 const searchText = (text?: string) => Str.toLowerCase(Str.trim(text ?? ""));
-const unknownProfile = (url: string, profile: SourceProfile | null): M.Profile => ({
+const unknownProfile = (url: string, profile: SourceProfile | null, standing: M.Profile["standing"]): M.Profile => ({
+  standing,
   site: profile?.site ?? "",
   account: profile?.account ?? "",
   url: profile?.url ?? url,
@@ -190,6 +191,7 @@ export const makeDirectory = ({
         ? yield* db.number(`${affectedItems([id])} SELECT count(*) n FROM affected`, id)
         : yield* db.number(`SELECT count(*) n FROM account_item g WHERE g.account_id=? AND ${showTile}`, id);
     return {
+      standing: row.standing,
       site: row.site,
       account: row.handle,
       url: row.url,
@@ -234,25 +236,53 @@ export const makeDirectory = ({
         );
       })
     );
-  const resolve = Effect.fnUntraced(function* (urls: readonly string[], draft?: boolean) {
-    const seen = MutableHashSet.empty<string>();
+  const resolve = Effect.fnUntraced(function* (
+    inputs: readonly string[] | NonNullable<M.AccountDraft["footprints"]>,
+    draft?: boolean
+  ) {
+    let seen = HashSet.empty<string>();
     const rows: M.Profile[] = [];
-    for (const url of urls) {
-      const parsed = parsePartyProfile(Str.trim(url));
+    for (const item of inputs) {
+      const standing = typeof item === "string" ? "live" : "historical";
+      const url = typeof item === "string" ? item : "";
+      const parsed =
+        typeof item === "string"
+          ? parsePartyProfile(Str.trim(item))
+          : profileForAccount({ site: item.site, account: item.handle });
       if (parsed === null) {
-        rows.push(unknownProfile(url, null));
+        const invalid = unknownProfile(url, null, standing);
+        rows.push(typeof item === "string" ? invalid : { ...invalid, site: item.site, account: item.handle });
         continue;
       }
-      const candidates = yield* evidence.accounts(parsed);
+      const candidates = yield* evidence.accounts(parsed, standing);
       const first = candidates[0];
-      const value = first === undefined ? unknownProfile(url, parsed) : yield* profileFor(first);
+      const value = first === undefined ? unknownProfile(url, parsed, standing) : yield* profileFor(first);
       const signature = value.accountId ?? `${parsed.site}/${Str.toLowerCase(parsed.account)}`;
       if (candidates.length > 1) rows.push({ ...value, accountId: null, owner: null, state: "ambiguous" });
-      else if (draft === true && MutableHashSet.has(seen, signature)) rows.push({ ...value, state: "duplicate" });
+      else if (draft === true && HashSet.has(seen, signature)) rows.push({ ...value, state: "duplicate" });
       else rows.push(value);
-      MutableHashSet.add(seen, signature);
+      seen = HashSet.add(seen, signature);
     }
     return rows;
+  });
+  // A saved queue can outlive a claim. Standalone URLs may also be new to this library.
+  const canMap = Effect.fnUntraced(function* (partyId: string | null, url: string) {
+    const profile = parsePartyProfile(url);
+    if (profile === null) return partyId === null;
+    return (
+      (yield* db.number(
+        `SELECT (EXISTS(SELECT 1 FROM account a LEFT JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+        WHERE a.site=? AND a.handle=? AND a.standing='live' AND (? IS NULL OR c.party_id=?))
+        OR (? IS NULL AND NOT EXISTS(SELECT 1 FROM account WHERE site=? AND handle=?))) n`,
+        profile.site,
+        profile.account,
+        partyId,
+        partyId,
+        partyId,
+        profile.site,
+        profile.account
+      )) === 1
+    );
   });
   const correction = (input: M.AccountDraft) =>
     db.one(
@@ -263,6 +293,19 @@ export const makeDirectory = ({
       input.undoId ?? "",
       input.partyId
     );
+  const checkStanding = Effect.fnUntraced(function* (source: Account, next: Account["standing"]) {
+    if (
+      source.standing === next ||
+      (yield* db.number(
+        `SELECT EXISTS(SELECT 1 FROM account a JOIN account b ON b.site=a.site AND b.handle=a.handle
+       WHERE (a.id=? OR a.canonical=?) AND b.standing=? AND b.canonical IS NULL) n`,
+        source.id,
+        source.id,
+        next
+      )) !== 0
+    )
+      return yield* fail("conflict");
+  });
   const validateUndo = Effect.fnUntraced(function* (input: M.AccountDraft) {
     const change = yield* correction(input);
     const source = yield* load(change.source_id);
@@ -276,7 +319,31 @@ export const makeDirectory = ({
       change.target_id
     );
     if (conflicts > 0) return yield* fail("conflict");
-    return { source, target, change };
+    if (change.action === "retire" || change.action === "restore")
+      yield* checkStanding(source, change.action === "retire" ? "live" : "historical");
+    // All footprints admitted together share a revision and undo atomically.
+    const linked =
+      change.action === "link"
+        ? yield* db.rows(
+            Account,
+            `${accountQuery} JOIN correction h ON h.source_id=a.id
+       WHERE h.revision=(SELECT revision FROM correction WHERE id=?) AND h.action='link'
+         AND h.party_id=? AND h.source_version=a.version`,
+            change.id,
+            input.partyId
+          )
+        : [];
+    if (
+      change.action === "link" &&
+      linked.length !==
+        (yield* db.number(
+          "SELECT count(*) n FROM correction WHERE revision=(SELECT revision FROM correction WHERE id=?) AND action='link' AND party_id=?",
+          change.id,
+          input.partyId
+        ))
+    )
+      return yield* fail("conflict");
+    return { source, target, change, linked };
   });
   const impact = Effect.fnUntraced(function* (input: M.AccountDraft) {
     yield* requireParty(input.partyId);
@@ -285,6 +352,11 @@ export const makeDirectory = ({
     let uncertain = 0;
     let receiving = input.action === "transfer" || input.action === "link" ? input.partyId : null;
     let departing = input.action === "transfer" || input.action === "unlink" ? input.accountId : undefined;
+    if (
+      input.footprints !== undefined &&
+      (input.action !== "link" || input.urls !== undefined || input.accountId !== undefined)
+    )
+      return yield* fail("invalid");
     if (input.action === "link") {
       if (input.accountId !== undefined) {
         if (input.urls !== undefined) return yield* fail("invalid");
@@ -293,11 +365,25 @@ export const makeDirectory = ({
         const profile = yield* profileFor(selected);
         rows.push(profile);
       } else {
-        if (input.urls === undefined || input.urls.length === 0) return yield* fail("invalid");
-        rows = yield* resolve(input.urls, true);
+        const items = input.footprints ?? input.urls;
+        if (items === undefined || items.length === 0 || items.length > 100) return yield* fail("invalid");
+        rows = yield* resolve(items, true);
       }
-      for (const row of rows) {
+      for (const [index, row] of rows.entries()) {
+        if (row.standing === "historical" && row.owner?.id === input.partyId && row.state === "claimed")
+          rows[index] = { ...row, state: "duplicate" };
         if (row.state === "unclaimed") {
+          if (
+            row.standing === "historical" &&
+            (yield* db.number(
+              `SELECT EXISTS(SELECT 1 FROM account a JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+              WHERE a.site=? AND a.handle=? AND a.standing='live' AND c.party_id=?) n`,
+              row.site,
+              row.account,
+              input.partyId
+            )) !== 0
+          )
+            return yield* fail("conflict");
           changes++;
           if (row.accountId !== null) {
             uncertain += yield* db.number(
@@ -324,18 +410,22 @@ export const makeDirectory = ({
       )
         changes = 0;
     } else if (input.action === "undo") {
-      const { source, target, change } = yield* validateUndo(input);
+      const { source, target, change, linked } = yield* validateUndo(input);
       if (change.action === "transfer" || change.action === "unlink") {
         receiving = change.old_owner;
         if (change.action === "transfer") departing = source.id;
       }
-      const from = yield* profileFor(source);
-      rows.push(from);
+      if (change.action === "link") {
+        rows = yield* Effect.forEach(linked, profileFor, { concurrency: 1 });
+      } else {
+        const from = yield* profileFor(source);
+        rows.push(from);
+      }
       if (target !== null) {
         const to = yield* profileFor(target);
         rows.push(to);
       }
-      changes = 1;
+      changes = linked.length || 1;
     } else {
       const source = yield* load(input.accountId ?? "");
       if (source.canonical !== null || source.owner === null) return yield* fail("conflict");
@@ -343,9 +433,13 @@ export const makeDirectory = ({
         return yield* fail("conflict");
       const from = yield* profileFor(source);
       rows.push(from);
-      if (input.action === "join") {
+      if (input.action === "retire" || input.action === "restore") {
+        yield* checkStanding(source, input.action === "retire" ? "historical" : "live");
+      } else if (source.standing === "historical" && input.action !== "unlink") return yield* fail("conflict");
+      else if (input.action === "join") {
         const target = yield* load(input.targetId ?? "");
         if (
+          target.standing !== "live" ||
           target.id === source.id ||
           target.site !== source.site ||
           target.canonical !== null ||
@@ -443,8 +537,28 @@ export const makeDirectory = ({
     if (partyId !== null) yield* db.exec("INSERT INTO claim(account_id,party_id) VALUES(?,?)", id, partyId);
     yield* db.exec("UPDATE account SET version=version+1 WHERE id=?", id);
   });
+  const setStanding = Effect.fnUntraced(function* (id: string, standing: Account["standing"]) {
+    yield* endCollection(id);
+    yield* db.exec("UPDATE account SET standing=?,version=version+1 WHERE id=? OR canonical=?", standing, id, id);
+    yield* db.exec(
+      `INSERT OR IGNORE INTO dirty_map SELECT m.id FROM account a
+      JOIN account b ON b.site=a.site AND b.handle=a.handle JOIN mapped_post m ON m.observed_id=b.id
+      WHERE a.id=? OR a.canonical=?`,
+      id,
+      id
+    );
+  });
   const reverse = Effect.fnUntraced(function* (input: M.AccountDraft) {
-    const { source, target, change } = yield* validateUndo(input);
+    const { source, target, change, linked } = yield* validateUndo(input);
+    if (change.action === "link") {
+      for (const account of linked) yield* claim(account.id, null);
+      yield* db.exec(
+        "DELETE FROM correction WHERE revision=(SELECT revision FROM correction WHERE id=?) AND action='link' AND party_id=?",
+        change.id,
+        input.partyId
+      );
+      return;
+    }
     if (target !== null) {
       yield* db.exec(
         `UPDATE observation SET account_id=m.before_id,version=observation.version+1
@@ -473,7 +587,9 @@ export const makeDirectory = ({
         yield* db.exec("UPDATE account SET version=version+1 WHERE id=?", target.id);
       }
     }
-    yield* claim(source.id, change.old_owner);
+    if (change.action === "retire" || change.action === "restore")
+      yield* setStanding(source.id, change.action === "retire" ? "live" : "historical");
+    else yield* claim(source.id, change.old_owner);
     yield* db.exec("DELETE FROM correction WHERE id=?", change.id);
     if (change.action === "split" && target !== null) yield* db.exec("DELETE FROM account WHERE id=?", target.id);
   });
@@ -481,6 +597,20 @@ export const makeDirectory = ({
     if (input.action === "link") {
       for (const row of rows) {
         if (row.state !== "unclaimed") continue;
+        if (row.standing === "historical") {
+          const { account, ambiguous } = yield* evidence.ensure(row, "historical");
+          if (ambiguous || account.owner !== null || account.canonical !== null) return yield* fail("conflict");
+          yield* claim(account.id, input.partyId);
+          yield* db.exec(
+            `INSERT INTO correction(id,party_id,action,source_id,new_owner,source_version,revision)
+            SELECT ?,?,'link',a.id,?,a.version,l.revision+1 FROM account a CROSS JOIN library l WHERE a.id=?`,
+            key(),
+            input.partyId,
+            input.partyId,
+            account.id
+          );
+          continue;
+        }
         if (input.accountId !== undefined) {
           yield* claim(input.accountId, input.partyId);
           continue;
@@ -497,7 +627,9 @@ export const makeDirectory = ({
     const source = yield* load(input.accountId ?? "");
     const id = key();
     let targetId: string | null = null;
-    if (input.action === "split") {
+    if (input.action === "retire" || input.action === "restore") {
+      yield* setStanding(source.id, input.action === "retire" ? "historical" : "live");
+    } else if (input.action === "split") {
       yield* endCollection(source.id);
       targetId = key();
       yield* db.exec(
@@ -565,7 +697,7 @@ export const makeDirectory = ({
     entry.result = result;
     return result;
   });
-  return { get, requireParty, create, find, profiles, resolve, prepare, preview, commit, apply };
+  return { get, requireParty, create, find, profiles, resolve, canMap, prepare, preview, commit, apply };
 };
 /**
  * Directory reads, link previews, commits and undo for a single store.
