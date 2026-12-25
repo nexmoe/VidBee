@@ -1,0 +1,24 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "autoDownload": true,
+              "queue": null
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "autoDownload": true,
+        "queue": null
+      }
+    }
+  }
+}

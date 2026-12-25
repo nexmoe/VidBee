@@ -1,10 +1,5 @@
-import {
-  buildAudioFormatPreference,
-  buildVideoFormatPreference
-} from '@shared/utils/format-preferences'
 import { useNavigate } from '@tanstack/react-router'
 import { classifyDataTransfer } from '@vidbee/ui/lib/ingest'
-import { isPlaylistLikeUrl } from '@vidbee/ui/lib/url-kind'
 import { shouldIgnoreAddUrlShortcutTarget } from '@vidbee/ui/lib/use-add-url-shortcut'
 import { useStore } from 'jotai'
 import { useEffect, useRef } from 'react'
@@ -12,15 +7,11 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
-import { addDownloadAtom, downloadRecordsAtom, removeDownloadAtom } from '../../store/downloads'
-import { settingsAtom } from '../../store/settings'
+import { downloadRecordsAtom } from '../../store/downloads'
 import {
-  classifyPastedLink,
-  findSavedMedia,
-  findSavedPost,
+  addMediaLinks,
   hasNewLinks,
   type LinkOutcome,
-  linkMedia,
   UNDO_DURATION,
   undoLink
 } from './PartyMediaLinks.model'
@@ -37,64 +28,7 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
   const navigate = useNavigate()
   const store = useStore()
 
-  /** Return the IDs started for one link, or the ID of the download that already holds it. */
-  const start = async (url: string): Promise<{ started: string[]; existing: string[] }> => {
-    const settings = store.get(settingsAtom)
-    const type = settings.oneClickDownloadType
-    const request = {
-      url,
-      type,
-      format:
-        type === 'video'
-          ? buildVideoFormatPreference(settings)
-          : buildAudioFormatPreference(settings),
-      containerFormat: type === 'video' ? settings.oneClickContainer : undefined
-    }
-    // A post on some sites expands to several downloads.
-    if (isPlaylistLikeUrl(url)) {
-      const result = await ipcServices.download.startPlaylistDownload(request)
-      const ids = result.entries.map((entry) => entry.downloadId)
-      // Undo must not cancel a download that another action started. Those are outside this group.
-      // The record of a new download can arrive after this result, so a missing one is new.
-      const others = [...store.get(downloadRecordsAtom).values()]
-        .filter((record) => record.playlistId !== result.groupId)
-        .map((record) => record.id)
-      const existing = ids.filter((id) => others.includes(id))
-
-      return { started: ids.filter((id) => !existing.includes(id)), existing }
-    }
-    const saved = findSavedPost(store.get(downloadRecordsAtom).values(), url, type)
-    if (
-      saved &&
-      (saved.status !== 'completed' ||
-        (saved.filePath && (await ipcServices.fs.fileExists(saved.filePath))))
-    ) {
-      return { started: [], existing: [saved.id] }
-    }
-    const id = `download_${Date.now()}_${Math.random().toString(36).slice(7)}`
-    store.set(addDownloadAtom, {
-      id,
-      url,
-      title: t('download.fetchingVideoInfo'),
-      type,
-      status: 'pending',
-      progress: { percent: 0 },
-      createdAt: Date.now()
-    })
-    try {
-      if (await ipcServices.download.startDownload(id, request)) {
-        return { started: [id], existing: [] }
-      }
-    } catch (error) {
-      store.set(removeDownloadAtom, id)
-      throw error
-    }
-    store.set(removeDownloadAtom, id)
-    const existing = findSavedMedia(store.get(downloadRecordsAtom).values(), url, type)
-    return { started: [], existing: existing ? [existing.id] : [] }
-  }
-
-  const cancelStarted = async (started: string[]) => {
+  const cancelStarted = async (started: readonly string[]) => {
     // Cancelling a finished download has no effect. Its file stays in the history.
     const finished = [...store.get(downloadRecordsAtom).values()]
       .filter((record) => record.status === 'completed')
@@ -106,7 +40,7 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     )
   }
 
-  const cancel = async (started: string[]) => {
+  const cancel = async (started: readonly string[]) => {
     try {
       await cancelStarted(started)
       toast.success(t('download.cancelled'))
@@ -116,7 +50,7 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     }
   }
 
-  const undo = async (partyId: string, started: string[], outcome: LinkOutcome) => {
+  const undo = async (partyId: string, started: readonly string[], outcome: LinkOutcome) => {
     try {
       await undoLink([partyId], outcome)
       await cancelStarted(started)
@@ -128,70 +62,47 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
   }
 
   const ingest = async (urls: string[], target: { readonly id: string; readonly name: string }) => {
-    const started: string[] = []
-    const existing: string[] = []
-    let profile: string | undefined
-    for (const pasted of urls) {
-      try {
-        // Short links hide whether they name a profile or a post.
-        const link = classifyPastedLink(await ipcServices.download.resolveUrl(pasted))
-        if (link.kind === 'profile') {
-          profile ??= link.url
-        } else if (link.kind === 'collection') {
-          toast.error(t('partyMedia.collection'), { description: link.url })
-        } else {
-          const result = await start(link.url)
-          if (result.started.length + result.existing.length === 0) {
-            toast.error(t('partyMedia.failed'), { description: link.url })
-          }
-          started.push(...result.started)
-          existing.push(...result.existing)
-        }
-      } catch (error) {
-        logger.error('Failed to start a pasted party link:', error)
-        toast.error(t('partyMedia.failed'), { description: pasted })
+    const { started, unlinked, link, skipped } = await addMediaLinks(target.id, urls)
+    for (const { reason, url } of skipped) {
+      if (reason !== 'profile') {
+        toast.error(t(`partyMedia.${reason}`), { description: url })
       }
     }
-    const pastedIds = [...started, ...existing]
-    if (pastedIds.length > 0) {
-      const outcome = await linkMedia([target.id], pastedIds, true)
-      const total = outcome.linked + outcome.waiting
-      const linked = started.filter((id) => outcome.taskIds.includes(id))
-      if (total > 0) {
-        toast.success(
-          t(linked.length > 0 ? 'partyMedia.started' : 'partyMedia.existing', {
-            count: total,
-            name: target.name
-          }),
-          {
-            duration: UNDO_DURATION,
-            action: hasNewLinks([target.id], outcome)
-              ? {
-                  label: t('partyMedia.undo'),
-                  onClick: () => void undo(target.id, linked, outcome)
-                }
-              : undefined
-          }
-        )
-      } else if (!outcome.failure) {
-        toast.error(t('partyMedia.noFiles'))
-      }
-      if (outcome.failure) {
-        const { reason } = outcome.failure
-        logger.error('Failed to link pasted media to a party:', reason)
-        const unlinked = started.filter((id) => !outcome.taskIds.includes(id))
-        toast.error(
-          t(`parties.error_${failureCode(reason)}`),
-          unlinked.length > 0
+    const total = link.linked + link.waiting
+    if (total > 0) {
+      toast.success(
+        t(started.length > 0 ? 'partyMedia.started' : 'partyMedia.existing', {
+          count: total,
+          name: target.name
+        }),
+        {
+          duration: UNDO_DURATION,
+          action: hasNewLinks([target.id], link)
             ? {
-                duration: UNDO_DURATION,
-                description: t('partyMedia.notLinked', { name: target.name }),
-                action: { label: t('download.cancel'), onClick: () => void cancel(unlinked) }
+                label: t('partyMedia.undo'),
+                onClick: () => void undo(target.id, started, link)
               }
             : undefined
-        )
-      }
+        }
+      )
+    } else if (link.taskIds.length > 0) {
+      toast.error(t('partyMedia.noFiles'))
     }
+    if (link.failure) {
+      const { reason } = link.failure
+      logger.error('Failed to add pasted links to a party:', reason)
+      toast.error(
+        t(`parties.error_${failureCode(reason)}`),
+        unlinked.length > 0
+          ? {
+              duration: UNDO_DURATION,
+              description: t('partyMedia.notLinked', { name: target.name }),
+              action: { label: t('download.cancel'), onClick: () => void cancel(unlinked) }
+            }
+          : undefined
+      )
+    }
+    const profile = skipped.find(({ reason }) => reason === 'profile')?.url
     // Reading the links can take a while. Do not call the user back to a page they have left.
     if (profile && mounted.current) {
       void navigate({

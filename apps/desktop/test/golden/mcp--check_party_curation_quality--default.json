@@ -1,0 +1,46 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "partyId": "<id:1>",
+              "generation": 0,
+              "revision": 5,
+              "changed": false,
+              "progress": {
+                "done": 0,
+                "total": 0,
+                "flagged": 0,
+                "failed": 0
+              },
+              "images": [],
+              "failed": [],
+              "next": null
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "partyId": "<id:1>",
+        "generation": 0,
+        "revision": 5,
+        "changed": false,
+        "progress": {
+          "done": 0,
+          "total": 0,
+          "flagged": 0,
+          "failed": 0
+        },
+        "images": [],
+        "failed": [],
+        "next": null
+      }
+    }
+  }
+}

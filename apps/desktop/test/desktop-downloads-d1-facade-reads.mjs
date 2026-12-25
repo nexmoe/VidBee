@@ -30,6 +30,7 @@ import * as Control from '../src/main/lib/DownloadsControl.driver.ts'
 import { DownloadsFacadeHost } from '../src/main/lib/DownloadsFacadeHost.service.ts'
 import * as QueueEvents from '../src/main/lib/download-queue-events.ts'
 import * as ControlEntry from '../src/main/lib/legacy/DownloadsCleanup.entry.ts'
+import { parsePartyProfile } from '../src/shared/PartySourceUrls.model.ts'
 
 const source = execFileSync(
   'git',
@@ -107,6 +108,7 @@ const loadBase = (f, compiled = code) => {
     './download-queue-events': QueueEvents,
     './legacy/DownloadsCleanup.entry': ControlEntry,
     './legacy/DownloadReconciliation.entry': { recoverSavedDownload },
+    './legacy/DispatchFolders.driver': { shareSequentialNumbers: () => undefined },
     'node:events': { EventEmitter },
     'node:crypto': { randomUUID: f.primitive.uuid },
     'node:path': path,
@@ -123,6 +125,8 @@ const loadBase = (f, compiled = code) => {
     '@vidbee/downloader-core-legacy/social-media': { SocialMediaOptionsSchema },
     '@vidbee/downloader-core-legacy/fansly-profile': { FanslyCommandSchema },
     './yt-dlp-info': { fetchPlaylistInfo: f.fetch },
+    // Pure. It names the channel of a playlist and none of these addresses is one.
+    '../../shared/PartySourceUrls.model': { parsePartyProfile },
     './social-profile-manager': {
       getSocialProfileManager: () => (f.acquireSocial ? f.acquireSocial() : f.social)
     },
@@ -2251,11 +2255,54 @@ for (const scenario of [
     const expected = await observePlaylistAdmission(code, scenario)
     assert.equal(actual.length, expected.length)
     for (let turn = 0; turn < actual.length; turn++) {
-      assert.deepEqual(actual[turn], expected[turn], `playlist observation ${turn}`)
+      const { trace, ...result } = actual[turn]
+      // The address is read once more, before the first entry is queued, to name its channel.
+      const fetched = trace.findIndex(([event]) => event === 'fetch')
+      const extra = trace.findIndex(
+        ([event, field], index) =>
+          fetched >= 0 && index > fetched && event === 'option' && field === 'url'
+      )
+      const same = { ...result, trace: trace.filter((_event, index) => index !== extra) }
+      assert.deepEqual(same, expected[turn], `playlist observation ${turn}`)
     }
   })
 }
 
+test('a followed saved-post request names each admitted task, and the saved one for a repeat', async () => {
+  const queued = async (platform, saved) => {
+    const f = savedFixture(platform, 'normal')
+    const tasks = new Map()
+    const { add } = f.queue
+    f.queue.add = async (request) => {
+      if (request.input.kind === 'video' && saved) {
+        return { id: saved }
+      }
+      tasks.set(request.id, { id: request.id })
+      return await add(request)
+    }
+    f.queue.get = (id) => tasks.get(id)
+    f.queue.findDuplicateDownload = ({ url, kind }) =>
+      saved && kind === 'video' && url === postUrls[platform] ? { id: saved } : undefined
+    const named = []
+    const result = await loadBase(f, currentFacadeCode).queueSocialProfileItems(
+      'profile',
+      'posts',
+      ['first', 'second'],
+      undefined,
+      (ids) => named.push(ids)
+    )
+    assert.equal(typeof result.count, 'number')
+    return { named, added: f.trace.filter(([event]) => event === 'add').map(([, { id }]) => id) }
+  }
+  const fresh = await queued('vsco')
+  assert.equal(fresh.added.length, 2)
+  assert.deepEqual(
+    fresh.named,
+    fresh.added.map((id) => [id])
+  )
+  assert.deepEqual((await queued('redgifs', 'saved')).named, [['saved'], ['saved']])
+  assert.deepEqual((await queued('x')).named, [['asset-0'], ['asset-0', 'asset-1']])
+})
 const observeSavedAdmission = async (compiled, platform, scenario) => {
   const f = savedFixture(platform, 'normal')
   let release

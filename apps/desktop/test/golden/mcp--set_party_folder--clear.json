@@ -1,0 +1,36 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "folders": {
+                "partyId": "<id:1>",
+                "general": "<run>/userdata/golden-media",
+                "directory": null,
+                "accounts": []
+              },
+              "moved": 0,
+              "cancelled": false
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "folders": {
+          "partyId": "<id:1>",
+          "general": "<run>/userdata/golden-media",
+          "directory": null,
+          "accounts": []
+        },
+        "moved": 0,
+        "cancelled": false
+      }
+    }
+  }
+}

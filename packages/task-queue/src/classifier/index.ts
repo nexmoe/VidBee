@@ -161,28 +161,109 @@ export function getRuleForCategory(c: ErrorCategory): Rule {
 }
 
 const STDERR_TAIL_BYTES = 8 * 1024;
-const SECRET_PATTERNS: readonly RegExp[] = [
+const REDACTED = "<redacted>";
+
+/** A host that nobody takes for a user name, with or without a port, or the drive of a file address. */
+const CERTAIN_HOST = /^(?:[a-z]:|(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[\da-f:.]+\])(?::\d*)?[^\w@]*)$/i;
+
+/** Text that carries a secret, and what to print in its place. Each pattern reads a character a fixed number of times. */
+const SECRETS: readonly (readonly [pattern: RegExp, print: (match: RegExpExecArray) => string])[] = [
+  // Addresses, also those inside another address. A program can print a mistyped one with one slash or three.
+  [
+    /((?<=\b(?:https?|ftp|socks(?:4a?|5h?)?)):\/+|:\/\/+)((?:(?!:\/\/|\bhttps?:\/)[^\s"])+)/gi,
+    ([, separator, address = ""]) => `${separator}${hideUserInfo(address)}`,
+  ],
+  // The same in an address that is a query value: %3A%2F%2F is "://" and %40 is "@". In an address that is encoded
+  // twice these are %253A%252F%252F and %2540. A sign that is encoded more often than its address is part of the password.
+  // Some programs leave ":", "/" or "@" as they are. The number of slashes can be wrong here too.
+  [
+    /((?::|%((?:25){0,4})3A)(?:(?:\/|%\2(?:2F)){2,}|(?<=(?:https?|ftp|socks(?:4a?|5h?)?)(?::|%\2(?:3A)))(?:\/|%\2(?:2F))))(?:(?!%\2(?:2F|3F|23))[^\s"&/?#@])+(@|%\2(?:40))/gi,
+    ([, separator, , at]) => `${separator}${REDACTED}${at}`,
+  ],
+  // The part of "user:password" that a library reads as the host or the port
+  [
+    /(?:'([^'\r\n]*)'|"([^"\r\n]*)")(?= (?:is not a valid host or port|contains invalid character))/g,
+    ([quoted, single, double = ""]) => {
+      const host = single ?? double;
+      return Str.includes(":")(host) && !CERTAIN_HOST.test(host) ? `'${REDACTED}'` : quoted;
+    },
+  ],
+  [/(cast to integer value as |nonnumeric port: )(?:'[^'\r\n]*'|"[^"\r\n]*")/g, ([, text]) => `${text}'${REDACTED}'`],
+  // yt-dlp makes the ID of a plain address from its last part, which can be the user name and password
+  [/(\[generic\] |\[info\] (?=\S+: Downloading ))[^\s@]\S*@/g, ([, tag]) => `${tag}${REDACTED}@`],
   // Authorization / cookie / api key headers
-  /(authorization|cookie|x-api-key|x-auth-token):\s*([^\r\n]+)/gi,
+  [/(authorization|cookie|x-api-key|x-auth-token):\s*[^\r\n]+/gi, hideValue],
   // Inline cookies/tokens that yt-dlp may print as flags
-  /(--cookies(?:-from-browser)?)\s+("[^"]*"|'[^']*'|\S+)/gi,
-  /(token|secret|password)=([^\s&]+)/gi,
+  [/(--cookies(?:-from-browser)?)\s+(?:"[^"]*"|'[^']*'|\S+)/gi, hideValue],
+  [/(token|secret|password)=[^\s&]+/gi, hideValue],
+  // Signed addresses and sessions. A longer word such as "design" is not meant.
+  [/((?<![a-z\d])(?:sig|signature|session[-_]?id|api[-_]?key|key-pair-id))=[^\s&]+/gi, hideValue],
+  // Ordinary text has "auth=" and "policy=" too, so these count only in a query.
+  [/([?&;](?:auth|policy))=[^\s&]+/gi, hideValue],
+  // The same names in an encoded query, where %3D is "=" and %26 is "&"
+  [
+    /(token|secret|password|(?:(?<![a-z\d])|%(?:25)*(?:3F|26))(?:sig|signature|session[-_]?id|api[-_]?key|key-pair-id)|%(?:25)*(?:3F|26)(?:auth|policy))%((?:25)*)3D(?:(?!%(?:\2)?26)[^\s&])+/gi,
+    hideValue,
+  ],
 ];
 
+function hideValue([, name]: RegExpExecArray): string {
+  return `${name}: ${REDACTED}`;
+}
+
+/** Replaces the user name and password in front of a host. Takes the address without its scheme. */
+function hideUserInfo(address: string): string {
+  const [authority = "", user = "", host = ""] = /^(?:([^/\\?#]*)@)?([^/\\?#@]*)/.exec(address) ?? [];
+  let end = user.length;
+  // A full name is the host after a user name, and also in front of a port number. A later "@" belongs to the path.
+  // So "first.last:12/password@host" stays as it is: nothing tells it from a host with a port and a path.
+  const full = /^[\w-]+(?:\.[\w-]+)*\.[a-z][\w-]*(?::(\d*))?$/i.exec(host);
+  const named = full !== null && (user !== "" || (full[1] ?? "") !== "");
+  if (Str.includes(":")(authority) && !named && !CERTAIN_HOST.test(host)) {
+    // An unescaped "/", "?" or "#" in a password ends the authority too early, so the last "@" counts.
+    // A handle ("/@name") and an e-mail address in a query ("?u=a@b.example") are no user names.
+    const signs = /[?&;][^=&;?/@]+=[^=&;?/@]*@|\/@|(@)/g;
+    signs.lastIndex = authority.length;
+    let first = 0;
+    let last = 0;
+    for (let sign = signs.exec(address); sign !== null; sign = signs.exec(address)) {
+      const at = signs.lastIndex - 1;
+      first = first || at;
+      last = sign[1] === undefined ? last : at;
+    }
+    // Without a host or with a port that is no number, the password must go on up to some "@".
+    const cut = /^[^:]+(?::\d+)?$/.test(host) ? 0 : first;
+    end = last || cut || end;
+  }
+  return end > 0 ? `${REDACTED}${Str.slice(end)(address)}` : address;
+}
+
 /**
- * Sanitize stderr/stdout tails before persisting. Header values, tokens, and
- * inline cookie params are redacted. The redaction is intentionally aggressive
- * because attempts.stderr_tail is read by support engineers.
+ * Sanitize stderr/stdout tails before persisting. Header values, tokens,
+ * inline cookie params and the user info of addresses are redacted. The
+ * redaction is intentionally aggressive because attempts.stderr_tail is read
+ * by support engineers and agents.
+ *
+ * **Example** (Hide a sign-in)
+ *
+ * ```ts
+ * import { sanitizeOutput } from "@vidbee/task-queue/classifier"
+ *
+ * console.log(sanitizeOutput("Failed to parse: http://user:password@media.example/clip.mp4"))
+ * // "Failed to parse: http://<redacted>@media.example/clip.mp4"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
 export function sanitizeOutput(s: string): string {
   let out = s;
-  for (const re of SECRET_PATTERNS) {
+  for (const [pattern, print] of SECRETS) {
     let redacted = "";
     let end = 0;
-    re.lastIndex = 0;
-    for (let match = re.exec(out); match !== null; match = re.exec(out)) {
-      redacted +=
-        Str.slice(end, match.index)(out) + (typeof match[1] === "string" ? `${match[1]}: <redacted>` : "<redacted>");
+    pattern.lastIndex = 0;
+    for (let match = pattern.exec(out); match !== null; match = pattern.exec(out)) {
+      redacted += Str.slice(end, match.index)(out) + print(match);
       end = match.index + match[0].length;
     }
     out = redacted + Str.slice(end)(out);
@@ -254,7 +335,8 @@ export const classifyWithDateParser: {
   (now: number, parseDate: (value: string) => number): (input: ClassifyInput) => ClassifiedError;
 } = dual(3, (input: ClassifyInput, now: number, parseDate: (value: string) => number): ClassifiedError => {
   const tail = takeStderrTail(input.stderr ?? "");
-  const sanitizedTail = sanitizeOutput(tail);
+  // A cut inside an address would hide where its password begins, so it comes last.
+  const sanitizedTail = takeStderrTail(sanitizeOutput(input.stderr ?? ""));
 
   for (const rule of CLASSIFIER_RULES) {
     if (rule.regex === null) {

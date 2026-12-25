@@ -1,14 +1,12 @@
-import { normalizeFacebookGalleryUrl } from '@vidbee/downloader-core/facebook-gallery'
-import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
-import { normalizeYouTubeUrl } from '@vidbee/downloader-core/youtube'
-import { resolveDownloadWorkflow } from '@vidbee/ui/lib/download-workflow'
-import { resolveCollectionProfile } from '@vidbee/ui/lib/url-kind'
 import * as A from 'effect/Array'
 import * as HashSet from 'effect/HashSet'
-import type { LinkResult } from '../../../../shared/Parties.model'
-import { parsePartyPost } from '../../../../shared/PartySourceUrls.model'
+import * as S from 'effect/Schema'
+import {
+  type AddLinksResult,
+  type LinkResult,
+  MediaAddress
+} from '../../../../shared/Parties.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
-import { partyProfileLink } from './PartyShortcuts.model'
 
 /** One request accepts at most this many downloads. */
 const LINK_BATCH = 500
@@ -17,65 +15,10 @@ export const LINK_PARTY_LIMIT = 20
 /** How long Undo stays on screen after media was linked, in milliseconds. */
 export const UNDO_DURATION = 10_000
 
-export type PastedLink =
-  | { readonly kind: 'profile'; readonly url: string }
-  | { readonly kind: 'media'; readonly url: string }
-  | { readonly kind: 'collection'; readonly url: string }
-
-/** A video opened from a playlist, or a photo opened from an album, still names one item. Keep only that item. */
-const singleMediaUrl = (value: string): string => {
-  const photo = normalizeFacebookGalleryUrl(value)
-  if (photo?.directorySegments[1] === 'Photos') {
-    return photo.url
-  }
-  try {
-    const url = new URL(value)
-    const host = url.hostname.replace(/^(?:www|m|music)\./, '')
-    const video =
-      host === 'youtu.be' ||
-      (host === 'youtube.com' && url.searchParams.get('v')) ||
-      normalizeYouTubeUrl(value)?.kind === 'video'
-    if (!video) {
-      return value
-    }
-    for (const key of ['list', 'index', 'start_radio', 'pp']) {
-      url.searchParams.delete(key)
-    }
-    return url.href
-  } catch {
-    return value
-  }
-}
-
-/** Decide what a link pasted on a party page asks for. Whole feeds never start from a paste. */
-export const classifyPastedLink = (value: string): PastedLink => {
-  const profile = partyProfileLink(value)
-  if (profile) {
-    return { kind: 'profile', url: profile }
-  }
-  const url = singleMediaUrl(value.trim())
-  if (parsePartyPost(url)) {
-    return { kind: 'media', url }
-  }
-  const social = resolveSocialSource(url)
-  const collection = social
-    ? social.kind !== 'post' && social.kind !== 'image'
-    : resolveDownloadWorkflow(url).surface !== 'single' || resolveCollectionProfile(url) !== null
-  return { kind: collection ? 'collection' : 'media', url }
-}
-
-/** Compare links without the address parts that do not change which media they name. */
-export const sameMediaLink = (first: string | undefined, second: string): boolean => {
-  if (!first) {
-    return false
-  }
-  const left = parsePartyPost(singleMediaUrl(first))
-  const right = parsePartyPost(singleMediaUrl(second))
-  if (left && right) {
-    return left.site === right.site && left.post === right.post
-  }
-  return singleMediaUrl(first) === singleMediaUrl(second)
-}
+/** One request accepts at most this many pasted links. */
+const PASTE_BATCH = 50
+/** A single address that is too long would fail the whole request. */
+const isMediaAddress = S.is(MediaAddress)
 
 /** What a link action did. After a failure it still names the downloads whose requests succeeded. */
 export type LinkOutcome = LinkResult & {
@@ -152,50 +95,68 @@ export const hasNewLinks = (partyIds: readonly string[], result: LinkResult): bo
   result.already.reduce((sum, link) => sum + link.taskIds.length, 0) <
     partyIds.length * (result.linked + result.waiting)
 
-/** These downloads differ by format or language, so the queue alone decides whether to reuse one. */
-const formatKinds = ['video', 'audio', 'subtitles', 'subscription-item', 'transcription']
+/** What pasted links did. Only a new download in `started` or `unlinked` may be cancelled. */
+export interface PasteOutcome {
+  /** New downloads that the party now has. */
+  readonly started: readonly string[]
+  /** New downloads that could not be linked to the party. */
+  readonly unlinked: readonly string[]
+  readonly link: LinkOutcome
+  readonly skipped: AddLinksResult['skipped']
+}
+
+const failed = (url: string): AddLinksResult['skipped'][number] => ({
+  url,
+  reason: 'failed',
+  message: null
+})
 
 /**
- * Find the download that already saved a post or is still saving it. The queue also compares the
- * save options of a post, which a paste cannot choose, so it would download the same files again.
+ * Download pasted links for a party in bounded requests. A failure stops the rest, and the outcome
+ * still names everything that the earlier links did.
  */
-export const findSavedPost = <
-  Row extends {
-    readonly url?: string
-    readonly status: string
-    readonly type?: string
-    readonly taskKind?: string
-    readonly failedCount?: number
+export const addMediaLinks = async (
+  partyId: string,
+  urls: readonly string[]
+): Promise<PasteOutcome> => {
+  const batches = A.chunksOf(urls.filter(isMediaAddress), PASTE_BATCH)
+  let total: PasteOutcome = {
+    started: [],
+    unlinked: [],
+    link: { linked: 0, waiting: 0, missing: 0, already: [], restored: [], taskIds: [] },
+    skipped: urls.filter((url) => !isMediaAddress(url)).map(failed)
   }
->(
-  records: Iterable<Row>,
-  url: string,
-  type: string
-): Row | undefined =>
-  findSavedMedia(
-    Array.from(records).filter(
-      (row) =>
-        row.type === type &&
-        row.taskKind !== undefined &&
-        !formatKinds.includes(row.taskKind) &&
-        (row.failedCount ?? 0) === 0
-    ),
-    url,
-    type
-  )
-
-/** Find the download that already holds a link. A failed one has no file to offer. */
-export const findSavedMedia = <
-  Row extends { readonly url?: string; readonly status: string; readonly type?: string }
->(
-  records: Iterable<Row>,
-  url: string,
-  type: string
-): Row | undefined => {
-  const rank = (row: Row) => (row.type === type ? 2 : 0) + (row.status === 'completed' ? 1 : 0)
-  return Array.from(records)
-    .filter(
-      (row) => row.status !== 'error' && row.status !== 'cancelled' && sameMediaLink(row.url, url)
-    )
-    .sort((first, second) => rank(second) - rank(first))[0]
+  try {
+    const client = await partyClient()
+    for (const [index, batch] of batches.entries()) {
+      const result = await client['Parties.AddLinks']({ partyId, urls: batch })
+      const { link, started, unlinked } = result
+      const refused = HashSet.fromIterable(unlinked?.taskIds ?? [])
+      const has = (id: string) => !HashSet.has(refused, id)
+      total = {
+        started: [...total.started, ...started.filter(has)],
+        unlinked: started.filter((id) => !has(id)),
+        link: {
+          linked: total.link.linked + link.linked,
+          waiting: total.link.waiting + link.waiting,
+          missing: total.link.missing + link.missing,
+          already: [...total.link.already, ...link.already],
+          restored: [...total.link.restored, ...link.restored],
+          taskIds: [...total.link.taskIds, ...[...started, ...result.existing].filter(has)]
+        },
+        skipped: [...total.skipped, ...result.skipped]
+      }
+      if (unlinked) {
+        const rest = batches.slice(index + 1).flat()
+        return {
+          ...total,
+          link: { ...total.link, failure: { reason: unlinked } },
+          skipped: [...total.skipped, ...rest.map(failed)]
+        }
+      }
+    }
+    return total
+  } catch (reason) {
+    return { ...total, link: { ...total.link, failure: { reason } } }
+  }
 }

@@ -4,7 +4,7 @@
     "content": [
       {
         "type": "text",
-        "text": "Party changed: The library changed since it was read; re-read and retry."
+        "text": "Party changed: The library changed since it was read. Read get_party_curation and use its generation, revision and draftVersion."
       }
     ],
     "isError": true

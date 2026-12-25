@@ -1160,8 +1160,7 @@ const shiftTikTokSignInSite = shiftSite([
   [mappingDialogSite, 249, 1774, 6],
   [`${rendererRoot}pages/SettingsScreen.tsx`, 121, 133, 7],
 ]);
-// Party batches share the two browser command adapters and add their own mapping calls.
-const batchSite = `${rendererRoot}lib/batch-profile-mapping.ts`;
+// The profile dialog shares the two browser command adapters.
 const browserCommandSite = `${rendererRoot}lib/browser-profile-command.ts`;
 const shiftBatchDialog = shiftSite([
   [mappingDialogSite, 98, 98, 5],
@@ -1219,6 +1218,14 @@ const shiftPartyLinkSite = shiftSite([
   [`${rendererRoot}pages/ImageDetail.tsx`, 1, 169, 3],
   [`${rendererRoot}pages/ImageDetail.tsx`, 170, 99_999, 4],
 ]);
+// 2026-12-24 (party-map-queue): the "map all" queue runs in the main process, so the window's own
+// mapping calls are gone and the dialog imports the shared queue instead.
+const shiftSharedQueueSite = shiftSite([
+  [mappingDialogSite, 65, 73, -5],
+  [mappingDialogSite, 74, 505, 1],
+  [mappingDialogSite, 506, 1604, 2],
+  [mappingDialogSite, 1798, 99_999, -2],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1248,13 +1255,9 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(batchSite, 35, "invoke"),
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 185, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 147, "invoke"),
   ]),
-  mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165, [
-    anchor(batchSite, 58, "invoke"),
-    anchor(batchSite, 86, "invoke"),
-  ]),
+  mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
 const imageDetailSite = `${rendererRoot}pages/ImageDetail.tsx`;
 const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
@@ -1262,21 +1265,15 @@ const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
 const mapFollowSite = `${rendererRoot}lib/map-auto-download.ts`;
 const partyPasteSite = `${rendererRoot}pages/parties/usePartyPaste.ts`;
 const mappingQueueRendererSites = [
-  { procedure: "Downloads.InspectInstagramProfile", site: anchor(batchSite, 45, "invoke") },
-  { procedure: "Downloads.MapSocialProfile", site: anchor(batchSite, 74, "invoke") },
-  { procedure: "Downloads.GetSocialProfile", site: anchor(batchSite, 81, "invoke") },
-  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(batchSite, 156, "invoke") },
-  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(batchSite, 186, "invoke") },
-
   { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 537, "invoke") },
   // 2026-12-06 (feat/map-autodownload): a finished map queues its downloads through existing
   // procedures; no procedure is added.
-  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 135, "invoke") },
-  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 200, "invoke") },
+  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 97, "invoke") },
+  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 162, "invoke") },
   // It skips posts the download list already holds.
-  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 152, "invoke") },
-  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 153, "invoke") },
-  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 205, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
+  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 114, "invoke") },
+  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 115, "invoke") },
+  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 167, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
   // file procedures; no procedure is added.
   // 2026-12-06 (feat/image-editor): the editor import, icon and state move these down.
   { procedure: "Files.CopyFileToClipboard", site: anchor(imageDetailSite, 87, "invoke") },
@@ -1293,14 +1290,9 @@ const mappingQueueRendererSites = [
   { procedure: "History.GetHistoryById", site: anchor(mappingHistorySite, 562, "invoke") },
   { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 518, "invoke") },
   { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 567, "invoke") },
-  // 2026-12-24 (feat/party-media-links): a link pasted on a party page downloads through existing
-  // procedures; no procedure is added.
-  { procedure: "Downloads.StartPlaylistDownload", site: anchor(partyPasteSite, 55, "invoke") },
-  // 2026-12-24 (fix/parties-round-3): a link saved before counts only while its file still exists.
-  { procedure: "Files.FileExists", site: anchor(partyPasteSite, 70, "invoke") },
-  { procedure: "Downloads.StartDownload", site: anchor(partyPasteSite, 85, "invoke") },
-  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 105, "invoke") },
-  { procedure: "Downloads.ResolveUrl", site: anchor(partyPasteSite, 137, "invoke") },
+  // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
+  // The page only cancels what its Undo names.
+  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 39, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,
@@ -1659,10 +1651,12 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftPartyLinkSite(
-                    shiftGroupSelectionSite(
-                      shiftThumbnailSite(
-                        shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                  shiftSharedQueueSite(
+                    shiftPartyLinkSite(
+                      shiftGroupSelectionSite(
+                        shiftThumbnailSite(
+                          shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                        )
                       )
                     )
                   )

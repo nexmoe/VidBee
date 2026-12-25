@@ -14,6 +14,7 @@ import type { FailureCode, Origin, Page, Tile } from '../../../../shared/Parties
 import { Button } from '../../components/ui/button'
 import { DialogClose, DialogContent } from '../../components/ui/dialog'
 import { toLocalFileSrc } from '../../lib/local-file-src'
+import { partySite } from '../../lib/party-site'
 import { fileName } from './PartyQueries'
 
 // Reflow can move the active control past the edge without changing focus.
@@ -104,24 +105,7 @@ export function EmptyPartyView({ children, action }: { children: ReactNode; acti
   )
 }
 
-const brands: Record<string, string> = {
-  instagram: 'Instagram',
-  x: 'X',
-  tiktok: 'TikTok',
-  threads: 'Threads',
-  snapchat: 'Snapchat',
-  linkedin: 'LinkedIn',
-  vsco: 'VSCO',
-  pinterest: 'Pinterest',
-  facebook: 'Facebook',
-  redgifs: 'RedGIFs',
-  youtube: 'YouTube',
-  vk: 'VK',
-  onlyfans: 'OnlyFans',
-  fansly: 'Fansly'
-}
-
-export const partySite = (site: string) => (Object.hasOwn(brands, site) ? brands[site] : site)
+export { partySite }
 
 // A saved listing may be a site-specific title. Translate known categories and
 // preserve other titles without treating them as arbitrary translation paths.

@@ -403,6 +403,15 @@ it.layer(NodeServices.layer)((it2) => {
                   }
                 }
               }
+              if (id === 'electron') {
+                return { app: { getPath: () => '/profile' } }
+              }
+              if (
+                id === './PartyDestinations.driver' ||
+                id === './legacy/PartyDestinations.driver'
+              ) {
+                return { partyFolders: () => [] }
+              }
               if (id === './source-file') {
                 return sourceModule
               }

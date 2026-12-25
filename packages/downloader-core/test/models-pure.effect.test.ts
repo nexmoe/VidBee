@@ -11,6 +11,7 @@ import { resolveMappedProfileSource } from "../src/mapped-profile-source.js";
 import { InstagramInventory, SocialMappedProfile } from "../src/ProfilePersistence.model.js";
 import { resolveSocialSource, SocialMediaOptionsSchema } from "../src/social-media.js";
 import { expandSubtitleLanguageAliases } from "../src/subtitle-languages.js";
+import { createTailBuffer } from "../src/YtDlpExecutor.helpers.js";
 
 it.effect("retains mutable legacy fields, arrays and explicit undefined", () =>
   Effect.gen(function* () {
@@ -234,4 +235,25 @@ it("retains false cookie flags and the original expiration truthiness", () => {
       "\n"
     )
   );
+});
+
+it("begins a cut log with a whole line, so that no half address stays in it", () => {
+  const read = (maxBytes: number, chunks: readonly string[]) => {
+    const tail = createTailBuffer(maxBytes);
+    A.forEach(chunks, (chunk) => tail.append(chunk));
+    return tail.read();
+  };
+  expect(read(12, ["first\nsecond"])).toBe("first\nsecond");
+  expect(read(11, ["first\nsecond"])).toBe("second");
+  expect(read(6, ["first\nsecond"])).toBe("second");
+  expect(read(6, ["first\n", "filler\n", "filler\n", "filler\n", "second"])).toBe("second");
+  // A status line that is written again and again ends with a carriage return only.
+  const status = A.makeBy(200, (index) => `[download] ${index} of 200\r`);
+  const error = "[https @ 0x55] HTTP error 429 Too Many Requests\nERROR: ffmpeg exited with code 8\n";
+  expect(read(error.length + 40, [...status, error])).toBe(`[download] 199 of 200\r${error}`);
+  expect(read(6, ["first\r\nsecond"])).toBe("second");
+  expect(read(7, ["first\r\nsecond"])).toBe("second");
+  // One long line has no better place to begin.
+  expect(read(5, ["first\nsecond"])).toBe("econd");
+  expect(read(5, ["filler second\n"])).toBe("cond\n");
 });

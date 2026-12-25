@@ -8,7 +8,10 @@ import { I18nextProvider } from 'react-i18next'
 import { vi } from 'vitest'
 import de from '../../../../packages/i18n/src/locales/de.json' with { type: 'json' }
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
-import { profileMapQueue } from '../../src/renderer/src/lib/batch-profile-mapping.js'
+import {
+  mapAllPartyAccounts,
+  profileMapQueue
+} from '../../src/renderer/src/lib/map-queue-client.js'
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
 import { PartyMapAccounts } from '../../src/renderer/src/pages/parties/PartyMapAccounts.js'
@@ -35,19 +38,13 @@ vi.mock('../../src/renderer/src/components/download/DownloadDialog.js', () => ({
 }))
 // Pasting has its own spec. It needs the desktop bridge, which this screen does not.
 vi.mock('../../src/renderer/src/pages/parties/usePartyPaste.js', () => ({ usePartyPaste: vi.fn() }))
-vi.mock('../../src/renderer/src/lib/batch-profile-mapping.js', () => ({
+vi.mock('../../src/renderer/src/lib/map-queue-client.js', () => ({
   profileMapBusy: (state) => state?.phase === 'mapping' || state?.phase === 'paused',
-  profileMapQueue: {
-    start: vi.fn(),
-    pause: vi.fn(),
-    resume: vi.fn(),
-    retry: vi.fn(),
-    cancel: vi.fn()
-  },
-  useProfileMapQueue: () => fixture.mapping
-}))
-vi.mock('../../src/renderer/src/lib/map-auto-download.js', () => ({
-  useMapAutoDownload: () => false
+  profileMapScope: ({ partyId, url }) => (partyId === null ? url : `party:${partyId}`),
+  profileMapQueue: { pause: vi.fn(), resume: vi.fn(), retry: vi.fn(), cancel: vi.fn() },
+  mapAllPartyAccounts: vi.fn(),
+  useMapAutoDownload: () => false,
+  useProfileMapQueue: () => fixture.mapping ?? null
 }))
 vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
   ZoomPanImage: () => null
@@ -73,6 +70,7 @@ const photos = ['lake', 'trail', 'ridge'].map((id, index) => ({
   verdict: 'unjudged',
   reference: false
 }))
+const folders = { general: '/fixture/general', directory: null, accounts: [] }
 const page = (rows, revision = 1) => ({
   rows,
   total: rows.length,
@@ -128,6 +126,7 @@ const workspace = (id, check) =>
         'Parties.OpenMedia': async ({ itemId }) => photos.find((row) => row.id === itemId),
         'Parties.Details': async ({ section }) =>
           page(section === 'parties' ? [{ party: guest, verdict: 'absent', version: 4 }] : [], 2),
+        'Parties.Folders': vi.fn(async ({ partyId }) => ({ partyId, ...folders })),
         'Parties.MoveMedia': vi.fn(async () => ({ cancelled: true })),
         'Parties.Judge': vi.fn(async () => ({ revision: 2 }))
       }
@@ -145,10 +144,15 @@ const workspace = (id, check) =>
   )
 
 const accountCheck = {
-  scope: 'party:owner',
+  runId: 'run-1',
+  partyId: 'owner',
+  url: null,
   phase: 'mapping',
   processed: 0,
   total: 3,
+  current: null,
+  problem: null,
+  errorCount: 0,
   errors: [],
   stopping: false
 }
@@ -255,7 +259,7 @@ it.live('identifies a different account check before resuming, retrying or disca
       const id = panel.getAttribute('aria-describedby')
       expect(document.getElementById(id)?.textContent).toBe(text)
       expect(panel.textContent).not.toContain(profile)
-      expect(panel.textContent).not.toContain(accountCheck.scope)
+      expect(panel.textContent).not.toContain(`party:${accountCheck.partyId}`)
       for (const action of panel.querySelectorAll('button')) {
         expect(action.getAttribute('aria-describedby')).toBe(id)
       }
@@ -263,22 +267,27 @@ it.live('identifies a different account check before resuming, retrying or disca
     const paused = await show({ phase: 'paused' }, 'resume')
     describe(paused, copy.otherParty)
     button(copy.resume).click()
-    expect(profileMapQueue.resume).toHaveBeenCalledTimes(1)
+    expect(profileMapQueue.resume).toHaveBeenCalledExactlyOnceWith('run-1')
     button(copy.discard).click()
-    expect(profileMapQueue.cancel).toHaveBeenCalledTimes(1)
-    const errors = [{ id: 1, label: 'Publisher', message: 'Offline' }]
-    const failed = await show({ phase: 'finished', errors }, 'retry')
+    expect(profileMapQueue.cancel).toHaveBeenCalledExactlyOnceWith('run-1')
+    const label = { account: 'Publisher', site: 'x', category: null, labelKey: null }
+    const errors = [{ id: 1, label, code: 'failed', state: null, message: 'Offline' }]
+    const failed = await show({ phase: 'finished', errorCount: 1, errors }, 'retry')
+    expect(failed.textContent).toContain('Publisher · X · Offline')
     describe(failed, copy.otherParty)
     button(copy.retry).click()
-    expect(profileMapQueue.retry).toHaveBeenCalledTimes(1)
-    const separate = await show({ scope: profile, current: profile }, 'pause')
+    expect(profileMapQueue.retry).toHaveBeenCalledExactlyOnceWith('run-1')
+    const separate = await show(
+      { partyId: null, url: profile, current: { ...label, account: profile } },
+      'pause'
+    )
     describe(separate, copy.otherProfile)
     button(copy.pause).click()
-    expect(profileMapQueue.pause).toHaveBeenCalledTimes(1)
-    const own = await show({ phase: 'paused', scope: 'party:checks' }, 'resume')
+    expect(profileMapQueue.pause).toHaveBeenCalledExactlyOnceWith('run-1')
+    const own = await show({ phase: 'paused', partyId: 'checks' }, 'resume')
     expect(own.hasAttribute('aria-describedby')).toBe(false)
     expect(own.querySelector('button[aria-describedby]')).toBeNull()
-    expect(profileMapQueue.start).not.toHaveBeenCalled()
+    expect(mapAllPartyAccounts).not.toHaveBeenCalled()
   })
 )
 
@@ -1497,4 +1506,174 @@ it.live(
       await wait(() => expect(onForgot).toHaveBeenCalledWith(3))
       expect(client['Parties.Forget']).toHaveBeenCalledExactlyOnceWith({ token: 'token-2' })
     })
+)
+
+const folderSummary = (scope = document) => scope.querySelector('.party-folder summary')
+
+it.live('chooses, moves into and clears the download folder of a party', () =>
+  workspace('folder', async ({ client, render }) => {
+    const copy = en.partyFolders
+    const chosen = '/fixture/northline'
+    let saved = { partyId: 'folder', ...folders }
+    client['Parties.Folders'].mockImplementation(async () => saved)
+    client['Parties.SetFolder'] = vi.fn(async ({ action, moveExisting }) => {
+      saved = { ...saved, directory: action === 'choose' ? chosen : null }
+      return {
+        folders: saved,
+        ...(moveExisting ? { moved: 3, kept: 2 } : { moved: 0 }),
+        cancelled: false
+      }
+    })
+    render()
+    await wait(() => expect(folderSummary()?.textContent).toContain(copy.general))
+    const control = find('.party-folder')
+    expect(control.textContent).toContain(folders.general)
+    expect(button(copy.useGeneral, control)).toBeUndefined()
+    button(copy.choose, control).click()
+    await wait(() => expect(folderSummary().textContent).toContain(chosen))
+    expect(client['Parties.SetFolder']).toHaveBeenLastCalledWith({
+      partyId: 'folder',
+      action: 'choose',
+      moveExisting: false
+    })
+    expect(control.querySelector('[role="status"]').textContent).toBe(copy.saved)
+    const reads = client['Parties.Library'].mock.calls.length
+    control.querySelector('input[type="checkbox"]').click()
+    button(copy.choose, control).click()
+    await wait(() =>
+      expect(control.querySelector('[role="status"]')?.textContent).toBe(
+        `${p.moveDone.replace('{{count}}', '3')} ${copy.kept.replace('{{count}}', '2')}`
+      )
+    )
+    expect(client['Parties.SetFolder'].mock.calls[1][0].moveExisting).toBe(true)
+    await wait(() => expect(client['Parties.Library'].mock.calls.length).toBeGreaterThan(reads))
+    button(copy.useGeneral, control).click()
+    await wait(() => expect(folderSummary().textContent).toContain(copy.general))
+    expect(client['Parties.SetFolder']).toHaveBeenLastCalledWith({
+      partyId: 'folder',
+      action: 'clear'
+    })
+    expect(control.querySelector('[role="status"]').textContent).toBe(copy.cleared)
+  })
+)
+
+it.live('changes nothing after a cancelled folder dialog and explains a folder it cannot use', () =>
+  workspace('folder-refused', async ({ client, render }) => {
+    const copy = en.partyFolders
+    const dialog = Promise.withResolvers()
+    client['Parties.SetFolder'] = vi
+      .fn()
+      .mockReturnValueOnce(dialog.promise)
+      .mockRejectedValueOnce({ code: 'folder' })
+      .mockResolvedValueOnce({ folders, moved: 1, incomplete: 2, cancelled: false })
+    render()
+    await wait(() => expect(folderSummary()).toBeTruthy())
+    const control = find('.party-folder')
+    control.open = true
+    const choose = button(copy.choose, control)
+    choose.focus()
+    choose.click()
+    await wait(() => expect(choose.disabled).toBe(true))
+    choose.blur()
+    dialog.resolve({ folders, moved: 0, cancelled: true })
+    await wait(() => expect(choose.disabled).toBe(false))
+    expect(document.activeElement === choose).toBe(true)
+    expect(control.querySelector('[role]')).toBeNull()
+    choose.click()
+    await wait(() =>
+      expect(control.querySelector('[role="alert"]')?.textContent).toBe(p.error_folder)
+    )
+    choose.click()
+    await wait(() =>
+      expect(control.querySelector('[role="alert"]')?.textContent).toContain(
+        p.moveIncomplete.replace('{{count}}', '2')
+      )
+    )
+    expect(folderSummary().textContent).toContain(copy.general)
+  })
+)
+
+it.live('gives a linked account its own folder inside the account list', () =>
+  workspace('folder-account', async ({ client, render }) => {
+    const copy = en.partyFolders
+    let saved = { partyId: 'folder-account', ...folders, directory: '/fixture/northline' }
+    client['Parties.Folders'].mockImplementation(async () => saved)
+    client['Parties.SetFolder'] = vi.fn(async ({ accountId }) => {
+      saved = { ...saved, accounts: [{ accountId, directory: '/fixture/publisher' }] }
+      return { folders: saved, moved: 0, cancelled: false }
+    })
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
+    const control = find('[role="dialog"] .party-folder')
+    expect(folderSummary(control.parentElement).textContent).toContain(copy.party)
+    expect(control.textContent).toContain('/fixture/northline')
+    button(copy.choose, control).click()
+    await wait(() =>
+      expect(control.querySelector('summary').textContent).toContain('/fixture/publisher')
+    )
+    expect(client['Parties.SetFolder']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'folder-account',
+      accountId: 'one',
+      action: 'choose',
+      moveExisting: false
+    })
+    expect(button(copy.useParty, control)).toBeTruthy()
+  })
+)
+
+it.live('shows folders that someone else changed while the library stays as it is', () =>
+  workspace('folder-elsewhere', async ({ client, render }) => {
+    const later = (assertion) => vi.waitFor(assertion, { interval: 10, timeout: 5000 })
+    let changes = 0
+    let saved = { partyId: 'folder-elsewhere', ...folders }
+    client['Parties.Status'] = async () => ({ revision: 1, folders: changes, pending: 0 })
+    client['Parties.Folders'].mockImplementation(async () => saved)
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
+    const reads = client['Parties.Library'].mock.calls.length
+    const account = find('[role="dialog"] .party-folder summary')
+    const party = [...document.querySelectorAll('.party-folder summary')].find(
+      (summary) => summary !== account
+    )
+    saved = {
+      ...saved,
+      directory: '/fixture/northline',
+      accounts: [{ accountId: 'one', directory: '/fixture/publisher' }]
+    }
+    changes = 1
+    await later(() => expect(account.textContent).toContain('/fixture/publisher'))
+    expect(party.textContent).toContain('/fixture/northline')
+    saved = { ...saved, accounts: [] }
+    changes = 2
+    await later(() => expect(account.textContent).toContain(en.partyFolders.party))
+    expect(client['Parties.Library'].mock.calls.length).toBe(reads)
+  })
+)
+
+it.live('says that another party holds an account whose folder cannot change', () =>
+  workspace('folder-claimed', async ({ client, render }) => {
+    const refusal = { code: 'claimed', holder: guest }
+    client['Parties.SetFolder'] = vi.fn().mockRejectedValue(refusal)
+    client['Parties.MoveMedia'].mockRejectedValue(refusal)
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
+    const control = find('[role="dialog"] .party-folder')
+    button(en.partyFolders.choose, control).click()
+    await wait(() =>
+      expect(control.querySelector('[role="alert"]')?.textContent).toBe(p.error_claimed)
+    )
+    const filter = find('.party-filters select')
+    filter.value = 'one'
+    filter.dispatchEvent(new Event('change', { bubbles: true }))
+    await wait(() => expect(button(p.moveAccount)?.disabled).toBe(false))
+    button(p.moveAccount).click()
+    await wait(() => expect(find('.party-move-feedback')?.textContent).toBe(p.error_claimed))
+    expect(find('.party-move-feedback').getAttribute('role')).toBe('alert')
+  })
 )

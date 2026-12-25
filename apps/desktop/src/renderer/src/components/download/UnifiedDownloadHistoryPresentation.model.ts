@@ -2,12 +2,16 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import { dual, pipe } from "effect/Function";
+import { dual } from "effect/Function";
 import * as HashSet from "effect/HashSet";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import {
+  downloadHistoryHasSeveralFiles,
+  planDownloadHistoryFileDeletion,
+} from "../../../../shared/DownloadFileDeletion.model.js";
 import { parentGroupIdOf } from "../../lib/DownloadList.model";
 import type { DownloadHistoryConfirmAction } from "./DownloadRowOperations.model";
 
@@ -360,22 +364,6 @@ export const downloadHistoryToggleGroup: {
   (groupIds: readonly string[]): (selectedIds: ReadonlySet<string>) => readonly string[];
 } = dual(2, downloadHistoryToggleGroupBody);
 
-/**
- * Whether an item saved several files, so its own path names only one of them.
- *
- * **Example** (Eighteen-file item)
- *
- * ```ts
- * import { downloadHistoryHasSeveralFiles } from "./UnifiedDownloadHistoryPresentation.model.js"
- * downloadHistoryHasSeveralFiles({ fileCount: 18 }) // => true
- * ```
- *
- * @category utilities
- * @since 0.0.0
- */
-export const downloadHistoryHasSeveralFiles = (record: { readonly fileCount?: number }): boolean =>
-  (record.fileCount ?? 0) > 1;
-
 /** An item records at most this many files. The rest stay on disk. */
 const RECORDED_FILE_LIMIT = 256;
 
@@ -396,87 +384,6 @@ export const downloadHistorySeveralFilesCount = (records: ReadonlyArray<{ readon
   Arr.reduce(records, 0, (sum, record) =>
     downloadHistoryHasSeveralFiles(record) ? sum + Math.min(record.fileCount ?? 1, RECORDED_FILE_LIMIT) : sum
   );
-
-/** Compare paths the way case-insensitive disks do. A false match only keeps a file. */
-const fileKey = (path: string): string => pipe(path, Str.replace(/\\/g, "/"), Str.normalize("NFC"), Str.toLowerCase);
-const filePathOf = (record: HistoryRecordShape): readonly string[] =>
-  record.filePath !== undefined && hasValue(record.filePath) ? [record.filePath] : [];
-
-/**
- * Decide which files a removal may delete.
- *
- * Several items can record the same file, for example after a gallery is restored. Run this before
- * the rows are removed, because their file lists go with them. An unreadable list fails here, while
- * nothing has changed yet.
- *
- * **Example** (Name the effect)
- *
- * ```ts
- * import { planDownloadHistoryFileDeletion } from "./UnifiedDownloadHistoryPresentation.model.js"
- * void planDownloadHistoryFileDeletion
- * ```
- *
- * @category effects
- * @since 0.0.0
- */
-export const planDownloadHistoryFileDeletion = Effect.fn("planDownloadHistoryFileDeletion")(function* (input: {
-  readonly selected: readonly HistoryRecordShape[];
-  /** Everything that stays, including downloads in progress. */
-  readonly remaining: readonly HistoryRecordShape[];
-  readonly read: (id: string) => Effect.Effect<ReadonlyArray<string> | undefined, never>;
-}) {
-  const readLists = (records: readonly HistoryRecordShape[]) =>
-    Effect.forEach(
-      Arr.filter(records, downloadHistoryHasSeveralFiles),
-      (record) => Effect.map(input.read(record.id), (paths) => ({ record, paths: paths ?? [] })),
-      { concurrency: 8 }
-    );
-  const missing = (list: { readonly record: HistoryRecordShape; readonly paths: ReadonlyArray<string> }) =>
-    Math.max((list.record.fileCount ?? 1) - list.paths.length, 0);
-
-  // A download in progress has no list yet. One for the same link will save the same files.
-  const loading = HashSet.fromIterable(
-    Arr.flatMap(input.remaining, (record) =>
-      record.entryType !== "history" && typeof record.url === "string" && hasValue(record.url) ? [record.url] : []
-    )
-  );
-  const isLoading = (record: HistoryRecordShape): boolean =>
-    record.url !== undefined && record.url !== null && HashSet.has(loading, record.url);
-
-  const lists = yield* readLists(input.selected);
-  const others = yield* readLists(input.remaining);
-  const used = HashSet.fromIterable(
-    Arr.map([...Arr.flatMap(input.remaining, filePathOf), ...Arr.flatMap(others, (list) => list.paths)], fileKey)
-  );
-  // With an incomplete list, any file in that item's folder may belong to it.
-  const folders = Arr.flatMap(others, (list) => {
-    const folder = list.record.outputDirectory;
-    return missing(list) > 0 && folder !== undefined && hasValue(folder)
-      ? [`${Str.replace(/\/+$/, "")(fileKey(folder))}/`]
-      : [];
-  });
-  const isUsed = (path: string): boolean => {
-    const key = fileKey(path);
-    return HashSet.has(used, key) || Arr.some(folders, (folder) => Str.startsWith(folder)(key));
-  };
-  const kept = HashSet.fromIterable(
-    Arr.flatMap(lists, ({ record, paths }) => Arr.filter(paths, (path) => isLoading(record) || isUsed(path)))
-  );
-  return {
-    paths: Arr.filter(Arr.dedupe(Arr.flatMap(lists, (list) => list.paths)), (path) => !HashSet.has(kept, path)),
-    kept: HashSet.size(kept),
-    unlisted: Arr.reduce(lists, 0, (sum, list) => sum + missing(list)),
-    /** Failed and cancelled items often record no file, and a name guess could find another item's. */
-    singles: Arr.filter(
-      input.selected,
-      (record) =>
-        !downloadHistoryHasSeveralFiles(record) &&
-        (hasValue(record.filePath) || !(record.status === "error" || record.status === "cancelled"))
-    ),
-    /** Whether a single-file item must keep the given file. */
-    keeps: (record: HistoryRecordShape, path: string): boolean => isLoading(record) || isUsed(path),
-  };
-});
 
 const downloadHistorySelectedRecordsBody = <T extends HistoryRecordShape>(
   historyRecords: readonly T[],

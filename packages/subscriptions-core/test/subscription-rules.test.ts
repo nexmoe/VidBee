@@ -470,7 +470,8 @@ it("matches the frozen desktop rules for values, order, reads, and empty selecti
     runFrozen: (input: object, existing: object) => unknown,
     runPorted: (input: object, existing: object) => unknown,
     input: object,
-    existing: object
+    existing: object,
+    added?: string
   ): void => {
     const frozenReads: Array<string> = [];
     const portedReads: Array<string> = [];
@@ -479,7 +480,14 @@ it("matches the frozen desktop rules for values, order, reads, and empty selecti
       watch("value", structuredClone(input), portedReads),
       watch("existing", structuredClone(existing), portedReads)
     );
-    assert.deepStrictEqual(frozenReads, portedReads);
+    assert.deepStrictEqual(
+      A.filter(portedReads, (read) => read === added),
+      added === undefined ? [] : [added]
+    );
+    assert.deepStrictEqual(
+      frozenReads,
+      A.filter(portedReads, (read) => read !== added)
+    );
   };
   readsOf(
     (input) => frozenNormalize(input, baseCatalog),
@@ -493,17 +501,20 @@ it("matches the frozen desktop rules for values, order, reads, and empty selecti
     { ...instagram },
     { platform: "instagram" }
   );
+  // The frozen update judged categories by the saved platform alone; the rule asks the patch first.
   readsOf(
     (input, existing) => frozenInterpret(existing, input, baseCatalog),
     (input, existing) => portedInterpret(existing, input, baseCatalog),
     { categories: [], checkIntervalMs: 5, enabled: true, title: "Morning" },
-    { platform: "instagram" }
+    { platform: "instagram" },
+    "value.platform"
   );
   readsOf(
     (input, existing) => frozenInterpret(existing, input, baseCatalog),
     (input, existing) => portedInterpret(existing, input, baseCatalog),
     { categories: ["posts"], title: "Morning", enabled: false },
-    { platform: "instagram" }
+    { platform: "instagram" },
+    "value.platform"
   );
 
   const probed = callProbe(() => portedNormalize(feed, baseCatalog));
@@ -662,4 +673,22 @@ it("matches the frozen desktop rules for values, order, reads, and empty selecti
       ),
     "spread-hole"
   );
+});
+
+it("judges the categories of a moved subscription by its new platform", () => {
+  const moved = (platform: string, patch: object): unknown => {
+    const interpreted = portedInterpret({ platform }, patch, baseCatalog);
+    return isRecord(interpreted) && isRecord(interpreted.update) ? interpreted.update.categories : tagOf(interpreted);
+  };
+  assert.deepStrictEqual(moved("youtube", { platform: "instagram", categories: ["reels", "posts"] }), [
+    "posts",
+    "reels",
+  ]);
+  assert.deepStrictEqual(moved("tiktok", { platform: "instagram", categories: ["posts", "reels"] }), [
+    "posts",
+    "reels",
+  ]);
+  assert.deepStrictEqual(moved("instagram", { platform: "x", categories: ["media"] }), ["media"]);
+  assert.deepStrictEqual(moved("instagram", { platform: "youtube", categories: [] }), []);
+  assert.strictEqual(moved("instagram", { platform: "x", categories: ["reels"] }), "InvalidCategorySelection");
 });

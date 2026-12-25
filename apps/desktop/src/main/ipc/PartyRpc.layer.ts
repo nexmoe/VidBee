@@ -66,5 +66,10 @@ export const partyHandlers = PartyRpcs.toLayer(
     "Parties.Curate": (input, { client }) => op.Curate(input, client.id),
     "Parties.PreviewCrop": (input, { client }) => op.PreviewCrop(input, client.id),
     "Parties.ExportGraph": (input, { client }) => op.ExportGraph(input, client.id),
+    "Parties.Folders": (input, { client }) => op.Folders(input, client.id),
+    "Parties.SetFolder": (input, { client }) => op.SetFolder(input, client.id),
+    "Parties.AddLinks": (input, { client }) => op.AddLinks(input, client.id),
+    "Parties.MapQueue": (input, { client }) => op.MapQueue(input, client.id),
+    "Parties.ControlMapQueue": (input, { client }) => op.ControlMapQueue(input, client.id),
   })
 );

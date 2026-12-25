@@ -142,7 +142,8 @@ const observeEvents = (code, scenario, status, native = false, logOwner = curren
         return logOwner.appendCappedLog(previous, chunk)
       }
     },
-    '../utils/logger': { scopedLoggers: { download: {} } }
+    '../utils/logger': { scopedLoggers: { download: {} } },
+    './legacy/DispatchFolders.driver': { shareSequentialNumbers: () => undefined }
   }
   const module = { exports: {} }
   new Function('module', 'exports', 'require', code)(module, module.exports, (id) => {

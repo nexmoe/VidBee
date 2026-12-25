@@ -99,18 +99,16 @@ const app = (check) =>
         'Parties.Mapped': async () => page([]),
         'Parties.PreviewAccounts': async () => new Promise(() => undefined),
         'Parties.ResolveAccounts': async () => new Promise(() => undefined),
-        'Parties.LinkMedia': vi.fn(async ({ taskIds }) => ({
-          linked: taskIds.length,
-          waiting: 0,
-          missing: 0,
-          already: [],
-          restored: []
+        'Parties.AddLinks': vi.fn(async ({ urls }) => ({
+          started: urls.filter((url) => url !== profile),
+          existing: [],
+          link: { linked: 0, waiting: urls.length - 1, missing: 0, already: [], restored: [] },
+          skipped: urls
+            .filter((url) => url === profile)
+            .map((url) => ({ url, reason: 'profile', message: null }))
         }))
       }
       Object.assign(fixture.download, {
-        resolveUrl: vi.fn(async (url) => url),
-        startDownload: vi.fn(async () => true),
-        startPlaylistDownload: vi.fn(),
         cancelDownload: vi.fn(async () => true)
       })
       const rootRoute = createRootRoute({ component: Outlet })
@@ -186,14 +184,13 @@ it.live('opens the account dialog during the same visit', () =>
   })
 )
 
-for (const [name, step, text] of [
-  ['the link request is slow', () => fixture.client['Parties.LinkMedia'], `${post}\n${profile}`],
-  ['the download start is slow', () => fixture.download.startDownload, `${post}\n${profile}`],
-  ['resolving the profile alone is slow', () => fixture.download.resolveUrl, profile]
+for (const [name, text] of [
+  ['the download of a post and a profile is slow', `${post}\n${profile}`],
+  ['reading a profile alone is slow', profile]
 ]) {
   it.live(`stays on party B when ${name}`, () =>
     app(async ({ router, visit }) => {
-      const mock = step()
+      const mock = fixture.client['Parties.AddLinks']
       const release = hold(mock)
       paste(text)
       await wait(() => expect(mock).toHaveBeenCalled())
@@ -206,7 +203,7 @@ for (const [name, step, text] of [
 
   it.live(`opens nothing on a new visit to A when ${name}`, () =>
     app(async ({ router, visit }) => {
-      const mock = step()
+      const mock = fixture.client['Parties.AddLinks']
       const release = hold(mock)
       paste(text)
       await wait(() => expect(mock).toHaveBeenCalled())
@@ -219,9 +216,9 @@ for (const [name, step, text] of [
   )
 }
 
-it.live('stays on Home when the link request is slow, and the link still names A', () =>
+it.live('stays on Home when the request is slow, and the link still names A', () =>
   app(async ({ router }) => {
-    const mock = fixture.client['Parties.LinkMedia']
+    const mock = fixture.client['Parties.AddLinks']
     const release = hold(mock)
     paste(`${post}\n${profile}`)
     await wait(() => expect(mock).toHaveBeenCalled())
@@ -229,7 +226,7 @@ it.live('stays on Home when the link request is slow, and the link still names A
     await settle()
     release()
     await settle()
-    expect(mock.mock.calls[0][0].partyIds).toEqual(['a'])
+    expect(mock.mock.calls[0][0].partyId).toBe('a')
     expect(state(router)).toEqual({ path: '/', link: undefined, dialog: false })
   })
 )

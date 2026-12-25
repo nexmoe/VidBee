@@ -4,7 +4,7 @@
     "content": [
       {
         "type": "text",
-        "text": "start_playlist_download failed. Check the tool arguments and Desktop state."
+        "text": "Give an absolute path\n  at [\"directory\"]"
       }
     ],
     "isError": true

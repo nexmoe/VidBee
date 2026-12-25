@@ -224,11 +224,16 @@ export function createTailBuffer(maxBytes: number): TailBuffer {
       buf += text;
       if (buf.length > maxBytes * 4) {
         // Avoid pathological growth before truncate.
-        buf = Str.slice(buf.length - maxBytes)(buf);
+        // One more character tells `read` whether a line begins at the cut.
+        buf = Str.slice(buf.length - maxBytes - 1)(buf);
       }
     },
     read() {
-      return buf.length > maxBytes ? Str.slice(buf.length - maxBytes)(buf) : buf;
+      if (buf.length <= maxBytes) return buf;
+      const cut = Str.slice(buf.length - maxBytes - 1)(buf);
+      // The rest of a cut line can be half of an address, which nobody recognizes as a password any more.
+      const lines = Str.replace(/^[^\r\n]*(?:\r\n|[\r\n])/, "")(cut);
+      return lines === cut || Str.trim(lines) === "" ? Str.slice(1)(cut) : lines;
     },
   };
 }

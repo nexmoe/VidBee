@@ -338,7 +338,7 @@ export const layer = Layer.effect(
             notify: boolean
           ): Effect.fn.Return<void> {
             const attempt = ++currentAttempt;
-            let processStderr = "";
+            const processStderr = Helpers.createTailBuffer(Helpers.STDERR_TAIL_BYTES);
             const processStdout = Helpers.createTailBuffer(Helpers.STDOUT_TAIL_BYTES);
             let member: GalleryMemberMetadata | undefined;
             let multipleMembers = false;
@@ -368,7 +368,7 @@ export const layer = Layer.effect(
                   yield* capture(text, "stdout");
                   formatIdSeen = Helpers.extractFormatId(text) ?? formatIdSeen;
                 } else {
-                  processStderr = Str.slice(-Helpers.STDERR_TAIL_BYTES)(`${processStderr}${text}`);
+                  processStderr.append(text);
                   stderrTail.append(text);
                   yield* capture(text, "stderr");
                 }
@@ -392,7 +392,7 @@ export const layer = Layer.effect(
                   !subtitleFallbackAttempted &&
                   canRetryWithoutSubtitles &&
                   Helpers.hasSubtitleDownloadArgs(processArgs) &&
-                  Helpers.SUBTITLE_DOWNLOAD_ERROR.test(processStderr)
+                  Helpers.SUBTITLE_DOWNLOAD_ERROR.test(processStderr.read())
                 ) {
                   subtitleFallbackAttempted = true;
                   stderrTail.append(`${Helpers.SUBTITLE_FALLBACK_LOG}\n`);
@@ -432,7 +432,8 @@ export const layer = Layer.effect(
                   });
                   return;
                 }
-                const processOutput = `${processStdout.read()}\n${processStderr}`;
+                const ownStderr = processStderr.read();
+                const processOutput = `${processStdout.read()}\n${ownStderr}`;
                 if (event.code === 0) {
                   const finish = finishSuccessful(closedAt, processOutput, member);
                   // Legacy process notifications run synchronously. Only the
@@ -451,7 +452,7 @@ export const layer = Layer.effect(
                         Effect.map((value) => value.size > 0),
                         Effect.orElseSucceed(() => false)
                       );
-                if (nonempty && isUnsupportedThumbnailEmbedOnlyFailure(processStderr || stderr)) {
+                if (nonempty && isUnsupportedThumbnailEmbedOnlyFailure(ownStderr || stderr)) {
                   stderrTail.append(`\n${THUMBNAIL_EMBED_UNSUPPORTED_LOG}\n`);
                   yield* finishSuccessful(closedAt, processOutput);
                   return;
@@ -462,7 +463,7 @@ export const layer = Layer.effect(
                     type: "error",
                     error: Helpers.classifyYtDlpExit({
                       exitCode: event.code,
-                      stderr: processStderr || stderr,
+                      stderr: ownStderr || stderr,
                       now: host.now(),
                       parseDate: host.parseDate,
                     }),

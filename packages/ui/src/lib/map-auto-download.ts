@@ -37,7 +37,7 @@ export const instagramAutoDownload = (
 export const socialAutoDownloadIds = (
   profile: SocialMappedProfile,
   category: string,
-  known: ReadonlySet<string>
+  known: Pick<ReadonlySet<string>, 'has'>
 ): string[] => {
   const mapped = profile.categories[category]
   return mapped?.state === 'complete'

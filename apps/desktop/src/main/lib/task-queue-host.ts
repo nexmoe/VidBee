@@ -1,6 +1,7 @@
 import { browserDownloadKey, instagramDownloadKey } from './legacy/DownloadReconciliation.driver'
 import { recoverSavedDownload, savedDownloadIsMissing } from './legacy/DownloadReconciliation.entry'
 import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
+import { announceBrowserMaps, announceInstagramMaps } from './legacy/MappingEnds.driver'
 import { stopRemoteCaptionLifetime } from './legacy/RemoteCaptionLifetime.entry'
 /**
  * Desktop host for @vidbee/task-queue-legacy (NEX-131, A1 artifact).
@@ -43,6 +44,7 @@ import {
   ExecutorRouter,
   MemoryPersistAdapter,
   SqlitePersistAdapter,
+  type Task,
   TaskQueueAPI
 } from '@vidbee/task-queue-legacy'
 import { SourceAdmission } from '@vidbee/task-queue-legacy/source-admission'
@@ -73,8 +75,10 @@ import { ffmpegManager } from './ffmpeg-manager'
 import { galleryDlManager } from './gallery-dl-manager'
 import { DesktopAsrModelExecutor } from './legacy/AsrModelExecutor.entry'
 import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
+import { noteDispatch } from './legacy/DispatchFolders.driver'
 import { prepareVideoPublication } from './legacy/PartyCollection.driver'
 import { routePartyTask } from './legacy/PartyDestinations.driver'
+import { partyRouteHost } from './legacy/PartyRoutes.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
 import { announceAccountPicture } from './parties/AccountPictures'
 import {
@@ -99,10 +103,17 @@ import { ytdlpManager } from './ytdlp-manager'
 
 const LEGACY_TASK_QUEUE_DB_NAME = 'task-queue.db'
 
+const routeToFolder = (context: Parameters<Executor['run']>[0]) =>
+  routePartyTask(app.getPath('userData'), context, partyRouteHost(resolveDesktopDownloadDir))
+
+/** The input that a dispatch of this task uses. Its folder can differ from the saved one. */
+export const dispatchInput = (task: Pick<Task, 'id' | 'input'>): Task['input'] =>
+  routeToFolder({ taskId: task.id, attemptId: '', attemptNumber: 0, input: task.input }).input
+
 const observeDesktopGallery = (executor: Executor): Executor => {
   const observed = observeGallery(executor)
   return {
-    run: (context, events) => observed.run(routePartyTask(app.getPath('userData'), context), events)
+    run: (context, events) => observed.run(noteDispatch(context, routeToFolder(context)), events)
   }
 }
 
@@ -218,21 +229,25 @@ const browserRecovery = {
 }
 
 export const getDesktopFanslyProfiles = (): FanslyProfiles => {
-  fanslyProfiles ??= new FanslyProfiles(
-    path.join(app.getPath('userData'), 'fansly-profiles'),
-    resolveDesktopDownloadDir,
-    browserRecovery
+  fanslyProfiles ??= announceBrowserMaps(
+    new FanslyProfiles(
+      path.join(app.getPath('userData'), 'fansly-profiles'),
+      resolveDesktopDownloadDir,
+      browserRecovery
+    )
   )
   return fanslyProfiles
 }
 
 let onlyFansProfiles: OnlyFansProfiles | null = null
 export const getDesktopOnlyFansProfiles = (): OnlyFansProfiles => {
-  onlyFansProfiles ??= new OnlyFansProfiles(
-    path.join(app.getPath('userData'), 'onlyfans-profiles'),
-    resolveDesktopDownloadDir,
-    undefined,
-    browserRecovery
+  onlyFansProfiles ??= announceBrowserMaps(
+    new OnlyFansProfiles(
+      path.join(app.getPath('userData'), 'onlyfans-profiles'),
+      resolveDesktopDownloadDir,
+      undefined,
+      browserRecovery
+    )
   )
   return onlyFansProfiles
 }
@@ -279,6 +294,7 @@ export const getDesktopInstagramProfileInspector = (): InstagramProfileInspector
       resolveBinaryPath: () => galleryDlManager.getPath(),
       resolveExtraArgs: (settings) => galleryDlManager.getRuntimeArgs(settings)
     })
+    announceInstagramMaps(instagramProfileInspector)
   }
   return instagramProfileInspector
 }

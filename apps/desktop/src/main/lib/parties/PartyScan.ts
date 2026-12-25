@@ -14,7 +14,7 @@ import type { ObservationInput } from "./PartyEvidence.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { PartyServices } from "./PartyServices.js";
 import type { Publication } from "./PartySocial.js";
-import type { PartySourceIndex } from "./PartySources.driver.js";
+import type { LocatedFile, PartySourceIndex } from "./PartySources.driver.js";
 
 /**
  * A bounded page of completed tasks with a continuation provided by the desktop queue.
@@ -154,7 +154,7 @@ const refreshLocations = Effect.fnUntraced(function* ({ services }: ScanInputs) 
 
 const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: PartyQueue, index: PartySourceIndex) {
   const { services, files } = input;
-  const { evidence, db } = services;
+  const { evidence, db, media } = services;
   const seen = H.empty<string>();
   let cursor: string | null = null;
   let partial = (yield* db.number("SELECT EXISTS(SELECT 1 FROM pending_gap) n")) === 1;
@@ -162,7 +162,9 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
     const page: TaskPage = queue.list(cursor);
     const members = M.empty<string, readonly string[]>();
     const publications = M.empty<string, readonly Publication[]>();
+    const located = M.empty<string, readonly LocatedFile[]>();
     const priorStamps = M.empty<string, string>();
+    const edited = H.empty<string>();
     const tasks = M.empty<string, Task>();
     for (const task of page.tasks) {
       M.set(tasks, task.id, task);
@@ -195,11 +197,41 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
         M.set(publications, task.id, receipts);
       }
       if (proven.length > 0) M.set(members, task.id, proven);
+      // The downloader's own list does not follow a file to another folder or name. The library does.
+      if (task.output?.collectionSummary?.manifestPath !== undefined) {
+        const found: LocatedFile[] = [];
+        const queued = H.fromIterable([task.output.filePath, ...(task.output.memberPaths ?? [])]);
+        for (const { member, path, post, stamp } of yield* evidence.located(task.id)) {
+          const key = `${task.id}\0${path}`;
+          const current = yield* files.inspect(path);
+          if (current === stamp) M.set(priorStamps, key, stamp);
+          // An edited file keeps its post and member only while the queue still names it.
+          else if (current === null || !H.has(queued, path)) continue;
+          else {
+            // Replace the known version first. Only that keeps the member and the parties it was linked to by hand.
+            const known = yield* evidence.location(path);
+            if (known !== undefined) yield* Effect.result(media.reconcile(known));
+            if ((yield* evidence.location(path))?.stamp === current) M.set(priorStamps, key, current);
+            else H.add(edited, key);
+          }
+          found.push({ path, post, ...(member === "" ? {} : { member }) });
+        }
+        if (found.length > 0) M.set(located, task.id, found);
+      }
+    }
+    // Without any ignored file nothing was forgotten. A named file that the library never held is then
+    // one whose report got lost.
+    const unread = H.empty<string>();
+    if ((yield* evidence.hasIgnores) === 0) {
+      for (const path of A.flatMap(page.tasks, (task) => task.output?.memberPaths ?? []))
+        if ((yield* evidence.location(path)) === undefined) H.add(unread, path);
     }
     const batch = yield* matchPartySourceTasks(index, {
       tasks: page.tasks,
+      unread: (path) => H.has(unread, path),
       members: (id) => O.getOrElse(M.get(members, id), () => []),
       publications: (id) => O.getOrElse(M.get(publications, id), () => []),
+      located: (id) => O.getOrElse(M.get(located, id), () => []),
       subscription: queue.subscription,
     });
     partial = partial || batch.partial;
@@ -210,6 +242,8 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
       const generation = (yield* db.metadata).generation;
       const inputs: ObservationInput[] = [];
       for (const source of candidates) {
+        // Its known version could not be replaced. The check of the known files tries again.
+        if (H.has(edited, `${source.taskId}\0${source.path}`)) continue;
         const stamp = yield* files.inspect(source.path);
         const prior = O.getOrUndefined(M.get(priorStamps, `${source.taskId}\0${source.path}`));
         if (stamp === null || (prior !== undefined && prior !== stamp)) {

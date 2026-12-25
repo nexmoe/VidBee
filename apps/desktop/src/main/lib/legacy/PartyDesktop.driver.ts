@@ -1,10 +1,8 @@
 import { join } from 'node:path'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
-import * as S from 'effect/Schema'
 import { app, dialog } from 'electron'
 import { PartyFailure } from '../../../shared/Parties.model'
-import { parsePartyProfile } from '../../../shared/PartySourceUrls.model'
 import { settingsManager } from '../../settings.compatibility'
 import { resolveBundledResourcesPath } from '../bundled-resources-path'
 import { toSharedSettings } from '../command-utils'
@@ -12,11 +10,15 @@ import { getDatabaseConnection } from '../database'
 import { downloadEngine } from '../download-facade'
 import { ffmpegManager } from '../ffmpeg-manager'
 import { galleryDlManager } from '../gallery-dl-manager'
+import { historyManager } from '../history-manager'
 import { installGalleryReports } from '../parties/GalleryReports'
+import { observeMappingEnds } from '../parties/MappingEnds'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { makePartyFiles } from '../parties/PartyFiles.driver'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
+import { makePartyMapQueue } from '../parties/PartyMapQueue'
 import { getDesktopTaskQueueRef } from '../queue-ref'
+import { resolveDesktopDownloadDir } from '../task-queue-host'
 import { thumbnailCache } from '../thumbnail-cache'
 import { ytdlpManager } from '../ytdlp-manager'
 import {
@@ -28,22 +30,58 @@ import { makePartyChanges } from './PartyChanges.driver'
 import { readCollection } from './PartyCollection.driver'
 import { makeCuration } from './PartyCuration.driver'
 import {
+  makeFileMover,
   makeMediaDestinations,
+  partyDestination,
   profileDestination,
   QueueRollbackFailure
 } from './PartyDestinations.driver'
 import { makePartyDownloads } from './PartyDownloads.driver'
 import { exportPartyGraph } from './PartyExport.driver'
+import { makePartyFolders } from './PartyFolders.driver'
+import { makePartyLinks } from './PartyLinks.driver'
+import { linkedMapAccounts, makeMapQueuePort } from './PartyMapQueue.driver'
+import { pathFailure } from './PartyPathFailure'
 import { makeAccountPictures, makePartyPortraits } from './PartyPortrait.driver'
+import { lendLibrary, partyRouteHost, subscriptionProfile } from './PartyRoutes.driver'
 import { makePartyStorage } from './PartyStorage.driver'
+import { endedStart, watchStarts } from './StartOutcomes.driver'
 
-const urls = S.decodeUnknownSync(S.Array(S.Struct({ url: S.String })))
+const chooseFolder = async () => {
+  const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
+  return result.canceled ? undefined : result.filePaths[0]
+}
+
+const relocate = async (from: string, to: string) => {
+  const queue = getDesktopTaskQueueRef()
+  await queue.relocateFileReferences(from, to)
+  try {
+    getDatabaseConnection()
+      .sqlite.prepare('UPDATE transcripts SET source_file_path=? WHERE source_file_path=?')
+      .run(to, from)
+  } catch (error) {
+    try {
+      await queue.relocateFileReferences(to, from)
+    } catch (cause) {
+      throw new QueueRollbackFailure('Queue still references the staged copy', { cause })
+    }
+    throw error
+  }
+}
 
 /** Borrow the recovered queue and its existing SQLite connection. Never start a queue on a page read. */
-export const makePartyDesktop = (userData: string): PartyDesktop => {
+export const makePartyDesktop = (userData: string, closing: () => boolean): PartyDesktop => {
   const files = makePartyFiles()
   const storage = makePartyStorage(userData)
   const portraits = makePartyPortraits(() => ffmpegManager.ensureInitialized())
+  const task = (id: string) => getDesktopTaskQueueRef().get(id)
+  watchStarts(downloadEngine, (id) => task(id) !== undefined)
+  const folders = makePartyFolders({
+    root: userData,
+    route: partyRouteHost(resolveDesktopDownloadDir),
+    choose: chooseFolder,
+    mover: makeFileMover(task, relocate)
+  })
   return {
     userData,
     downloads: makePartyDownloads(userData),
@@ -57,33 +95,34 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
         return choice.canceled ? undefined : choice.filePath
       }
     ),
-    destinations: makeMediaDestinations(
-      userData,
-      async () => {
-        const result = await dialog.showOpenDialog({
-          properties: ['openDirectory', 'createDirectory']
-        })
-        return result.canceled ? undefined : result.filePaths[0]
-      },
-      (id) => getDesktopTaskQueueRef().get(id),
-      async (from, to) => {
-        const queue = getDesktopTaskQueueRef()
-        await queue.relocateFileReferences(from, to)
-        try {
-          getDatabaseConnection()
-            .sqlite.prepare('UPDATE transcripts SET source_file_path=? WHERE source_file_path=?')
-            .run(to, from)
-        } catch (error) {
-          try {
-            await queue.relocateFileReferences(to, from)
-          } catch (cause) {
-            throw new QueueRollbackFailure('Queue still references the staged copy', { cause })
-          }
-          throw error
-        }
+    destinations: makeMediaDestinations(userData, chooseFolder, task, relocate),
+    folders: {
+      ...folders,
+      refresh: (db) => {
+        lendLibrary(db)
+        return folders.refresh(db)
       }
-    ),
+    },
+    links: makePartyLinks(userData, () => settingsManager.getAll(), {
+      resolveUrl: (url) => downloadEngine.resolveUrl(url),
+      downloads: () => [...downloadEngine.getActiveDownloads(), ...historyManager.getHistory()],
+      startDownload: (id, options) => downloadEngine.startDownload(id, options),
+      findExistingDownload: (options) => downloadEngine.findExistingDownload(options),
+      startPlaylistDownload: (options) => downloadEngine.startPlaylistDownload(options),
+      endedStart,
+      group: (id) => task(id)?.input.playlistId
+    }),
     storage,
+    mapQueue: makePartyMapQueue(
+      makeMapQueuePort({
+        accounts: linkedMapAccounts,
+        closing,
+        engine: downloadEngine,
+        file: join(userData, 'map-queue.json'),
+        history: () => historyManager.getHistory()
+      })
+    ),
+    observeMaps: observeMappingEnds,
     collection: {
       read: (job) =>
         readCollection(job, () => {
@@ -108,7 +147,11 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
             ),
             destination:
               profileDestination(userData, job.url) ??
-              join(settings.downloadPath?.trim() || app.getPath('downloads'), 'VidBeep Parties'),
+              join(
+                partyDestination(userData, job.url) ??
+                  (settings.downloadPath?.trim() || app.getPath('downloads')),
+                'VidBeep Parties'
+              ),
             ...(job.listing === 'reels'
               ? { video: ytdlpManager.getPath() }
               : job.listing === 'comments'
@@ -135,7 +178,7 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
             signal.throwIfAborted()
             return exportPartyGraph(userData, target, signal)
           },
-          catch: () => PartyFailure.make({ code: 'unavailable' })
+          catch: (error) => pathFailure(error)
         })
       )
     },
@@ -162,22 +205,7 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
       get: (id) => getDesktopTaskQueueRef().get(id),
       starting: (id) => downloadEngine.getPendingStart(id) !== undefined,
       list: (cursor) => getDesktopTaskQueueRef().list({ status: 'completed', limit: 48, cursor }),
-      subscription: (taskId, subscriptionId) => {
-        const db = getDatabaseConnection().sqlite
-        const selected = subscriptionId
-          ? db
-              .prepare(
-                "SELECT source_url url FROM subscriptions WHERE source_kind='profile' AND id=?"
-              )
-              .all(subscriptionId)
-          : db
-              .prepare(`SELECT DISTINCT s.source_url url FROM subscription_items i
-              JOIN subscriptions s ON i.subscription_id=s.id
-              WHERE i.task_id=? AND s.source_kind='profile' LIMIT 2`)
-              .all(taskId)
-        const rows = urls(selected)
-        return rows.length === 1 ? parsePartyProfile(rows[0].url) : null
-      },
+      subscription: subscriptionProfile,
       observe: (complete, removed) =>
         getDesktopTaskQueueRef().subscribe((event) => {
           if (event.type === 'task-removed') {

@@ -40,9 +40,11 @@ export async function runDownloadToolCases(call, profileDir, mcp) {
   for (const tool of ['get_video_info', 'get_playlist_info']) {
     await call('invalid-url', tool, { url: 'file:///private' })
   }
-  await call('unbounded', 'start_playlist_download', {
+  // Without a selection the whole playlist is queued, so only half a range is refused offline.
+  await call('half-range', 'start_playlist_download', {
     url: 'https://example.org/list',
-    type: 'video'
+    type: 'video',
+    startIndex: 1
   })
   await call('missing', 'cancel_download', { id })
   await call('unconfirmed', 'cancel_all_downloads')

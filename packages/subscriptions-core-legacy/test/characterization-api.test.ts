@@ -39,10 +39,10 @@ it('list/itemsList complete values and slice coercion including negative, zero a
   for (const offset of [undefined, -1, 0, 1, NaN]) for (const limit of [undefined, -1, 0, 1, NaN]) results.push({ offset, limit, result: await api.itemsList({ subscriptionId: 'sub', offset, limit }) })
   expect(results).toMatchSnapshot()
 })
-it('update validates categories against OLD platform and leaves source kind/owner untouched', async () => {
+it('update validates categories against the platform of the patch and leaves source kind/owner untouched', async () => {
   const { api, trace } = host({}, [profile({ profileOwner: 'old', checkIntervalMs: 5, nextCheckAt: 9 })])
   const result = await api.update({ id: 'sub', platform: 'x', sourceUrl: 'changed', categories: ['posts', 'media'], checkIntervalMs: null })
-  expect(result).toEqual(profile({ platform: 'x', sourceUrl: 'changed', profileOwner: 'old', categories: ['posts'], checkIntervalMs: undefined, nextCheckAt: undefined }))
+  expect(result).toEqual(profile({ platform: 'x', sourceUrl: 'changed', profileOwner: 'old', categories: ['media'], checkIntervalMs: undefined, nextCheckAt: undefined }))
   expect(trace).toMatchSnapshot()
 })
 it('listeners use live insertion order, dedupe, removal/re-entry and stale unsubscribe booleans', async () => {

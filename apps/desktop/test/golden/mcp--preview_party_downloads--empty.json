@@ -11,10 +11,10 @@
               "eligible": 0,
               "knownBytes": 0,
               "unknownSizes": 0,
+              "destinations": [],
               "excluded": 0,
               "unavailable": 0,
-              "duplicates": 0,
-              "destinations": []
+              "duplicates": 0
             }
           }
         }
@@ -26,10 +26,10 @@
         "eligible": 0,
         "knownBytes": 0,
         "unknownSizes": 0,
+        "destinations": [],
         "excluded": 0,
         "unavailable": 0,
-        "duplicates": 0,
-        "destinations": []
+        "duplicates": 0
       }
     }
   }

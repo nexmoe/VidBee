@@ -11,15 +11,51 @@
               "generation": 0,
               "revision": 5,
               "draftVersion": 0,
-              "trigger": "",
-              "use": "",
-              "stale": 0,
-              "rows": [],
-              "issues": ["empty", "use"],
               "digest": "<digest>",
               "confirmed": false,
-              "warning": true,
-              "history": []
+              "trigger": "",
+              "use": "",
+              "canPublish": false,
+              "issues": [
+                {
+                  "code": "empty",
+                  "fix": "No image has decision=train yet. Save at least one.",
+                  "itemIds": [],
+                  "itemTotal": 0
+                },
+                {
+                  "code": "use",
+                  "fix": "The intended use is empty. Save it with use.",
+                  "itemIds": [],
+                  "itemTotal": 0
+                }
+              ],
+              "noEvaluationSet": true,
+              "outdatedReviews": 0,
+              "summary": {
+                "images": 0,
+                "decisions": {
+                  "train": 0,
+                  "evaluate": 0,
+                  "review": 0,
+                  "skip": 0,
+                  "unreviewed": 0
+                },
+                "labels": {
+                  "session": [],
+                  "framing": [],
+                  "angle": [],
+                  "outfit": []
+                },
+                "missingAngles": [],
+                "dominantSession": null,
+                "captionProblems": [],
+                "captionProblemTotal": 0
+              },
+              "published": [],
+              "rows": [],
+              "total": 0,
+              "nextOffset": null
             }
           }
         }
@@ -31,15 +67,51 @@
         "generation": 0,
         "revision": 5,
         "draftVersion": 0,
-        "trigger": "",
-        "use": "",
-        "stale": 0,
-        "rows": [],
-        "issues": ["empty", "use"],
         "digest": "<digest>",
         "confirmed": false,
-        "warning": true,
-        "history": []
+        "trigger": "",
+        "use": "",
+        "canPublish": false,
+        "issues": [
+          {
+            "code": "empty",
+            "fix": "No image has decision=train yet. Save at least one.",
+            "itemIds": [],
+            "itemTotal": 0
+          },
+          {
+            "code": "use",
+            "fix": "The intended use is empty. Save it with use.",
+            "itemIds": [],
+            "itemTotal": 0
+          }
+        ],
+        "noEvaluationSet": true,
+        "outdatedReviews": 0,
+        "summary": {
+          "images": 0,
+          "decisions": {
+            "train": 0,
+            "evaluate": 0,
+            "review": 0,
+            "skip": 0,
+            "unreviewed": 0
+          },
+          "labels": {
+            "session": [],
+            "framing": [],
+            "angle": [],
+            "outfit": []
+          },
+          "missingAngles": [],
+          "dominantSession": null,
+          "captionProblems": [],
+          "captionProblemTotal": 0
+        },
+        "published": [],
+        "rows": [],
+        "total": 0,
+        "nextOffset": null
       }
     }
   }

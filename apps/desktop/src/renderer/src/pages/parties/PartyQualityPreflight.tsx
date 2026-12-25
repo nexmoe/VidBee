@@ -6,36 +6,19 @@ import {
   similarStills,
   wholeImage
 } from '../../../../shared/PartyCuration.model'
+import { type QualityWarning, qualityWarnings } from '../../../../shared/PartyCurationRules.model'
 import { Button } from '../../components/ui/button'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { failureCode } from './PartyQueries'
 import { PartyError } from './PartyUI'
 
 type Row = Dashboard['rows'][number]
-type Warning = 'small' | 'dim' | 'bright' | 'soft'
-
-export function qualityWarnings(m: Measurements) {
-  const warnings: Warning[] = []
-  if (Math.min(m.width, m.height) < 512) {
-    warnings.push('small')
-  }
-  if (m.light < 30) {
-    warnings.push('dim')
-  }
-  if (m.light > 225) {
-    warnings.push('bright')
-  }
-  if (m.detail < 3) {
-    warnings.push('soft')
-  }
-  return warnings
-}
 
 interface Finding {
   row: Row
   metrics?: Measurements
   similar?: Row
-  warnings: Warning[]
+  warnings: readonly QualityWarning[]
 }
 
 export function PartyQualityPreflight({

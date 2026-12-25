@@ -15,8 +15,8 @@
                   "accounts": 0,
                   "items": 0,
                   "cover": null,
-                  "portrait": null,
-                  "confirmed": 0
+                  "confirmed": 0,
+                  "hasPortrait": false
                 }
               ],
               "total": 1,
@@ -38,8 +38,8 @@
             "accounts": 0,
             "items": 0,
             "cover": null,
-            "portrait": null,
-            "confirmed": 0
+            "confirmed": 0,
+            "hasPortrait": false
           }
         ],
         "total": 1,

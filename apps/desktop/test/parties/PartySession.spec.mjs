@@ -75,3 +75,33 @@ it.effect('T12 keeps cursors bound to a document, view, query and revision', () 
     expect(calls).toHaveLength(2)
   })
 )
+
+it.effect('continues a list for an agent after a change and says so, but not for a window', () =>
+  Effect.gen(function* () {
+    const rows = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    const { session, page } = fixture(rows)
+    const { next: cursor } = yield* page({ client: -1, limit: 1 })
+    rows.splice(1, 0, { id: 'added' })
+    const second = yield* page({ client: -1, limit: 2, cursor, revision: 3 })
+    expect(second).toMatchObject({
+      rows: [{ id: 'added' }, { id: 'b' }],
+      revision: 3,
+      changed: true
+    })
+    // The new cursor belongs to the new revision, so nothing changed since it was made.
+    const third = yield* page({ client: -1, cursor: second.next, revision: 3 })
+    expect(third.rows).toEqual([{ id: 'c' }])
+    expect(third).not.toHaveProperty('changed')
+    expect(
+      (yield* Effect.flip(page({ client: -1, cursor, search: 'other', revision: 3 }))).code
+    ).toBe('staleCursor')
+    const { next: window } = yield* page({ limit: 1 })
+    expect((yield* Effect.flip(page({ limit: 1, cursor: window, revision: 3 }))).code).toBe(
+      'staleCursor'
+    )
+    session.clear()
+    expect((yield* Effect.flip(page({ client: -1, limit: 1, cursor, revision: 3 }))).code).toBe(
+      'staleCursor'
+    )
+  })
+)

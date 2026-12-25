@@ -8,6 +8,7 @@
           "$jsonText": {
             "result": {
               "revision": 5,
+              "folders": 2,
               "scanning": false,
               "partial": true,
               "pending": 0,
@@ -15,7 +16,31 @@
               "withheld": false,
               "cleanup": false,
               "lastRefresh": "<timestamp>",
-              "backup": false
+              "backup": false,
+              "recentMaintenance": [
+                {
+                  "kind": "applyAccounts",
+                  "requestedAt": "<timestamp>",
+                  "finishedAt": "<timestamp>",
+                  "startedAt": "<timestamp>",
+                  "result": "failed",
+                  "error": "stalePreview"
+                },
+                {
+                  "kind": "applyAccounts",
+                  "requestedAt": "<timestamp>",
+                  "finishedAt": "<timestamp>",
+                  "startedAt": "<timestamp>",
+                  "result": "done"
+                },
+                {
+                  "kind": "applyAccounts",
+                  "requestedAt": "<timestamp>",
+                  "finishedAt": "<timestamp>",
+                  "startedAt": "<timestamp>",
+                  "result": "done"
+                }
+              ]
             }
           }
         }
@@ -24,6 +49,7 @@
     "structuredContent": {
       "result": {
         "revision": 5,
+        "folders": 2,
         "scanning": false,
         "partial": true,
         "pending": 0,
@@ -31,7 +57,31 @@
         "withheld": false,
         "cleanup": false,
         "lastRefresh": "<timestamp>",
-        "backup": false
+        "backup": false,
+        "recentMaintenance": [
+          {
+            "kind": "applyAccounts",
+            "requestedAt": "<timestamp>",
+            "finishedAt": "<timestamp>",
+            "startedAt": "<timestamp>",
+            "result": "failed",
+            "error": "stalePreview"
+          },
+          {
+            "kind": "applyAccounts",
+            "requestedAt": "<timestamp>",
+            "finishedAt": "<timestamp>",
+            "startedAt": "<timestamp>",
+            "result": "done"
+          },
+          {
+            "kind": "applyAccounts",
+            "requestedAt": "<timestamp>",
+            "finishedAt": "<timestamp>",
+            "startedAt": "<timestamp>",
+            "result": "done"
+          }
+        ]
       }
     }
   }

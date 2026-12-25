@@ -227,7 +227,54 @@ function admissionReadsExpectation(name, baseline) {
 
 // Project the digest-checked legacy expectation across the explicit ownership
 // changes. The candidate trace is compared in full, including every new marker.
+const mcpSubscriptionDescriptions = {
+  create_subscription:
+    'Validate a feed then save a subscription. categories selects what to follow of a profile and checkIntervalMs how often to check it. autoDownload defaults false; enable it explicitly for automatic downloads.',
+  update_subscription:
+    'Patch a subscription, also its categories and checkIntervalMs; omitted preferences are retained and changed URLs are fetched before saving.'
+}
+const mcpSubscriptionProperties = [
+  [
+    'categories',
+    {
+      description:
+        'Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media. test_subscription returns those of a URL as resolved.availableCategories, get_subscription the ones a saved subscription follows. Other names are refused. Omitted on create, or when an update moves the subscription to another site, all are followed; at least one is needed.',
+      maxItems: 16,
+      type: 'array',
+      items: { type: 'string', pattern: '^[a-z][a-z-]*$' }
+    }
+  ],
+  [
+    'checkIntervalMs',
+    {
+      description:
+        'Time between automatic checks in milliseconds, from 1800000 (30 minutes) to 604800000 (7 days). null returns to the default interval.',
+      anyOf: [{ type: 'integer', minimum: 1_800_000, maximum: 604_800_000 }, { type: 'null' }]
+    }
+  ]
+]
+
+/** The create and update tools gained two preferences; every other observation stays frozen. */
+function mcpExpectation(baseline) {
+  const expected = structuredClone(baseline)
+  const field = (value, key) => value[1].find(([name]) => name === key)
+  for (const definition of field(expected, 'definitions')[1][1]) {
+    const description = mcpSubscriptionDescriptions[field(definition, 'name')[1]]
+    if (description) {
+      field(definition, 'description')[1] = description
+      const properties = field(field(definition, 'inputSchema')[1], 'properties')[1][1]
+      const position = properties.findIndex(([name]) => name === 'downloadContainer') + 1
+      const added = mcpSubscriptionProperties.map(([name, schema]) => [name, retained(schema)])
+      properties.splice(position, 0, ...added)
+    }
+  }
+  return expected
+}
+
 export function cutoverExpectation(name, baseline) {
+  if (name === 'mcp') {
+    return mcpExpectation(baseline)
+  }
   if (name === 'profile') {
     return profileExpectation(baseline)
   }

@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Invalid playlist selection. Pass entryIds, or startIndex and endIndex together spanning at most 5000 positions, or none of them."
+      }
+    ],
+    "isError": true
+  }
+}
