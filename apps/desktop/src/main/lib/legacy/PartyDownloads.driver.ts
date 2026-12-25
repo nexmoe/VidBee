@@ -689,7 +689,8 @@ export function makePartyDownloads(root: string): DownloadPort {
     if (!next || next.duplicate) {
       return 'skipped' as const
     }
-    // The folder of the party can change after the preview. Any other change needs a new one.
+    // The party can change its folder after the preview, and the account can get its own. The rest of
+    // the batch follows, as waiting downloads do. Any other change needs a new preview.
     const moved =
       next.path !== target.path &&
       (next.followed ||

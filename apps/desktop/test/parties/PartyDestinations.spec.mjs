@@ -818,13 +818,50 @@ describe('party folders', () => {
   it('keeps a pasted link of a linked account with its party, but not from the own folder of the account', () =>
     setup(async ({ root, db, folder, set, route }) => {
       await second(db)
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('x','x','northline','https://x.com/northline')"
+        )
+      )
+      await run(db.exec("INSERT INTO claim VALUES ('x','p')"))
       await set(folder)
       await set(join(root, 'southline'), { partyId: 'q' })
-      const target = () => route({ partyId: 'q' }).customDownloadPath
+      // Only the address of a pasted link names its account.
+      const target = () =>
+        route(
+          { partyId: 'q', sourceContext: undefined },
+          'https://x.com/northline/status/9',
+          'video'
+        ).customDownloadPath
       expect(target()).toBe(join(root, 'southline'))
       const own = join(root, 'own')
-      await set(own, { accountId: 'a' })
+      await set(own, { accountId: 'x' })
       expect(target()).toBe(own)
+    }))
+
+  it('sends a waiting batch download to the party that its account has now', () =>
+    setup(async ({ root, db, general, folder, folders, set, route }) => {
+      await second(db)
+      const south = join(root, 'south')
+      await set(folder)
+      await set(south, { partyId: 'q' })
+      const waiting = { partyId: 'p', customDownloadPath: join(general, posts) }
+      expect(route(waiting).customDownloadPath).toBe(join(folder, posts))
+      await run(db.exec("UPDATE claim SET party_id='q' WHERE account_id='a'"))
+      await run(folders.refresh(db))
+      expect(route(waiting).customDownloadPath).toBe(join(south, posts))
+      // An account that no party holds any more leaves the download with the party of its batch.
+      await run(db.exec("DELETE FROM claim WHERE account_id='a'"))
+      await run(folders.refresh(db))
+      expect(route(waiting).customDownloadPath).toBe(join(folder, posts))
+    }))
+
+  it('uses the party folder for a task that was saved with a blank general folder', () =>
+    setup(async ({ folder, set, route }) => {
+      await set(folder)
+      for (const downloadPath of ['', ' ']) {
+        expect(route({ settings: { downloadPath } }).customDownloadPath).toBe(folder)
+      }
     }))
 
   it('reroutes a chosen folder only inside the general folder, unless the account has its own', () =>

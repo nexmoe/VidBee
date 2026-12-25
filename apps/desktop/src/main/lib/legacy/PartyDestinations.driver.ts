@@ -256,7 +256,9 @@ function taskParties(
 ): readonly string[] | undefined {
   const party = text(options.partyId)
   if (party) {
-    return [party, ...members]
+    // The account of a saved post decides, as it does for its files. It can have a new party by now.
+    const known = members.length > 0 && S.is(contextSchema)(options.sourceContext)
+    return known ? members : [party, ...members]
   }
   // Links that were pasted before their party was saved name only the folder that it had then.
   const holders = Object.entries(saved).flatMap(([key, folder]) =>
@@ -301,7 +303,9 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
     })
   }
   const general = host?.general()
-  const kept = S.is(settingsPath)(options.settings) ? options.settings.downloadPath : undefined
+  const kept = S.is(settingsPath)(options.settings)
+    ? text(options.settings.downloadPath)
+    : undefined
   const chosen = text(options.customDownloadPath) ?? text(options.downloadPath)
   const pastedInto =
     kept && kept !== general && (chosen === undefined || isInside(kept, chosen)) ? kept : undefined

@@ -324,6 +324,17 @@ it('stops a batch when only the general folder changed since its preview', () =>
     expect(await admit(row, target)).toBe('storage')
   }))
 
+it('sends the rest of a batch to the own folder that its account got after the preview', () =>
+  fixture(async ({ root, map, tasks, prepare, admit }) => {
+    map('social', social)
+    const { target } = await prepare(row)
+    const own = join(root, 'own')
+    mkdirSync(own)
+    await run(saveRoutes(root, (saved) => ({ ...saved, [accountKey('x', 'atlas')]: own })))
+    expect(await admit(row, target)).toBe('queued')
+    expect(folderOf(root, tasks.get('task'))).toBe(own)
+  }))
+
 it('recovers a file of a former party folder into the present one', () =>
   fixture(async ({ root, tasks, prepare, admit }) => {
     const candidate = { ...row, kind: 'missing', receipt: 'original', saved: 4 }
