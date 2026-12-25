@@ -16,7 +16,39 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/chats/chat/12345",
+                      "category": "media"
+                    },
+                    {
+                      "key": "gallery",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                      "category": "media"
+                    },
+                    {
+                      "key": "opened",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                      "category": "media"
+                    },
+                    {
+                      "key": "purchased",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "12345",
@@ -26,7 +58,39 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/chats/chat/12345",
+                      "category": "media"
+                    },
+                    {
+                      "key": "gallery",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                      "category": "media"
+                    },
+                    {
+                      "key": "opened",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                      "category": "media"
+                    },
+                    {
+                      "key": "purchased",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "12345",
@@ -36,7 +100,39 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/chats/chat/12345",
+                      "category": "media"
+                    },
+                    {
+                      "key": "gallery",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                      "category": "media"
+                    },
+                    {
+                      "key": "opened",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                      "category": "media"
+                    },
+                    {
+                      "key": "purchased",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "12345",
@@ -46,7 +142,39 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/chats/chat/12345",
+                      "category": "media"
+                    },
+                    {
+                      "key": "gallery",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                      "category": "media"
+                    },
+                    {
+                      "key": "opened",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                      "category": "media"
+                    },
+                    {
+                      "key": "purchased",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "12345",
@@ -56,7 +184,39 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/chats/chat/12345",
+                      "category": "media"
+                    },
+                    {
+                      "key": "gallery",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                      "category": "media"
+                    },
+                    {
+                      "key": "opened",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                      "category": "media"
+                    },
+                    {
+                      "key": "purchased",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "12345",
@@ -65,7 +225,39 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/chats/chat/12345",
+                      "category": "media"
+                    },
+                    {
+                      "key": "gallery",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                      "category": "media"
+                    },
+                    {
+                      "key": "opened",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                      "category": "media"
+                    },
+                    {
+                      "key": "purchased",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "67890",
@@ -75,7 +267,34 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "all",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=videos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "posts",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=posts",
+                      "category": "media"
+                    },
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=messages",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "67890",
@@ -85,7 +304,34 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "all",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=videos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "posts",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=posts",
+                      "category": "media"
+                    },
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=messages",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "67890",
@@ -95,7 +341,34 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "all",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=videos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "posts",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=posts",
+                      "category": "media"
+                    },
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=messages",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "67890",
@@ -105,7 +378,34 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "all",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=videos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "posts",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=posts",
+                      "category": "media"
+                    },
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=messages",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "67890",
@@ -115,7 +415,34 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "all",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890",
+                      "category": "media"
+                    },
+                    {
+                      "key": "photos",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=photos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "videos",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=videos",
+                      "category": "media"
+                    },
+                    {
+                      "key": "posts",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=posts",
+                      "category": "media"
+                    },
+                    {
+                      "key": "messages",
+                      "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=messages",
+                      "category": "media"
+                    }
+                  ]
                 },
                 {
                   "username": "synthetic_creator",
@@ -123,7 +450,14 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "profile",
+                      "url": "https://onlyfans.com/synthetic_creator",
+                      "category": "media"
+                    }
+                  ]
                 }
               ],
               "total": 12,
@@ -144,7 +478,39 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/chats/chat/12345",
+                "category": "media"
+              },
+              {
+                "key": "gallery",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                "category": "media"
+              },
+              {
+                "key": "opened",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                "category": "media"
+              },
+              {
+                "key": "purchased",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "12345",
@@ -154,7 +520,39 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/chats/chat/12345",
+                "category": "media"
+              },
+              {
+                "key": "gallery",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                "category": "media"
+              },
+              {
+                "key": "opened",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                "category": "media"
+              },
+              {
+                "key": "purchased",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "12345",
@@ -164,7 +562,39 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/chats/chat/12345",
+                "category": "media"
+              },
+              {
+                "key": "gallery",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                "category": "media"
+              },
+              {
+                "key": "opened",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                "category": "media"
+              },
+              {
+                "key": "purchased",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "12345",
@@ -174,7 +604,39 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/chats/chat/12345",
+                "category": "media"
+              },
+              {
+                "key": "gallery",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                "category": "media"
+              },
+              {
+                "key": "opened",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                "category": "media"
+              },
+              {
+                "key": "purchased",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "12345",
@@ -184,7 +646,39 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/chats/chat/12345",
+                "category": "media"
+              },
+              {
+                "key": "gallery",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                "category": "media"
+              },
+              {
+                "key": "opened",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                "category": "media"
+              },
+              {
+                "key": "purchased",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "12345",
@@ -193,7 +687,39 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/chats/chat/12345",
+                "category": "media"
+              },
+              {
+                "key": "gallery",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery",
+                "category": "media"
+              },
+              {
+                "key": "opened",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/opened",
+                "category": "media"
+              },
+              {
+                "key": "purchased",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/purchased",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/chats/chat/12345/gallery/videos",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "67890",
@@ -203,7 +729,34 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "all",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=videos",
+                "category": "media"
+              },
+              {
+                "key": "posts",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=posts",
+                "category": "media"
+              },
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=messages",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "67890",
@@ -213,7 +766,34 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "all",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=videos",
+                "category": "media"
+              },
+              {
+                "key": "posts",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=posts",
+                "category": "media"
+              },
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=messages",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "67890",
@@ -223,7 +803,34 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "all",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=videos",
+                "category": "media"
+              },
+              {
+                "key": "posts",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=posts",
+                "category": "media"
+              },
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=messages",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "67890",
@@ -233,7 +840,34 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "all",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=videos",
+                "category": "media"
+              },
+              {
+                "key": "posts",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=posts",
+                "category": "media"
+              },
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=messages",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "67890",
@@ -243,7 +877,34 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "all",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890",
+                "category": "media"
+              },
+              {
+                "key": "photos",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=photos",
+                "category": "media"
+              },
+              {
+                "key": "videos",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?postType=videos",
+                "category": "media"
+              },
+              {
+                "key": "posts",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=posts",
+                "category": "media"
+              },
+              {
+                "key": "messages",
+                "url": "https://onlyfans.com/my/collections/user-lists/purchased/posts/67890?entityType=messages",
+                "category": "media"
+              }
+            ]
           },
           {
             "username": "synthetic_creator",
@@ -251,7 +912,14 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "profile",
+                "url": "https://onlyfans.com/synthetic_creator",
+                "category": "media"
+              }
+            ]
           }
         ],
         "total": 12,

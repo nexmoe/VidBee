@@ -7,7 +7,7 @@
         "text": {
           "$jsonText": {
             "result": {
-              "revision": 5,
+              "revision": 7,
               "scanning": false,
               "partial": true,
               "pending": 0,
@@ -20,23 +20,23 @@
                 {
                   "kind": "applyAccounts",
                   "requestedAt": "<timestamp>",
-                  "startedAt": "<timestamp>",
                   "finishedAt": "<timestamp>",
+                  "startedAt": "<timestamp>",
                   "result": "failed",
                   "error": "stalePreview"
                 },
                 {
                   "kind": "applyAccounts",
                   "requestedAt": "<timestamp>",
-                  "startedAt": "<timestamp>",
                   "finishedAt": "<timestamp>",
+                  "startedAt": "<timestamp>",
                   "result": "done"
                 },
                 {
                   "kind": "applyAccounts",
                   "requestedAt": "<timestamp>",
-                  "startedAt": "<timestamp>",
                   "finishedAt": "<timestamp>",
+                  "startedAt": "<timestamp>",
                   "result": "done"
                 }
               ]
@@ -47,7 +47,7 @@
     ],
     "structuredContent": {
       "result": {
-        "revision": 5,
+        "revision": 7,
         "scanning": false,
         "partial": true,
         "pending": 0,
@@ -60,23 +60,23 @@
           {
             "kind": "applyAccounts",
             "requestedAt": "<timestamp>",
-            "startedAt": "<timestamp>",
             "finishedAt": "<timestamp>",
+            "startedAt": "<timestamp>",
             "result": "failed",
             "error": "stalePreview"
           },
           {
             "kind": "applyAccounts",
             "requestedAt": "<timestamp>",
-            "startedAt": "<timestamp>",
             "finishedAt": "<timestamp>",
+            "startedAt": "<timestamp>",
             "result": "done"
           },
           {
             "kind": "applyAccounts",
             "requestedAt": "<timestamp>",
-            "startedAt": "<timestamp>",
             "finishedAt": "<timestamp>",
+            "startedAt": "<timestamp>",
             "result": "done"
           }
         ]

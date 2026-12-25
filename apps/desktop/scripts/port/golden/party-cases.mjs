@@ -26,7 +26,9 @@ export const PARTY_READ_TOOLS = [
   'get_party_curation',
   'preview_party_crop',
   'get_party_picture',
-  'check_party_curation_quality'
+  'check_party_curation_quality',
+  'get_party_folders',
+  'get_map_queue'
 ]
 
 const account = 'https://www.instagram.com/golden.party/'
@@ -144,8 +146,28 @@ export async function runPartyCases({ mcp, call }) {
     itemId: 'golden-unknown',
     crop: { left: 50, top: 0, right: 50, bottom: 100 }
   })
+  await runPartyFolderCases(call, partyId)
+  await call('idle', 'get_map_queue')
+  await call('unknown-run', 'control_map_queue', { action: 'cancel', runId: 'golden-unknown' })
   await settle(mcp)
   await call('after-journey', 'get_party_status')
+}
+
+/** Give the party a folder of its own, read it back and return to the general folder. */
+async function runPartyFolderCases(call, partyId) {
+  const folders = await call('default', 'get_party_folders', { partyId })
+  await call('unknown', 'get_party_folders', { partyId: 'golden-unknown' })
+  if (typeof folders?.general !== 'string') {
+    throw new Error('get_party_folders did not return the general folder')
+  }
+  await call('relative', 'set_party_folder', { partyId, action: 'set', directory: 'golden-party' })
+  await call('set', 'set_party_folder', {
+    partyId,
+    action: 'set',
+    directory: `${folders.general}/golden-party`
+  })
+  await call('set', 'get_party_folders', { partyId })
+  await call('clear', 'set_party_folder', { partyId, action: 'clear' })
 }
 
 /** Exercise batch admission only after verifying the synthetic preview is empty. */

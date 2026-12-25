@@ -1,0 +1,28 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "partyId": "<id:1>",
+              "general": "<run>/userdata/golden-media",
+              "directory": "<run>/userdata/golden-media/golden-party",
+              "accounts": []
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "partyId": "<id:1>",
+        "general": "<run>/userdata/golden-media",
+        "directory": "<run>/userdata/golden-media/golden-party",
+        "accounts": []
+      }
+    }
+  }
+}

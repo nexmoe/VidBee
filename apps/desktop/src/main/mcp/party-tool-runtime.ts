@@ -139,7 +139,7 @@ export function boundedRows<Row>(
 
 export const absolute = S.String.check(
   S.isMaxLength(4096),
-  S.makeFilter((value) => path.isAbsolute(value))
+  S.makeFilter((value) => path.isAbsolute(value) || 'Give an absolute path')
 ).annotate({
   description: 'An absolute path on this computer.'
 })

@@ -537,7 +537,10 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       'Write all parties to one JSON-LD file at destination, an absolute .jsonld path that must not exist yet. The export always covers every party: names, accounts, appearance answers, captions, comments, tags and follows. That is private data about people, so ask the user before you send the file anywhere. Returns saved and the number of nodes. The window asks with a save dialog; here destination replaces it.',
       S.Struct({
         destination: absolute.check(
-          S.makeFilter((value) => value.toLowerCase().endsWith('.jsonld'))
+          S.makeFilter(
+            (value) =>
+              value.toLowerCase().endsWith('.jsonld') || 'The file name must end in .jsonld'
+          )
         )
       }),
       ({ destination }, signal) =>

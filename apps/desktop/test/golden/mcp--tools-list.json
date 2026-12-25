@@ -934,7 +934,7 @@
       },
       {
         "name": "get_task",
-        "description": "Read one task, local output paths, progress, retry state, child tasks and sanitized failure logs.",
+        "description": "Read one task, local output paths, progress, retry state, child tasks and sanitized failure logs. A download that is still reading its page has only status=starting, and one that failed there status=failed with its error.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -1070,7 +1070,7 @@
       },
       {
         "name": "download_media",
-        "description": "Queue video, audio, or subtitles only. Use type: subtitles with optional language and format: srt (default) or vtt to fetch existing website captions without media or ASR. Captions appear in the library and transcript detail; use the returned task ID as get_transcript.downloadId. Subtitle mode also accepts title and customDownloadPath. Video/audio support format selection, audio tracks, clipping, filenames, folders, tags and subtitle settings. Saved preferences and credentials are reused. Returns admission; poll get_task for completion and output.filePath.",
+        "description": "Queue one media URL: type video (the default), audio, or subtitles only. Video/audio support format selection, audio tracks, clipping, filenames, folders, tags and subtitle settings; anything omitted uses the saved settings, credentials, folder and file naming of the Desktop window. Pass partyIds to link the download to parties at once; parties then reports the link, and waiting counts it until the file is finished. A task.id can also be linked later with link_party_media, without waiting for completion. Use type: subtitles with optional language and format: srt (default) or vtt to fetch existing website captions without media or ASR; it also accepts title and customDownloadPath. Captions appear in the library and transcript detail; use the returned task ID as get_transcript.downloadId. Returns admission: created=false means that task already had this media. Posts that go through the gallery downloader are the exception: those of X, Reddit, TikTok, Threads, Pinterest, VSCO, LinkedIn and VK, Facebook photos, and Instagram posts other than reels. They get a new task each time, which keeps files already in its folder instead of fetching them again; search list_download_history for the post first to avoid a second task. Poll get_task for completion and output.filePath.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -1082,6 +1082,7 @@
             },
             "type": {
               "default": "video",
+              "description": "Defaults to video, also for posts with photos.",
               "type": "string",
               "enum": ["video", "audio", "subtitles"]
             },
@@ -1124,6 +1125,7 @@
               }
             },
             "containerFormat": {
+              "description": "Only used for type video. Omitted, the container from the settings applies.",
               "type": "string",
               "enum": ["auto", "mp4", "mkv", "webm", "original"]
             },
@@ -1151,6 +1153,17 @@
               "items": {
                 "type": "string",
                 "maxLength": 100
+              }
+            },
+            "partyIds": {
+              "description": "Party ids from find_parties. The download joins the library of each of them when it has finished. This does not choose the folder: the file goes to customDownloadPath or the general download folder, and a folder set with set_party_folder counts only for posts of linked accounts. To save any other link into the folder of a party use add_party_links instead. Not for type subtitles.",
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
               }
             },
             "subtitles": {
@@ -1198,7 +1211,7 @@
       },
       {
         "name": "download_batch",
-        "description": "Queue up to 50 media URLs serially with common options. Each result reports admission or error independently; duplicate downloads are reused.",
+        "description": "Queue up to 50 media URLs serially with common options, which are those of download_media: type defaults to video, and partyIds links every download to these parties. Use type: subtitles to fetch the existing captions of many videos, for example YouTube transcripts, without media. Each result reports admission or error independently; media that a task already has is reported with created=false and not queued again. Posts that go through the gallery downloader are the exception: those of X, Reddit, TikTok, Threads, Pinterest, VSCO, LinkedIn and VK, Facebook photos, and Instagram posts other than reels. They get a new task each time, which keeps files already in its folder instead of fetching them again; search list_download_history for the post first to avoid a second task. For the entries of a playlist use start_playlist_download, for saved posts of a mapped profile download_social_profile_items.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -1218,6 +1231,7 @@
               "properties": {
                 "type": {
                   "default": "video",
+                  "description": "Defaults to video, also for posts with photos.",
                   "type": "string",
                   "enum": ["video", "audio", "subtitles"]
                 },
@@ -1260,6 +1274,7 @@
                   }
                 },
                 "containerFormat": {
+                  "description": "Only used for type video. Omitted, the container from the settings applies.",
                   "type": "string",
                   "enum": ["auto", "mp4", "mkv", "webm", "original"]
                 },
@@ -1287,6 +1302,17 @@
                   "items": {
                     "type": "string",
                     "maxLength": 100
+                  }
+                },
+                "partyIds": {
+                  "description": "Party ids from find_parties. The download joins the library of each of them when it has finished. This does not choose the folder: the file goes to customDownloadPath or the general download folder, and a folder set with set_party_folder counts only for posts of linked accounts. To save any other link into the folder of a party use add_party_links instead. Not for type subtitles.",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "subtitles": {
@@ -1477,7 +1503,7 @@
       },
       {
         "name": "list_download_history",
-        "description": "Search persisted media history by ID/title/URL, with optional status. Logs and execution commands are omitted; local paths are included.",
+        "description": "Search persisted media history by ID/title/URL, with optional status. Each download carries playlistId and batchId when it was started as part of a group; pass one of them to read only that group (start_playlist_download returns it as groupId). Logs and execution commands are omitted; local paths are included. An id is also the task id for link_party_media.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -1496,6 +1522,16 @@
                 "error",
                 "cancelled"
               ]
+            },
+            "playlistId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "batchId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             },
             "offset": {
               "default": 0,
@@ -1644,7 +1680,7 @@
       },
       {
         "name": "resolve_download_url",
-        "description": "Expand TikTok short links as Desktop does. Returns a public HTTP(S) URL with only v, list, index and t query parameters.",
+        "description": "Expand a TikTok short link to the post it names, to read or compare it. Use it only for short links: the result keeps just the v, list, index and t query parameters, so another URL can stop working. create_task, download_media, download_batch and download_social_media expand short links themselves.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1754,7 +1790,7 @@
       },
       {
         "name": "start_playlist_download",
-        "description": "Queue a playlist group. Specify 1–50 entryIds or an inclusive one-based startIndex and endIndex spanning at most 50 positions. Use an absolute customDownloadPath. Compare totalCount with admitted entries before retrying.",
+        "description": "Queue a playlist, or a part of it, as one group. Without a selection the whole playlist is queued; get_playlist_info gives its entryCount. For a part pass entryIds from get_playlist_info, or an inclusive one-based startIndex and endIndex. One call queues at most 5000 entries, and every call makes a new group, so do not split a playlist that fits in one call. Omitted, format and containerFormat (type video only) follow the saved settings of the Desktop window. customDownloadPath must be absolute. totalCount is the number of selected entries, queuedCount the number of new downloads and existingCount the number whose media a task already had, so that nothing new was queued for them; if the two add up to less than totalCount, the rest could not be queued. entries lists the first 100 downloads; created=false marks one that a task already had. To follow all new downloads call list_tasks with groupKey \"playlist:\" plus groupId (entries whose mediaKind is recording share another group and are missing there), or list_download_history with playlistId set to groupId for the finished ones; existing downloads stay in the group of their first request. Each downloadId is a task id for get_task and link_party_media. Queueing thousands of entries can take minutes, and Desktop may not answer meanwhile. If your client gave up on the call, call again with the same options once Desktop answers: nothing is queued twice.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1776,7 +1812,7 @@
                 "maxLength": 200
               },
               "minItems": 1,
-              "maxItems": 50
+              "maxItems": 5000
             },
             "startIndex": {
               "type": "integer",
@@ -1874,7 +1910,7 @@
       },
       {
         "name": "remove_download_history_item",
-        "description": "Remove one terminal record by ID. Returns whether it was removed. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files.",
+        "description": "Remove one terminal record by ID. Returns whether it was removed. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files. Linked accounts, linked files and appearance answers in Parties stay.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1909,7 +1945,7 @@
       },
       {
         "name": "remove_download_history_items",
-        "description": "Remove up to 100 terminal records by ID. Returns the number removed, counting duplicates once. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files.",
+        "description": "Remove up to 100 terminal records by ID. Returns the number removed, counting duplicates once. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files. Linked accounts, linked files and appearance answers in Parties stay.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1949,7 +1985,7 @@
       },
       {
         "name": "remove_download_history_by_playlist",
-        "description": "Remove terminal history for one exact playlist ID. Returns the number removed. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files.",
+        "description": "Remove terminal history for one exact playlist ID. Returns the number removed. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files. Linked accounts, linked files and appearance answers in Parties stay.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -1984,7 +2020,7 @@
       },
       {
         "name": "clear_download_history",
-        "description": "Clear all terminal library history. Pass the current total from get_download_history_count. The guard checks count only, not identity. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files.",
+        "description": "Clear all terminal library history. Pass the current total from get_download_history_count. The guard checks count only, not identity. Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files. Linked accounts, linked files and appearance answers in Parties stay.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -2117,7 +2153,7 @@
       },
       {
         "name": "get_social_profile",
-        "description": "Read profile identity, available categories and mapping progress. With category, return a bounded saved item page; follow nextOffset. This initializes a saved map if absent.",
+        "description": "Read profile identity, available categories and mapping progress. requiresAuth says that a category can only be mapped while signed in (open_social_profile_login). With category, return a bounded saved item page; follow nextOffset. This initializes a saved map if absent. YouTube items are videos: queue them here, or pass their URLs to download_batch with type subtitles to fetch only their transcripts.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2164,7 +2200,7 @@
       },
       {
         "name": "map_social_profile",
-        "description": "Start a saved profile category map for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube or VK. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. Mapping reuses existing site authentication, except for LinkedIn and VK, which are always mapped anonymously; stop_social_profile cancels traversal and preserves mapped items.",
+        "description": "Start a saved profile category map for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube or VK. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. This tool downloads nothing, whatever autoDownload in get_map_queue says: when the map has ended, queue what it found with download_social_profile_items. For a map that also downloads what is new while autoDownload is on, call control_map_queue with action start and url; it maps every category of the profile. Mapping reuses existing site authentication, except for LinkedIn and VK, which are always mapped anonymously; stop_social_profile cancels traversal and preserves mapped items.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2259,7 +2295,7 @@
       },
       {
         "name": "download_social_profile_items",
-        "description": "Queue up to 100 saved mapped post IDs from one profile category through the Desktop platform downloader. Returns admitted count; use list_tasks/get_task for progress and manage_task for cancellation. Repeat with further saved pages for a whole profile.",
+        "description": "Queue up to 100 saved mapped post IDs, from get_social_profile with a category, through the Desktop platform downloader. Returns the admitted count and the task ids. A post that is already queued or downloaded may add no task. An error next to ids means that queueing stopped there: the tasks of these ids run, but the remaining posts were not queued. Read the url of each task with get_task and call again with the posts that have none. Use the ids with get_task for progress, manage_task for cancellation and link_party_media to add the downloads to a party. Repeat with further saved pages for a whole profile.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2339,7 +2375,7 @@
       },
       {
         "name": "download_social_media",
-        "description": "Queue X, Reddit or TikTok collection/gallery downloads with category and media/date/post filters. Reuses saved authentication and the original-asset manifest. Returns task IDs; poll get_task and cancel via manage_task. For other gallery-dl URLs use download_media; for mapped posts use download_social_profile_items.",
+        "description": "Queue X, Reddit or TikTok collection/gallery downloads with category and media/date/post filters. Reuses saved authentication and the original-asset manifest. Returns task IDs; poll get_task and cancel via manage_task. ids is empty when everything found was queued or downloaded before; search list_tasks or list_download_history for the post then. For other gallery-dl URLs use download_media; for mapped posts use download_social_profile_items.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2466,7 +2502,7 @@
       },
       {
         "name": "inspect_instagram_profile",
-        "description": "Map selected Instagram categories (posts, reels, stories, highlights, tagged). Omit categories to read the current saved inspection without scanning. Returns a bounded item page per category and inspectionId for downloads. Mapping may take time; cancellation stops traversal; other calls can read progress or stop it.",
+        "description": "Map selected Instagram categories (posts, reels, stories, highlights, tagged), or omit categories to read the saved inspection without scanning. Starting a map returns at once with the inspection as it stands: mapping names the category that is queued or running. Call again without categories until mapping is absent, then read the state and errorCode of each category. stop_instagram_profile ends a map and keeps what was collected. wait=true instead holds the call until the map ends, which can take many minutes; if the client gives up on that call, the map is cancelled. Returns a bounded item page per category and the inspectionId. This tool downloads nothing, whatever autoDownload in get_map_queue says: when the map has ended, queue what it found with download_instagram_profile with that inspectionId. For a map that also downloads what is new while autoDownload is on, call control_map_queue with action start and url; it maps every category of the profile. For an account linked to a party use map_party_account.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2484,6 +2520,10 @@
                 "type": "string",
                 "enum": ["posts", "reels", "stories", "highlights", "tagged"]
               }
+            },
+            "wait": {
+              "default": false,
+              "type": "boolean"
             },
             "offset": {
               "default": 0,
@@ -2601,7 +2641,7 @@
       },
       {
         "name": "list_browser_profiles",
-        "description": "List saved OnlyFans or Fansly browser profile maps with counts, without credentials or full item inventories.",
+        "description": "List saved OnlyFans or Fansly browser profile maps with counts, without credentials or full item inventories. sources lists what else can be mapped for the same profile, such as the chat or purchased tabs of OnlyFans; pass its url and category to browser_profile_command.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2642,7 +2682,7 @@
       },
       {
         "name": "browser_profile_command",
-        "description": "Get, open browser login, start mapping, or stop an OnlyFans/Fansly profile (including supported chats/purchased routes). Reuses the dedicated Desktop browser session; user login and existing access are required. Never accepts cookies or credentials. Mapping returns admission; poll action get for state and paginated items. Locked, DRM and unsupported items retain their states.",
+        "description": "Get, open browser login, start mapping, or stop an OnlyFans/Fansly profile. sources lists what can be mapped for it as key, url and category: for OnlyFans the profile, its chat (messages, photos, videos) once a map has found it, and the purchased tabs of a purchased URL. Repeat action map with the url and category of each source you want. OnlyFans profiles accept the categories media (default), photos, videos and posts; Fansly has only media (default) and posts. Reuses the dedicated Desktop browser session; user login and existing access are required. Never accepts cookies or credentials. Mapping returns admission; poll action get for state and paginated items. Locked, DRM and unsupported items retain their states. This tool downloads nothing, whatever autoDownload in get_map_queue says: when the map has ended, queue what it found with download_browser_profile. For a map that also downloads what is new while autoDownload is on, call control_map_queue with action start and url; it maps every category of the profile.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2697,7 +2737,7 @@
       },
       {
         "name": "download_browser_profile",
-        "description": "Queue up to 100 accessible mapped OnlyFans/Fansly item IDs through the existing browser-session downloader. Returns queue admission IDs; read get_task and cancel with manage_task. No authentication or media restrictions are bypassed.",
+        "description": "Queue accessible mapped OnlyFans/Fansly items through the existing browser-session downloader. Pass up to 1000 itemIds from browser_profile_command, all with state available; one locked item rejects the call. newOnly=true skips items that are already saved, and without itemIds it queues every available item of this url that is not saved yet. Finish or stop mapping first. Returns count, the number of items queued by this call without those that were queued before; read list_tasks for them and cancel with manage_task. An error next to count means that queueing stopped there with up to remaining items left: solve the problem it names, then call again with newOnly=true. No authentication or media restrictions are bypassed.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -2713,13 +2753,16 @@
             },
             "itemIds": {
               "minItems": 1,
-              "maxItems": 100,
+              "maxItems": 1000,
               "type": "array",
               "items": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "pattern": "^\\d{1,40}$"
               }
+            },
+            "newOnly": {
+              "default": false,
+              "type": "boolean"
             },
             "customDownloadPath": {
               "type": "string",
@@ -2727,7 +2770,7 @@
               "maxLength": 4096
             }
           },
-          "required": ["platform", "url", "itemIds"],
+          "required": ["platform", "url"],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -3159,7 +3202,7 @@
       },
       {
         "name": "preview_party_accounts",
-        "description": "Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link adds profile addresses in urls, or one unclaimed accountId. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts and how many files are gained and lost. token is null when there is nothing to change; otherwise it is valid for two minutes and only while the library does not change.",
+        "description": "Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link adds profile addresses in urls, or one unclaimed accountId. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked: one row blocks the whole call, or every account belongs to this party already. Read state and owner of each row. unclaimed would be linked. claimed with this party as owner and duplicate change nothing and block nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party block all rows of the call. Leave the blocking addresses out and preview the others again. For an account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3364,7 +3407,7 @@
       },
       {
         "name": "map_party_account",
-        "description": "Start mapping one linked account with the mapper the Desktop account controls use: a saved social profile map (category required when the profile has several), the OnlyFans/Fansly browser mapper, or an Instagram inspection. Returns admission and the tool to poll. Mapped posts then appear in list_party_mapped_posts. Nothing downloads by itself: the window's \"download what a map finds\" choice only follows maps started from its own dialogs, so queue new posts with download_social_profile_items, download_instagram_profile or download_browser_profile.",
+        "description": "Start mapping one category of one linked account; accountId comes from list_party_profiles. Instagram accepts posts (default), reels, stories, highlights and tagged; OnlyFans media (default), photos, videos and posts; Fansly media (default) and posts; other sites have their own categories, and a call without one returns started=false with the list when there are several. Returns at once with the tool to poll. A map can take minutes and continues after the call. An Instagram map that fails at once returns started=false with state, errorCode, retryAfter (milliseconds since 1970) and what to do next; one that is over at once returns ended=true. A library scan adds the mapped posts to the party a few seconds after the map has ended: call refresh_parties to start it now, and read get_party_status until scanning is false. Then list_party_mapped_posts shows them. This tool downloads nothing: to queue what is new, call preview_party_downloads with policy new after that scan, then start_party_downloads with its token. To map every category of an account or of a whole party use control_map_queue.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4963,7 +5006,7 @@
       },
       {
         "name": "link_party_media",
-        "description": "Link up to 500 downloads to up to 20 parties by hand, or remove those links with linked=false. This acts at once, without a preview. It claims no account and answers no appearance. linked counts finished downloads, waiting counts unfinished ones whose files join after they finish, and missing counts ids that no longer exist. already lists, per party, the downloads that were linked before this call. To undo a link, call again with linked=false for each party with only the ids that are not in its already list. Linking again restores files that were unlinked before.",
+        "description": "Link up to 500 downloads, also those started by add_party_links, to up to 20 parties by hand, or remove those links with linked=false. This acts at once, without a preview. It claims no account and answers no appearance. linked counts finished downloads, waiting counts unfinished ones whose files join after they finish, and missing counts ids that no longer exist. already lists, per party, the downloads that were linked before this call, and restored lists files that were unlinked before and are back. To undo a link, call again with linked=false for each party with only the ids that are not in its already list, then call unlink_party_item for each row of restored.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -5661,7 +5704,7 @@
       },
       {
         "name": "get_party_curation",
-        "description": "Read the training image review of a party of kind person: its verified images with a confirmed appearance, the decision, labels and captions saved for each, and what still blocks publishing. The top level holds generation, revision and draftVersion, which save_party_curation, preview_party_crop and publish_party_curation need, and digest for publishing. issues explains each blocking rule and lists the item ids that cause it. summary covers all images: counts per decision, label counts and missing face angles of the training images, and captionProblems. rows is one page of images, filtered by decision, issue or itemId; pass nextOffset as offset until it is null. An image whose file is missing or on a drive that is not connected is left out of the review; list_party_unavailable lists such files. previewDigest of a row is null until its crop was previewed and saved. The trigger is 1 to 64 letters, digits or underscores and occurs exactly once in each caption. A caption is one line without spaces at its ends, h3 up to 4000 bytes and krea up to 480 bytes.",
+        "description": "Read the training image review of a party of kind person: its verified images with a confirmed appearance, the decision, labels and captions saved for each, and what still blocks publishing. The top level holds generation, revision and draftVersion, which save_party_curation, preview_party_crop and publish_party_curation need, and digest for publishing. issues explains each blocking rule and lists the item ids that cause it. summary covers all images: counts per decision, label counts and missing face angles of the training images, and captionProblems. rows is one page of images, filtered by decision, issue or itemId; pass nextOffset as offset until it is null. An image whose file is missing or on a drive that is not connected is left out of the review; list_party_unavailable lists such files. previewDigest of a row is null until its crop was previewed and saved. published lists the finished exports, newest first. The trigger is 1 to 64 letters, digits or underscores and occurs exactly once in each caption. A caption is one line without spaces at its ends, h3 up to 4000 bytes and krea up to 480 bytes.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6263,7 +6306,7 @@
       },
       {
         "name": "move_party_media",
-        "description": "Move a party's files into directory: every file of one linked account (scope.accountId, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version). Returns moved, cancelled and incomplete counts. If the call times out, read recentMaintenance in get_party_status before you repeat it. The window asks with a folder dialog; here directory replaces it.",
+        "description": "Move files of a party (partyId from find_parties) into directory: every file of one linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were. If the call times out, read recentMaintenance in get_party_status before you repeat it. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6391,7 +6434,7 @@
       },
       {
         "name": "get_party_folders",
-        "description": "Read where new downloads of a party go: the general download folder, the party's own folder (null when it has none) and the linked accounts with a folder of their own. An account folder wins over the party folder, and the party folder over the general folder.",
+        "description": "Read where new downloads of a party go (partyId from find_parties): general is the general download folder, directory the party's own folder or null, and accounts lists the linked accounts with a folder of their own (accountId as in list_party_profiles). An account folder wins over the party folder, and the party folder over the general folder. Change them with set_party_folder.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6431,7 +6474,7 @@
       },
       {
         "name": "set_party_folder",
-        "description": "Set or clear the folder for a party's new downloads, or for one linked account with accountId. A party folder replaces the general download folder and keeps the usual subfolders of each site; an account folder receives the files directly. A missing folder is created. The folder is used by every later download of the party's linked accounts and by add_party_links; a download that was given its own folder keeps it. moveExisting=true also moves the saved files, which can take a while: moved and incomplete count the files that moved and that stayed. If the call times out, read recentMaintenance in get_party_status before you repeat it. clear returns to the folder that applied before and moves nothing. The window asks with a folder dialog; here directory replaces it.",
+        "description": "Set or clear the folder for new downloads of a party (partyId from find_parties), or of one linked account with accountId (from list_party_profiles). A party folder takes the place of the general download folder and keeps the usual subfolders of each site. An account folder always wins and receives the files directly. A missing folder is created. The window asks with a folder dialog; here directory replaces it. The folder applies to every download of the party's linked accounts that starts from now on, queued ones and retries included. A download that was given a folder of its own keeps it only outside the general folder; a folder inside the general folder moves below the party folder. A single post link counts only if its address names a linked account, or if a finished mapping of that account lists the post and the party library was opened since VidBeep started, which this call does. For any other link use add_party_links. moveExisting=true also moves the saved files and can take a while. The result counts moved files, incomplete ones that failed and are still where they were, and kept ones that stay on purpose: those in a folder that someone chose outside the general folder, or in the care of an account or another party with a folder of its own. If the call times out, read recentMaintenance in get_party_status before you repeat it. clear returns to the folder that applied before and moves nothing. Check the result with get_party_folders.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6473,7 +6516,7 @@
               "minLength": 1,
               "maxLength": 160,
               "title": "Id",
-              "description": "Change the folder of this linked account instead of the folder of the party."
+              "description": "A linked account of the party, from list_party_profiles. Changes the folder of this account instead of the folder of the party."
             }
           }
         },
@@ -6493,7 +6536,7 @@
       },
       {
         "name": "add_party_links",
-        "description": "Download up to 50 post or media links into a party, as pasting them on the party's page does: one-click settings, the party's folder, and each file linked to the party when its download has finished. started lists new download ids and existing the ones that were already saved or under way; read them with list_tasks or get_task. A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post.",
+        "description": "Download up to 50 post or media links into a party (partyId from find_parties), as pasting them on the party's page does: one-click settings, the party's folder, and each file linked to the party when its download has finished. Give full http or https addresses without a user name or password: one that contains them refuses the whole call. started lists the ids of new downloads and existing the ones that were already saved or under way. Follow them with get_task: status=starting means that the page is still being read, and the id appears in list_tasks after that; status=failed says why it never got that far. \"Task not found\" means that the download was removed, or that VidBeep restarted before it began; add the link again. link counts the downloads that are linked now (linked), that are linked when they finish (waiting) and that no longer exist (missing). link.already lists the ones that this party had before, and link.restored the files that were unlinked before and are back. unlinked appears only when the library refused a link: its code says why and its taskIds are downloads that the party does not have, although started or existing names them. Nothing after them was started. Link them with link_party_media, or stop the started ones with cancel_download. A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post. reason=failed could not be started; message says why when the app knows. To undo, stop the started ids with cancel_download and unlink started and existing ids with link_party_media linked=false, except those in link.already, then call unlink_party_item for each row of link.restored. If the call is interrupted, downloads that had begun stay linked; the same links then return them as existing.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6507,7 +6550,7 @@
             "urls": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Locator"
+                "$ref": "#/$defs/vidbee~1shared~1Parties.model~1MediaAddress"
               },
               "minItems": 1,
               "maxItems": 50
@@ -6523,11 +6566,11 @@
               "title": "Id",
               "description": "A bounded identifier for a local record or an opaque session token."
             },
-            "vidbee/shared/Parties.model/Locator": {
+            "vidbee/shared/Parties.model/MediaAddress": {
               "type": "string",
-              "maxLength": 2048,
-              "title": "Locator",
-              "description": "An account URL supplied for validation before linking."
+              "maxLength": 8192,
+              "title": "MediaAddress",
+              "description": "The full http or https address of a post or media file."
             }
           }
         },
@@ -6542,12 +6585,12 @@
           "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,
-          "openWorldHint": false
+          "openWorldHint": true
         }
       },
       {
         "name": "get_map_queue",
-        "description": "Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, current is the step under way and errors says which account and category failed and why. Poll it every few seconds until the phase is finished, cancelled or paused. A finished map appears in list_party_mapped_posts after the library scan that follows it.",
+        "description": "Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its runId names the run for control_map_queue; every start and every restart of VidBeep gives a new one. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, and current is the step under way. Poll it every few seconds until the phase is finished, cancelled or paused. stopping=true means that a pause or cancel waits for the current step to end. errors names the account and category that failed and why, for the first 100 of errorCount failures. An error without a label means that the accounts of the party could not be read: with state missing the party does not exist, so cancel the run; otherwise read get_party_status, then resume. finished with total 0 means that the party has no linked accounts. problem=invalid means that saved progress could not be read: cancel it, then start again. problem=storageError means that progress could not be saved: resume or cancel once the disk has space and is writable. A finished map appears in list_party_mapped_posts after the library scan that follows it. If this tool fails with unavailable, the saved queue is unchanged.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6569,7 +6612,7 @@
       },
       {
         "name": "control_map_queue",
-        "description": "Control the shared mapping queue. start maps every category of all accounts linked to partyId, or of the one profile at url; with autoDownload on it also downloads what is new. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused one. set_auto_download with enabled changes the choice for the window's maps too. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account.",
+        "description": "Control the shared mapping queue. start maps every category of all accounts linked to partyId (from find_parties), or of the one profile at url (from list_party_profiles, or any supported profile address); with autoDownload on it also downloads what is new. It returns at once: follow the run with get_map_queue, which also reports an unknown party. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed; the answer holds the current queue. Give runId with pause, resume, retry and cancel, because the user or another agent may have started a new run since you read the queue: if runId is not the current run, the action is refused, and without it the action applies to whichever run is current, also one you did not start. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused or finished one. set_auto_download with enabled changes the choice for the window's maps too: turning it off also stops further downloads of the current run, and turning it on again lets a run that was started with it on download again; a run started with it off never downloads. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account. If saving fails with unavailable, a choice set by set_auto_download lasts only until VidBeep closes.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6601,6 +6644,12 @@
               "type": "string",
               "maxLength": 4096
             },
+            "runId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Only for pause, resume, retry and cancel: the run you mean, from queue.runId of get_map_queue or of the answer to start with accepted=true. A refused start returns the run that blocks it."
+            },
             "enabled": {
               "type": "boolean"
             }
@@ -6614,6 +6663,13 @@
               "maxLength": 160,
               "title": "Id",
               "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/PartyMapQueue.model/id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "id",
+              "description": "A nonempty local identifier."
             }
           }
         },
@@ -6626,9 +6682,9 @@
         },
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
-          "openWorldHint": false
+          "openWorldHint": true
         }
       },
       {
@@ -6727,7 +6783,7 @@
       },
       {
         "name": "create_subscription",
-        "description": "Validate a feed then save a subscription. autoDownload defaults false; enable it explicitly for automatic downloads.",
+        "description": "Validate a feed then save a subscription. categories selects what to follow of a profile and checkIntervalMs how often to check it. autoDownload defaults false; enable it explicitly for automatic downloads.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -6796,6 +6852,28 @@
             "downloadContainer": {
               "type": "string",
               "enum": ["auto", "mp4", "mkv", "webm", "original"]
+            },
+            "categories": {
+              "description": "Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media. test_subscription returns those of a URL as resolved.availableCategories, get_subscription the ones a saved subscription follows. Other names are refused. Omitted on create, or when an update moves the subscription to another site, all are followed; at least one is needed.",
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z-]*$"
+              }
+            },
+            "checkIntervalMs": {
+              "description": "Time between automatic checks in milliseconds, from 1800000 (30 minutes) to 604800000 (7 days). null returns to the default interval.",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1800000,
+                  "maximum": 604800000
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": ["url"],
@@ -6817,7 +6895,7 @@
       },
       {
         "name": "update_subscription",
-        "description": "Patch a subscription; omitted preferences are retained and changed URLs are fetched before saving.",
+        "description": "Patch a subscription, also its categories and checkIntervalMs; omitted preferences are retained and changed URLs are fetched before saving.",
         "inputSchema": {
           "$schema": "http://json-schema.org/draft-07/schema#",
           "type": "object",
@@ -6886,6 +6964,28 @@
             "downloadContainer": {
               "type": "string",
               "enum": ["auto", "mp4", "mkv", "webm", "original"]
+            },
+            "categories": {
+              "description": "Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media. test_subscription returns those of a URL as resolved.availableCategories, get_subscription the ones a saved subscription follows. Other names are refused. Omitted on create, or when an update moves the subscription to another site, all are followed; at least one is needed.",
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z-]*$"
+              }
+            },
+            "checkIntervalMs": {
+              "description": "Time between automatic checks in milliseconds, from 1800000 (30 minutes) to 604800000 (7 days). null returns to the default interval.",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1800000,
+                  "maximum": 604800000
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "id": {
               "type": "string",
@@ -8884,7 +8984,7 @@
       },
       {
         "name": "preview_delete_download_file",
-        "description": "Inspect the exact local media file before irreversible deletion. Review filePath and bytes, including for local imports. Deletion also removes history, transcripts and prompt runs.",
+        "description": "List exactly what delete_download_file would delete, without changing anything. A download can hold several files, for example an album, a post with several pictures or a collection: files names each one with its size, and totalBytes is their sum. keptFiles stay because another library item or a running download uses them, or may use them because its list of files is incomplete. missingFiles are already gone, or on a drive that is not connected. unlistedCount files were saved but not recorded; they stay in outputDirectory. An imported item names the original file of the user, not a copy. Show the user what will be deleted. Deletion also removes history, transcripts and prompt runs. In Parties the linked accounts, file links and appearance answers stay, but the files become unavailable there unless another copy exists. Next, pass filePath as expectedPath, and revision, to delete_download_file.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -8915,7 +9015,7 @@
       },
       {
         "name": "delete_download_file",
-        "description": "Permanently delete the previewed media file and its history, transcripts and prompt runs. Supply expectedPath and revision from preview_delete_download_file and confirm=true. To keep the file use remove_download_history_item.",
+        "description": "Permanently delete every file that preview_delete_download_file listed in files, then the history, transcripts and prompt runs of the download. Supply filePath from the preview as expectedPath, its revision and confirm=true. Nothing is deleted if a file changed, or if another item started to use one, since the preview. Files in keptFiles, and files that were never recorded (unlistedCount), stay on disk. If a file cannot be deleted, the history stays, and a new preview lists what is left. If historyRemoved is false, call remove_download_history_item to remove the record. Links and appearance answers in Parties stay, but the files become unavailable there unless another copy exists; list_party_unavailable shows them. To keep the files use remove_download_history_item instead.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",

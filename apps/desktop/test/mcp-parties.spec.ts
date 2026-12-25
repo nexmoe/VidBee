@@ -173,8 +173,12 @@ describe('Party MCP parity', () => {
   it('validates with the RPC schemas and rejects unknown keys before any call', async () => {
     await expect(invoke('find_parties', { limit: 500 })).rejects.toThrow()
     await expect(invoke('get_party', { partyId: 'p', extra: true })).rejects.toThrow()
-    await expect(invoke('export_party_graph', { destination: 'relative.jsonld' })).rejects.toThrow()
-    await expect(invoke('export_party_graph', { destination: '/tmp/graph.json' })).rejects.toThrow()
+    await expect(invoke('export_party_graph', { destination: 'relative.jsonld' })).rejects.toThrow(
+      'Give an absolute path'
+    )
+    await expect(invoke('export_party_graph', { destination: '/tmp/graph.json' })).rejects.toThrow(
+      'The file name must end in .jsonld'
+    )
     expect(mocks.operations.Find).not.toHaveBeenCalled()
     expect(mocks.operations.Get).not.toHaveBeenCalled()
     expect(mocks.operations.ExportGraph).not.toHaveBeenCalled()
