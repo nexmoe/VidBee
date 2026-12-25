@@ -106,6 +106,9 @@ it('separates single media from profiles and collections', () => {
   expect(sameMediaLink(`${talk}&list=RDx`, talk)).toBe(true)
   expect(sameMediaLink(`${post}?igsh=abc`, post)).toBe(true)
   expect(sameMediaLink('https://m.vk.com/photo1_2', 'https://vk.ru/photo1_2')).toBe(true)
+  const thread = 'https://www.reddit.com/r/music/comments/abc123/live_set/'
+  expect(sameMediaLink(`${thread}?utm_source=share`, thread)).toBe(true)
+  expect(sameMediaLink(thread.replace('abc123', 'abc124'), thread)).toBe(false)
   expect(sameMediaLink(undefined, post)).toBe(false)
   expect(sameMediaLink('https://www.instagram.com/p/Other/', post)).toBe(false)
 })
@@ -241,8 +244,7 @@ it('refuses everything that is not an ordinary web address', () =>
       'file:///etc/passwd',
       'ytsearch5:cats',
       '/etc/hosts',
-      'not a link',
-      'https://rei:secret@example.test/clip.mp4'
+      'not a link'
     ]
     const result = await add(...refused, post)
     expect(result.started).toHaveLength(1)

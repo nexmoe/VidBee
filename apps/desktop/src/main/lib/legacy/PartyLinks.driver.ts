@@ -66,6 +66,12 @@ export const classifyPastedLink = (value: string): PastedLink => {
   return { kind: collection ? 'collection' : 'media', url }
 }
 
+/** The library knows no Reddit posts, but the downloader does: a shared address of one carries tracking keys. */
+const mediaAddress = (value: string): string => {
+  const url = singleMediaUrl(value)
+  return resolveSocialSource(url)?.url ?? url
+}
+
 /** Compare links without the address parts that do not change which media they name. */
 export const sameMediaLink = (first: string | undefined, second: string): boolean => {
   if (!first) {
@@ -76,7 +82,7 @@ export const sameMediaLink = (first: string | undefined, second: string): boolea
   if (left && right) {
     return left.site === right.site && left.post === right.post
   }
-  return singleMediaUrl(first) === singleMediaUrl(second)
+  return mediaAddress(first) === mediaAddress(second)
 }
 
 /** A download as the app lists it, finished or not. */
@@ -143,19 +149,19 @@ const plainReason = (text: string): string | null => {
   return line && line.length <= 200 && !/[/\\]/.test(line) ? line : null
 }
 
-/** Only an ordinary web address may reach the download programs. They would read others as options, files or searches. */
-const isWebAddress = (value: string): boolean => {
-  if (!(/^https?:\/\//i.test(value) && URL.canParse(value))) {
-    return false
-  }
-  const { username, password } = new URL(value)
-  return !(username || password)
-}
+/** Only a web address may reach the download programs. They would read others as options, files or searches. */
+const isWebAddress = (value: string): boolean => /^https?:\/\//i.test(value) && URL.canParse(value)
 
 type Skipped = AddLinksResult['skipped'][number]
 type Started = Pick<AddLinksResult, 'started' | 'existing'>
+/** A download that the current request started or found. */
+interface Added {
+  readonly id: string
+  readonly url: string
+  readonly fresh: boolean
+}
 
-const NOT_WEB = 'Give the full http or https address of a post, without a user name or password.'
+const NOT_WEB = 'Give the full http or https address of a post.'
 const NO_MEDIA = 'No media was found at this link.'
 const NOT_TRIED = 'Not started, because an earlier download could not be linked to the party.'
 
@@ -168,7 +174,8 @@ export const makePartyLinks = (
   const start = async (
     url: string,
     folder: string | undefined,
-    downloads: () => readonly DownloadRow[]
+    downloads: () => readonly DownloadRow[],
+    added: readonly Added[]
   ): Promise<Started> => {
     const current = settings()
     const type = current.oneClickDownloadType
@@ -191,6 +198,10 @@ export const makePartyLinks = (
         started: ids.filter((id) => engine.group(id) === groupId),
         existing: ids.filter((id) => engine.group(id) !== groupId)
       }
+    }
+    const twin = added.find((row) => sameMediaLink(row.url, url))
+    if (twin) {
+      return { started: [], existing: [twin.id] }
     }
     const saved = findSavedPost(downloads(), url, type)
     if (saved) {
@@ -228,13 +239,14 @@ export const makePartyLinks = (
 
   return {
     add: Effect.fnUntraced(function* ({ partyId, urls }, linkTasks) {
-      const added: { readonly id: string; readonly url: string; readonly fresh: boolean }[] = []
+      const added: Added[] = []
       const skipped: Skipped[] = []
       const link = { linked: 0, waiting: 0, missing: 0 }
       let already: readonly string[] = []
       let restored: LinkResult['restored'] = []
       let unlinked: AddLinksResult['unlinked']
-      // Listing a large library takes a while, so list it once. The queue knows what this request adds.
+      // Listing a large library takes a while, so list it once. `added` holds what came after that, because the
+      // queue does not recognize a second address of the same post.
       let listed: readonly DownloadRow[] | undefined
       const downloads = () => {
         listed ??= engine.downloads()
@@ -243,7 +255,7 @@ export const makePartyLinks = (
 
       const startLinked = Effect.fnUntraced(function* (url: string) {
         const result = yield* attempt(url, () =>
-          start(url, routes(root)[partyKey(partyId)], downloads)
+          start(url, routes(root)[partyKey(partyId)], downloads, added)
         )
         if ('reason' in result) {
           skipped.push(result)

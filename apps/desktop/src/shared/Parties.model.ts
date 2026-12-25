@@ -1619,6 +1619,33 @@ export const LinkResult = S.Struct({
 export type LinkResult = typeof LinkResult.Type;
 
 /**
+ * Address of a post or media file to download into a party. It may be much longer than an account address, because file
+ * servers put a signature into it. The window sorts out longer addresses with this codec before it sends the rest.
+ *
+ * **Example** (Keep the addresses that one request accepts)
+ *
+ * ```ts
+ * import * as Arr from "effect/Array"
+ * import * as S from "effect/Schema"
+ * import { MediaAddress } from "./Parties.model.js"
+ * export const accepted = (urls: ReadonlyArray<string>) => Arr.filter(urls, S.is(MediaAddress))
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const MediaAddress = S.String.check(S.isMaxLength(8192)).pipe(
+  $I.annoteSchema("MediaAddress", { description: "The full http or https address of a post or media file." })
+);
+/**
+ * Decoded address of a post or media file. See {@link MediaAddress} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type MediaAddress = typeof MediaAddress.Type;
+
+/**
  * Outcome of adding post and media links to a party. `started` downloads are new, `existing` ones were already saved or
  * under way. `unlinked` names the downloads that the library refused to link and why; the links after them were not
  * tried. A skipped profile link carries its resolved address, because linking that account is a separate step.
@@ -1789,7 +1816,7 @@ export const requests = {
   ExportGraph: S.Struct({}),
   Folders: S.Struct(party),
   SetFolder: FolderChange,
-  AddLinks: S.Struct({ ...party, urls: S.Array(Locator).check(S.isMinLength(1), S.isMaxLength(50)) }),
+  AddLinks: S.Struct({ ...party, urls: S.Array(MediaAddress).check(S.isMinLength(1), S.isMaxLength(50)) }),
   MapQueue: S.Struct({}),
   ControlMapQueue: MapQueueChange,
 };

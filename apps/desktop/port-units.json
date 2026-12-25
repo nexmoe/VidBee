@@ -7496,6 +7496,12 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/mcp-server-texts.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/party-curation-rules.spec.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",

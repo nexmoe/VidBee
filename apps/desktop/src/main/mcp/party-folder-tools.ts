@@ -4,7 +4,7 @@ import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
 import { PartyChosenPath } from '../lib/parties/PartyChosenPath'
 import { partyOperations } from '../lib/parties/PartyOperations'
-import { absolute, MCP_PARTY_CLIENT, procedure, read, run } from './party-tool-runtime'
+import { absolute, call, MCP_PARTY_CLIENT, procedure, read, run } from './party-tool-runtime'
 import { type DesktopMcpTool, defineMcpSchemaTool } from './tool'
 
 const { partyId } = requests.Folders.fields
@@ -32,6 +32,33 @@ const folderInput = S.Struct({
         'clear takes only partyId and accountId'
   )
 )
+
+const hasSignIn = (value: string): boolean => {
+  if (!URL.canParse(value)) {
+    return false
+  }
+  const { username, password } = new URL(value)
+  return username !== '' || password !== ''
+}
+/** The window takes an address with a sign-in. An agent must not pass one, because its transcript keeps every call. */
+const linksInput = S.Struct({
+  ...requests.AddLinks.fields,
+  urls: requests.AddLinks.fields.urls.check(
+    S.makeFilter((urls) =>
+      urls.flatMap((url, index) =>
+        hasSignIn(url)
+          ? [
+              {
+                path: [index],
+                issue:
+                  "This address contains a user name or password. This tool refuses it, because an agent's calls stay in its transcript, where a sign-in must not appear. No link of this call was started. Leave the address out, or ask the user to paste it on the party's page in VidBeep."
+              }
+            ]
+          : []
+      )
+    )
+  )
+})
 
 /** The download folder of a party or a linked account, and downloads added on a party's page. */
 export function createMcpPartyFolderTools(): DesktopMcpTool[] {
@@ -66,17 +93,18 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
           signal
         )
     ),
-    procedure(
+    defineMcpSchemaTool(
       'add_party_links',
-      'AddLinks',
       [
-        "Download up to 50 post or media links into a party (partyId from find_parties), as pasting them on the party's page does: one-click settings, the party's folder, and each file linked to the party when its download has finished. Give full http or https addresses.",
+        "Download up to 50 post or media links into a party (partyId from find_parties), as pasting them on the party's page does: one-click settings, the party's folder, and each file linked to the party when its download has finished. Give full http or https addresses without a user name or password: one that contains them refuses the whole call.",
         'started lists the ids of new downloads and existing the ones that were already saved or under way. Follow them with get_task: status=starting means that the page is still being read, and the id appears in list_tasks after that; status=failed says why it never got that far. "Task not found" means that the download was removed, or that VidBeep restarted before it began; add the link again.',
         'link counts the downloads that are linked now (linked), that are linked when they finish (waiting) and that no longer exist (missing). link.already lists the ones that this party had before, and link.restored the files that were unlinked before and are back.',
         'unlinked appears only when the library refused a link: its code says why and its taskIds are downloads that the party does not have, although started or existing names them. Nothing after them was started. Link them with link_party_media, or stop the started ones with cancel_download.',
         'A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post. reason=failed could not be started; message says why when the app knows.',
         'To undo, stop the started ids with cancel_download and unlink started and existing ids with link_party_media linked=false, except those in link.already, then call unlink_party_item for each row of link.restored. If the call is interrupted, downloads that had begun stay linked; the same links then return them as existing.'
       ].join(' '),
+      linksInput,
+      (input, signal) => call('AddLinks', input, signal),
       { openWorldHint: true }
     )
   ]
