@@ -196,6 +196,46 @@ describe('one shared mapping queue', () => {
     await reaches(queue, 'finished')
   })
 
+  it('changes only the run that a request names', async () => {
+    const release = Promise.withResolvers<void>()
+    const url = 'https://www.instagram.com/another/'
+    const { file, store } = memory()
+    const map = vi.fn(async (account: MapAccount) => {
+      if (account.url !== url) {
+        throw failed('Login required')
+      }
+      await release.promise
+    })
+    const queue = open([step('posts', map), step('stories', map)], { store })
+    const first = (await send(queue, startParty)).queue?.runId
+    await reaches(queue, 'finished')
+    // The window still shows the first run when an agent starts another one.
+    const second = (await send(queue, { action: 'start', url })).queue?.runId
+    expect(second).not.toBe(first)
+    await vi.waitFor(() => expect(map).toHaveBeenCalledTimes(3))
+    const refused = async (action: 'pause' | 'resume' | 'retry' | 'cancel') =>
+      expect(await send(queue, { action, runId: first })).toMatchObject({
+        accepted: false,
+        queue: { runId: second, url, stopping: false }
+      })
+    await refused('pause')
+    await refused('cancel')
+    expect(saved(file).batch).toMatchObject({ url })
+
+    expect((await send(queue, { action: 'pause', runId: second })).accepted).toBe(true)
+    release.resolve()
+    await reaches(queue, 'paused')
+    await refused('resume')
+    await refused('cancel')
+    expect((await send(queue, { action: 'resume', runId: second })).queue?.runId).toBe(second)
+    await reaches(queue, 'finished')
+    expect(await send(queue, { action: 'cancel', runId: second })).toMatchObject({
+      accepted: true,
+      queue: null
+    })
+    expect((await send(queue, { action: 'cancel', runId: second })).accepted).toBe(false)
+  })
+
   it('settles a run that is paused before its first step', async () => {
     const map = vi.fn(async () => undefined)
     const queue = open([step('posts', map)])
@@ -365,6 +405,35 @@ describe('the checkpoint of a run', () => {
     ])
     expect(calls).toHaveLength(127)
     expect(saved(file).batch).toBeNull()
+  })
+
+  it('gives a restored run a new id and refuses the one from before the restart', async () => {
+    const { file, store } = memory()
+    let broken = true
+    const map = vi.fn(async () => {
+      if (broken) {
+        throw failed('Login required')
+      }
+    })
+    const make = () => open([step('posts', map)], { store })
+    const first = make()
+    const before = (await send(first, startParty)).queue?.runId
+    await reaches(first, 'finished')
+    broken = false
+    const checkpoint = file.value
+    expect(checkpoint).not.toContain(before)
+
+    // The old id is refused also when it arrives before anything else has read the checkpoint.
+    const second = make()
+    const answer = await send(second, { action: 'cancel', runId: before })
+    expect(answer).toMatchObject({ accepted: false, queue: { partyId: 'party-1', errorCount: 1 } })
+    expect(file.value).toBe(checkpoint)
+    const after = answer.queue?.runId
+    expect((await view(second))?.runId).toBe(after)
+    expect((await send(second, { action: 'retry', runId: after })).accepted).toBe(true)
+    await vi.waitFor(async () =>
+      expect(await view(second)).toMatchObject({ runId: after, phase: 'finished', errorCount: 0 })
+    )
   })
 
   it('leaves a paused run behind when the application quits during a map', async () => {
@@ -659,12 +728,16 @@ describe('the hand-over from the window', () => {
     const queue = open([step('posts', async () => undefined)])
     await send(queue, { action: 'start', partyId: 'party-2' })
     await reaches(queue, 'finished')
-    expect((await send(queue, { action: 'import', batch: '{broken' })).queue).toMatchObject({
+    const earlier = (await view(queue))?.runId
+    const { queue: unreadable } = await send(queue, { action: 'import', batch: '{broken' })
+    expect(unreadable).toMatchObject({
       partyId: null,
       phase: 'paused',
       problem: 'invalid',
       total: 0
     })
+    expect((await send(queue, { action: 'cancel', runId: earlier })).accepted).toBe(false)
+    expect((await send(queue, { action: 'cancel', runId: unreadable?.runId })).queue).toBeNull()
   })
 })
 

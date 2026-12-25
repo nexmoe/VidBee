@@ -144,6 +144,7 @@ const workspace = (id, check) =>
   )
 
 const accountCheck = {
+  runId: 'run-1',
   partyId: 'owner',
   url: null,
   phase: 'mapping',
@@ -266,23 +267,23 @@ it.live('identifies a different account check before resuming, retrying or disca
     const paused = await show({ phase: 'paused' }, 'resume')
     describe(paused, copy.otherParty)
     button(copy.resume).click()
-    expect(profileMapQueue.resume).toHaveBeenCalledTimes(1)
+    expect(profileMapQueue.resume).toHaveBeenCalledExactlyOnceWith('run-1')
     button(copy.discard).click()
-    expect(profileMapQueue.cancel).toHaveBeenCalledTimes(1)
+    expect(profileMapQueue.cancel).toHaveBeenCalledExactlyOnceWith('run-1')
     const label = { account: 'Publisher', site: 'x', category: null, labelKey: null }
     const errors = [{ id: 1, label, code: 'failed', state: null, message: 'Offline' }]
     const failed = await show({ phase: 'finished', errorCount: 1, errors }, 'retry')
     expect(failed.textContent).toContain('Publisher · X · Offline')
     describe(failed, copy.otherParty)
     button(copy.retry).click()
-    expect(profileMapQueue.retry).toHaveBeenCalledTimes(1)
+    expect(profileMapQueue.retry).toHaveBeenCalledExactlyOnceWith('run-1')
     const separate = await show(
       { partyId: null, url: profile, current: { ...label, account: profile } },
       'pause'
     )
     describe(separate, copy.otherProfile)
     button(copy.pause).click()
-    expect(profileMapQueue.pause).toHaveBeenCalledTimes(1)
+    expect(profileMapQueue.pause).toHaveBeenCalledExactlyOnceWith('run-1')
     const own = await show({ phase: 'paused', partyId: 'checks' }, 'resume')
     expect(own.hasAttribute('aria-describedby')).toBe(false)
     expect(own.querySelector('button[aria-describedby]')).toBeNull()

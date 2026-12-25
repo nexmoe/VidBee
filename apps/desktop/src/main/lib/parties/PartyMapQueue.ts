@@ -1,5 +1,6 @@
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
+import { uuidV4Unsafe } from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -75,7 +76,8 @@ export interface PartyMapQueue {
 }
 
 type Failure = MapQueueState["errors"][number];
-type View = Omit<MapQueueState, "partyId" | "url" | "stopping" | "errorCount" | "errors">;
+type Owner = Pick<MapQueueState, "runId" | "partyId" | "url">;
+type View = Omit<MapQueueState, keyof Owner | "stopping" | "errorCount" | "errors">;
 const shownErrors = 100;
 const shownText = 1000;
 const partyScope = "party:";
@@ -91,6 +93,8 @@ const accountLabel = ({ name, site }: MapAccount): MapLabel => ({
   category: null,
   labelKey: null,
 });
+// The id lives in memory only: a client that saw a run before a restart has to read the queue again.
+const newOwner = (partyId: string | null, url: string | null): Owner => ({ runId: uuidV4Unsafe(), partyId, url });
 const has = (steps: MapEntry["failed"], key: string) => A.some(steps, (step) => step.key === key);
 const unexpected = MapProblem.make({ code: "failed", state: null, message: null });
 const guarded = <Value, Error>(job: Effect.Effect<Value, Error>) =>
@@ -169,7 +173,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   let choice: boolean | null = null;
   let batch: MapBatch | null = null;
   // The owner outlives its batch: a finished or cancelled run stays visible until it is discarded.
-  let owner: Pick<MapQueueState, "partyId" | "url"> = { partyId: null, url: null };
+  let owner = newOwner(null, null);
   let view: View | null = null;
   let errors: ReadonlyArray<Failure> = [];
   let worker: Fiber.Fiber<void> | undefined;
@@ -204,7 +208,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   const trySave = Effect.isSuccess(save);
   const adopt = (saved: MapBatch) => {
     batch = saved;
-    owner = { partyId: saved.partyId, url: saved.url };
+    owner = newOwner(saved.partyId, saved.url);
     errors = A.map(
       A.flatMap(saved.entries ?? [], (entry) => entry.failed),
       ({ label }, id): Failure => ({ id, label, code: "previousFailure", state: null, message: null })
@@ -381,8 +385,9 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     if (worker !== undefined || view?.phase === "paused" || ending()) return false;
     errors = [];
     view = null;
-    owner = { partyId, url: account?.url ?? null };
-    batch = { ...owner, enabled: choice ?? true, entries: account === null ? null : [newEntry(account)] };
+    const url = account?.url ?? null;
+    owner = newOwner(partyId, url);
+    batch = { partyId, url, enabled: choice ?? true, entries: account === null ? null : [newEntry(account)] };
     return yield* begin;
   });
   const retry = Effect.gen(function* () {
@@ -447,7 +452,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       const saved = decodeWindow(input.batch);
       if (O.isSome(saved)) adopt(fromWindow(saved.value, port.describe));
       else {
-        owner = { partyId: null, url: null };
+        owner = newOwner(null, null);
         view = null;
         errors = [];
         show({ problem: "invalid" });
@@ -494,7 +499,10 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   return {
     status: Effect.map(load, report),
     control: Effect.fn("PartyMapQueue.control")(function* (input: MapQueueChange) {
-      const change = Effect.map(Effect.andThen(load, apply(input)), (accepted) => ({ ...report(), accepted }));
+      const known = Effect.suspend(() =>
+        "runId" in input && input.runId !== owner.runId ? Effect.succeed(false) : apply(input)
+      );
+      const change = Effect.map(Effect.andThen(load, known), (accepted) => ({ ...report(), accepted }));
       return yield* commands.withPermit(Effect.uninterruptible(change));
     }),
     // A mapper that does not let go in time dies with the application. The last settled source is already on disk.

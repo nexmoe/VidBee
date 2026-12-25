@@ -81,6 +81,7 @@ export type MapErrorCode = typeof MapErrorCode.Type;
 /**
  * Progress of the one mapping queue that the window and agents share. It belongs to a party or to one profile address.
  * A queue restored after a restart waits as `paused`. `errors` holds the first hundred of `errorCount` failures.
+ * `runId` names the run until it is replaced or the application restarts. A pause, resume or retry keeps it.
  *
  * **Example** (Check whether another start would be refused)
  *
@@ -94,6 +95,7 @@ export type MapErrorCode = typeof MapErrorCode.Type;
  * @since 0.0.0
  */
 export const MapQueueState = S.Struct({
+  runId: id,
   partyId: S.NullOr(id),
   url: S.NullOr(S.String),
   phase: LiteralKit(["loading", "mapping", "downloading", "finished", "cancelled", "paused"]),
@@ -114,7 +116,7 @@ export const MapQueueState = S.Struct({
   ).check(S.isMaxLength(100)),
 }).pipe(
   $I.annoteSchema("MapQueueState", {
-    description: "The owner, phase, account counts, current step and failures of the shared mapping queue.",
+    description: "The run, owner, phase, account counts, current step and failures of the shared mapping queue.",
   })
 );
 /**
@@ -152,8 +154,9 @@ export type MapQueueStatus = typeof MapQueueStatus.Type;
 
 /**
  * Every way to change the shared queue. A start maps all categories of a party's linked accounts or of one profile.
- * `cancel` stops a running queue and discards a paused or finished one. `import` hands over the state that an earlier
- * version kept in the window's storage, once.
+ * `cancel` stops a running queue and discards a paused or finished one. With `runId` a change counts only for that run,
+ * because another client may have started a new one since the caller read the queue. `import` hands over the state that
+ * an earlier version kept in the window's storage, once.
  *
  * **Example** (Start the queue for one party)
  *
@@ -172,7 +175,7 @@ export const MapQueueChange = S.Union([
     url,
     destination: S.optionalKey(S.NonEmptyString.check(S.isMaxLength(4096))),
   }),
-  S.Struct({ action: LiteralKit(["pause", "resume", "retry", "cancel"]) }),
+  S.Struct({ action: LiteralKit(["pause", "resume", "retry", "cancel"]), runId: S.optionalKey(id) }),
   S.Struct({ action: S.Literal("autoDownload"), enabled: S.Boolean }),
   S.Struct({
     action: S.Literal("import"),
@@ -194,7 +197,7 @@ export type MapQueueChange = typeof MapQueueChange.Type;
 
 /**
  * Status right after a change. `accepted` is false when the queue was not in a state that allows the change, for
- * example a start while another run is active or paused.
+ * example a start while another run is active or paused, or when the change named a run that is not the current one.
  *
  * **Example** (Tell a refused start from an accepted one)
  *

@@ -203,6 +203,37 @@ it('shows a run an agent started, also after the window was closed in between', 
   await vi.waitFor(() => expect(second.host.textContent).toBe(''))
 })
 
+it('discards the run on screen, never one that an agent started since the last poll', async () => {
+  const release = Promise.withResolvers()
+  const map = vi.fn().mockRejectedValue(new Error('Sign in'))
+  const { control, queue } = connect(map)
+  await Effect.runPromise(queue.control({ action: 'start', url }))
+  await vi.waitFor(async () =>
+    expect((await Effect.runPromise(queue.status)).queue?.phase).toBe('finished')
+  )
+  const { button, host } = await open(url)
+  await vi.waitFor(() => expect(button('discard')).toBeDefined())
+  const shown = (await Effect.runPromise(queue.status)).queue.runId
+  map.mockReset().mockReturnValue(release.promise)
+  const { queue: started } = await Effect.runPromise(
+    queue.control({ action: 'start', partyId: 'other' })
+  )
+  // An idle window reads the queue every five seconds, so it still shows the finished run.
+  button('discard').click()
+  await vi.waitFor(() => expect(button('pause')).toBeDefined())
+  expect(host.textContent).toContain('profileMapBatch.otherParty')
+  expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'cancel', runId: shown })
+  expect((await Effect.runPromise(queue.status)).queue).toMatchObject({
+    runId: started.runId,
+    phase: 'mapping',
+    stopping: false
+  })
+  button('cancel').click()
+  await vi.waitFor(() => expect(host.textContent).toContain('profileMapBatch.stopping'))
+  expect(control).toHaveBeenLastCalledWith({ action: 'cancel', runId: started.runId })
+  release.resolve()
+})
+
 it('says when a command did not reach the queue and keeps the run on screen', async () => {
   const { control, queue } = connect(() => new Promise(() => undefined))
   await Effect.runPromise(queue.control({ action: 'start', url }))

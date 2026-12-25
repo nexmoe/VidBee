@@ -231,6 +231,18 @@ describe('Party MCP parity', () => {
     expect(hint('set_party_folder')).toBe(false)
   })
 
+  it('marks the queue control that reaches the sites and drops a saved run', () => {
+    expect(toolNamed('control_map_queue').definition.annotations).toMatchObject({
+      readOnlyHint: false,
+      openWorldHint: true,
+      destructiveHint: true
+    })
+    expect(toolNamed('get_map_queue').definition.annotations).toMatchObject({
+      readOnlyHint: true,
+      destructiveHint: false
+    })
+  })
+
   it('bounds the links of one request', async () => {
     const url = 'https://x.com/northline/status/1'
     await expect(invoke('add_party_links', { partyId: 'p', urls: [] })).rejects.toThrow()
@@ -471,7 +483,13 @@ describe('Party MCP parity', () => {
         { action: 'set_auto_download', enabled: false },
         { action: 'autoDownload', enabled: false }
       ],
-      ...['pause', 'resume', 'retry', 'cancel'].map((action) => [{ action }, { action }])
+      ...['pause', 'resume', 'retry', 'cancel'].flatMap((action) => [
+        [{ action }, { action }],
+        [
+          { action, runId: 'r' },
+          { action, runId: 'r' }
+        ]
+      ])
     ]) {
       await invoke('control_map_queue', input)
       expect(mocks.operations.ControlMapQueue).toHaveBeenLastCalledWith(expected, MCP_PARTY_CLIENT)
@@ -481,8 +499,10 @@ describe('Party MCP parity', () => {
       { action: 'start' },
       { action: 'start', partyId: 'p', url },
       { action: 'start', partyId: 'p', destination: '/tmp/m' },
+      { action: 'start', partyId: 'p', runId: 'r' },
       { action: 'pause', partyId: 'p' },
       { action: 'set_auto_download' },
+      { action: 'set_auto_download', enabled: true, runId: 'r' },
       { action: 'import', batch: '{}' }
     ]) {
       await expect(invoke('control_map_queue', bad), JSON.stringify(bad)).rejects.toThrow()
@@ -871,6 +891,7 @@ describe('Party MCP parity', () => {
       description: expect.stringContaining('find_parties')
     })
     expect(field('preview_party_accounts', 'partyId').description).toMatch(/receives/)
+    expect(field('control_map_queue', 'runId').description).toMatch(/get_map_queue/)
     expect(field('list_party_sources', 'state').description).toMatch(/Default uncertain/)
     expect(field('judge_party_appearance', 'expectedVersion').description).toMatch(
       /section=parties/

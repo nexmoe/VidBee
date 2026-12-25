@@ -87,7 +87,7 @@ export function ProfileMapBatchStatus({
           {state.phase === 'paused' && state.problem !== 'invalid' && (
             <Button
               aria-describedby={description}
-              onClick={() => void profileMapQueue.resume()}
+              onClick={() => void profileMapQueue.resume(state.runId)}
               size="sm"
             >
               {t('profileMapBatch.resume')}
@@ -97,7 +97,7 @@ export function ProfileMapBatchStatus({
             <Button
               aria-describedby={description}
               disabled={state.stopping}
-              onClick={() => void profileMapQueue.pause()}
+              onClick={() => void profileMapQueue.pause(state.runId)}
               size="sm"
               variant="outline"
             >
@@ -107,7 +107,7 @@ export function ProfileMapBatchStatus({
           {state.phase === 'finished' && state.errorCount > 0 && (
             <Button
               aria-describedby={description}
-              onClick={() => void profileMapQueue.retry()}
+              onClick={() => void profileMapQueue.retry(state.runId)}
               size="sm"
             >
               {t('profileMapBatch.retry')}
@@ -117,7 +117,7 @@ export function ProfileMapBatchStatus({
             <Button
               aria-describedby={description}
               disabled={state.stopping}
-              onClick={() => void profileMapQueue.cancel()}
+              onClick={() => void profileMapQueue.cancel(state.runId)}
               size="sm"
               variant="outline"
             >

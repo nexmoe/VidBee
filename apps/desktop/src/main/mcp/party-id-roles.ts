@@ -51,6 +51,10 @@ const forTool: Record<string, Record<string, string>> = {
     expectedVersion:
       'version of the current answer for targetId from get_party_item_details section=parties; 0 when targetId is not listed there. This is not the item version.'
   },
+  control_map_queue: {
+    runId:
+      'Only for pause, resume, retry and cancel: the run you mean, from queue.runId of get_map_queue or of the answer to start.'
+  },
   move_party_media: { id: item },
   clear_party_ignore: {
     id: 'id from list_party_ignores.',

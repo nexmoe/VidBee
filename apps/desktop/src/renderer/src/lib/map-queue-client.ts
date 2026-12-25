@@ -150,11 +150,15 @@ const subscribe = (listener: () => void): (() => void) => {
 export const useProfileMapQueue = (): MapQueueState | null =>
   useSyncExternalStore(subscribe, () => status?.queue ?? null)
 
+/**
+ * Each change names the run on screen. An agent may have started another one since the last poll; the change is then
+ * refused, and its answer shows the current run.
+ */
 export const profileMapQueue = {
-  pause: () => control({ action: 'pause' }),
-  resume: () => control({ action: 'resume' }),
-  retry: () => control({ action: 'retry' }),
-  cancel: () => control({ action: 'cancel' })
+  pause: (runId: string) => control({ action: 'pause', runId }),
+  resume: (runId: string) => control({ action: 'resume', runId }),
+  retry: (runId: string) => control({ action: 'retry', runId }),
+  cancel: (runId: string) => control({ action: 'cancel', runId })
 }
 
 export const mapAllPartyAccounts = (partyId: string): Promise<void> =>
