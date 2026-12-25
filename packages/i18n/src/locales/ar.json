@@ -137,7 +137,8 @@
     "downloadBtn": "تحميل",
     "downloadPending": "قيد الانتظار",
     "downloadQueue": "قائمة انتظار التحميل",
-    "queueProgress": "اكتمل {{finished}} من {{total}} · {{active}} نشط",
+    "queueProgress": "اكتمل {{finished}} من {{total}}",
+    "queueActive": "{{active}} نشط",
     "stopAllJobs": "إيقاف كل المهام",
     "stopAllConfirmTitle": "إيقاف كل التنزيلات؟",
     "stopAllConfirmDescription": "سيؤدي هذا إلى إلغاء {{count}} تنزيلات نشطة أو في قائمة الانتظار. ستبقى الملفات المكتملة على القرص.",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "{{running}} قيد التشغيل · {{queued}} في الانتظار",
     "mappingQueueMore": "عرض {{count}} أخرى",
     "mappingQueueLess": "عرض أقل"
+  },
+  "downloadNotice": {
+    "paused": "متوقف مؤقتاً: {{reason}}",
+    "resumeDetail": "{{step}} ثم استأنف.",
+    "retryDetail": "عدد التنزيلات الفاشلة: {{count}}. {{step}} ثم أعد المحاولة.",
+    "different": "فشلت التنزيلات لأسباب مختلفة",
+    "seeEach": "عدد التنزيلات الفاشلة: {{count}}. افتح القائمة لرؤية كل سبب.",
+    "openSite": "فتح {{site}}",
+    "dismiss": "إخفاء",
+    "yourBrowser": "متصفحك",
+    "resumeFailed": "تعذّر بدء التنزيلات من جديد",
+    "startFailed": "تعذّر بدء التنزيلات الجديدة من {{owner}}",
+    "attention": "هناك تنزيل يحتاج إلى انتباهك",
+    "reason": {
+      "browser-check": "يطلب {{site}} التحقق من المتصفح",
+      "cookies": "يطلب {{site}} تسجيل الدخول",
+      "rate-limit": "يحدّ {{site}} من عدد التنزيلات",
+      "region": "‏{{site}} غير متاح في منطقتك",
+      "network": "تعذّر الوصول إلى {{site}}",
+      "disk-full": "القرص ممتلئ",
+      "folder-access": "لا يستطيع VidBeep الكتابة في مجلد التنزيل",
+      "tool": "إحدى أدوات التنزيل مفقودة",
+      "other": "تفشل التنزيلات بشكل متكرر"
+    },
+    "step": {
+      "browser-check": "افتح {{site}} في {{browser}} حتى تظهر المنشورات.",
+      "cookies": "أعد ملفات تعريف الارتباط لموقع {{site}}.",
+      "rate-limit": "انتظر من 15 إلى 30 دقيقة.",
+      "region": "اضبط وكيلاً في منطقة يعمل فيها {{site}}.",
+      "network": "تحقق من اتصالك بالإنترنت.",
+      "disk-full": "وفّر مساحة على القرص.",
+      "folder-access": "اسمح بالكتابة في مجلد التنزيل.",
+      "tool": "أعد تشغيل VidBeep لتثبيت أدوات التنزيل من جديد."
+    }
   },
   "error": {
     "title": "حدث خطأ ما",
@@ -567,7 +602,8 @@
     "groupNotStarted": "{{count}} لم تبدأ",
     "groupOther": "{{count}} أخرى",
     "postTitle": "المنشور {{id}}",
-    "postItems": "{{count}} عناصر"
+    "postItems": "{{count}} عناصر",
+    "groupPaused": "{{count}} متوقفة مؤقتاً"
   },
   "settings": {
     "account": {
@@ -711,7 +747,7 @@
     "launchAtLoginDescription": "فتح VidBeep تلقائياً بعد تسجيل الدخول إلى جهاز الكمبيوتر الخاص بك",
     "launchAtLoginUnsupported": "البدء التلقائي متاح فقط على macOS و Windows",
     "enableDownloadNotifications": "إشعارات التنزيل",
-    "enableDownloadNotificationsDescription": "اعرض إشعار نظام عند اكتمال التنزيل",
+    "enableDownloadNotificationsDescription": "اعرض إشعار نظام عند اكتمال التنزيل أو توقف مجموعة تنزيلات مؤقتاً",
     "downloadWithoutChannelSubfolders": "احفظ الفيديوهات بدون مجلدات القنوات الفرعية",
     "downloadWithoutChannelSubfoldersDescription": "احفظ تنزيلات الفيديو الفردية مباشرة داخل مجلد Videos بدلاً من إنشاء مجلد فرعي باسم القناة",
     "downloadSubtitles": "تنزيل الترجمة",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "اربط محادثة منشئ المحتوى على OnlyFans لفحص أقسام الرسائل والمعرض والمفتوحة والمشتراة والصور ومقاطع الفيديو."
   },
   "mapAutoDownload": {
-    "label": "تنزيل الوسائط الجديدة بعد البحث عن منشورات",
-    "started": "جارٍ تنزيل الوسائط الجديدة من {{owner}}"
+    "label": "تنزيل الوسائط الجديدة بعد البحث عن منشورات"
   },
   "curation": {
     "title": "صور التدريب",
@@ -2847,6 +2882,7 @@
     "reason_network": "تحقق من اتصالك بالشبكة.",
     "reason_session": "سجّل الدخول إلى الموقع مجددًا.",
     "reason_rate": "يفرض الموقع حدًا على عدد الطلبات. حاول مرة أخرى لاحقًا.",
+    "reason_repeated": "فشلت عدة تنزيلات متتالية للسبب نفسه. اطّلع على السبب في الرئيسية، ثم أعد المحاولة.",
     "reason_unavailable": "تحقق من أن المصدر لا يزال متاحًا.",
     "reason_interrupted": "انقطع تنزيل الدفعة. راجع التقدم قبل الاستئناف.",
     "included": "الكل مشمول",

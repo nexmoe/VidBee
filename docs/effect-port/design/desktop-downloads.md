@@ -773,7 +773,7 @@ For downloads, “applied” means completion of the existing synchronous handle
 | Progress | Apply current field interpretation/overlay update |
 | Log | Append capped log overlay |
 | Completed | Apply terminal status/time and initiate detached history read |
-| Error | Apply error state, toast/guidance and cookie-prompt decisions; initiate history read |
+| Error | Apply error state; initiate history read. The list shows the reason, without a toast or a cookie dialog (owner decision 2026-12-25) |
 | Cancelled/Removed | Remove active/history records and associated current cleanup |
 
 `handleCompleted` and `handleUpdated` start independent history reads (`R/hooks/use-download-events.ts:129–161,232–241`). Their eventual settlement is outside the watermark. Reads may finish in either order. `History.GetHistoryById` has no downloads dependency, so it cannot await the event whose handler started it.

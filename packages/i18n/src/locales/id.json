@@ -137,7 +137,8 @@
     "downloadBtn": "Unduh",
     "downloadPending": "Menunggu",
     "downloadQueue": "Antrian Unduhan",
-    "queueProgress": "{{finished}} / {{total}} selesai · {{active}} aktif",
+    "queueProgress": "{{finished}} / {{total}} selesai",
+    "queueActive": "{{active}} aktif",
     "stopAllJobs": "Hentikan semua tugas",
     "stopAllConfirmTitle": "Hentikan semua unduhan?",
     "stopAllConfirmDescription": "Ini akan membatalkan {{count}} unduhan aktif atau dalam antrean. Berkas yang sudah selesai tetap tersimpan.",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "{{running}} berjalan · {{queued}} dalam antrean",
     "mappingQueueMore": "Tampilkan {{count}} lagi",
     "mappingQueueLess": "Tampilkan lebih sedikit"
+  },
+  "downloadNotice": {
+    "paused": "Dijeda: {{reason}}",
+    "resumeDetail": "{{step}} Lalu lanjutkan.",
+    "retryDetail": "{{count}} gagal. {{step}} Lalu coba lagi.",
+    "different": "Unduhan gagal karena alasan yang berbeda",
+    "seeEach": "{{count}} gagal. Buka daftar untuk melihat setiap alasan.",
+    "openSite": "Buka {{site}}",
+    "dismiss": "Tutup",
+    "yourBrowser": "browser Anda",
+    "resumeFailed": "Tidak dapat memulai ulang unduhan",
+    "startFailed": "Tidak dapat memulai unduhan baru dari {{owner}}",
+    "attention": "Ada unduhan yang memerlukan perhatian Anda",
+    "reason": {
+      "browser-check": "{{site}} meminta pemeriksaan browser",
+      "cookies": "{{site}} meminta Anda masuk",
+      "rate-limit": "{{site}} membatasi jumlah unduhan",
+      "region": "{{site}} tidak tersedia di wilayah Anda",
+      "network": "{{site}} tidak dapat dijangkau",
+      "disk-full": "Disk penuh",
+      "folder-access": "VidBeep tidak dapat menulis ke folder unduhan",
+      "tool": "Alat pengunduh tidak ditemukan",
+      "other": "Unduhan terus gagal"
+    },
+    "step": {
+      "browser-check": "Buka {{site}} di {{browser}} sampai postingan dimuat.",
+      "cookies": "Atur cookie untuk {{site}}.",
+      "rate-limit": "Tunggu 15 hingga 30 menit.",
+      "region": "Atur proxy di wilayah tempat {{site}} berfungsi.",
+      "network": "Periksa koneksi internet Anda.",
+      "disk-full": "Kosongkan ruang disk.",
+      "folder-access": "Izinkan penulisan ke folder unduhan.",
+      "tool": "Mulai ulang VidBeep untuk memasang kembali alat pengunduh."
+    }
   },
   "error": {
     "title": "Terjadi kesalahan",
@@ -567,7 +602,8 @@
     "groupNotStarted": "{{count}} belum dimulai",
     "groupOther": "{{count}} lainnya",
     "postTitle": "Postingan {{id}}",
-    "postItems": "{{count}} item"
+    "postItems": "{{count}} item",
+    "groupPaused": "{{count}} dijeda"
   },
   "settings": {
     "account": {
@@ -711,7 +747,7 @@
     "launchAtLoginDescription": "Buka VidBeep secara otomatis setelah Anda masuk ke komputer Anda",
     "launchAtLoginUnsupported": "Peluncuran otomatis hanya tersedia di macOS dan Windows",
     "enableDownloadNotifications": "Notifikasi unduhan",
-    "enableDownloadNotificationsDescription": "Tampilkan notifikasi sistem saat unduhan selesai",
+    "enableDownloadNotificationsDescription": "Tampilkan notifikasi sistem saat unduhan selesai atau grup unduhan dijeda",
     "downloadWithoutChannelSubfolders": "Simpan video tanpa subfolder kanal",
     "downloadWithoutChannelSubfoldersDescription": "Simpan unduhan video tunggal langsung ke folder Videos tanpa membuat subfolder kanal",
     "downloadSubtitles": "Unduh subtitle",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "Tautkan obrolan kreator di OnlyFans untuk memeriksa Pesan, Galeri, Dibuka, Dibeli, Foto, dan Video."
   },
   "mapAutoDownload": {
-    "label": "Unduh media baru setelah memeriksa postingan",
-    "started": "Mengunduh media baru dari {{owner}}"
+    "label": "Unduh media baru setelah memeriksa postingan"
   },
   "curation": {
     "title": "Gambar pelatihan",
@@ -2847,6 +2882,7 @@
     "reason_network": "Periksa koneksi jaringan Anda.",
     "reason_session": "Masuk kembali ke situs.",
     "reason_rate": "Situs membatasi jumlah permintaan. Coba lagi nanti.",
+    "reason_repeated": "Beberapa unduhan berturut-turut gagal karena alasan yang sama. Lihat alasannya di Beranda, lalu coba lagi.",
     "reason_unavailable": "Pastikan sumber masih tersedia.",
     "reason_interrupted": "Unduhan massal terhenti. Periksa progres sebelum melanjutkan.",
     "included": "Semua disertakan",

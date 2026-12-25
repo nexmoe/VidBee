@@ -5,6 +5,7 @@ import { UsersRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import '../../assets/title-bar.css'
 import { agentApprovalPendingAtom } from '@renderer/store/agent-tasks'
+import { homeAttentionAtom } from '@renderer/store/download-notices'
 
 type Page = 'about' | 'chat' | 'home' | 'parties' | 'settings' | 'subscriptions'
 
@@ -26,13 +27,15 @@ export function Sidebar({
 }: SidebarProps) {
   const { t } = useTranslation()
   const approvalPending = useAtomValue(agentApprovalPendingAtom)
+  const needsAttention = useAtomValue(homeAttentionAtom)
 
   const items: AppSidebarItem[] = [
     {
       id: 'home',
       active: currentPage === 'home',
       icon: appSidebarIcons.home,
-      indicator: transcriptsActive,
+      indicator: transcriptsActive || needsAttention,
+      indicatorLabel: needsAttention ? t('downloadNotice.attention') : undefined,
       label: t('menu.home'),
       onClick: () => onPageChange('home')
     },

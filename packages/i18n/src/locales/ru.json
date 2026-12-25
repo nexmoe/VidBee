@@ -137,7 +137,8 @@
     "downloadBtn": "Загрузить",
     "downloadPending": "Ожидание",
     "downloadQueue": "Очередь загрузки",
-    "queueProgress": "{{finished}} из {{total}} завершено · {{active}} активно",
+    "queueProgress": "{{finished}} из {{total}} завершено",
+    "queueActive": "{{active}} активно",
     "stopAllJobs": "Остановить все задания",
     "stopAllConfirmTitle": "Остановить все загрузки?",
     "stopAllConfirmDescription": "Это отменит {{count}} активных или ожидающих загрузок. Готовые файлы останутся на диске.",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "Выполняется: {{running}} · в очереди: {{queued}}",
     "mappingQueueMore": "Показать ещё {{count}}",
     "mappingQueueLess": "Свернуть"
+  },
+  "downloadNotice": {
+    "paused": "На паузе: {{reason}}",
+    "resumeDetail": "{{step}} Затем продолжите загрузку.",
+    "retryDetail": "Ошибок: {{count}}. {{step}} Затем повторите загрузку.",
+    "different": "Загрузки не удались по разным причинам",
+    "seeEach": "Ошибок: {{count}}. Откройте список, чтобы увидеть каждую причину.",
+    "openSite": "Открыть {{site}}",
+    "dismiss": "Скрыть",
+    "yourBrowser": "браузере",
+    "resumeFailed": "Не удалось снова запустить загрузки",
+    "startFailed": "Не удалось начать новые загрузки от {{owner}}",
+    "attention": "Загрузка требует вашего внимания",
+    "reason": {
+      "browser-check": "{{site}} требует проверку браузера",
+      "cookies": "{{site}} требует вход",
+      "rate-limit": "{{site}} ограничивает количество загрузок",
+      "region": "{{site}} недоступен в вашем регионе",
+      "network": "Нет связи с {{site}}",
+      "disk-full": "Диск заполнен",
+      "folder-access": "VidBeep не может записать в папку загрузок",
+      "tool": "Не хватает инструмента загрузки",
+      "other": "Загрузки постоянно завершаются ошибкой"
+    },
+    "step": {
+      "browser-check": "Откройте {{site}} в {{browser}} и дождитесь загрузки публикаций.",
+      "cookies": "Настройте cookies для {{site}}.",
+      "rate-limit": "Подождите 15–30 минут.",
+      "region": "Настройте прокси в регионе, где работает {{site}}.",
+      "network": "Проверьте подключение к интернету.",
+      "disk-full": "Освободите место на диске.",
+      "folder-access": "Разрешите запись в папку загрузок.",
+      "tool": "Перезапустите VidBeep, чтобы заново установить инструменты загрузки."
+    }
   },
   "error": {
     "title": "Что-то пошло не так",
@@ -567,7 +602,8 @@
     "groupNotStarted": "не начато: {{count}}",
     "groupOther": "прочие: {{count}}",
     "postTitle": "Публикация {{id}}",
-    "postItems": "элементов: {{count}}"
+    "postItems": "элементов: {{count}}",
+    "groupPaused": "на паузе: {{count}}"
   },
   "settings": {
     "account": {
@@ -711,7 +747,7 @@
     "launchAtLoginDescription": "Автоматически открывать VidBeep после входа в систему",
     "launchAtLoginUnsupported": "Автозапуск доступен только в macOS и Windows",
     "enableDownloadNotifications": "Уведомления о загрузке",
-    "enableDownloadNotificationsDescription": "Показывать системное уведомление, когда загрузка завершена",
+    "enableDownloadNotificationsDescription": "Показывать системное уведомление, когда загрузка завершена или группа загрузок встала на паузу",
     "downloadWithoutChannelSubfolders": "Сохранять видео без подпапок канала",
     "downloadWithoutChannelSubfoldersDescription": "Сохранять одиночные загрузки видео прямо в папку Videos, не создавая подпапку канала",
     "downloadSubtitles": "Скачивать субтитры",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "Привяжите чат автора в OnlyFans, чтобы проверить разделы «Сообщения», «Галерея», «Открытые», «Купленные», «Фото» и «Видео»."
   },
   "mapAutoDownload": {
-    "label": "Скачивать новые медиа после поиска публикаций",
-    "started": "Скачиваются новые медиа от {{owner}}"
+    "label": "Скачивать новые медиа после поиска публикаций"
   },
   "curation": {
     "title": "Изображения для обучения",
@@ -2847,6 +2882,7 @@
     "reason_network": "Проверьте подключение к сети.",
     "reason_session": "Снова войдите на сайт.",
     "reason_rate": "Сайт ограничивает число запросов. Повторите попытку позже.",
+    "reason_repeated": "Несколько загрузок подряд не удались по одной и той же причине. Посмотрите причину на главной странице и повторите попытку.",
     "reason_unavailable": "Убедитесь, что источник по-прежнему доступен.",
     "reason_interrupted": "Пакетная загрузка прервана. Перед возобновлением проверьте ход загрузки.",
     "included": "Включены все варианты",

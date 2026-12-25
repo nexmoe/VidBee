@@ -137,7 +137,8 @@
     "downloadBtn": "İndir",
     "downloadPending": "Beklemede",
     "downloadQueue": "İndirme Kuyruğu",
-    "queueProgress": "{{finished}} / {{total}} tamamlandı · {{active}} etkin",
+    "queueProgress": "{{finished}} / {{total}} tamamlandı",
+    "queueActive": "{{active}} etkin",
     "stopAllJobs": "Tüm işleri durdur",
     "stopAllConfirmTitle": "Tüm indirmeler durdurulsun mu?",
     "stopAllConfirmDescription": "Bu işlem {{count}} etkin veya sıradaki indirmeyi iptal eder. Tamamlanan dosyalar diskte kalır.",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "{{running}} çalışıyor · {{queued}} sırada",
     "mappingQueueMore": "{{count}} tane daha göster",
     "mappingQueueLess": "Daha az göster"
+  },
+  "downloadNotice": {
+    "paused": "Duraklatıldı: {{reason}}",
+    "resumeDetail": "{{step}} Sonra devam edin.",
+    "retryDetail": "{{count}} başarısız. {{step}} Sonra yeniden deneyin.",
+    "different": "İndirmeler farklı nedenlerle başarısız oldu",
+    "seeEach": "{{count}} başarısız. Her nedeni görmek için listeyi açın.",
+    "openSite": "{{site}} sitesini aç",
+    "dismiss": "Kapat",
+    "yourBrowser": "tarayıcınız",
+    "resumeFailed": "İndirmeler yeniden başlatılamadı",
+    "startFailed": "{{owner}} için yeni indirmeler başlatılamadı",
+    "attention": "Bir indirme ilginizi bekliyor",
+    "reason": {
+      "browser-check": "{{site}} tarayıcı doğrulaması istiyor",
+      "cookies": "{{site}} oturum açmanızı istiyor",
+      "rate-limit": "{{site}} indirme miktarını sınırlıyor",
+      "region": "{{site}} bölgenizde kullanılamıyor",
+      "network": "{{site}} sitesine ulaşılamıyor",
+      "disk-full": "Disk dolu",
+      "folder-access": "VidBeep indirme klasörüne yazamıyor",
+      "tool": "Bir indirme aracı eksik",
+      "other": "İndirmeler sürekli başarısız oluyor"
+    },
+    "step": {
+      "browser-check": "Gönderiler yüklenene kadar {{site}} sitesini {{browser}} ile açın.",
+      "cookies": "{{site}} için çerezleri ayarlayın.",
+      "rate-limit": "15 ila 30 dakika bekleyin.",
+      "region": "{{site}} sitesinin çalıştığı bir bölgede proxy ayarlayın.",
+      "network": "İnternet bağlantınızı kontrol edin.",
+      "disk-full": "Diskte yer açın.",
+      "folder-access": "İndirme klasörünü yazılabilir yapın.",
+      "tool": "İndirme araçlarını yeniden yüklemek için VidBeep uygulamasını yeniden başlatın."
+    }
   },
   "error": {
     "title": "Bir sorun oluştu",
@@ -567,7 +602,8 @@
     "groupNotStarted": "{{count}} başlamadı",
     "groupOther": "{{count}} diğer",
     "postTitle": "Gönderi {{id}}",
-    "postItems": "{{count}} öğe"
+    "postItems": "{{count}} öğe",
+    "groupPaused": "{{count}} duraklatıldı"
   },
   "settings": {
     "account": {
@@ -711,7 +747,7 @@
     "launchAtLoginDescription": "Oturumunuza giriş yaptıktan sonra VidBeep'yi otomatik olarak açın",
     "launchAtLoginUnsupported": "Otomatik başlatma yalnızca macOS ve Windows'ta kullanılabilir",
     "enableDownloadNotifications": "İndirme bildirimleri",
-    "enableDownloadNotificationsDescription": "Bir indirme tamamlandığında sistem bildirimi göster",
+    "enableDownloadNotificationsDescription": "Bir indirme tamamlandığında veya bir indirme grubu duraklatıldığında sistem bildirimi göster",
     "downloadWithoutChannelSubfolders": "Videoları kanal alt klasörleri olmadan kaydet",
     "downloadWithoutChannelSubfoldersDescription": "Tekli video indirmelerini kanal alt klasörü oluşturmadan doğrudan Videos klasörüne kaydet",
     "downloadSubtitles": "Altyazıları indir",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "Mesajlar, Galeri, Açılanlar, Satın Alınanlar, Fotoğraflar ve Videolar bölümlerini kontrol etmek için içerik üreticisinin OnlyFans sohbetini bağlayın."
   },
   "mapAutoDownload": {
-    "label": "Gönderileri kontrol ettikten sonra yeni medyayı indir",
-    "started": "{{owner}} için yeni medya indiriliyor"
+    "label": "Gönderileri kontrol ettikten sonra yeni medyayı indir"
   },
   "curation": {
     "title": "Eğitim görselleri",
@@ -2847,6 +2882,7 @@
     "reason_network": "Ağ bağlantınızı kontrol edin.",
     "reason_session": "Sitede yeniden oturum açın.",
     "reason_rate": "Site istek sayısını sınırlıyor. Daha sonra tekrar deneyin.",
+    "reason_repeated": "Art arda birkaç indirme aynı nedenle başarısız oldu. Nedenine Ana sayfada bakın, sonra yeniden deneyin.",
     "reason_unavailable": "Kaynağın hâlâ kullanılabilir olduğunu kontrol edin.",
     "reason_interrupted": "Toplu indirme kesintiye uğradı. Devam etmeden önce ilerlemeyi kontrol edin.",
     "included": "Tümü dahil",

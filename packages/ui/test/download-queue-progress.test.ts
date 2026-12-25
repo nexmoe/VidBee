@@ -17,6 +17,7 @@ test('queue progress includes completed siblings but excludes old unrelated hist
   ])
   assert.deepEqual(progress, {
     active: 2,
+    paused: 0,
     finished: 1,
     completed: 1,
     failed: 0,
@@ -47,4 +48,16 @@ test('queue progress splits finished items and accounts for every item', () => {
   assert.equal(progress.finished, progress.completed + progress.failed + progress.cancelled)
   assert.equal(progress.finished + progress.active, progress.total)
   assert.equal(progress.total, 6)
+})
+
+test('queue progress counts paused items apart until the queue continues them', () => {
+  const paused = { entryType: 'active' as const, status: 'pending', subStatus: 'paused' }
+  const progress = getDownloadQueueProgress([
+    { id: 'a', entryType: 'active', status: 'downloading' },
+    { id: 'b', ...paused },
+    { id: 'c', ...paused, internalStatus: 'paused' },
+    { id: 'd', ...paused, internalStatus: 'queued' }
+  ])
+  assert.equal(progress?.active, 4)
+  assert.equal(progress?.paused, 2)
 })

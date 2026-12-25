@@ -35,11 +35,10 @@ import { getDownloadQueueProgress } from '@vidbee/ui/lib/download-queue-progress
 import { prepareDownloadTransferTarget } from '@vidbee/ui/lib/download-transfer-target'
 import {
   indexOnlyFansChatOwners,
-  indexSavedSocialProfileGroups,
-  type SavedSocialProfileGroup
+  indexSavedSocialProfileGroups
 } from '@vidbee/ui/lib/saved-social-profile-groups'
 import * as Effect from 'effect/Effect'
-import { useAtomValue, useSetAtom, useStore } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import { ChevronDown, Layers, ListFilter } from 'lucide-react'
 import {
   type KeyboardEvent,
@@ -68,6 +67,11 @@ import { flyCoverToPlaylistButton } from '../../lib/transcript-playlist-fly'
 import { partyLinkRequestAtom } from '../../pages/parties/PartyLinkItem'
 import { PartyHistoryNotice } from '../../pages/parties/PartyShortcuts'
 import { canLinkToParty } from '../../pages/parties/PartyShortcuts.model'
+import {
+  failureIndexAtom,
+  markFailuresSeenAtom,
+  savedProfilesAtom
+} from '../../store/download-notices'
 import type { DownloadRecord } from '../../store/downloads'
 import {
   addDownloadAtom,
@@ -83,6 +87,7 @@ import { ScrollArea } from '../ui/scroll-area'
 import { DownloadDialog } from './DownloadDialog'
 import { isEditableKeyboardTarget } from './DownloadEditableTarget.web.model'
 import { DownloadHistoryVirtualList } from './DownloadHistoryVirtualList'
+import { StartFailureNotices } from './DownloadNotices'
 import {
   type DownloadHistoryConfirmAction,
   downloadHistorySourceFilterOptions,
@@ -173,10 +178,7 @@ export function UnifiedDownloadHistory({
   const settings = useAtomValue(settingsAtom)
   const extensionConnection = useExtensionCookieConnection()
   const [platformFilter, setPlatformFilter] = useState(ALL_DOWNLOAD_PLATFORM_FILTER)
-  const [savedProfileGroups, setSavedProfileGroups] = useState<
-    Map<string, SavedSocialProfileGroup>
-  >(new Map())
-  const [onlyFansChatOwners, setOnlyFansChatOwners] = useState<Map<string, string>>(new Map())
+  const [savedProfiles, setSavedProfiles] = useAtom(savedProfilesAtom)
   const [originFilter, setOriginFilter] = useState('all')
   const [stopAllOpen, setStopAllOpen] = useState(false)
   const [stoppingAll, setStoppingAll] = useState(false)
@@ -189,17 +191,24 @@ export function UnifiedDownloadHistory({
     ])
       .then(([profiles, onlyFansProfiles]) => {
         if (!cancelled) {
-          setSavedProfileGroups(indexSavedSocialProfileGroups(profiles))
-          setOnlyFansChatOwners(indexOnlyFansChatOwners(onlyFansProfiles))
+          setSavedProfiles({
+            onlyFansChatOwners: indexOnlyFansChatOwners(onlyFansProfiles),
+            savedProfileGroups: indexSavedSocialProfileGroups(profiles)
+          })
         }
       })
       .catch((error: unknown) => logger.warn('Failed to list saved profile groups:', error))
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [setSavedProfiles])
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const prefixRef = useRef<HTMLDivElement>(null)
+  const { latestSingle } = useAtomValue(failureIndexAtom)
+  const markFailuresSeen = useSetAtom(markFailuresSeenAtom)
+
+  useEffect(() => markFailuresSeen(latestSingle), [latestSingle, markFailuresSeen])
+
   const mappingJobs = useMappingJobs()
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
@@ -264,17 +273,9 @@ export function UnifiedDownloadHistory({
         filtered: [...filteredRecords],
         isExpanded,
         records: allRecords,
-        savedProfileGroups,
-        onlyFansChatOwners
+        ...savedProfiles
       }),
-    [
-      allRecords,
-      filteredRecords,
-      isExpanded,
-      originContexts,
-      savedProfileGroups,
-      onlyFansChatOwners
-    ]
+    [allRecords, filteredRecords, isExpanded, originContexts, savedProfiles]
   )
 
   const restoredFocusRef = useRef(false)
@@ -736,9 +737,16 @@ export function UnifiedDownloadHistory({
             label={[
               t('download.queueProgress', {
                 finished: queueProgress.finished,
-                total: queueProgress.total,
-                active: queueProgress.active
+                total: queueProgress.total
               }),
+              queueProgress.active > queueProgress.paused
+                ? t('download.queueActive', {
+                    active: queueProgress.active - queueProgress.paused
+                  })
+                : null,
+              queueProgress.paused > 0
+                ? t('playlist.groupPaused', { count: queueProgress.paused })
+                : null,
               queueProgress.failed > 0
                 ? t('download.queueFailed', { count: queueProgress.failed })
                 : null,
@@ -767,6 +775,7 @@ export function UnifiedDownloadHistory({
         >
           <div data-download-list-prefix="" ref={prefixRef}>
             {topContent}
+            <StartFailureNotices />
             <MappingQueuePanel
               className="mx-6 mt-4"
               jobs={mappingJobs}

@@ -24,6 +24,7 @@ import { ElectronRpcServer, ElectronRpcWire, makeServerProtocol } from "./ipc/El
 import { OperationCohortSelection } from "./runtime/ApplicationOperations.service.js";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { TranscriptCapabilityRpcs } from "../shared/Desktop.rpc.js";
+import type { DownloadGroupsRpcs } from "../shared/DownloadGroups.rpc.js";
 import type { PartyRpcs } from "../shared/Parties.rpc.js";
 import type { SubscriptionRpcs } from "../shared/subscriptions/Subscription.rpc.js";
 import type { Coalesce } from "./DownloadsStreams.service.js";
@@ -74,7 +75,9 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
     never,
     ElectronRpcServer | ApplicationOperations
   >;
-  readonly parties?: Layer.Layer<Rpc.ToHandler<RpcGroup.Rpcs<typeof PartyRpcs>>>;
+  readonly parties?: Layer.Layer<
+    Rpc.ToHandler<RpcGroup.Rpcs<typeof PartyRpcs> | RpcGroup.Rpcs<typeof DownloadGroupsRpcs>>
+  >;
   readonly coalesce: Coalesce;
   readonly ready: () => void;
 }) {

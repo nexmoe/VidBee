@@ -137,7 +137,8 @@
     "downloadBtn": "下载",
     "downloadPending": "待处理",
     "downloadQueue": "下载队列",
-    "queueProgress": "已完成 {{finished}} / {{total}} · {{active}} 个进行中",
+    "queueProgress": "已完成 {{finished}} / {{total}}",
+    "queueActive": "{{active}} 个进行中",
     "stopAllJobs": "停止所有任务",
     "stopAllConfirmTitle": "停止所有下载？",
     "stopAllConfirmDescription": "这将取消 {{count}} 个正在进行或排队的下载。已完成的文件仍会保留在磁盘上。",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "{{running}} 个进行中 · {{queued}} 个排队中",
     "mappingQueueMore": "再显示 {{count}} 个",
     "mappingQueueLess": "收起"
+  },
+  "downloadNotice": {
+    "paused": "已暂停：{{reason}}",
+    "resumeDetail": "{{step}}然后继续。",
+    "retryDetail": "{{count}} 个失败。{{step}}然后重试。",
+    "different": "下载因不同原因失败",
+    "seeEach": "{{count}} 个失败。打开列表可查看每个原因。",
+    "openSite": "打开 {{site}}",
+    "dismiss": "忽略",
+    "yourBrowser": "你的浏览器",
+    "resumeFailed": "无法重新开始下载",
+    "startFailed": "无法开始 {{owner}} 的新下载",
+    "attention": "有下载需要你处理",
+    "reason": {
+      "browser-check": "{{site}} 要求浏览器验证",
+      "cookies": "{{site}} 需要登录",
+      "rate-limit": "{{site}} 限制了下载数量",
+      "region": "{{site}} 在你所在的地区不可用",
+      "network": "无法连接 {{site}}",
+      "disk-full": "磁盘已满",
+      "folder-access": "VidBeep 无法写入下载文件夹",
+      "tool": "缺少下载工具",
+      "other": "下载持续失败"
+    },
+    "step": {
+      "browser-check": "在 {{browser}} 中打开 {{site}}，直到帖子加载出来。",
+      "cookies": "为 {{site}} 设置 Cookies。",
+      "rate-limit": "等待 15 到 30 分钟。",
+      "region": "设置 {{site}} 可用地区的代理。",
+      "network": "检查网络连接。",
+      "disk-full": "释放磁盘空间。",
+      "folder-access": "允许写入下载文件夹。",
+      "tool": "重新启动 VidBeep 以重新安装下载工具。"
+    }
   },
   "error": {
     "title": "出了点问题",
@@ -567,7 +602,8 @@
     "groupNotStarted": "{{count}} 个未开始",
     "groupOther": "{{count}} 个其他",
     "postTitle": "帖子 {{id}}",
-    "postItems": "{{count}} 项"
+    "postItems": "{{count}} 项",
+    "groupPaused": "{{count}} 个已暂停"
   },
   "settings": {
     "account": {
@@ -799,7 +835,7 @@
     "launchAtLoginDescription": "登录计算机后自动打开 VidBeep",
     "launchAtLoginUnsupported": "自动启动仅适用于 macOS 和 Windows",
     "enableDownloadNotifications": "下载通知",
-    "enableDownloadNotificationsDescription": "下载完成时显示系统通知",
+    "enableDownloadNotificationsDescription": "下载完成或一组下载暂停时显示系统通知",
     "downloadWithoutChannelSubfolders": "保存视频时不创建频道子文件夹",
     "downloadWithoutChannelSubfoldersDescription": "将单个视频下载直接保存到 Videos 文件夹，而不是创建频道子文件夹",
     "downloadSubtitles": "下载字幕",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "关联创作者的 OnlyFans 聊天，即可检查「消息」「图库」「已打开」「已购买」「照片」和「视频」。"
   },
   "mapAutoDownload": {
-    "label": "检查帖子后下载新媒体",
-    "started": "正在下载 {{owner}} 的新媒体"
+    "label": "检查帖子后下载新媒体"
   },
   "curation": {
     "title": "训练图片",
@@ -2956,6 +2991,7 @@
     "reason_network": "请检查网络连接。",
     "reason_session": "请重新登录该网站。",
     "reason_rate": "该网站正在限制请求频率。请稍后重试。",
+    "reason_repeated": "连续多个下载因同一原因失败。请在首页查看原因，然后重试。",
     "reason_unavailable": "请检查来源是否仍然可用。",
     "reason_interrupted": "批次已中断。请在继续前检查进度。",
     "included": "全部包含",

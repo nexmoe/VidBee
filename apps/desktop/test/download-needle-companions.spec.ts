@@ -1,9 +1,5 @@
 import { strict as assert } from 'node:assert/strict'
 import { it } from '@effect/vitest'
-import {
-  getCookieSetupFailureKind,
-  hasConfiguredCookieSettings
-} from '@vidbee/downloader-core/cookie-setup'
 import * as Effect from 'effect/Effect'
 import { Window } from 'happy-dom'
 import { createStore, Provider } from 'jotai'
@@ -18,7 +14,6 @@ import { useDownloadEvents as useStrictEvents } from '../src/renderer/src/hooks/
 import { useDownloadSelection as useLegacySelection } from '../src/renderer/src/hooks/use-download-selection'
 import { useDownloadSelection as useStrictSelection } from '../src/renderer/src/hooks/use-download-selection.strict'
 import { useExtensionCookieConnection as useStrictConnection } from '../src/renderer/src/hooks/use-extension-cookie-connection.strict'
-import { getDownloadErrorGuidance } from '../src/renderer/src/lib/download-error-guidance'
 import {
   cookieSetupAutoPromptedAtom,
   cookieSetupRequestAtom
@@ -368,7 +363,6 @@ const pack = (store: ReturnType<typeof createStore>) => ({
 it.effect('download events match under StrictMode', () =>
   Effect.promise(async () => {
     const legacyMod = await import('../src/renderer/src/hooks/use-download-events')
-    const toasts: unknown[] = []
     const errors: string[] = []
     const run = async (kind: 'legacy' | 'strict') => {
       const calls: string[] = []
@@ -412,16 +406,10 @@ it.effect('download events match under StrictMode', () =>
       const ports: DownloadEventPorts = {
         notificationsEnabled: false,
         translate: (key) => key,
-        toastError: (message, action) => {
-          toasts.push([message, action?.label])
-        },
         logError: (message) => {
           errors.push(message)
         },
         appendLog: (current, chunk) => appendCappedLog(current, chunk),
-        cookieFailureKind: (error) => getCookieSetupFailureKind(error),
-        guidance: (error) => getDownloadErrorGuidance(error),
-        hasConfiguredCookies: (browser, path) => hasConfiguredCookieSettings(browser, path),
         filePaths: (downloadPath, title, extension, savedFileName, filePath) =>
           buildFilePathCandidates(downloadPath, title, extension, savedFileName, filePath),
         invoke,
@@ -444,15 +432,7 @@ it.effect('download events match under StrictMode', () =>
         },
         liveLog: (id) => store.get(downloadLivePatchesAtom).get(id)?.ytDlpLog ?? '',
         hasActive: (id) => store.get(downloadRecordsAtom).has(`active:${id}`),
-        now: () => Date.now(),
-        readSettings: () => ({ browserForCookies: undefined, cookiesPath: undefined }),
-        readAutoPrompted: () => store.get(cookieSetupAutoPromptedAtom),
-        writeAutoPrompted: (value) => {
-          store.set(cookieSetupAutoPromptedAtom, value)
-        },
-        writeCookieRequest: (request) => {
-          store.set(cookieSetupRequestAtom, request)
-        }
+        now: () => Date.now()
       }
       const host = document.createElement('div')
       document.body.append(host)

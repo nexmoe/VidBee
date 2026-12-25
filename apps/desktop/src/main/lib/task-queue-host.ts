@@ -88,6 +88,7 @@ import {
 } from './parties/GalleryReports'
 import { validateGalleryPaths } from './parties/PartyFilesNode'
 import { setDesktopTaskQueueRef } from './queue-ref'
+import { resumeOptions } from './retry-options'
 import { SubtitleDownloadExecutor } from './subtitle-download-executor'
 import {
   broadcastTranscriptForDownload,
@@ -451,7 +452,8 @@ export const getDesktopTaskQueue = (): TaskQueueAPI => {
     admission: sourceAdmission,
     persist: adapter,
     executor,
-    maxConcurrency: typeof maxConcurrent === 'number' && maxConcurrent > 0 ? maxConcurrent : 4
+    maxConcurrency: typeof maxConcurrent === 'number' && maxConcurrent > 0 ? maxConcurrent : 4,
+    resumeOptions
   })
   applyDesktopQueueConcurrency()
   setDesktopTaskQueueRef(taskQueueInstance)
@@ -671,7 +673,8 @@ export const desktopQueueActivationSuppliers = () => ({
     },
     logger: scopedLoggers.engine,
     stopAutoTranscription,
-    blocker: powerSaveBlocker
+    blocker: powerSaveBlocker,
+    resumeOptions
   },
   admission: sourceAdmission /* lend the original admission */,
   onlyFans: getDesktopOnlyFansProfiles,

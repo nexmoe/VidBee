@@ -6,6 +6,7 @@ import * as S from "effect/Schema";
 import type { InstagramProfileInspector } from "@vidbee/downloader-core/instagram-profile";
 import type { TaskExecutor } from "@vidbee/task-queue/TaskExecutor.service";
 import type { TaskPersistence } from "@vidbee/task-queue/TaskPersistence.service";
+import type { TaskQueueOptions } from "@vidbee/task-queue/TaskQueue.layer";
 import type { TaskQueue, TaskQueueShape } from "@vidbee/task-queue/TaskQueue.service";
 import type * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
@@ -492,7 +493,8 @@ export class DesktopQueueProfiles extends Context.Service<
 >()($I`DesktopQueueProfiles`) {}
 
 /**
- * Queue policy supplied with the graph. Tests use a zero idle interval.
+ * Queue policy supplied with the graph. Tests use a zero idle interval. `resumeOptions` renews the
+ * options of a paused task when it is resumed.
  *
  * **Example** (Read the policy port)
  *
@@ -508,6 +510,7 @@ export class DesktopQueuePolicy extends Context.Service<
   DesktopQueuePolicy,
   {
     readonly idleQueueKickMs: number;
+    readonly resumeOptions?: TaskQueueOptions["resumeOptions"];
   }
 >()($I`DesktopQueuePolicy`) {}
 

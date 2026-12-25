@@ -1,4 +1,6 @@
+import type { FailureCause } from "@vidbee/downloader-core/DownloadFailure.model";
 import type * as Effect from "effect/Effect";
+import type * as Option from "effect/Option";
 import type { PartyFailure } from "../../../shared/Parties.model.js";
 import type { PartyServices } from "./PartyServices.js";
 /**
@@ -31,7 +33,8 @@ export type Candidate = {
  */
 export type Target = { readonly path: string; readonly free: number | null; readonly volume: string };
 /**
- * Queue state or a reason to hold further work.
+ * Queue state or a reason to hold further work. `repeated` is a download that waits in the queue, because others of
+ * its site failed for the same reason again and again.
  * @category models
  * @since 0.0.0
  */
@@ -45,6 +48,7 @@ export type Outcome =
   | "network"
   | "session"
   | "rate"
+  | "repeated"
   | "unavailable";
 /**
  * Read-only eligibility and capacity snapshot.
@@ -72,4 +76,6 @@ export type DownloadPort = {
     retry: boolean
   ) => Effect.Effect<Outcome, PartyFailure>;
   readonly status: (taskId: string) => Outcome;
+  /** Why a download failed, when other posts of its site can fail for the same reason. */
+  readonly cause: (taskId: string) => Option.Option<FailureCause>;
 };

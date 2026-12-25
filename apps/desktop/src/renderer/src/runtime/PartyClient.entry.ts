@@ -4,9 +4,10 @@ import * as Exit from "effect/Exit";
 import { failure } from "../transport/DocumentDelivery.errors.js";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
+import type { DesktopOperationError } from "../../../shared/DesktopOperation.errors.js";
 import type { PartyRpcs } from "../../../shared/Parties.rpc.js";
 import type { makeDesktopDocument } from "./DesktopAtomRuntime.entry.js";
-import type { RendererCapabilities } from "./RendererCapabilities.service.js";
+import type { CapabilityCallError, RendererCapabilities } from "./RendererCapabilities.service.js";
 
 type DesktopDocument = ReturnType<typeof makeDesktopDocument>;
 type CapabilityClient = RendererCapabilities["Service"]["client"];
@@ -111,6 +112,33 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
 };
 
 /**
+ * Runs one call with the current document's client when the complete desktop group is mounted. Without a document, or
+ * with a smaller group, the Promise rejects before anything is sent.
+ *
+ * **Example** (Reuse the binding for another capability)
+ * ```ts
+ * import { withMountedClient } from "./PartyClient.entry.js"
+ * import * as Effect from "effect/Effect"
+ * export const answer = () => withMountedClient(() => Effect.succeed(42))
+ * ```
+ * @category runtime
+ * @since 0.0.0
+ */
+export const withMountedClient = <A>(
+  call: (client: CapabilityClient) => Effect.Effect<A, CapabilityCallError | DesktopOperationError>
+): Promise<A> => {
+  const document = currentDocument;
+  if (document === undefined) return Promise.reject(failure("Disconnected"));
+  const mounted = document.capabilityGraph.pipe(
+    Effect.filterOrFail(
+      ({ capabilities }) => capabilities.partiesMounted,
+      () => failure("UnknownProcedure")
+    )
+  );
+  return document.owner.invokePromise(Effect.flatMap(mounted, ({ capabilities }) => call(capabilities.client)));
+};
+
+/**
  * Acquires Promise calls backed by the current document's logical RPC client.
  * Domain failures reject with their decoded error, including its `code`.
  *
@@ -124,16 +152,9 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
  */
 export const partyClient = (): Promise<PartyMethods> => {
   const document = currentDocument;
-  if (document === undefined) return Promise.reject(failure("Disconnected"));
-  return document.owner.invokePromise(
-    document.capabilityGraph.pipe(
-      Effect.flatMap(({ capabilities }) =>
-        capabilities.partiesMounted
-          ? Effect.succeed(bindClient(document, capabilities.client))
-          : Effect.fail(failure("UnknownProcedure"))
-      )
-    )
-  );
+  return document === undefined
+    ? Promise.reject(failure("Disconnected"))
+    : withMountedClient((client) => Effect.succeed(bindClient(document, client)));
 };
 
 /**

@@ -137,7 +137,8 @@
     "downloadBtn": "다운로드",
     "downloadPending": "대기 중",
     "downloadQueue": "다운로드 큐",
-    "queueProgress": "{{finished}} / {{total}}개 완료 · {{active}}개 진행 중",
+    "queueProgress": "{{finished}} / {{total}}개 완료",
+    "queueActive": "{{active}}개 진행 중",
     "stopAllJobs": "모든 작업 중지",
     "stopAllConfirmTitle": "모든 다운로드를 중지할까요?",
     "stopAllConfirmDescription": "진행 중이거나 대기 중인 다운로드 {{count}}개가 취소됩니다. 완료된 파일은 디스크에 남습니다.",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "실행 중 {{running}} · 대기 중 {{queued}}",
     "mappingQueueMore": "{{count}}개 더 보기",
     "mappingQueueLess": "간단히 보기"
+  },
+  "downloadNotice": {
+    "paused": "일시정지됨: {{reason}}",
+    "resumeDetail": "{{step}} 그런 다음 재개하세요.",
+    "retryDetail": "{{count}}개 실패. {{step}} 그런 다음 다시 시도하세요.",
+    "different": "다운로드가 여러 이유로 실패했습니다",
+    "seeEach": "{{count}}개 실패. 목록을 열어 각 이유를 확인하세요.",
+    "openSite": "{{site}} 열기",
+    "dismiss": "닫기",
+    "yourBrowser": "브라우저",
+    "resumeFailed": "다운로드를 다시 시작할 수 없습니다",
+    "startFailed": "{{owner}}의 새 다운로드를 시작할 수 없습니다",
+    "attention": "확인이 필요한 다운로드가 있습니다",
+    "reason": {
+      "browser-check": "{{site}}에서 브라우저 확인을 요구합니다",
+      "cookies": "{{site}}에 로그인해야 합니다",
+      "rate-limit": "{{site}}에서 다운로드 양을 제한합니다",
+      "region": "{{site}}은(는) 현재 지역에서 사용할 수 없습니다",
+      "network": "{{site}}에 연결할 수 없습니다",
+      "disk-full": "디스크가 가득 찼습니다",
+      "folder-access": "VidBeep이 다운로드 폴더에 쓸 수 없습니다",
+      "tool": "다운로드 도구가 없습니다",
+      "other": "다운로드가 계속 실패합니다"
+    },
+    "step": {
+      "browser-check": "{{browser}}에서 {{site}}을(를) 열고 게시물이 로드될 때까지 기다리세요.",
+      "cookies": "{{site}} 쿠키를 설정하세요.",
+      "rate-limit": "15~30분 기다리세요.",
+      "region": "{{site}}을(를) 사용할 수 있는 지역의 프록시를 설정하세요.",
+      "network": "인터넷 연결을 확인하세요.",
+      "disk-full": "디스크 공간을 확보하세요.",
+      "folder-access": "다운로드 폴더에 쓰기 권한을 허용하세요.",
+      "tool": "VidBeep을 다시 시작하여 다운로드 도구를 다시 설치하세요."
+    }
   },
   "error": {
     "title": "문제가 발생했습니다",
@@ -567,7 +602,8 @@
     "groupNotStarted": "{{count}}개 시작 안 됨",
     "groupOther": "기타 {{count}}개",
     "postTitle": "게시물 {{id}}",
-    "postItems": "{{count}}개 항목"
+    "postItems": "{{count}}개 항목",
+    "groupPaused": "{{count}}개 일시정지됨"
   },
   "settings": {
     "account": {
@@ -711,7 +747,7 @@
     "launchAtLoginDescription": "컴퓨터에 로그인한 후 자동으로 VidBeep를 엽니다",
     "launchAtLoginUnsupported": "자동 실행은 macOS 및 Windows에서만 사용할 수 있습니다",
     "enableDownloadNotifications": "다운로드 알림",
-    "enableDownloadNotificationsDescription": "다운로드가 완료되면 시스템 알림을 표시합니다",
+    "enableDownloadNotificationsDescription": "다운로드가 완료되거나 다운로드 그룹이 일시정지되면 시스템 알림을 표시합니다",
     "downloadWithoutChannelSubfolders": "채널 하위 폴더 없이 비디오 저장",
     "downloadWithoutChannelSubfoldersDescription": "단일 비디오 다운로드를 채널 하위 폴더 대신 Videos 폴더에 바로 저장합니다",
     "downloadSubtitles": "자막 다운로드",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "메시지, 갤러리, 열람함, 구매함, 사진, 동영상 섹션을 확인하려면 크리에이터의 OnlyFans 채팅을 연결하세요."
   },
   "mapAutoDownload": {
-    "label": "게시물 확인 후 새 미디어 다운로드",
-    "started": "{{owner}}의 새 미디어를 다운로드하는 중"
+    "label": "게시물 확인 후 새 미디어 다운로드"
   },
   "curation": {
     "title": "학습용 이미지",
@@ -2956,6 +2991,7 @@
     "reason_network": "네트워크 연결을 확인하세요.",
     "reason_session": "사이트에 다시 로그인하세요.",
     "reason_rate": "사이트에서 요청 수를 제한하고 있습니다. 나중에 다시 시도하세요.",
+    "reason_repeated": "같은 이유로 다운로드가 연달아 실패했습니다. 홈에서 이유를 확인한 다음 다시 시도하세요.",
     "reason_unavailable": "원본을 계속 사용할 수 있는지 확인하세요.",
     "reason_interrupted": "일괄 다운로드가 중단되었습니다. 재개하기 전에 진행 상황을 확인하세요.",
     "included": "모두 포함",

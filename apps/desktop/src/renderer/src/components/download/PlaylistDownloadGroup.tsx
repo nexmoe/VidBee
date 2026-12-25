@@ -1,9 +1,10 @@
 import { DownloadPlatformIcon } from '@vidbee/ui/components/ui/download-platform-icon'
 import { useAtomValue } from 'jotai'
 import { selectAtom } from 'jotai/utils'
-import { ChevronDown, ChevronRight, RotateCw, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Play, RotateCw, Trash2 } from 'lucide-react'
 import { Fragment, type MouseEvent, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useGroupNotices, useResumeNotices } from '../../hooks/use-download-notices'
 import { downloadLivePatchesAtom } from '../../store/download-live-patch'
 import type { DownloadRecord } from '../../store/downloads'
 import { Button } from '../ui/button'
@@ -11,6 +12,7 @@ import { Progress } from '../ui/progress'
 import {
   aggregatePlaylistGroupPercent,
   playlistGroupRecordIsActive,
+  playlistGroupRecordStatus,
   summarizePlaylistGroup
 } from './PlaylistDownloadGroupPresentation.model'
 
@@ -50,6 +52,8 @@ export function PlaylistDownloadGroup({
   isPlaylist = true
 }: PlaylistDownloadGroupProps) {
   const { t } = useTranslation()
+  const { uncovered, waiting } = useGroupNotices(records)
+  const resume = useResumeNotices()
   const percentAtom = useMemo(
     () =>
       selectAtom(downloadLivePatchesAtom, (patches) =>
@@ -60,12 +64,14 @@ export function PlaylistDownloadGroup({
   const percent = useAtomValue(percentAtom)
   // Every member lands in exactly one bucket, so the header adds up to the total.
   const summary = summarizePlaylistGroup({
-    statuses: records.map((record) => record.status),
+    statuses: records.map(playlistGroupRecordStatus),
     totalCount
   })
   const completedCount = summary.completed
   const errorCount = summary.failed
-  const activeRecords = records.filter((record) => playlistGroupRecordIsActive(record.status))
+  const activeRecords = records.filter((record) =>
+    playlistGroupRecordIsActive(playlistGroupRecordStatus(record))
+  )
   const activeCount = summary.active
   const inProgressPhotos = activeRecords.filter((record) => record.mediaKind === 'photo').length
   const inProgressVideos = activeRecords.filter((record) => record.mediaKind === 'video').length
@@ -136,6 +142,14 @@ export function PlaylistDownloadGroup({
                   <span>{activeByKind || t('playlist.groupActive', { count: activeCount })}</span>
                 </>
               )}
+              {summary.paused > 0 && (
+                <>
+                  <span className="text-muted-foreground/50">•</span>
+                  <span className="text-amber-700 dark:text-amber-400">
+                    {t('playlist.groupPaused', { count: summary.paused })}
+                  </span>
+                </>
+              )}
               {errorCount > 0 && (
                 <>
                   <span className="text-muted-foreground/50">•</span>
@@ -155,7 +169,22 @@ export function PlaylistDownloadGroup({
         </button>
         <div className="flex shrink-0 items-center gap-1 pr-3">
           {partyShortcut}
-          {errorCount > 0 && onRetryFailed && (
+          {waiting.length > 0 && (
+            <Button
+              className="h-6 gap-1 rounded-full px-2 text-xs"
+              onClick={(event) => {
+                event.stopPropagation()
+                void resume(waiting)
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <Play className="h-3.5 w-3.5" />
+              {t('download.resume')}
+            </Button>
+          )}
+          {uncovered > 0 && onRetryFailed && (
             <Button
               aria-label={t('playlist.groupRetryFailed', { count: errorCount })}
               className="h-6 gap-1 rounded-full px-2 text-xs"

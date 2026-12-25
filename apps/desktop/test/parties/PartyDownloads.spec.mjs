@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
+import * as Option from 'effect/Option'
 import { vi } from 'vitest'
 import {
   accountKey,
@@ -85,6 +86,9 @@ const fixture = async (check) => {
       return { id: request.id }
     }),
     setMaxPerGroup: vi.fn(async () => {}),
+    resume: vi.fn(async (id) => {
+      Object.assign(tasks.get(id), { status: 'queued', statusReason: 'resume' })
+    }),
     retryManual: vi.fn(async (id) => {
       tasks.get(id).status = 'queued'
     })
@@ -175,6 +179,31 @@ it('indexes saved social posts once and checks volume, space, exact queue ID and
     expect((await prepare(row)).state).toBe('duplicate')
     expect((await prepare({ ...row, kind: 'partial', partial: true })).state).toBe('eligible')
     expect(port.status('lost')).toBe('unavailable')
+  }))
+
+it('continues a task that the queue paused after repeated failures, and no other paused task', () =>
+  fixture(async ({ map, queue, port, tasks, prepare, admit }) => {
+    map('social', social)
+    const { target } = await prepare(row)
+    expect(await admit(row, target)).toBe('queued')
+    const task = tasks.get('task')
+
+    Object.assign(task, { status: 'paused', statusReason: 'user' })
+    expect(port.status('task')).toBe('queued')
+    expect(await admit(row, target)).toBe('queued')
+    expect(queue.resume).not.toHaveBeenCalled()
+
+    task.statusReason = 'repeated-failure:browser-check'
+    expect(port.status('task')).toBe('repeated')
+    expect(await admit(row, target)).toBe('queued')
+    expect(queue.resume).toHaveBeenCalledExactlyOnceWith('task')
+    expect(queue.add).toHaveBeenCalledTimes(1)
+
+    expect(Option.isNone(port.cause('task'))).toBe(true)
+    task.lastError = { rawMessage: 'HTTP Error 403: Cloudflare challenge' }
+    expect(Option.getOrThrow(port.cause('task')).kind).toBe('browser-check')
+    task.lastError = { rawMessage: 'HTTP Error 404: Not Found' }
+    expect(Option.isNone(port.cause('task'))).toBe(true)
   }))
 
 it('routes an Instagram gallery to its saved folder and refuses a removed destination', () =>

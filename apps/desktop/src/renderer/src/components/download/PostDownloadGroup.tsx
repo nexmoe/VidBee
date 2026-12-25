@@ -17,7 +17,10 @@ import { logger } from '../../lib/logger'
 import { describeSourcePost, resolveMediaKind } from '../../lib/MediaKind.model'
 import type { DownloadRecord } from '../../store/downloads'
 import { Button } from '../ui/button'
-import { summarizePlaylistGroup } from './PlaylistDownloadGroupPresentation.model'
+import {
+  playlistGroupRecordStatus,
+  summarizePlaylistGroup
+} from './PlaylistDownloadGroupPresentation.model'
 
 /** Thumbnails shown in a post header before the "+N" counter. */
 const POST_STRIP_LIMIT = 6
@@ -76,7 +79,7 @@ export function PostDownloadGroup({
 }: PostDownloadGroupProps) {
   const { t } = useTranslation()
   const summary = summarizePlaylistGroup({
-    statuses: records.map((record) => record.status),
+    statuses: records.map(playlistGroupRecordStatus),
     totalCount: records.length
   })
   const post = describeSourcePost({ title: records[0]?.title, url })
@@ -93,6 +96,9 @@ export function PostDownloadGroup({
   ]
   if (summary.active > 0) {
     counts.push({ key: 'active', label: t('playlist.groupActive', { count: summary.active }) })
+  }
+  if (summary.paused > 0) {
+    counts.push({ key: 'paused', label: t('playlist.groupPaused', { count: summary.paused }) })
   }
   if (summary.failed > 0) {
     counts.push({

@@ -52,6 +52,7 @@ export interface QueueHostObjects {
   }
   readonly admission: AdmissionState
   readonly filePresent?: (path: string) => boolean
+  readonly resumeOptions?: (typeof DesktopQueuePolicy.Service)['resumeOptions']
 }
 
 /** Wiring only. Calls retain their original objects as receiver and read current settings at use time. */
@@ -104,7 +105,10 @@ export const queueHostPorts = (objects: QueueHostObjects) =>
       start: (type) => sync('blocker.start', () => objects.blocker.start(type)),
       stop: (id) => sync('blocker.stop', () => objects.blocker.stop(id))
     }),
-    Layer.succeed(DesktopQueuePolicy, { idleQueueKickMs: 15_000 }),
+    Layer.succeed(DesktopQueuePolicy, {
+      idleQueueKickMs: 15_000,
+      resumeOptions: objects.resumeOptions
+    }),
     Layer.succeed(DesktopQueueMemory, { persistence: legacyPersistence(layerMemory) }),
     Layer.succeed(DesktopQueueObservation, { event: () => Effect.void }),
     layerFromShared(objects.admission),

@@ -168,6 +168,10 @@ Read progress and pause reasons with `list_party_download_batches` using
 Tasks already queued stay in the download queue. Use `resume` to continue a
 paused batch or `retry` to try failed downloads again.
 
+A batch pauses with the reason `repeated` after five posts of one site failed in
+a row for the same reason, for example a browser check. Read the error of a
+failed post with `get_task`, solve it with the user, then use `retry`.
+
 ## Design servers in this repository
 
 Separately from VidBee's own server, the repository configures two design servers

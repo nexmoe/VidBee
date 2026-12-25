@@ -56,6 +56,8 @@ export interface TaskQueueOptions {
   readonly legacyAcquisitionControls?: boolean;
   readonly maxConcurrency?: number;
   readonly processingIdleMs?: number;
+  /** Options for a paused task that is resumed without new ones; undefined keeps the stored options. */
+  readonly resumeOptions?: ((task: Readonly<T.Task>) => T.TaskInput["options"] | undefined) | undefined;
   readonly runningIdleMs?: number;
   readonly sourceAdmission?: boolean;
   readonly zombieRunningMs?: number;
@@ -699,15 +701,14 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
     );
   });
   const pause = Effect.fnUntraced(function* (id: string, reason = "user"): Effect.fn.Return<void, QueueError> {
+    const waiting = yield* store.get(id);
+    if (waiting?.status === "queued") yield* scheduler.dequeue(id);
+    if (waiting?.status === "retry-scheduled") yield* retry.remove(id);
+    // Leaving the queue takes turns. Until then the task can start, end or get paused by someone else, so only its
+    // status of now tells what a pause has to do.
     const task = yield* store.get(id);
     if (task === undefined) return;
-    if (task.status === "queued") {
-      yield* scheduler.dequeue(id);
-      yield* applyTransition(id, "paused", { trigger: "pause", reason });
-      return;
-    }
-    if (task.status === "retry-scheduled") {
-      yield* retry.remove(id);
+    if (task.status === "queued" || task.status === "retry-scheduled") {
       yield* applyTransition(id, "paused", { trigger: "pause", reason });
       return;
     }
@@ -729,10 +730,19 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       }
     }
   });
-  const resume = Effect.fnUntraced(function* (id: string): Effect.fn.Return<void, QueueError> {
+  const resume = Effect.fnUntraced(function* (
+    id: string,
+    opts?: T.TaskInput["options"]
+  ): Effect.fn.Return<void, QueueError> {
     const task = yield* store.get(id);
     if (task?.status !== "paused") return;
-    yield* applyTransition(id, "queued", { trigger: "resume", reason: "resume" });
+    const next = opts ?? options.resumeOptions?.(task);
+    yield* applyTransition(
+      id,
+      "queued",
+      { trigger: "resume", reason: "resume" },
+      next === undefined ? undefined : { ...task.input, options: next }
+    );
     yield* scheduler.enqueue(id, task.priority);
   });
   const reconcileQueue = Effect.gen(function* () {

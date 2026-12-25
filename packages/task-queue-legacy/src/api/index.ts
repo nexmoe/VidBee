@@ -50,6 +50,8 @@ export interface TaskQueueAPIOptions {
   /** Watchdog idle thresholds. */
   runningIdleMs?: number
   processingIdleMs?: number
+  /** Options for a paused task that is resumed without new ones; undefined keeps the stored options. */
+  resumeOptions?: ((task: Readonly<Task>) => TaskInput['options'] | undefined) | undefined
   /** Random source for backoff jitter. Test seam. */
   rng?: () => number
   /** Process kill function for ProcessRegistry. Test seam. */
@@ -192,7 +194,7 @@ export class TaskQueueAPI {
  getTaskLog(id:string):Promise<string|null> { return this.promise(this.service.getTaskLog(id)) }
  cancel(id:string,reason="user"):Promise<void> { return this.promise(this.service.cancel(id,reason)) }
  pause(id:string,reason="user"):Promise<void> { return this.promise(this.service.pause(id,reason)) }
- resume(id:string):Promise<void> { return this.promise(this.service.resume(id)) }
+ resume(id:string,options?:TaskInput["options"]):Promise<void> { return this.promise(this.service.resume(id,options)) }
  retryManual(id:string,options?:TaskInput["options"]):Promise<void> { return this.promise(this.service.retryManual(id,options)) }
  setMaxConcurrency(n:number):Promise<void> { return this.promise(this.service.setMaxConcurrency(n)) }
  setMaxConcurrentDownloads(n:number):Promise<void> { return this.promise(this.service.setMaxConcurrentDownloads(n)) }

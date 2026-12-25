@@ -361,6 +361,64 @@ test('manual retry persists replacement options while preserving task identity',
   })
 })
 
+test('resume persists replacement options, or keeps the stored ones', async (t) => {
+  const persist = new MemoryPersistAdapter()
+  const input = {
+    kind: 'video' as const,
+    url: 'https://example.com/video',
+    options: { settings: { cookiesPath: '/old-cookies' }, batchId: 'batch' }
+  }
+  for (const id of ['replaced', 'kept']) {
+    await persist.insertTask(task(id, { status: 'paused', statusReason: 'user', input }))
+  }
+  const queue = new TaskQueueAPI({ persist, ...fakeTimers() })
+  await queue.start()
+  t.after(() => queue.stop())
+  await queue.resume('replaced', {
+    ...input.options,
+    settings: { cookiesPath: '/current-cookies' }
+  })
+  await queue.resume('kept')
+  const stored = await persist.loadAllTasks()
+  const optionsOf = (id: string) => stored.find((x) => x.id === id)?.input.options
+  assert.deepEqual(optionsOf('replaced')?.settings, { cookiesPath: '/current-cookies' })
+  assert.equal(optionsOf('replaced')?.batchId, 'batch')
+  assert.deepEqual(optionsOf('kept')?.settings, { cookiesPath: '/old-cookies' })
+})
+
+test('resume asks for the options of a held task, unless the caller names them', async (t) => {
+  const persist = new MemoryPersistAdapter()
+  const settings = (cookiesPath: string) => ({ settings: { cookiesPath } })
+  const input = {
+    kind: 'video' as const,
+    url: 'https://example.com/video',
+    options: settings('/old-cookies')
+  }
+  for (const [id, statusReason] of [
+    ['held', 'waits'],
+    ['named', 'waits'],
+    ['stopped', 'user']
+  ] as const) {
+    await persist.insertTask(task(id, { status: 'paused', statusReason, input }))
+  }
+  const queue = new TaskQueueAPI({
+    persist,
+    ...fakeTimers(),
+    resumeOptions: (held) =>
+      held.statusReason === 'waits' ? settings('/current-cookies') : undefined
+  })
+  await queue.start()
+  t.after(() => queue.stop())
+  await queue.resume('held')
+  await queue.resume('named', settings('/named-cookies'))
+  await queue.resume('stopped')
+  const stored = await persist.loadAllTasks()
+  const optionsOf = (id: string) => stored.find((x) => x.id === id)?.input.options
+  assert.deepEqual(optionsOf('held')?.settings, { cookiesPath: '/current-cookies' })
+  assert.deepEqual(optionsOf('named')?.settings, { cookiesPath: '/named-cookies' })
+  assert.deepEqual(optionsOf('stopped')?.settings, { cookiesPath: '/old-cookies' })
+})
+
 test('failed retry persistence restores the terminal task and its options', async (t) => {
   const persist = new MemoryPersistAdapter()
   const original = task('failed-retry', {
@@ -422,4 +480,73 @@ test('a user pause takes precedence over an in-flight watchdog cancellation', as
   await turn()
   assert.equal(queue.get(id)?.status, 'paused')
   assert.equal(queue.get(id)?.statusReason, 'user')
+})
+
+/** A queue with one slot, a download in that slot and one that waits for it. */
+const oneSlot = async () => {
+  const runs: { ctx: ExecutorContext; events: ExecutorEvents }[] = []
+  const queue = new TaskQueueAPI({
+    persist: new MemoryPersistAdapter(),
+    ...fakeTimers(),
+    maxConcurrency: 1,
+    filePresent: () => true,
+    executor: {
+      run(ctx, events) {
+        runs.push({ ctx, events })
+        const stop = async () => {
+          events.onFinish({ ...finish(ctx, 'error'), result: { type: 'cancelled' } })
+        }
+        return { cancel: stop, pause: stop }
+      }
+    }
+  })
+  await queue.start()
+  await queue.add({ id: 'first', input: { kind: 'video', url: 'https://example.com/first' } })
+  await queue.add({ id: 'next', input: { kind: 'video', url: 'https://example.com/next' } })
+  return { queue, runs }
+}
+
+test('pausing a queued task stops it when it starts during the pause', async () => {
+  // The pause waits for its turn in the scheduler. Each round lets it begin one step later after the slot is freed.
+  let started = 0
+  for (let steps = 0; steps < 60; steps++) {
+    const { queue, runs } = await oneSlot()
+    const first = runs[0]
+    assert.ok(first)
+    first.events.onFinish(finish(first.ctx, 'success'))
+    for (let step = 0; step < steps; step++) {
+      await Promise.resolve()
+    }
+    await queue.pause('next', 'waits')
+    for (let round = 0; round < 5; round++) {
+      await turn()
+    }
+    const next = queue.get('next')
+    const second = runs[1]
+    if (next?.status === 'running') {
+      // The start had not come far enough to be stopped, so the download runs to its end.
+      assert.ok(second)
+      second.events.onFinish(finish(second.ctx, 'success'))
+      await turn()
+      assert.equal(queue.get('next')?.status, 'completed', `after ${steps} steps`)
+    } else {
+      assert.deepEqual(
+        [next?.status, next?.statusReason],
+        ['paused', 'waits'],
+        `after ${steps} steps`
+      )
+    }
+    started += second ? 1 : 0
+    assert.equal(queue.stats().running, 0)
+    await queue.stop()
+  }
+  assert.ok(started > 0)
+})
+
+test('two pauses of one queued task leave it paused', async (t) => {
+  const { queue } = await oneSlot()
+  t.after(() => queue.stop())
+  await Promise.all([queue.pause('next', 'waits'), queue.pause('next', 'waits')])
+  const next = queue.get('next')
+  assert.deepEqual([next?.status, next?.statusReason], ['paused', 'waits'])
 })

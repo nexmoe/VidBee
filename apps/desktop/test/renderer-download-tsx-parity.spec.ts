@@ -317,6 +317,17 @@ const pinnedAdditions: ReadonlyArray<{
         .replace(/aria-label="(download\.queueProgress:)/g, 'aria-label="download.queueTitle: $1'),
   },
   {
+    // 2026-12-25 (download-failure-notices): paused downloads are not active, so the active count stands apart from
+    // the finished one. No record of these scenarios is paused.
+    since: "2026-12-25",
+    reason: "queue label names the active downloads on their own",
+    apply: (markup) =>
+      markup.replace(
+        /download\.queueProgress:\{([^}]*),("|&quot;)active\2:(\d+)\}/g,
+        "download.queueProgress:{$1} · download.queueActive:{$2active$2:$3}"
+      ),
+  },
+  {
     since: "2026-12-16",
     reason: "history removal explains retention of indexed Parties evidence",
     apply: (markup) =>

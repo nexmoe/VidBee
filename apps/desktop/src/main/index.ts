@@ -4,6 +4,7 @@ import { electronApp, optimizer } from '@electron-toolkit/utils'
 import { APP_PROTOCOL, APP_PROTOCOL_SCHEME } from '@shared/constants'
 import type { YtDlpKernelStatus } from '@shared/types'
 import { isPlaylistLikeUrl } from '@vidbee/ui/lib/url-kind'
+import * as Layer from 'effect/Layer'
 import {
   app,
   BrowserWindow,
@@ -19,6 +20,7 @@ import {
 } from '../shared/utils/format-preferences'
 import { configureLogger } from './config/logger-config'
 import { services } from './ipc'
+import { downloadGroupHandlers } from './ipc/DownloadGroupsRpc.layer'
 import { partyHandlers } from './ipc/PartyRpc.layer'
 import { startFoundationTransport } from './legacy/foundation-boot'
 import { publishFoundationKernel } from './legacy/foundation-events'
@@ -34,6 +36,7 @@ import {
 } from './lib/auth-client'
 import { fanoutDownloadDeeplink } from './lib/DesktopDeepLinkFanout'
 import { downloadEngine } from './lib/download-facade'
+import { announceGroupPause } from './lib/download-pause-alert'
 import { ffmpegManager } from './lib/ffmpeg-manager'
 import { localMediaKind } from './lib/import-local-media'
 import {
@@ -42,6 +45,7 @@ import {
   PROGRESS_IPC_INTERVAL_MS
 } from './lib/ipc-coalescer'
 import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
+import { resumeFailedGroups, startFailurePause } from './lib/legacy/FailurePause.driver'
 import { makePartyDesktop } from './lib/legacy/PartyDesktop.driver'
 import * as subscriptionApp from './lib/legacy/SubscriptionOwner.entry'
 import * as transcriptApp from './lib/legacy/TranscriptOwner.entry'
@@ -53,10 +57,11 @@ import {
 } from './lib/privileged-schemes'
 import { deferAppQuitIfNeeded } from './lib/quit-confirmation-host'
 import { createRendererConsoleLogGate } from './lib/renderer-console-log'
+import { retryOptions } from './lib/retry-options'
 import { destroyShareCaptureWindow, isAppWindow } from './lib/share-capture-window'
 import { initializeOptionalTool } from './lib/startup-dependencies'
 import * as subscriptionHost from './lib/subscriptions-host'
-import { startDesktopTaskQueue } from './lib/task-queue-host'
+import { getDesktopTaskQueue, startDesktopTaskQueue } from './lib/task-queue-host'
 import { runDesktopTaskQueueMigration } from './lib/task-queue-migrate'
 import {
   importLocalMediaForTranscription,
@@ -1119,7 +1124,7 @@ app.whenReady().then(async () => {
     desktopSubscriptions === undefined
       ? undefined
       : {
-          handlers: partyHandlers,
+          handlers: Layer.merge(partyHandlers, downloadGroupHandlers(resumeFailedGroups)),
           stop: stopPartyHost
         }
   )
@@ -1163,6 +1168,11 @@ app.whenReady().then(async () => {
 
   try {
     await startDesktopTaskQueue()
+    startFailurePause({
+      announce: announceGroupPause,
+      options: retryOptions,
+      queue: getDesktopTaskQueue()
+    })
     try {
       await startVideoLibraryFiles()
     } catch (error) {

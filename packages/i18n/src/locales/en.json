@@ -137,7 +137,8 @@
     "downloadBtn": "Download",
     "downloadPending": "Pending",
     "downloadQueue": "Download Queue",
-    "queueProgress": "{{finished}} / {{total}} finished · {{active}} active",
+    "queueProgress": "{{finished}} / {{total}} finished",
+    "queueActive": "{{active}} active",
     "stopAllJobs": "Stop all jobs",
     "stopAllConfirmTitle": "Stop all downloads?",
     "stopAllConfirmDescription": "This will cancel {{count}} active or queued downloads. Completed files will stay on disk.",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "{{running}} running · {{queued}} queued",
     "mappingQueueMore": "Show {{count}} more",
     "mappingQueueLess": "Show less"
+  },
+  "downloadNotice": {
+    "paused": "Paused: {{reason}}",
+    "resumeDetail": "{{step}} Then resume.",
+    "retryDetail": "{{count}} failed. {{step}} Then retry.",
+    "different": "Downloads failed for different reasons",
+    "seeEach": "{{count}} failed. Open the list to see each reason.",
+    "openSite": "Open {{site}}",
+    "dismiss": "Dismiss",
+    "yourBrowser": "your browser",
+    "resumeFailed": "Could not start the downloads again",
+    "startFailed": "Could not start the new downloads from {{owner}}",
+    "attention": "A download needs your attention",
+    "reason": {
+      "browser-check": "{{site}} wants a browser check",
+      "cookies": "{{site}} needs a sign-in",
+      "rate-limit": "{{site}} limits how much you can download",
+      "region": "{{site}} is not available in your region",
+      "network": "{{site}} can't be reached",
+      "disk-full": "The disk is full",
+      "folder-access": "VidBeep can't write to the download folder",
+      "tool": "A download tool is missing",
+      "other": "The downloads keep failing"
+    },
+    "step": {
+      "browser-check": "Open {{site}} in {{browser}} until the posts load.",
+      "cookies": "Set up cookies for {{site}}.",
+      "rate-limit": "Wait 15 to 30 minutes.",
+      "region": "Set a proxy in a region where {{site}} works.",
+      "network": "Check your internet connection.",
+      "disk-full": "Free some disk space.",
+      "folder-access": "Make the download folder writable.",
+      "tool": "Restart VidBeep to install the download tools again."
+    }
   },
   "error": {
     "title": "Something went wrong",
@@ -567,7 +602,8 @@
     "groupNotStarted": "{{count}} not started",
     "groupOther": "{{count}} other",
     "postTitle": "Post {{id}}",
-    "postItems": "{{count}} items"
+    "postItems": "{{count}} items",
+    "groupPaused": "{{count}} paused"
   },
   "settings": {
     "account": {
@@ -799,7 +835,7 @@
     "launchAtLoginDescription": "Open VidBeep automatically after you sign in to your computer",
     "launchAtLoginUnsupported": "Auto launch is only available on macOS and Windows",
     "enableDownloadNotifications": "Download notifications",
-    "enableDownloadNotificationsDescription": "Show a system notification when a download finishes",
+    "enableDownloadNotificationsDescription": "Show a system notification when a download finishes or a group of downloads pauses",
     "downloadWithoutChannelSubfolders": "Save videos without channel subfolders",
     "downloadWithoutChannelSubfoldersDescription": "Save single video downloads directly in the Videos folder instead of creating a channel subfolder",
     "downloadSubtitles": "Download subtitles",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "Link the creator’s OnlyFans chat to check Messages, Gallery, Opened, Purchased, Photos and Videos."
   },
   "mapAutoDownload": {
-    "label": "Download new media after checking for posts",
-    "started": "Downloading new media from {{owner}}"
+    "label": "Download new media after checking for posts"
   },
   "curation": {
     "title": "Training images",
@@ -2847,6 +2882,7 @@
     "reason_network": "Check your network connection.",
     "reason_session": "Sign in to the site again.",
     "reason_rate": "The site is limiting requests. Try again later.",
+    "reason_repeated": "Several downloads in a row failed for the same reason. Look at the reason in Home, then retry.",
     "reason_unavailable": "Check that the source is still available.",
     "reason_interrupted": "The batch was interrupted. Review progress before resuming.",
     "included": "All included",

@@ -137,7 +137,8 @@
     "downloadBtn": "Baixar",
     "downloadPending": "Pendente",
     "downloadQueue": "Fila de Download",
-    "queueProgress": "{{finished}} / {{total}} concluídos · {{active}} ativos",
+    "queueProgress": "{{finished}} / {{total}} concluídos",
+    "queueActive": "{{active}} ativos",
     "stopAllJobs": "Parar todos os trabalhos",
     "stopAllConfirmTitle": "Parar todos os downloads?",
     "stopAllConfirmDescription": "Isso cancelará {{count}} downloads ativos ou na fila. Os arquivos concluídos permanecerão no disco.",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "{{running}} em andamento · {{queued}} na fila",
     "mappingQueueMore": "Mostrar mais {{count}}",
     "mappingQueueLess": "Mostrar menos"
+  },
+  "downloadNotice": {
+    "paused": "Pausado: {{reason}}",
+    "resumeDetail": "{{step}} Depois, retome.",
+    "retryDetail": "{{count}} com falha. {{step}} Depois, tente novamente.",
+    "different": "Os downloads falharam por motivos diferentes",
+    "seeEach": "{{count}} com falha. Abra a lista para ver cada motivo.",
+    "openSite": "Abrir {{site}}",
+    "dismiss": "Dispensar",
+    "yourBrowser": "seu navegador",
+    "resumeFailed": "Não foi possível reiniciar os downloads",
+    "startFailed": "Não foi possível iniciar os novos downloads de {{owner}}",
+    "attention": "Um download precisa da sua atenção",
+    "reason": {
+      "browser-check": "{{site}} pede uma verificação do navegador",
+      "cookies": "{{site}} pede login",
+      "rate-limit": "{{site}} limita quanto você pode baixar",
+      "region": "{{site}} não está disponível na sua região",
+      "network": "Não é possível acessar {{site}}",
+      "disk-full": "O disco está cheio",
+      "folder-access": "O VidBeep não consegue gravar na pasta de downloads",
+      "tool": "Falta uma ferramenta de download",
+      "other": "Os downloads continuam falhando"
+    },
+    "step": {
+      "browser-check": "Abra {{site}} no {{browser}} até as publicações carregarem.",
+      "cookies": "Configure os cookies de {{site}}.",
+      "rate-limit": "Espere de 15 a 30 minutos.",
+      "region": "Configure um proxy em uma região onde {{site}} funcione.",
+      "network": "Verifique sua conexão com a internet.",
+      "disk-full": "Libere espaço em disco.",
+      "folder-access": "Permita a gravação na pasta de downloads.",
+      "tool": "Reinicie o VidBeep para instalar novamente as ferramentas de download."
+    }
   },
   "error": {
     "title": "Algo deu errado",
@@ -567,7 +602,8 @@
     "groupNotStarted": "{{count}} não iniciados",
     "groupOther": "{{count}} outros",
     "postTitle": "Publicação {{id}}",
-    "postItems": "{{count}} itens"
+    "postItems": "{{count}} itens",
+    "groupPaused": "{{count}} pausados"
   },
   "settings": {
     "account": {
@@ -711,7 +747,7 @@
     "launchAtLoginDescription": "Abra o VidBeep automaticamente depois de fazer login no seu computador",
     "launchAtLoginUnsupported": "A inicialização automática está disponível apenas no macOS e no Windows",
     "enableDownloadNotifications": "Notificações de download",
-    "enableDownloadNotificationsDescription": "Mostra uma notificação do sistema quando um download for concluído",
+    "enableDownloadNotificationsDescription": "Mostra uma notificação do sistema quando um download for concluído ou um grupo de downloads for pausado",
     "downloadWithoutChannelSubfolders": "Salvar vídeos sem subpastas do canal",
     "downloadWithoutChannelSubfoldersDescription": "Salva downloads de vídeo únicos diretamente na pasta Videos em vez de criar uma subpasta para o canal",
     "downloadSubtitles": "Baixar legendas",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "Vincule o chat do criador no OnlyFans para verificar as seções Mensagens, Galeria, Abertos, Comprados, Fotos e Vídeos."
   },
   "mapAutoDownload": {
-    "label": "Baixar novas mídias após verificar as publicações",
-    "started": "Baixando mídia nova de {{owner}}"
+    "label": "Baixar novas mídias após verificar as publicações"
   },
   "curation": {
     "title": "Imagens de treinamento",
@@ -2847,6 +2882,7 @@
     "reason_network": "Verifique sua conexão de rede.",
     "reason_session": "Entre novamente no site.",
     "reason_rate": "O site está limitando as solicitações. Tente novamente mais tarde.",
+    "reason_repeated": "Vários downloads seguidos falharam pelo mesmo motivo. Veja o motivo em Início e tente novamente.",
     "reason_unavailable": "Verifique se a fonte ainda está disponível.",
     "reason_interrupted": "O lote foi interrompido. Verifique o progresso antes de retomar.",
     "included": "Tudo incluído",

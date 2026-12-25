@@ -137,7 +137,8 @@
     "downloadBtn": "Scarica",
     "downloadPending": "In attesa",
     "downloadQueue": "Coda Download",
-    "queueProgress": "{{finished}} / {{total}} completati · {{active}} attivi",
+    "queueProgress": "{{finished}} / {{total}} completati",
+    "queueActive": "{{active}} attivi",
     "stopAllJobs": "Interrompi tutti i lavori",
     "stopAllConfirmTitle": "Interrompere tutti i download?",
     "stopAllConfirmDescription": "Verranno annullati {{count}} download attivi o in coda. I file completati resteranno sul disco.",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "{{running}} in corso · {{queued}} in coda",
     "mappingQueueMore": "Mostra altri {{count}}",
     "mappingQueueLess": "Mostra meno"
+  },
+  "downloadNotice": {
+    "paused": "In pausa: {{reason}}",
+    "resumeDetail": "{{step}} Poi riprendi.",
+    "retryDetail": "{{count}} non riusciti. {{step}} Poi riprova.",
+    "different": "I download non sono riusciti per motivi diversi",
+    "seeEach": "{{count}} non riusciti. Apri l’elenco per vedere ogni motivo.",
+    "openSite": "Apri {{site}}",
+    "dismiss": "Ignora",
+    "yourBrowser": "il tuo browser",
+    "resumeFailed": "Impossibile riavviare i download",
+    "startFailed": "Impossibile avviare i nuovi download di {{owner}}",
+    "attention": "Un download richiede la tua attenzione",
+    "reason": {
+      "browser-check": "{{site}} richiede una verifica del browser",
+      "cookies": "{{site}} richiede l’accesso",
+      "rate-limit": "{{site}} limita la quantità di download",
+      "region": "{{site}} non è disponibile nella tua regione",
+      "network": "{{site}} non è raggiungibile",
+      "disk-full": "Il disco è pieno",
+      "folder-access": "VidBeep non può scrivere nella cartella dei download",
+      "tool": "Manca uno strumento di download",
+      "other": "I download continuano a non riuscire"
+    },
+    "step": {
+      "browser-check": "Apri {{site}} con {{browser}} finché i post non si caricano.",
+      "cookies": "Configura i cookie per {{site}}.",
+      "rate-limit": "Attendi da 15 a 30 minuti.",
+      "region": "Imposta un proxy in una regione in cui {{site}} funziona.",
+      "network": "Controlla la connessione a internet.",
+      "disk-full": "Libera spazio sul disco.",
+      "folder-access": "Consenti la scrittura nella cartella dei download.",
+      "tool": "Riavvia VidBeep per reinstallare gli strumenti di download."
+    }
   },
   "error": {
     "title": "Qualcosa è andato storto",
@@ -567,7 +602,8 @@
     "groupNotStarted": "{{count}} non avviati",
     "groupOther": "{{count}} altri",
     "postTitle": "Post {{id}}",
-    "postItems": "{{count}} elementi"
+    "postItems": "{{count}} elementi",
+    "groupPaused": "{{count}} in pausa"
   },
   "settings": {
     "account": {
@@ -711,7 +747,7 @@
     "launchAtLoginDescription": "Apri VidBeep automaticamente dopo aver effettuato l'accesso al tuo computer",
     "launchAtLoginUnsupported": "L'avvio automatico è disponibile solo su macOS e Windows",
     "enableDownloadNotifications": "Notifiche di download",
-    "enableDownloadNotificationsDescription": "Mostra una notifica di sistema quando un download è completato",
+    "enableDownloadNotificationsDescription": "Mostra una notifica di sistema quando un download è completato o un gruppo di download va in pausa",
     "downloadWithoutChannelSubfolders": "Salva i video senza sottocartelle del canale",
     "downloadWithoutChannelSubfoldersDescription": "Salva i download video singoli direttamente nella cartella Videos invece di creare una sottocartella del canale",
     "downloadSubtitles": "Scarica sottotitoli",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "Collega la chat OnlyFans del creator per verificare le sezioni Messaggi, Galleria, Aperti, Acquistati, Foto e Video."
   },
   "mapAutoDownload": {
-    "label": "Scarica i nuovi contenuti dopo aver cercato i post",
-    "started": "Download dei nuovi contenuti di {{owner}}"
+    "label": "Scarica i nuovi contenuti dopo aver cercato i post"
   },
   "curation": {
     "title": "Immagini per l’addestramento",
@@ -2847,6 +2882,7 @@
     "reason_network": "Controlla la connessione di rete.",
     "reason_session": "Accedi di nuovo al sito.",
     "reason_rate": "Il sito sta limitando le richieste. Riprova più tardi.",
+    "reason_repeated": "Diversi download di seguito non sono riusciti per lo stesso motivo. Guarda il motivo in Home, poi riprova.",
     "reason_unavailable": "Verifica che la fonte sia ancora disponibile.",
     "reason_interrupted": "Il lotto è stato interrotto. Controlla l’avanzamento prima di riprendere.",
     "included": "Tutto incluso",

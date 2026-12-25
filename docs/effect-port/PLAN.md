@@ -644,3 +644,14 @@ Found in review: the MCP tools promise never to return credentials, but the logs
 | Plan | Changed to |
 | --- | --- |
 | `sanitizeOutput` hides credential headers, cookie flags and `token`, `secret` and `password` pairs, as at freeze time | It also hides the user name and password of an address, the pieces of them that yt-dlp prints alone, and signature, session and key values in queries, also in percent-encoded ones. `task-queue-legacy` re-exports the function, so every caller changes with it. The characterized strings are unchanged. A log that is cut begins with a whole line, so that no half address stays in it. A file name that yt-dlp makes from such an address still holds the sign-in. |
+
+## Amendments (2026-12-25, download failure notices)
+
+Asked for by the owner: no toasts for downloads that fail in the background. Design: `explorations/download-failure-notices`.
+
+| Plan | Changed to |
+| --- | --- |
+| A failed download shows a toast with guidance, and a sign-in failure opens the cookie setup by itself | The list shows one notice for each cause under the group, with the step that fixes it. A single failed download keeps its own row. Home has a red dot until the notice is dismissed or solved. The cookie setup opens only from its button. The desktop-downloads characterization (`apps/desktop/test/desktop-downloads-characterization`) still records the old toast and dialog as the pre-port behavior and is not rewritten. |
+| The queue starts every waiting task of a group, however many of them failed | After five failures in a row with one cause, the waiting tasks of that group are paused with the reason `repeated-failure:<cause>`, and one desktop notification follows the download notification setting. Failures about one post do not count. Tasks of other groups go on. `FailurePause` in `@vidbee/downloader-core` holds the rule. The count starts again with the app. The paused tasks keep their status and reason, so a paused group stays paused after a restart. `TaskQueue.resume` accepts replacement options, as `retryManual` does, so a resumed task uses the present cookie and proxy settings. The stored task keeps its shape. |
+| Downloads are resumed one by one (`download.resumeDownload`) | One procedure is added to the outer desktop mount: `DownloadGroups.Resume`, which resumes the tasks that wait for a cause and retries those that failed for it. The frozen legacy IPC surface is unchanged. Resuming one waiting task works as before. |
+| An automatic download after a map shows a toast when it starts or fails | The new group in the list shows the start. A download that cannot start leaves a notice on Home. |

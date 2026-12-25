@@ -1,18 +1,11 @@
 import type { DownloadItem } from '@shared/types'
-import {
-  getCookieSetupFailureKind,
-  hasConfiguredCookieSettings
-} from '@vidbee/downloader-core/cookie-setup'
 import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 import { appendCappedLog, type DownloadLogIpcPayload } from '../../../compatibility/shared/live-log'
 import { buildFilePathCandidates } from '../../../compatibility/shared/utils/download-file'
-import { getDownloadErrorGuidance } from '../lib/download-error-guidance'
 import { ipcEvents, ipcServices } from '../lib/ipc'
 import { logger } from '../lib/logger'
-import { cookieSetupAutoPromptedAtom, cookieSetupRequestAtom } from '../store/cookie-setup'
 import { downloadLivePatchesAtom } from '../store/download-live-patch'
 import {
   addDownloadAtom,
@@ -22,7 +15,7 @@ import {
   removeHistoryRecordAtom,
   updateDownloadAtom
 } from '../store/downloads'
-import { enableDownloadNotificationsAtom, settingsAtom } from '../store/settings'
+import { enableDownloadNotificationsAtom } from '../store/settings'
 
 const isFinalStatus = (status?: string): boolean =>
   status === 'completed' || status === 'error' || status === 'cancelled'
@@ -162,7 +155,7 @@ export function useDownloadEvents() {
     }
 
     /**
-     * Mark a download as failed, and open cookie setup when the error is auth-related.
+     * Mark a download as failed. The list shows why, so nothing pops up here.
      *
      * @param rawData Download error event payload.
      */
@@ -174,37 +167,6 @@ export function useDownloadEvents() {
       }
       const errorMessage = typeof data?.error === 'string' ? data.error : ''
       updateDownload({ id, changes: { status: 'error', error: errorMessage } })
-      const cookieFailureKind = getCookieSetupFailureKind(errorMessage)
-      const guidance = getDownloadErrorGuidance(errorMessage) ?? t('notifications.downloadFailed')
-      if (cookieFailureKind) {
-        toast.error(guidance, {
-          action: {
-            label: t('download.cookiesSetupAction'),
-            onClick: () => {
-              store.set(cookieSetupRequestAtom, {
-                downloadId: id,
-                failureKind: cookieFailureKind
-              })
-            }
-          }
-        })
-        const settings = store.get(settingsAtom)
-        const alreadyPrompted = store.get(cookieSetupAutoPromptedAtom)
-        if (
-          !(
-            alreadyPrompted ||
-            hasConfiguredCookieSettings(settings.browserForCookies, settings.cookiesPath)
-          )
-        ) {
-          store.set(cookieSetupAutoPromptedAtom, true)
-          store.set(cookieSetupRequestAtom, {
-            downloadId: id,
-            failureKind: cookieFailureKind
-          })
-        }
-      } else {
-        toast.error(guidance)
-      }
       void syncHistoryItem(id)
     }
 

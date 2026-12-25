@@ -137,7 +137,8 @@
     "downloadBtn": "Descargar",
     "downloadPending": "Pendiente",
     "downloadQueue": "Cola de Descarga",
-    "queueProgress": "{{finished}} / {{total}} finalizados · {{active}} activos",
+    "queueProgress": "{{finished}} / {{total}} finalizados",
+    "queueActive": "{{active}} activos",
     "stopAllJobs": "Detener todos los trabajos",
     "stopAllConfirmTitle": "¿Detener todas las descargas?",
     "stopAllConfirmDescription": "Se cancelarán {{count}} descargas activas o en espera. Los archivos completados permanecerán en el disco.",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "{{running}} en curso · {{queued}} en cola",
     "mappingQueueMore": "Mostrar {{count}} más",
     "mappingQueueLess": "Mostrar menos"
+  },
+  "downloadNotice": {
+    "paused": "En pausa: {{reason}}",
+    "resumeDetail": "{{step}} Luego reanuda.",
+    "retryDetail": "{{count}} con error. {{step}} Luego reintenta.",
+    "different": "Las descargas fallaron por motivos distintos",
+    "seeEach": "{{count}} con error. Abre la lista para ver cada motivo.",
+    "openSite": "Abrir {{site}}",
+    "dismiss": "Descartar",
+    "yourBrowser": "tu navegador",
+    "resumeFailed": "No se pudieron reiniciar las descargas",
+    "startFailed": "No se pudieron iniciar las descargas nuevas de {{owner}}",
+    "attention": "Una descarga necesita tu atención",
+    "reason": {
+      "browser-check": "{{site}} pide una comprobación del navegador",
+      "cookies": "{{site}} pide iniciar sesión",
+      "rate-limit": "{{site}} limita cuánto puedes descargar",
+      "region": "{{site}} no está disponible en tu región",
+      "network": "No se puede conectar con {{site}}",
+      "disk-full": "El disco está lleno",
+      "folder-access": "VidBeep no puede escribir en la carpeta de descargas",
+      "tool": "Falta una herramienta de descarga",
+      "other": "Las descargas siguen fallando"
+    },
+    "step": {
+      "browser-check": "Abre {{site}} en {{browser}} hasta que carguen las publicaciones.",
+      "cookies": "Configura las cookies de {{site}}.",
+      "rate-limit": "Espera entre 15 y 30 minutos.",
+      "region": "Configura un proxy en una región donde funcione {{site}}.",
+      "network": "Comprueba tu conexión a internet.",
+      "disk-full": "Libera espacio en el disco.",
+      "folder-access": "Permite la escritura en la carpeta de descargas.",
+      "tool": "Reinicia VidBeep para volver a instalar las herramientas de descarga."
+    }
   },
   "error": {
     "title": "Algo salió mal",
@@ -567,7 +602,8 @@
     "groupNotStarted": "{{count}} sin empezar",
     "groupOther": "{{count}} otros",
     "postTitle": "Publicación {{id}}",
-    "postItems": "{{count}} elementos"
+    "postItems": "{{count}} elementos",
+    "groupPaused": "{{count}} en pausa"
   },
   "settings": {
     "account": {
@@ -711,7 +747,7 @@
     "launchAtLoginDescription": "Abrir VidBeep automáticamente después de iniciar sesión en tu computadora",
     "launchAtLoginUnsupported": "El inicio automático solo está disponible en macOS y Windows",
     "enableDownloadNotifications": "Notificaciones de descarga",
-    "enableDownloadNotificationsDescription": "Muestra una notificación del sistema cuando termine una descarga",
+    "enableDownloadNotificationsDescription": "Muestra una notificación del sistema cuando termine una descarga o se pause un grupo de descargas",
     "downloadWithoutChannelSubfolders": "Guardar videos sin subcarpetas del canal",
     "downloadWithoutChannelSubfoldersDescription": "Guarda las descargas de videos individuales directamente en la carpeta Videos en lugar de crear una subcarpeta por canal",
     "downloadSubtitles": "Descargar subtítulos",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "Vincula el chat de OnlyFans del creador para revisar las secciones Mensajes, Galería, Abiertos, Comprados, Fotos y Videos."
   },
   "mapAutoDownload": {
-    "label": "Descargar el contenido nuevo tras buscar publicaciones",
-    "started": "Descargando contenido nuevo de {{owner}}"
+    "label": "Descargar el contenido nuevo tras buscar publicaciones"
   },
   "curation": {
     "title": "Imágenes de entrenamiento",
@@ -2847,6 +2882,7 @@
     "reason_network": "Comprueba tu conexión de red.",
     "reason_session": "Vuelve a iniciar sesión en el sitio.",
     "reason_rate": "El sitio está limitando las solicitudes. Inténtalo más tarde.",
+    "reason_repeated": "Varias descargas seguidas fallaron por el mismo motivo. Consulta el motivo en Inicio y vuelve a intentarlo.",
     "reason_unavailable": "Comprueba que la fuente siga disponible.",
     "reason_interrupted": "El lote se interrumpió. Revisa el progreso antes de reanudarlo.",
     "included": "Todo incluido",

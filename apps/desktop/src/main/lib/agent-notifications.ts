@@ -20,25 +20,31 @@ export function takeAgentNotificationTarget(): AgentNotificationTarget | null {
   return target
 }
 
+/** Show the application window, and create it again when it was closed. */
+export async function openAppWindow(): Promise<BrowserWindow | null> {
+  const [{ showAndFocusWindow }, { isAppWindow }] = await Promise.all([
+    import('./app-icon-menu'),
+    import('./share-capture-window')
+  ])
+  let window = BrowserWindow.getAllWindows().find(isAppWindow)
+  if (!window) {
+    const { createWindow } = await import('../index')
+    createWindow()
+    window = BrowserWindow.getAllWindows().find(isAppWindow)
+  }
+  if (!window || window.webContents.isDestroyed() || window.webContents.isCrashed()) {
+    return null
+  }
+  showAndFocusWindow(window)
+  return window
+}
+
 /** Restore the application and open the conversation without approving any operation. */
 async function openNotificationThread(target: AgentNotificationTarget): Promise<void> {
   try {
     pendingTarget = target
-    const [{ showAndFocusWindow }, { isAppWindow }] = await Promise.all([
-      import('./app-icon-menu'),
-      import('./share-capture-window')
-    ])
-    let window = BrowserWindow.getAllWindows().find(isAppWindow)
-    if (!window) {
-      const { createWindow } = await import('../index')
-      createWindow()
-      window = BrowserWindow.getAllWindows().find(isAppWindow)
-    }
-    if (!window || window.webContents.isDestroyed() || window.webContents.isCrashed()) {
-      return
-    }
-    showAndFocusWindow(window)
-    window.webContents.send(AGENT_NOTIFICATION_OPEN_CHANNEL)
+    const window = await openAppWindow()
+    window?.webContents.send(AGENT_NOTIFICATION_OPEN_CHANNEL)
   } catch (error) {
     scopedLoggers.ai.warn(`Agent notification navigation failed: ${String(error)}`)
   }

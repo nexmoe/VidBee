@@ -1226,6 +1226,24 @@ const shiftSharedQueueSite = shiftSite([
   [mappingDialogSite, 506, 1604, 2],
   [mappingDialogSite, 1798, 99_999, -2],
 ]);
+// 2026-12-25 (download-failure-notices): failed downloads show in the list and no longer raise a
+// toast, so the event hook loses its toast and cookie prompt code, and the list, its rows and the
+// main process gain imports. The existing calls did not change.
+const shiftFailureNoticeSite = shiftSite([
+  [mainSite, 60, 1121, 5],
+  [mainSite, 1166, 99_999, 10],
+  [downloadItemSite, 60, 99_999, 1],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 96, 99_999, 6],
+  [mappingHistorySite, 86, 202, 2],
+  [mappingHistorySite, 203, 268, 9],
+  [mappingHistorySite, 269, 99_999, 1],
+  [`${rendererRoot}hooks/use-download-events.ts`, 26, 164, -7],
+  [`${rendererRoot}hooks/use-download-events.ts`, 208, 99_999, -38],
+  [`${rendererRoot}lib/map-auto-download.ts`, 97, 97, 7],
+  [`${rendererRoot}lib/map-auto-download.ts`, 107, 145, 5],
+  [`${rendererRoot}lib/map-auto-download.ts`, 146, 163, 6],
+  [`${rendererRoot}lib/map-auto-download.ts`, 164, 173, 4],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1255,7 +1273,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 147, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 153, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
@@ -1290,6 +1308,11 @@ const mappingQueueRendererSites = [
   { procedure: "History.GetHistoryById", site: anchor(mappingHistorySite, 562, "invoke") },
   { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 518, "invoke") },
   { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 567, "invoke") },
+  // 2026-12-25 (download-failure-notices): the notice opens the site for its browser check.
+  {
+    procedure: "Files.OpenExternal",
+    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 79, "invoke"),
+  },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.
   { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 39, "invoke") },
@@ -1648,14 +1671,20 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
             expectedRow = {
               ...expectedRow,
               wire: shiftMappingQueueSite(expectedRow.wire),
-              producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
+              producer: uniqueSorted(
+                A.map(expectedRow.producer, (site) =>
+                  shiftFailureNoticeSite(shiftPartySite(shiftMappingQueueSite(site)))
+                )
+              ),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftSharedQueueSite(
-                    shiftPartyLinkSite(
-                      shiftGroupSelectionSite(
-                        shiftThumbnailSite(
-                          shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                  shiftFailureNoticeSite(
+                    shiftSharedQueueSite(
+                      shiftPartyLinkSite(
+                        shiftGroupSelectionSite(
+                          shiftThumbnailSite(
+                            shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                          )
                         )
                       )
                     )

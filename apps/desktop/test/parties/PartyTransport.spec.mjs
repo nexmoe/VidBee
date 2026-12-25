@@ -3,6 +3,7 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
+import { resumeDownloadGroups } from '../../src/renderer/src/runtime/DownloadGroupsClient.entry.js'
 import {
   bindPartyDocument,
   isPartyClientAvailable,
@@ -13,6 +14,7 @@ import {
   DesktopTranscriptRpcs,
   TranscriptCapabilityRpcs
 } from '../../src/shared/Desktop.rpc.js'
+import { DownloadGroupsRpcs } from '../../src/shared/DownloadGroups.rpc.js'
 import { PartyFailure } from '../../src/shared/Parties.model.js'
 import { PartyRpcs } from '../../src/shared/Parties.rpc.js'
 import { SubscriptionRpcs } from '../../src/shared/subscriptions/Subscription.rpc.js'
@@ -36,13 +38,16 @@ const transcriptMounts = {
   transcript: () => handlers(TranscriptCapabilityRpcs)
 }
 const partyTags = [...PartyRpcs.requests.keys()]
+// The outer production mount also carries the commands for groups of downloads.
+const OuterRpcs = PartyRpcs.merge(DownloadGroupsRpcs)
+const outerTags = [...OuterRpcs.requests.keys()]
 
 it('mounts the W1 procedures only in the outer production group', () => {
   expect(partyTags).toEqual(
     expect.arrayContaining(['Parties.Status', 'Parties.Create', 'Parties.Find', 'Parties.Get'])
   )
   expect([...DesktopPartiesRpcs.requests.keys()].sort()).toEqual(
-    [...DesktopTranscriptRpcs.requests.keys(), ...partyTags].sort()
+    [...DesktopTranscriptRpcs.requests.keys(), ...outerTags].sort()
   )
 })
 
@@ -67,7 +72,7 @@ it.effect(
         const emptyPage = { rows: [], total: 0, next: null, revision: 0, partial: false }
         const fixture = yield* makeMergedTransport('visible', undefined, {
           ...transcriptMounts,
-          parties: handlers(PartyRpcs, {
+          parties: handlers(OuterRpcs, {
             'Parties.Status': () => Effect.fail(PartyFailure.make({ code: 'unavailable' })),
             'Parties.Find': () => Effect.succeed(emptyPage)
           })
@@ -121,7 +126,7 @@ it.effect('shares a successful Parties acquisition until that document binding i
     Effect.gen(function* () {
       const fixture = yield* makeMergedTransport('visible', undefined, {
         ...transcriptMounts,
-        parties: handlers(PartyRpcs)
+        parties: handlers(OuterRpcs)
       })
       let attempts = 0
       const document = {
@@ -155,7 +160,7 @@ it.effect('denies a forged capture call even with Parties mounted', () =>
       let calls = 0
       const fixture = yield* makeMergedTransport('capture', undefined, {
         ...transcriptMounts,
-        parties: handlers(PartyRpcs, {
+        parties: handlers(OuterRpcs, {
           'Parties.Status': () =>
             Effect.sync(() => {
               calls++
@@ -169,6 +174,48 @@ it.effect('denies a forged capture call even with Parties mounted', () =>
       expect(Exit.isFailure(exit)).toBe(true)
       expect(fixture.inputs.some(({ message }) => message.tag === 'Parties.Status')).toBe(true)
       expect(calls).toBe(0)
+    })
+  )
+)
+
+it.effect('resumes groups of downloads through the bound document', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const request = { cause: 'browser-check', groups: ['batch:vsco-1', 'batch:vsco-2'] }
+      const received = []
+      const fixture = yield* makeMergedTransport('visible', undefined, {
+        ...transcriptMounts,
+        parties: handlers(OuterRpcs, {
+          'DownloadGroups.Resume': (payload) =>
+            Effect.sync(() => {
+              received.push(payload)
+              return { resumed: 3 }
+            })
+        })
+      })
+      yield* fromPromise(() =>
+        expect(resumeDownloadGroups(request)).rejects.toMatchObject({ reason: 'Disconnected' })
+      )
+      const release = bindPartyDocument(fixture.document)
+      yield* Effect.addFinalizer(() => Effect.sync(release))
+      expect(yield* fromPromise(() => resumeDownloadGroups(request))).toEqual({ resumed: 3 })
+      expect(received).toEqual([request])
+    })
+  )
+)
+
+it.effect('sends no resume when the mount has no commands for groups of downloads', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fixture = yield* makeMergedTransport('visible')
+      const release = bindPartyDocument(fixture.document)
+      yield* Effect.addFinalizer(() => Effect.sync(release))
+      yield* fromPromise(() =>
+        expect(
+          resumeDownloadGroups({ cause: 'cookies', groups: ['batch:one'] })
+        ).rejects.toMatchObject({ reason: 'UnknownProcedure' })
+      )
+      expect(fixture.inputs.some(({ message }) => outerTags.includes(message.tag))).toBe(false)
     })
   )
 )

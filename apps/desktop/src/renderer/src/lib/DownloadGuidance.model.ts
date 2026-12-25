@@ -87,6 +87,11 @@ const DOWNLOAD_ERROR_GUIDANCE_RULES: ReadonlyArray<DownloadErrorGuidanceRule> = 
   },
   {
     message:
+      "This site checks that a person is using the browser. Open it in your browser, wait until the posts load, then retry.",
+    patterns: ["cloudflare challenge", "cloudflare captcha", "challengeerror"],
+  },
+  {
+    message:
       "YouTube blocked this request (HTTP 403). Refresh your browser cookies or sign in again, then retry. If the issue persists, try a different network or proxy in Settings.",
     patterns: ["http error 403: forbidden"],
   },

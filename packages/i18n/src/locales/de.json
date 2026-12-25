@@ -137,7 +137,8 @@
     "downloadBtn": "Herunterladen",
     "downloadPending": "Ausstehend",
     "downloadQueue": "Download-Warteschlange",
-    "queueProgress": "{{finished}} / {{total}} abgeschlossen · {{active}} aktiv",
+    "queueProgress": "{{finished}} / {{total}} abgeschlossen",
+    "queueActive": "{{active}} aktiv",
     "stopAllJobs": "Alle Aufträge stoppen",
     "stopAllConfirmTitle": "Alle Downloads stoppen?",
     "stopAllConfirmDescription": "Dadurch werden {{count}} aktive oder wartende Downloads abgebrochen. Fertige Dateien bleiben auf dem Datenträger.",
@@ -299,6 +300,40 @@
     "mappingQueueSummary": "{{running}} aktiv · {{queued}} wartend",
     "mappingQueueMore": "{{count}} weitere anzeigen",
     "mappingQueueLess": "Weniger anzeigen"
+  },
+  "downloadNotice": {
+    "paused": "Pausiert: {{reason}}",
+    "resumeDetail": "{{step}} Setzen Sie dann fort.",
+    "retryDetail": "{{count}} fehlgeschlagen. {{step}} Versuchen Sie es dann erneut.",
+    "different": "Downloads sind aus verschiedenen Gründen fehlgeschlagen",
+    "seeEach": "{{count}} fehlgeschlagen. Öffnen Sie die Liste, um jeden Grund zu sehen.",
+    "openSite": "{{site}} öffnen",
+    "dismiss": "Ausblenden",
+    "yourBrowser": "Ihrem Browser",
+    "resumeFailed": "Die Downloads konnten nicht neu gestartet werden",
+    "startFailed": "Die neuen Downloads von {{owner}} konnten nicht gestartet werden",
+    "attention": "Ein Download braucht Ihre Aufmerksamkeit",
+    "reason": {
+      "browser-check": "{{site}} verlangt eine Browserprüfung",
+      "cookies": "{{site}} verlangt eine Anmeldung",
+      "rate-limit": "{{site}} begrenzt die Anzahl der Downloads",
+      "region": "{{site}} ist in Ihrer Region nicht verfügbar",
+      "network": "{{site}} ist nicht erreichbar",
+      "disk-full": "Der Datenträger ist voll",
+      "folder-access": "VidBeep kann nicht in den Download-Ordner schreiben",
+      "tool": "Ein Download-Werkzeug fehlt",
+      "other": "Die Downloads schlagen wiederholt fehl"
+    },
+    "step": {
+      "browser-check": "Öffnen Sie {{site}} in {{browser}}, bis die Beiträge laden.",
+      "cookies": "Richten Sie Cookies für {{site}} ein.",
+      "rate-limit": "Warten Sie 15 bis 30 Minuten.",
+      "region": "Stellen Sie einen Proxy in einer Region ein, in der {{site}} funktioniert.",
+      "network": "Prüfen Sie Ihre Internetverbindung.",
+      "disk-full": "Geben Sie Speicherplatz frei.",
+      "folder-access": "Machen Sie den Download-Ordner beschreibbar.",
+      "tool": "Starten Sie VidBeep neu, um die Download-Werkzeuge erneut zu installieren."
+    }
   },
   "error": {
     "title": "Etwas ist schiefgelaufen",
@@ -567,7 +602,8 @@
     "groupNotStarted": "{{count}} nicht gestartet",
     "groupOther": "{{count}} sonstige",
     "postTitle": "Beitrag {{id}}",
-    "postItems": "{{count}} Elemente"
+    "postItems": "{{count}} Elemente",
+    "groupPaused": "{{count}} pausiert"
   },
   "settings": {
     "account": {
@@ -711,7 +747,7 @@
     "launchAtLoginDescription": "VidBeep automatisch öffnen, nachdem Sie sich bei Ihrem Computer angemeldet haben",
     "launchAtLoginUnsupported": "Autostart ist nur unter macOS und Windows verfügbar",
     "enableDownloadNotifications": "Download-Benachrichtigungen",
-    "enableDownloadNotificationsDescription": "Zeige eine Systembenachrichtigung an, wenn ein Download abgeschlossen ist",
+    "enableDownloadNotificationsDescription": "Zeige eine Systembenachrichtigung an, wenn ein Download abgeschlossen ist oder eine Gruppe von Downloads pausiert",
     "downloadWithoutChannelSubfolders": "Videos ohne Kanal-Unterordner speichern",
     "downloadWithoutChannelSubfoldersDescription": "Speichere einzelne Video-Downloads direkt im Ordner Videos, statt einen Kanal-Unterordner zu erstellen",
     "downloadSubtitles": "Untertitel herunterladen",
@@ -2471,8 +2507,7 @@
     "onlyFansChatMissing": "Verknüpfe den OnlyFans-Chat des Creators, um Nachrichten, Galerie, Geöffnet, Gekauft, Fotos und Videos zu prüfen."
   },
   "mapAutoDownload": {
-    "label": "Neue Medien nach der Suche nach Beiträgen herunterladen",
-    "started": "Neue Medien von {{owner}} werden heruntergeladen"
+    "label": "Neue Medien nach der Suche nach Beiträgen herunterladen"
   },
   "curation": {
     "title": "Trainingsbilder",
@@ -2847,6 +2882,7 @@
     "reason_network": "Prüfe deine Netzwerkverbindung.",
     "reason_session": "Melde dich erneut auf der Website an.",
     "reason_rate": "Die Website begrenzt die Anzahl der Anfragen. Versuche es später erneut.",
+    "reason_repeated": "Mehrere Downloads hintereinander sind aus demselben Grund fehlgeschlagen. Sieh dir den Grund auf der Startseite an und versuche es dann erneut.",
     "reason_unavailable": "Prüfe, ob die Quelle noch verfügbar ist.",
     "reason_interrupted": "Der Stapel wurde unterbrochen. Prüfe den Fortschritt, bevor du fortfährst.",
     "included": "Alle enthalten",
