@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { OneClickContainerOption } from '@vidbee/downloader-core/format-preferences'
+import * as HashSet from 'effect/HashSet'
 import * as S from 'effect/Schema'
 import { PlaylistDownloadOptions, VideoFormat } from '../../shared/types/Desktop.model'
 import {
@@ -19,10 +20,13 @@ const page = {
 const read = { readOnlyHint: true, idempotentHint: true }
 const lookup = { ...read, openWorldHint: true }
 const index = S.Int.check(S.isGreaterThanOrEqualTo(1))
+// The most a YouTube playlist can hold. The window itself has no limit.
+const MAX_PLAYLIST_ENTRIES = 5000
+const LISTED_PLAYLIST_ENTRIES = 100
 const playlist = S.Struct({
   url,
   type: PlaylistDownloadOptions.fields.type,
-  entryIds: S.optionalKey(S.Array(id).check(S.isMinLength(1), S.isMaxLength(50))),
+  entryIds: S.optionalKey(S.Array(id).check(S.isMinLength(1), S.isMaxLength(MAX_PLAYLIST_ENTRIES))),
   startIndex: S.optionalKey(index),
   endIndex: S.optionalKey(index),
   format: S.optionalKey(S.String.check(S.isMinLength(1), S.isMaxLength(500))),
@@ -55,8 +59,6 @@ function publicUrl(value: string) {
 
 /** A message written here, so it carries no input or host text and may reach the agent. */
 class PlaylistRequestError extends Error {}
-
-const MAX_PLAYLIST_ENTRIES = 50
 
 // Schema errors can quote rejected inputs and host failures may contain full yt-dlp invocations.
 function safeErrors(tool: DesktopMcpTool): DesktopMcpTool {
@@ -208,7 +210,7 @@ export function createMcpDownloadTools() {
     ),
     defineMcpSchemaTool(
       'start_playlist_download',
-      'Queue up to 50 entries of a playlist as one group. Without a selection the whole playlist is queued if it has at most 50 entries. For a longer one pass 1–50 entryIds from get_playlist_info, or an inclusive one-based startIndex and endIndex spanning at most 50 positions, and repeat with the next range. Omitted, format and containerFormat (type video only) follow the saved settings of the Desktop window. customDownloadPath must be absolute. Each downloadId is a task id for get_task and link_party_media, and groupId is the playlistId that list_download_history filters by. Compare totalCount with admitted entries before retrying.',
+      `Queue a playlist, or a part of it, as one group. Without a selection the whole playlist is queued; get_playlist_info gives its entryCount. For a part pass entryIds from get_playlist_info, or an inclusive one-based startIndex and endIndex. One call queues at most ${MAX_PLAYLIST_ENTRIES} entries, and every call makes a new group, so do not split a playlist that fits in one call. Omitted, format and containerFormat (type video only) follow the saved settings of the Desktop window. customDownloadPath must be absolute. totalCount is the number of selected entries and queuedCount the number that entered the queue; compare them before retrying. entries lists the first ${LISTED_PLAYLIST_ENTRIES} queued downloads. To follow all of them call list_tasks with groupKey "playlist:" plus groupId (entries whose mediaKind is recording share another group and are missing there), or list_download_history with playlistId set to groupId for the finished ones. Each downloadId is a task id for get_task and link_party_media.`,
       playlist,
       async ({ url, entryIds, startIndex, endIndex, customDownloadPath, ...options }, signal) => {
         signal.throwIfAborted()
@@ -230,6 +232,7 @@ export function createMcpDownloadTools() {
             'Invalid destination. customDownloadPath must be absolute.'
           )
         }
+        const chosen = HashSet.fromIterable(entryIds ?? [])
         const settings = settingsManager.getAll()
         const video = options.type === 'video'
         const result = await downloadEngine.startSelectedPlaylistDownload(
@@ -246,10 +249,12 @@ export function createMcpDownloadTools() {
             ...(entryIds ? { entryIds: [...entryIds] } : { startIndex, endIndex })
           },
           (entries) => {
+            // Reading a long playlist takes a while. Queue nothing for a caller that has gone.
+            signal.throwIfAborted()
             // Filter the same snapshot the host queues. Unresolvable entries leave gaps.
             const selected = entries.filter((entry) =>
               entryIds
-                ? entryIds.includes(entry.id)
+                ? HashSet.has(chosen, entry.id)
                 : !ranged || (entry.index >= startIndex && entry.index <= endIndex)
             )
             if (selected.length > MAX_PLAYLIST_ENTRIES) {
@@ -268,12 +273,15 @@ export function createMcpDownloadTools() {
           totalCount: result.totalCount,
           startIndex: result.startIndex,
           endIndex: result.endIndex,
-          entries: result.entries.map(({ downloadId, entryId, title, index }) => ({
-            downloadId,
-            entryId: publicText(entryId),
-            title: publicText(title),
-            index
-          }))
+          queuedCount: result.entries.length,
+          entries: result.entries
+            .slice(0, LISTED_PLAYLIST_ENTRIES)
+            .map(({ downloadId, entryId, title, index }) => ({
+              downloadId,
+              entryId: publicText(entryId),
+              title: publicText(title),
+              index
+            }))
         }
       },
       { openWorldHint: true }

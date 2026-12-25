@@ -195,24 +195,56 @@ describe('Downloads MCP', () => {
     expect(engine.getPlaylistInfo).not.toHaveBeenCalled()
   })
 
-  it('queues a whole short playlist and asks for a selection of a longer one', async () => {
+  // One call is one group, as in the window, so a cap on the call splits long playlists.
+  it('queues a long playlist as one group in one call and keeps the reply bounded', async () => {
     const entries = (count: number) =>
-      Array.from({ length: count }, (_, index) => ({ id: `${index}`, index: index + 1 }))
-    for (const [count, admitted] of [
-      [50, 50],
-      [51, null]
-    ] as const) {
+      Array.from({ length: count }, (_, index) => ({
+        id: `${index + 1}`,
+        index: index + 1,
+        title: `Part ${index + 1}`
+      }))
+    const playlistOf = (count: number) =>
       engine.startSelectedPlaylistDownload.mockImplementationOnce(async (_, select) => {
-        const selected = select(entries(count))
-        return { entries: selected, totalCount: selected.length }
+        const selected: ReturnType<typeof entries> = select(entries(count))
+        return {
+          groupId: 'group',
+          entries: selected.map((entry) => ({ ...entry, downloadId: `d${entry.id}` })),
+          totalCount: selected.length
+        }
       })
-      const result = invoke('start_playlist_download', { url, type: 'video' })
-      if (admitted) {
-        expect(await result).toMatchObject({ totalCount: admitted })
-      } else {
-        await expect(result).rejects.toThrow(/51 entries.*startIndex and endIndex, or entryIds/)
-      }
+    for (const [count, selection, queued] of [
+      [50, {}, 50],
+      [240, {}, 240],
+      [240, { startIndex: 11, endIndex: 220 }, 210],
+      [240, { entryIds: entries(120).map((entry) => entry.id) }, 120],
+      [5000, {}, 5000]
+    ] as const) {
+      playlistOf(count)
+      const result = await invoke('start_playlist_download', { url, type: 'video', ...selection })
+      expect(result).toMatchObject({ groupId: 'group', totalCount: queued, queuedCount: queued })
+      const first = 'startIndex' in selection ? selection.startIndex : 1
+      expect(result).toHaveProperty('entries.length', Math.min(queued, 100))
+      expect(result).toHaveProperty('entries.0.downloadId', `d${first}`)
     }
+
+    playlistOf(5001)
+    await expect(invoke('start_playlist_download', { url, type: 'video' })).rejects.toThrow(
+      /5001 entries.*5000.*startIndex and endIndex, or entryIds/
+    )
+  })
+
+  it('queues nothing when the caller gives up while the playlist is still being read', async () => {
+    const controller = new AbortController()
+    let queued = false
+    engine.startSelectedPlaylistDownload.mockImplementationOnce(async (_, select) => {
+      controller.abort()
+      select([{ id: 'a', index: 1 }])
+      queued = true
+    })
+    await expect(
+      invoke('start_playlist_download', { url, type: 'video' }, controller.signal)
+    ).rejects.toThrow()
+    expect(queued).toBe(false)
   })
 
   it('fills in the saved format preferences only where the caller left them out', async () => {
@@ -253,10 +285,10 @@ describe('Downloads MCP', () => {
     }
     for (const options of [
       { entryIds: [] },
-      { entryIds: new Array(51).fill('e') },
+      { entryIds: new Array(5001).fill('e') },
       { startIndex: 1 },
       { startIndex: 2, endIndex: 1 },
-      { startIndex: 1, endIndex: 51 },
+      { startIndex: 1, endIndex: 5001 },
       { entryIds: ['e'], startIndex: 1 },
       { entryIds: ['e'], customDownloadPath: 'relative' },
       { entryIds: ['e'], args: ['--exec'] }
