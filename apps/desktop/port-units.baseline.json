@@ -7358,6 +7358,12 @@
       "environments": ["node", "web", "test"]
     },
     {
+      "file": "apps/desktop/src/shared/DownloadFileDeletion.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
       "file": "apps/desktop/src/shared/PartyCurationRules.model.ts",
       "partition": "strict",
       "capability": "parties",

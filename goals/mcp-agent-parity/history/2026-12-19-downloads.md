@@ -13,7 +13,7 @@ Each row names the procedure after its group prefix in `apps/desktop/src/shared/
 | Procedure | Agent route or gap |
 | --- | --- |
 | StartDownload | `download_media` or `create_task` |
-| StartPlaylistDownload | `start_playlist_download` preserves grouping. Supply 1–50 entry IDs or a one-based inclusive range of up to 50 positions. Compare selected count and admissions before retrying. |
+| StartPlaylistDownload | `start_playlist_download` queues the whole playlist, a one-based inclusive range or chosen entry IDs as one group, up to 5000 entries per call. The reply lists the first 100 downloads and counts all of them. queuedCount counts new downloads and existingCount those that a task already had; if they add up to less than totalCount, the rest was not queued. |
 | GetActiveDownloads | `list_active_downloads` pages live tasks and pending metadata IDs independently. Restart paging when a job appears to be missing. |
 | GetQueueStatus | `get_download_queue_status` returns the host’s running and queued counts. |
 | PauseDownload | `manage_task` pause |
@@ -70,7 +70,7 @@ Each page reflects the live queue. An earlier job leaving can shift a later job 
 | --- | --- |
 | GetDefaultDownloadPath | `get_default_download_path` resolves the platform or portable default independently of the saved preference. |
 | FileExists | `file_exists` checks an absolute local path. |
-| DeleteFile | `preview_delete_download_file` then `delete_download_file` with the returned filePath as expectedPath, revision and explicit confirmation. Repeat per file for selections. Physical deletion precedes history cleanup. |
+| DeleteFile | `preview_delete_download_file` then `delete_download_file` with the returned filePath as expectedPath, revision and explicit confirmation. One call covers every recorded file of the download, as in the window. Files that another item or a running download still uses stay and are listed in keptFiles. Repeat per download for selections. The history record goes last, and only when no file failed. |
 | OpenFile | `open_download_file` launches the default handler for a completed library media file at the user’s request. |
 | OpenFileLocation | Window-only file manager selection. |
 | OpenExternal | Window-only browser launch. |
