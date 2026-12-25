@@ -1384,7 +1384,7 @@
         "export_party_graph": "Esporta il grafo dei soggetti",
         "get_party_folders": "Leggi le cartelle dei soggetti",
         "set_party_folder": "Imposta la cartella di un soggetto",
-        "add_party_links": "Aggiungi account e post dai link",
+        "add_party_links": "Scarica post e contenuti multimediali dai link",
         "get_map_queue": "Leggi la coda di mappatura",
         "control_map_queue": "Controlla la coda di mappatura",
         "grow_party_library": "Amplia la libreria di un soggetto"

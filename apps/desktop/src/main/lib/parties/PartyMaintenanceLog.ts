@@ -119,7 +119,7 @@ export const makeMaintenanceLog = () => {
     },
     hasResults: () => recent.length > 0,
     /** The status before the operation. Without one the counts and the revision are zero and marked as partial. */
-    snapshot: (backup: boolean): Status =>
+    snapshot: (backup: boolean, scanning: boolean): Status =>
       annotate({
         ...(known ?? {
           revision: 0,
@@ -130,7 +130,7 @@ export const makeMaintenanceLog = () => {
           cleanup: false,
           lastRefresh: null,
         }),
-        scanning: false,
+        scanning,
         backup,
       }),
   };

@@ -57,65 +57,72 @@ const openHost = Effect.fnUntraced(function* () {
   return { host, root, scans: () => scans, storage, stopped: () => queueStopped }
 })
 
-it.live('reads a finished map into the library with one scan for maps that end together', () =>
-  Effect.gen(function* () {
-    const { host, root, scans, stopped } = yield* openHost()
-    yield* host.read(({ db }) =>
-      db.write(
-        Effect.gen(function* () {
-          yield* db.exec("INSERT INTO party VALUES('p','Fixture','person','request')")
-          yield* db.exec(
-            "INSERT INTO account(id,site,handle,url) VALUES('a','x','fixture',?)",
-            account
-          )
-          yield* db.exec("INSERT INTO claim VALUES('a','p')")
-          yield* db.advance()
+it.live(
+  'reads a finished map into the library with one scan for maps that end together',
+  () =>
+    Effect.gen(function* () {
+      const { host, root, scans, stopped } = yield* openHost()
+      yield* host.read(({ db }) =>
+        db.write(
+          Effect.gen(function* () {
+            yield* db.exec("INSERT INTO party VALUES('p','Fixture','person','request')")
+            yield* db.exec(
+              "INSERT INTO account(id,site,handle,url) VALUES('a','x','fixture',?)",
+              account
+            )
+            yield* db.exec("INSERT INTO claim VALUES('a','p')")
+            yield* db.advance()
+          })
+        )
+      )
+      yield* Effect.promise(() => vi.waitFor(() => expect(scans()).toBe(1), { timeout: 10_000 }))
+      mkdirSync(join(root, 'social-profiles'))
+      writeFileSync(
+        join(root, 'social-profiles', 'fixture.json'),
+        JSON.stringify({
+          platform: 'x',
+          profileUrl: account,
+          owner: 'fixture',
+          updatedAt: 1,
+          categories: {
+            media: {
+              state: 'complete',
+              items: [{ id: '123', url: post, author: 'fixture', images: 1, videos: 0 }]
+            }
+          }
         })
       )
-    )
-    yield* Effect.promise(() => vi.waitFor(() => expect(scans()).toBe(1), { timeout: 10_000 }))
-    mkdirSync(join(root, 'social-profiles'))
-    writeFileSync(
-      join(root, 'social-profiles', 'fixture.json'),
-      JSON.stringify({
-        platform: 'x',
-        profileUrl: account,
-        owner: 'fixture',
-        updatedAt: 1,
-        categories: {
-          media: {
-            state: 'complete',
-            items: [{ id: '123', url: post, author: 'fixture', images: 1, videos: 0 }]
-          }
-        }
-      })
-    )
-    announceMappingEnd()
-    announceMappingEnd()
-    yield* Effect.sleep('1 second')
-    announceMappingEnd()
-    expect(scans()).toBe(1)
-    yield* Effect.promise(() => vi.waitFor(() => expect(scans()).toBe(2), { timeout: 10_000 }))
-    const mapped = yield* host.read((app) => app.library.mapped(1, { partyId: 'p', limit: 10 }))
-    expect(mapped.rows.map((row) => row.url)).toEqual([post])
-    yield* Effect.sleep('3500 millis')
-    expect(scans()).toBe(2)
-    announceMappingEnd()
-    yield* host.stop
-    expect(stopped()).toBe(true)
-    yield* Effect.sleep('3500 millis')
-    expect(scans()).toBe(2)
-  })
+      announceMappingEnd()
+      announceMappingEnd()
+      yield* Effect.sleep('1 second')
+      announceMappingEnd()
+      expect(scans()).toBe(1)
+      yield* Effect.promise(() => vi.waitFor(() => expect(scans()).toBe(2), { timeout: 10_000 }))
+      const mapped = yield* host.read((app) => app.library.mapped(1, { partyId: 'p', limit: 10 }))
+      expect(mapped.rows.map((row) => row.url)).toEqual([post])
+      yield* Effect.sleep('3500 millis')
+      expect(scans()).toBe(2)
+      announceMappingEnd()
+      yield* host.stop
+      expect(stopped()).toBe(true)
+      yield* Effect.sleep('3500 millis')
+      expect(scans()).toBe(2)
+    }),
+  // The quiet periods alone take about eight seconds.
+  60_000
 )
 
-it.live('leaves an application without a library alone', () =>
-  Effect.gen(function* () {
-    const { root, scans } = yield* openHost()
-    announceMappingEnd()
-    yield* Effect.sleep('3500 millis')
-    expect(scans()).toBe(0)
-    expect(existsSync(join(root, 'parties.db'))).toBe(false)
-  })
+it.live(
+  'leaves an application without a library alone',
+  () =>
+    Effect.gen(function* () {
+      const { root, scans } = yield* openHost()
+      announceMappingEnd()
+      yield* Effect.sleep('3500 millis')
+      expect(scans()).toBe(0)
+      expect(existsSync(join(root, 'parties.db'))).toBe(false)
+    }),
+  30_000
 )
 
 it('reports the end of each kind of map, whoever asked for it', async () => {

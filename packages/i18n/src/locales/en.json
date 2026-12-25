@@ -1384,7 +1384,7 @@
         "export_party_graph": "Export the party graph",
         "get_party_folders": "Read party folders",
         "set_party_folder": "Set the folder of a party",
-        "add_party_links": "Add accounts and posts from links",
+        "add_party_links": "Download posts and media from links",
         "get_map_queue": "Read the mapping queue",
         "control_map_queue": "Control the mapping queue",
         "grow_party_library": "Grow the library of a party"

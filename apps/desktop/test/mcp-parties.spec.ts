@@ -600,16 +600,24 @@ describe('Party MCP parity', () => {
       training('draft', { decision: 'review', angle: 'profile' }),
       { ...training('untouched'), assessment: null }
     ]
+    const history = Array.from({ length: 12 }, (_, index) => ({
+      at: 12 - index,
+      location: `/tmp/stills-${12 - index}`,
+      count: 2,
+      warning: false
+    }))
     mocks.operations.Curate.mockReturnValue(
       Effect.succeed({
         ...emptyDashboard,
         trigger: 'vbx7',
         rows,
-        issues: ['leak', 'caption', 'use']
+        issues: ['leak', 'caption', 'use'],
+        history
       })
     )
     const first = await answer('get_party_curation', { partyId: 'p', limit: 2 })
     expect(first).toMatchObject({
+      published: history,
       revision: emptyDashboard.revision,
       draftVersion: emptyDashboard.draftVersion,
       digest: emptyDashboard.digest,

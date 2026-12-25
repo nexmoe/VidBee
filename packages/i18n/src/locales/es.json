@@ -1384,7 +1384,7 @@
         "export_party_graph": "Exportar el grafo de entidades",
         "get_party_folders": "Consultar las carpetas de las entidades",
         "set_party_folder": "Definir la carpeta de una entidad",
-        "add_party_links": "Añadir cuentas y publicaciones desde enlaces",
+        "add_party_links": "Descargar publicaciones y archivos multimedia desde enlaces",
         "get_map_queue": "Consultar la cola de mapeo",
         "control_map_queue": "Controlar la cola de mapeo",
         "grow_party_library": "Ampliar la biblioteca de una entidad"

@@ -1384,7 +1384,7 @@
         "export_party_graph": "Graph der Akteure exportieren",
         "get_party_folders": "Ordner der Akteure lesen",
         "set_party_folder": "Ordner eines Akteurs festlegen",
-        "add_party_links": "Konten und Beiträge aus Links hinzufügen",
+        "add_party_links": "Beiträge und Medien aus Links herunterladen",
         "get_map_queue": "Erfassungswarteschlange lesen",
         "control_map_queue": "Erfassungswarteschlange steuern",
         "grow_party_library": "Bibliothek eines Akteurs ausbauen"

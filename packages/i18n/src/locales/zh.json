@@ -1384,7 +1384,7 @@
         "export_party_graph": "导出对象图谱",
         "get_party_folders": "读取对象文件夹",
         "set_party_folder": "设置对象的文件夹",
-        "add_party_links": "通过链接添加账号和帖子",
+        "add_party_links": "通过链接下载帖子和媒体",
         "get_map_queue": "读取映射队列",
         "control_map_queue": "控制映射队列",
         "grow_party_library": "扩充对象的资料库"

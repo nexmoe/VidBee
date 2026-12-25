@@ -1384,7 +1384,7 @@
         "export_party_graph": "対象のグラフを書き出し",
         "get_party_folders": "対象のフォルダーを取得",
         "set_party_folder": "対象のフォルダーを設定",
-        "add_party_links": "リンクからアカウントと投稿を追加",
+        "add_party_links": "リンクから投稿とメディアをダウンロード",
         "get_map_queue": "マッピングキューを取得",
         "control_map_queue": "マッピングキューを制御",
         "grow_party_library": "対象のライブラリを拡充"

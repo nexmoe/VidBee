@@ -1384,7 +1384,7 @@
         "export_party_graph": "匯出對象圖譜",
         "get_party_folders": "讀取對象資料夾",
         "set_party_folder": "設定對象的資料夾",
-        "add_party_links": "從連結新增帳號和貼文",
+        "add_party_links": "從連結下載貼文和媒體",
         "get_map_queue": "讀取映射佇列",
         "control_map_queue": "控制映射佇列",
         "grow_party_library": "擴充對象的媒體庫"

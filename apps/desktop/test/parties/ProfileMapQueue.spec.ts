@@ -131,7 +131,7 @@ describe('one shared mapping queue', () => {
         step('posts', async (account) => {
           await map()
           if (account.name === 'user 5') {
-            throw failed('Login required')
+            throw failed('403 for https://example.test/api?token=abc123')
           }
         }),
         step('stories', map)
@@ -152,7 +152,7 @@ describe('one shared mapping queue', () => {
       errors: [
         {
           code: 'failed',
-          message: 'Login required',
+          message: '403 for https://example.test/api?token: <redacted>',
           label: {
             account: 'user 5',
             site: 'instagram',

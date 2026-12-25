@@ -1384,7 +1384,7 @@
         "export_party_graph": "대상 그래프 내보내기",
         "get_party_folders": "대상 폴더 읽기",
         "set_party_folder": "대상의 폴더 설정",
-        "add_party_links": "링크로 계정과 게시물 추가",
+        "add_party_links": "링크로 게시물과 미디어 다운로드",
         "get_map_queue": "매핑 대기열 읽기",
         "control_map_queue": "매핑 대기열 제어",
         "grow_party_library": "대상 라이브러리 확장"

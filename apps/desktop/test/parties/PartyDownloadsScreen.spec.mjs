@@ -79,7 +79,13 @@ const scenario = (props, test, initial = []) =>
             id: 'batch',
             createdAt: 1000,
             phase: 'running',
-            scope: calls.preview.mock.lastCall[0],
+            scope: calls.preview.mock.lastCall?.[0] ?? {
+              partyIds: [],
+              accountIds: [],
+              listings: [],
+              policy: 'new',
+              media: 'all'
+            },
             total: 3,
             active: 1,
             pending: 1,
@@ -109,6 +115,18 @@ const scenario = (props, test, initial = []) =>
       })
     })()
   )
+
+it.live(
+  'shows a batch that an agent started while the open dialog was idle',
+  () =>
+    scenario({}, async () => {
+      await vi.waitFor(() => expect(document.body.textContent).toContain('partyDownloads.idle'))
+      expect(all('pause')).toHaveLength(0)
+      await calls.start()
+      await vi.waitFor(() => expect(all('pause')).toHaveLength(1), { timeout: 15_000 })
+    }),
+  30_000
+)
 
 it.live('reviews intersecting library filters and invalidates a preview on edits', () =>
   scenario({}, async () => {

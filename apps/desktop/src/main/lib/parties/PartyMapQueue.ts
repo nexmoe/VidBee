@@ -1,3 +1,4 @@
+import { sanitizeOutput } from "@vidbee/task-queue/classifier";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
 import { uuidV4Unsafe } from "effect/crypto/SecureRandom";
@@ -248,7 +249,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   };
   const entryAt = (index: number) => A.get(batch?.entries ?? [], index);
   const complain = (label: MapLabel | null, { code, state, message }: MapProblem) => {
-    const text = message === null || message === "" ? null : Str.slice(0, shownText)(message);
+    const text = message === null || message === "" ? null : Str.slice(0, shownText)(sanitizeOutput(message));
     errors = A.append(errors, { id: errors.length, label, code, state, message: text });
   };
   const failStep = (index: number, key: string, label: MapLabel, problem: MapProblem) => {

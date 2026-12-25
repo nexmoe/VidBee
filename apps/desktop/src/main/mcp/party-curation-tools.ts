@@ -196,7 +196,7 @@ async function readCuration(input: typeof curationQuery.Type, signal: AbortSigna
     noEvaluationSet: data.warning,
     outdatedReviews: data.stale,
     summary: summaryOf(data),
-    published: data.history.slice(0, 10),
+    published: data.history,
     ...boundedRows(rows.map(compactRow), offset, limit)
   }
 }
@@ -206,7 +206,7 @@ export function createMcpPartyCurationTools(): DesktopMcpTool[] {
   return [
     defineMcpSchemaTool(
       'get_party_curation',
-      `Read the training image review of a party of kind person: its verified images with a confirmed appearance, the decision, labels and captions saved for each, and what still blocks publishing. The top level holds generation, revision and draftVersion, which save_party_curation, preview_party_crop and publish_party_curation need, and digest for publishing. issues explains each blocking rule and lists the item ids that cause it. summary covers all images: counts per decision, label counts and missing face angles of the training images, and captionProblems. rows is one page of images, filtered by decision, issue or itemId; pass nextOffset as offset until it is null. An image whose file is missing or on a drive that is not connected is left out of the review; list_party_unavailable lists such files. previewDigest of a row is null until its crop was previewed and saved. ${captionRules}`,
+      `Read the training image review of a party of kind person: its verified images with a confirmed appearance, the decision, labels and captions saved for each, and what still blocks publishing. The top level holds generation, revision and draftVersion, which save_party_curation, preview_party_crop and publish_party_curation need, and digest for publishing. issues explains each blocking rule and lists the item ids that cause it. summary covers all images: counts per decision, label counts and missing face angles of the training images, and captionProblems. rows is one page of images, filtered by decision, issue or itemId; pass nextOffset as offset until it is null. An image whose file is missing or on a drive that is not connected is left out of the review; list_party_unavailable lists such files. previewDigest of a row is null until its crop was previewed and saved. published lists the finished exports, newest first. ${captionRules}`,
       curationQuery,
       readCuration,
       read

@@ -62,7 +62,8 @@ it.live(
     const queued = yield* Effect.forkChild(host.recovery('backup'))
     expect(yield* host.currentStatus(agent)).toMatchObject({
       revision: before.revision,
-      scanning: false,
+      // The scan that follows the move is still owed.
+      scanning: true,
       maintenance: { kind: 'moveMedia', state: 'running', since: expect.any(Number) }
     })
     const waiting = yield* Effect.forkChild(host.currentStatus(window))
@@ -142,9 +143,39 @@ it.live(
     const move = yield* Effect.forkChild(host.moveMedia(input))
     yield* started(1)
     const during = yield* host.currentStatus(agent)
-    yield* Deferred.succeed(moves[0].answer, { moved: 0, cancelled: false, incomplete: 0 })
+    yield* Deferred.succeed(moves[0].answer, { moved: 0, cancelled: true, incomplete: 0 })
     yield* Fiber.join(move)
     expect(during.revision).toBe((yield* host.currentStatus(agent)).revision)
+  }, Effect.scoped),
+  30_000
+)
+
+it.live(
+  'raises the revision when a move changed only the folder, so that an open window reads it again',
+  Effect.fnUntraced(function* () {
+    const { host, moves, started } = yield* fixture()
+    const settled = () =>
+      Effect.promise(() =>
+        vi.waitFor(
+          async () => {
+            const status = await Effect.runPromise(host.currentStatus(agent))
+            expect(status).toMatchObject({ scanning: false, lastRefresh: expect.any(Number) })
+            return status.revision
+          },
+          { timeout: 15_000 }
+        )
+      )
+    const before = yield* settled()
+    const move = Effect.fnUntraced(function* (cancelled) {
+      const count = moves.length + 1
+      const running = yield* Effect.forkChild(host.moveMedia(input))
+      yield* started(count)
+      yield* Deferred.succeed(moves[count - 1].answer, { moved: 0, cancelled, incomplete: 0 })
+      yield* Fiber.join(running)
+      return yield* settled()
+    })
+    expect(yield* move(true)).toBe(before)
+    expect(yield* move(false)).toBe(before + 1)
   }, Effect.scoped),
   30_000
 )
@@ -161,6 +192,17 @@ it.live(
       recentMaintenance: [{ kind: 'restore', result: 'failed', error: 'recovery' }]
     })
     expect(yield* Effect.flip(host.currentStatus(window))).toMatchObject({ code: 'unavailable' })
+    // No scan can finish here, so an agent that waits for one must not wait for ever.
+    yield* Effect.promise(() =>
+      vi.waitFor(
+        async () =>
+          expect(await Effect.runPromise(host.currentStatus(agent))).toMatchObject({
+            scanning: false,
+            error: 'unavailable'
+          }),
+        { timeout: 15_000 }
+      )
+    )
   }, Effect.scoped),
   30_000
 )

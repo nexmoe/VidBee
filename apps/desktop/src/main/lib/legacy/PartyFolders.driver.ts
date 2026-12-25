@@ -67,7 +67,7 @@ const readRoutes = (root: string) =>
     catch: () => PartyFailure.make({ code: 'unavailable' })
   })
 
-/** One account has one folder. A name that was joined to it later gets the folder of the others. */
+/** A joined name without a folder of its own gets the one that `read` shows for the account. */
 const shareFolders = (saved: Routes, names: readonly (typeof Linked.Type)[]): Routes => {
   const next: Record<string, string> = { ...saved }
   for (const { id, site, handle } of names) {
@@ -75,7 +75,7 @@ const shareFolders = (saved: Routes, names: readonly (typeof Linked.Type)[]): Ro
       name.id === id ? (saved[accountKey(name.site, name.handle)] ?? []) : []
     )
     const key = accountKey(site, handle)
-    if (saved[key] === undefined && HashSet.size(HashSet.fromIterable(own)) === 1) {
+    if (saved[key] === undefined && own.length > 0) {
       next[sharedKey(key)] = own[0]
     }
   }
@@ -107,7 +107,8 @@ export const refreshMembers = Effect.fnUntraced(function* (
         `SELECT DISTINCT coalesce(a.canonical,a.id) id,a.site,a.handle FROM account a
           WHERE (a.canonical IS NOT NULL OR EXISTS(SELECT 1 FROM account b WHERE b.canonical=a.id))
           AND NOT EXISTS(SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
-            AND coalesce(b.canonical,b.id)<>coalesce(a.canonical,a.id))`
+            AND coalesce(b.canonical,b.id)<>coalesce(a.canonical,a.id))
+          ORDER BY id,a.canonical IS NOT NULL,a.id`
       )
     : []
   yield* saveRoutes(root, (saved) => {

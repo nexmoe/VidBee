@@ -388,16 +388,18 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   });
   // The window waits for the library as before. An agent would run into its own time limit, so it gets the last
   // known counts together with the operation that holds the library.
+  // An operation stops the scan and starts it again at its end, so a scan is owed for as long as it runs.
+  const lastStatus = () => maintenance.snapshot(storage.backupExists(), scan !== undefined || maintaining);
   const currentStatus = (client: number) =>
     Effect.suspend(() =>
       isAgent(client) && maintenance.busy()
-        ? Effect.sync(() => maintenance.snapshot(storage.backupExists()))
+        ? Effect.sync(lastStatus)
         : read(status).pipe(
             Effect.map(maintenance.annotate),
             // After a failed restore the library cannot be read, yet the result of the restore has to stay readable.
             Effect.catch((failure) =>
               isAgent(client) && !stopped && maintenance.hasResults()
-                ? Effect.succeed({ ...maintenance.snapshot(storage.backupExists()), error: failure.code })
+                ? Effect.succeed({ ...lastStatus(), error: failure.code })
                 : Effect.fail(failure)
             )
           )
@@ -725,7 +727,12 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     moveMedia: (input: Request<"MoveMedia">) =>
       maintain(
         "moveMedia",
-        Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable")),
+        Effect.flatMap(acquire, (app) =>
+          (desktop.destinations?.move(app.db, input) ?? fail("unavailable")).pipe(
+            // The account keeps the folder even if no file had to move. An open window then reads it again.
+            Effect.tap(({ cancelled }) => (cancelled ? Effect.void : app.db.write(app.db.advance())))
+          )
+        ),
         {
           partyId: input.partyId,
           ...("accountId" in input.scope ? { accountId: input.scope.accountId } : {}),

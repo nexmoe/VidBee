@@ -1384,7 +1384,7 @@
         "export_party_graph": "Exportar o grafo de entidades",
         "get_party_folders": "Ler as pastas das entidades",
         "set_party_folder": "Definir a pasta de uma entidade",
-        "add_party_links": "Adicionar contas e publicações a partir de links",
+        "add_party_links": "Baixar publicações e mídias a partir de links",
         "get_map_queue": "Ler a fila de mapeamento",
         "control_map_queue": "Controlar a fila de mapeamento",
         "grow_party_library": "Ampliar a biblioteca de uma entidade"

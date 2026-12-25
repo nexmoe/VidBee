@@ -1201,6 +1201,43 @@ describe('party folders', () => {
       expect(await owners()).toEqual([])
     }))
 
+  it('uses the account folder that is shown when joined names have different ones', () =>
+    setup(async ({ root, db, folder, folders, set, route }) => {
+      const [first, second] = ['first', 'second'].map((name) => join(root, name))
+      for (const id of ['b', 'c']) {
+        const url = `https://www.instagram.com/northline.${id}/`
+        await run(
+          db.exec(
+            'INSERT INTO account(id,site,handle,url) VALUES (?,?,?,?)',
+            id,
+            'instagram',
+            `northline.${id}`,
+            url
+          )
+        )
+        await run(db.exec("INSERT INTO claim VALUES (?,'p')", id))
+      }
+      const goes = (account) =>
+        route({ sourceContext: { site: 'instagram', account, version: 1 } }).customDownloadPath
+      const merge = async (source) => {
+        await run(db.exec('DELETE FROM claim WHERE account_id=?', source))
+        await run(db.exec("UPDATE account SET canonical='c' WHERE id=?", source))
+        await run(folders.refresh(db))
+      }
+      await set(folder)
+      await set(first, { accountId: 'a' })
+      await set(second, { accountId: 'b' })
+      expect(goes('northline.c')).toBe(folder)
+      for (const source of ['a', 'b']) {
+        await merge(source)
+        const { accounts } = await run(folders.read(db, { partyId: 'p' }))
+        expect(accounts).toContainEqual({ accountId: 'c', directory: first })
+        expect(goes('northline.c')).toBe(first)
+        expect(profileDestination(root, 'https://www.instagram.com/northline.c/')).toBe(first)
+        expect([goes('northline'), goes('northline.b')]).toEqual([first, second])
+      }
+    }))
+
   it('reads folders saved by an older version and keeps party folders over a restart', () =>
     setup(async ({ root, db, folder, folders, set, route }) => {
       const own = join(root, 'own')

@@ -1384,7 +1384,7 @@
         "export_party_graph": "تصدير مخطط الأطراف",
         "get_party_folders": "قراءة مجلدات الأطراف",
         "set_party_folder": "تعيين مجلد طرف",
-        "add_party_links": "إضافة حسابات ومنشورات من روابط",
+        "add_party_links": "تنزيل منشورات ووسائط من روابط",
         "get_map_queue": "قراءة قائمة انتظار الفهرسة",
         "control_map_queue": "التحكم في قائمة انتظار الفهرسة",
         "grow_party_library": "توسيع مكتبة طرف"

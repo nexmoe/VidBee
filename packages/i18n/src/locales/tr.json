@@ -1384,7 +1384,7 @@
         "export_party_graph": "Kayıt grafiğini dışa aktar",
         "get_party_folders": "Kayıt klasörlerini oku",
         "set_party_folder": "Kaydın klasörünü ayarla",
-        "add_party_links": "Bağlantılardan hesap ve gönderi ekle",
+        "add_party_links": "Bağlantılardan gönderi ve medya indir",
         "get_map_queue": "Tarama kuyruğunu oku",
         "control_map_queue": "Tarama kuyruğunu yönet",
         "grow_party_library": "Kaydın kütüphanesini büyüt"

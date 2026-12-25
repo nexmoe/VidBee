@@ -6,7 +6,7 @@ description: What a person does on and around the Parties pages, the MCP route f
 
 # Party actions outside the Parties RPC
 
-The [Parties capability map](2026-12-16-parties.md) covers every `PartyRpcs` procedure. This ledger covers the rest: actions that the window performs through other services, through its own state or by showing something, and tools whose answer or description was not enough to act on.
+The [Parties capability map](2026-12-16-parties.md) covers the 37 `PartyRpcs` procedures of 2026-12-18. This ledger covers the 15 procedures added since, and the rest: actions that the window performs through other services, through its own state or by showing something, and tools whose answer or description was not enough to act on.
 
 The census ran on commit `4d36a060`. Four readers compared the window with the tools, a second reader checked each row and one more looked for missing ground. It has 120 rows: 6 were covered, 57 needed several tools, 43 were partial and 14 were missing. Rows with the same route are joined here. The tools live in [`apps/desktop/src/main/mcp/`](../../../apps/desktop/src/main/mcp/).
 
@@ -43,10 +43,12 @@ One queue in the main process, after the [shared queue decision](../../../explor
 | Window action | Agent route |
 | --- | --- |
 | Paste post or media links on a party page | `add_party_links`, with the one-click settings and the folder of the party |
-| Undo a paste | `manage_task` cancel for the ids in `started`, `link_party_media` with `linked=false`, `unlink_party_item` for restored files |
+| Undo a paste | `cancel_download` for the ids in `started`, `link_party_media` with `linked=false`, `unlink_party_item` for restored files |
 | Paste a profile address | `resolve_party_accounts`, then `preview_party_accounts` and `apply_party_accounts` |
 | Link selected downloads, a playlist or a post group | `list_download_history` with `playlistId` or `batchId`, then `link_party_media` |
 | Undo a link made from the dialog | `link_party_media` reports `already` and `restored`, which name what to take back |
+| Plan downloads for a party, its accounts and listings, then start them | `preview_party_downloads`, then `start_party_downloads` |
+| Pause, resume, cancel or retry a planned download | `list_party_download_batches`, then `control_party_downloads` |
 | Start a download and link it at once | `download_media` and `download_batch` with `partyIds` |
 | Open the party of a history row or subscription | `resolve_party_accounts` with the profile address, then `get_party` |
 | Follow a profile with categories and an interval | `create_subscription` and `update_subscription` |
@@ -64,6 +66,8 @@ One queue in the main process, after the [shared queue decision](../../../explor
 | Look at a crop with its size and warnings | `preview_party_crop` returns an image and the measurements |
 | Read coverage gaps, caption problems and what blocks the export | `get_party_curation` |
 | Run the quality check over all originals | `check_party_curation_quality` |
+| Check the files of a party, stop or resume the check | `scan_party_health`, then `get_party_health` |
+| Download posts with missing files again | `preview_party_recovery`, then `apply_party_recovery` |
 | Page the coverage table of the file check | `get_party_health` with `includeSources` and `sourcesOffset` |
 | Restore the backup after a warning | `run_party_recovery` restore requires `confirm=true` |
 | See what a long move or recovery did after a timeout | `get_party_status` maintenance and recentMaintenance |

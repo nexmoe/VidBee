@@ -1384,7 +1384,7 @@
         "export_party_graph": "Exporter le graphe des entités",
         "get_party_folders": "Consulter les dossiers des entités",
         "set_party_folder": "Définir le dossier d’une entité",
-        "add_party_links": "Ajouter des comptes et publications à partir de liens",
+        "add_party_links": "Télécharger des publications et médias à partir de liens",
         "get_map_queue": "Consulter la file de cartographie",
         "control_map_queue": "Piloter la file de cartographie",
         "grow_party_library": "Enrichir la bibliothèque d’une entité"
