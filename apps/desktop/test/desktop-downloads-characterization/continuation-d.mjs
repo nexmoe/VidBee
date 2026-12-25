@@ -686,6 +686,8 @@ dCases['D/library-owner-chains-agent-guard-reference-rollback'] = async (
             }
           })
         },
+        electron: { app: { getPath: () => '/fixture/profile' } },
+        './legacy/PartyDestinations.driver': { partyFolders: () => [] },
         './queue-ref': { peekDesktopTaskQueueRef: () => queue },
         './source-file': { resolveTaskSourceFile: () => task.output.filePath },
         './markdown-export': {

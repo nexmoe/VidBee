@@ -6,6 +6,7 @@ import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
 import { vi } from 'vitest'
+import { startedFor } from '../../src/main/lib/legacy/DispatchFolders.driver.js'
 import {
   classifyPastedLink,
   makePartyLinks,
@@ -129,16 +130,20 @@ it('starts each link with the one-click settings in the folder of its party', ()
       expect(calls[0][1]).toMatchObject({ type: 'video', containerFormat: 'mp4' })
       expect(calls[0][1].format).toBeTruthy()
       expect(calls[0][1][mocks.generalFolder]).toBe('/fixture/band')
+      expect(calls[0][1][startedFor]).toBe('band')
       // An explicit path would beat the folder of a linked account and drop the site's subfolders.
       expect(calls[0][1]).not.toHaveProperty('customDownloadPath')
     },
     { 'party:band': '/fixture/band', 'party:other': '/fixture/other' }
   ))
 
-it('leaves the general folder in charge of a party without its own', () =>
+it('leaves the general folder in charge of a party without its own, and names the party', () =>
   fixture(async ({ add, engine }) => {
     await add(post)
-    expect(Object.getOwnPropertySymbols(engine.startDownload.mock.calls[0][1])).toEqual([])
+    const request = engine.startDownload.mock.calls[0][1]
+    expect(mocks.generalFolder in request).toBe(false)
+    // The party can get a folder while the download waits.
+    expect(request[startedFor]).toBe('band')
   }))
 
 it('downloads a VK item opened from a list as one item and keeps its list key', () =>

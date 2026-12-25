@@ -5,6 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
 import type { Executor } from '@vidbee/task-queue-legacy'
 import * as Effect from 'effect/Effect'
+import * as HashSet from 'effect/HashSet'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import * as Semaphore from 'effect/Semaphore'
@@ -74,6 +75,13 @@ export const formerFolders = (saved: Routes, partyId: string) =>
   Object.entries(saved).flatMap(([key, folder]) =>
     key.startsWith(formerPrefix(partyId)) ? [folder] : []
   )
+/** The party that has, or had, the folder saved under a key. */
+export const folderParty = (key: string) =>
+  key.startsWith('party:')
+    ? key.slice('party:'.length)
+    : key.startsWith('former:')
+      ? key.slice('former:'.length, key.lastIndexOf(':'))
+      : undefined
 /** Give a party its folder, or none, and remember the one that it had. */
 export const withPartyFolder = (saved: Routes, partyId: string, folder: string | null): Routes => {
   const before = saved[partyKey(partyId)]
@@ -122,6 +130,12 @@ export const saveRoutes = (root: string, update: (current: Routes) => Routes) =>
     }).pipe(Effect.uninterruptible)
   )
 
+/** The folders that parties have or had. VidBeep arranges their files as in the general folder. */
+export const partyFolders = (root: string): readonly string[] =>
+  Object.entries(routes(root)).flatMap(([key, folder]) =>
+    folderParty(key) === undefined ? [] : [folder]
+  )
+
 /** The own folder of one account. Its files are saved there directly. */
 export function profileDestination(root: string, url: string) {
   const profile = parsePartyProfile(url)
@@ -131,17 +145,14 @@ export function profileDestination(root: string, url: string) {
 /** The folder of the party that an account is linked to. It takes the place of the general folder. */
 export function partyDestination(root: string, url: string) {
   const profile = parsePartyProfile(url)
-  return profile ? memberFolder(routes(root), profile)?.folder : undefined
+  const saved = routes(root)
+  const partyId = profile ? saved[memberKey(profile.site, profile.account)] : undefined
+  return partyId ? saved[partyKey(partyId)] : undefined
 }
 
 interface Account {
   readonly site: string
   readonly account: string
-}
-const memberFolder = (saved: Routes, { site, account }: Account) => {
-  const partyId = saved[memberKey(site, account)]
-  const folder = partyId ? saved[partyKey(partyId)] : undefined
-  return partyId && folder ? { partyId, folder } : undefined
 }
 
 /** What a dispatch asks the desktop. Tests and older callers can leave it out. */
@@ -158,18 +169,20 @@ export const isInside = (folder: string, path: string) => {
   const rest = relative(folder, path)
   return !(rest === '..' || rest.startsWith(`..${sep}`) || isAbsolute(rest))
 }
+/** The most specific of the folders that hold a path. */
+const holding = (folders: readonly string[], path: string): string | undefined =>
+  isAbsolute(path)
+    ? folders
+        .filter((folder) => isAbsolute(folder) && isInside(folder, path))
+        .map((folder) => resolve(folder))
+        .sort((first, second) => second.length - first.length)[0]
+    : undefined
 /**
  * The part of a path below one of the general folders. It is undefined when the path lies elsewhere
  * or already in the folder that it would move to.
  */
 export function belowGeneral(folder: string, generals: readonly string[], path: string) {
-  if (!isAbsolute(path)) {
-    return
-  }
-  const general = generals
-    .filter((candidate) => isAbsolute(candidate) && isInside(candidate, path))
-    .map((candidate) => resolve(candidate))
-    .sort((first, second) => second.length - first.length)[0]
+  const general = holding(generals, path)
   // The folder can lie below the general folder, or above it.
   if (
     general === undefined ||
@@ -231,14 +244,29 @@ function* taskAccounts({ input, taskId }: Context, host?: RouteHost): Generator<
 const isRouted = ({ options, kind }: Context['input']) =>
   options !== undefined && !options.socialInspect && routed.includes(kind)
 
-/** Whether a folder is, or was, the folder of another party. */
-const ofAnotherParty = (saved: Routes, partyId: string, folder: string) =>
-  Object.entries(saved).some(
-    ([key, path]) =>
-      path === folder &&
-      ((key.startsWith('party:') && key !== partyKey(partyId)) ||
-        (key.startsWith('former:') && !key.startsWith(formerPrefix(partyId))))
+/**
+ * The parties that a task can belong to, the most certain first. It is undefined when several parties
+ * used the folder that the task was pasted into and they went to different places since.
+ */
+function taskParties(
+  saved: Routes,
+  options: Record<string, unknown>,
+  members: readonly string[],
+  pastedInto: string | undefined
+): readonly string[] | undefined {
+  const party = text(options.partyId)
+  if (party) {
+    // The account of a saved post decides, as it does for its files. It can have a new party by now.
+    const known = members.length > 0 && S.is(contextSchema)(options.sourceContext)
+    return known ? members : [party, ...members]
+  }
+  // Links that were pasted before their party was saved name only the folder that it had then.
+  const holders = Object.entries(saved).flatMap(([key, folder]) =>
+    folder === pastedInto ? (folderParty(key) ?? []) : []
   )
+  const targets = HashSet.fromIterable(holders.map((id) => saved[partyKey(id)]))
+  return HashSet.size(targets) > 1 ? undefined : [...holders, ...members]
+}
 
 /** Find the folder for one task among the saved routes. */
 export function routeTask(saved: Routes, context: Context, host?: RouteHost): Context {
@@ -252,11 +280,14 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
     input: { ...input, options: { ...options, ...changes } }
   })
   let flat: string | undefined = saved[assetKey(input)]
-  let party: ReturnType<typeof memberFolder>
+  const members: string[] = []
   if (!flat) {
-    for (const account of taskAccounts(context, host)) {
-      flat = saved[accountKey(account.site, account.account)]
-      party ??= memberFolder(saved, account)
+    for (const { site, account } of taskAccounts(context, host)) {
+      flat = saved[accountKey(site, account)]
+      const member = saved[memberKey(site, account)]
+      if (member) {
+        members.push(member)
+      }
       if (flat) {
         break
       }
@@ -271,41 +302,61 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
       galleryDlDirectorySegments: undefined
     })
   }
-  if (!(party && isAbsolute(party.folder))) {
+  const general = host?.general()
+  const kept = S.is(settingsPath)(options.settings)
+    ? text(options.settings.downloadPath)
+    : undefined
+  const chosen = text(options.customDownloadPath) ?? text(options.downloadPath)
+  const pastedInto =
+    kept && kept !== general && (chosen === undefined || isInside(kept, chosen)) ? kept : undefined
+  const parties = taskParties(saved, options, members, pastedInto)
+  if (!parties) {
     return context
   }
-  const { folder, partyId } = party
-  const settings = options.settings
-  const kept = S.is(settingsPath)(settings) ? settings.downloadPath : undefined
-  const generals = [...(kept ? [kept] : []), ...(host ? [host.general()] : [])]
-  const chosen = text(options.customDownloadPath) ?? text(options.downloadPath)
-  // A link pasted on the page of another party stays with that party.
-  if (
-    kept &&
-    kept !== host?.general() &&
-    (chosen === undefined || isInside(kept, chosen)) &&
-    ofAnotherParty(saved, partyId, kept)
-  ) {
-    return context
+  const folder = parties
+    .map((id) => saved[partyKey(id)])
+    .find((path) => path !== undefined && isAbsolute(path))
+  const formers = parties.flatMap((id) => formerFolders(saved, id))
+
+  // Batches used to save the folder that the party had then, but named the general one in their settings.
+  const savedByBatch = (former: string, path: string) =>
+    (options.partyId === undefined && typeof options.recoveryOf === 'string') ||
+    ((input.kind === 'social-media' || S.is(contextSchema)(options.sourceContext)) &&
+      (path === former || isInside(join(former, 'Instagram'), path)))
+  /** The folder that a path was planned in. Below it lie the usual subfolders. */
+  const rootOf = (path: string) => {
+    const base = holding([kept ?? '', general ?? ''], path)
+    const former = holding(formers, path)
+    if (former === undefined || (base !== undefined && base.length >= former.length)) {
+      return base
+    }
+    // Another former folder can be a usual subfolder of the general one, or a folder that a person chose.
+    return savedByBatch(former, path) || (base === undefined && options.partyId !== undefined)
+      ? former
+      : base
   }
   const move = (path: string) => {
-    const rest = belowGeneral(folder, generals, path)
-    return rest === undefined ? path : join(folder, rest)
+    const root = rootOf(path)
+    const target = folder ?? (root !== undefined && formers.includes(root) ? general : undefined)
+    const rest = root && target ? belowGeneral(target, [root], path) : undefined
+    return rest === undefined || !target ? path : join(target, rest)
+  }
+  const source = chosen ?? kept ?? general
+  const target = source === undefined ? folder : move(source)
+  if (target === undefined || target === source) {
+    return context
   }
   // Captions without a folder of their own go to Exports, as they do in the general folder.
-  const usual = input.kind === 'subtitles' ? join(folder, 'Exports') : folder
-  const path = chosen === undefined ? usual : move(chosen)
+  const path = chosen === undefined && input.kind === 'subtitles' ? join(target, 'Exports') : target
   const template = text(options.galleryDlDirectoryTemplate)
   const base = text(options.galleryDlBaseDirectory)
   // Without a custom path the engine adds its usual subfolders to this folder.
-  return path === chosen
-    ? context
-    : at({
-        downloadPath: path,
-        customDownloadPath: path,
-        ...(base ? { galleryDlBaseDirectory: move(base) } : {}),
-        ...(template ? { galleryDlDirectoryTemplate: move(template) } : {})
-      })
+  return at({
+    downloadPath: path,
+    customDownloadPath: path,
+    ...(base ? { galleryDlBaseDirectory: move(base) } : {}),
+    ...(template ? { galleryDlDirectoryTemplate: move(template) } : {})
+  })
 }
 
 // Apply the saved folders at dispatch, including manual retries restored from the queue.

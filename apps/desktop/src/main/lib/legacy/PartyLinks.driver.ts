@@ -17,6 +17,7 @@ import {
 import { scopedLoggers } from '../../utils/logger'
 import { generalFolder } from '../download-facade'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
+import { startedFor } from './DispatchFolders.driver'
 import { partyKey, routes } from './PartyDestinations.driver'
 
 export interface PastedLink {
@@ -173,12 +174,13 @@ export const makePartyLinks = (
 ): NonNullable<PartyDesktop['links']> => {
   const start = async (
     url: string,
-    folder: string | undefined,
+    partyId: string,
     downloads: () => readonly DownloadRow[],
     added: readonly Added[]
   ): Promise<Started> => {
     const current = settings()
     const type = current.oneClickDownloadType
+    const folder = routes(root)[partyKey(partyId)]
     const request = {
       url,
       type,
@@ -187,7 +189,8 @@ export const makePartyLinks = (
           ? buildVideoFormatPreference(current)
           : buildAudioFormatPreference(current),
       containerFormat: type === 'video' ? current.oneClickContainer : undefined,
-      ...(folder ? { [generalFolder]: folder } : {})
+      ...(folder ? { [generalFolder]: folder } : {}),
+      [startedFor]: partyId
     }
     // A post on some sites expands to several downloads.
     if (isPlaylistLikeUrl(url)) {
@@ -254,9 +257,7 @@ export const makePartyLinks = (
       }
 
       const startLinked = Effect.fnUntraced(function* (url: string) {
-        const result = yield* attempt(url, () =>
-          start(url, routes(root)[partyKey(partyId)], downloads, added)
-        )
+        const result = yield* attempt(url, () => start(url, partyId, downloads, added))
         if ('reason' in result) {
           skipped.push(result)
           return

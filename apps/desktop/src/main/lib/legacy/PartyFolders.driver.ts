@@ -1,4 +1,5 @@
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { realpath } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import * as Effect from 'effect/Effect'
 import * as HashSet from 'effect/HashSet'
 import * as Option from 'effect/Option'
@@ -19,6 +20,7 @@ import {
   current,
   File,
   type FileMover,
+  folderParty,
   formerFolders,
   formerPrefix,
   isInside,
@@ -38,6 +40,20 @@ const Member = S.Struct({ site: S.String, handle: S.String, party: S.String })
 const Linked = S.Struct({ id: S.String, site: S.String, handle: S.String })
 const OwnedFile = S.Struct({ ...File.fields, item: S.String, owner: S.NullOr(S.String) })
 const Hand = S.Struct({ item: S.String, party: S.String })
+
+const realPath = async (path: string): Promise<string> => {
+  try {
+    return await realpath(path)
+  } catch {
+    const parent = dirname(path)
+    return parent === path ? path : join(await realPath(parent), basename(path))
+  }
+}
+/**
+ * Where a path leads. A folder can be a link to another drive, and some downloaders save the real path.
+ * Folders that do not exist keep their names.
+ */
+const physical = (path: string) => Effect.promise(() => realPath(path))
 
 const without = (saved: Routes, drop: (key: string, folder: string) => boolean): Routes =>
   Object.fromEntries(Object.entries(saved).filter(([key, folder]) => !drop(key, folder)))
@@ -64,7 +80,7 @@ const shareFolders = (saved: Routes, names: readonly (typeof Linked.Type)[]): Ro
 }
 
 /**
- * Save which account belongs to which party, for the parties that have a folder.
+ * Save which account belongs to which party, for the parties that have or had a folder.
  * A dispatch reads this without opening the library.
  */
 export const refreshMembers = Effect.fnUntraced(function* (
@@ -105,7 +121,9 @@ export const refreshMembers = Effect.fnUntraced(function* (
       // Two parties can hold accounts with the same former name. That name decides nothing.
       owners[key] = key in owners && owners[key] !== party ? '' : party
     }
-    const listed = Object.entries(owners).filter(([, party]) => party && kept[partyKey(party)])
+    // Waiting downloads of an account also follow its party back to the general folder.
+    const housed = HashSet.fromIterable(Object.keys(kept).map(folderParty))
+    const listed = Object.entries(owners).filter(([, party]) => party && HashSet.has(housed, party))
     return { ...shareFolders(kept, merged), ...Object.fromEntries(listed) }
   })
 })
@@ -210,30 +228,54 @@ export function makePartyFolders(host: {
       return
     }
     const followed = yield* mover.downloads(db, yield* partyFiles(db, partyId))
-    const keys = HashSet.fromIterable(followed.map(({ input }) => assetKey(input)))
-    yield* saveRoutes(root, (saved) => {
-      const present = saved[partyKey(partyId)]
-      return without(
-        saved,
-        (key, path) =>
-          HashSet.has(keys, key) &&
-          former.some((folder) => isInside(folder, path)) &&
-          !(present && isInside(present, path))
-      )
-    })
+    const saved = yield* readRoutes(root)
+    const present = saved[partyKey(partyId)]
+    const holders = yield* Effect.forEach(former, physical)
+    const target = present && (yield* physical(present))
+    const stale: Record<string, string> = {}
+    for (const { input } of followed) {
+      const key = assetKey(input)
+      const path = saved[key]
+      const real = path && (yield* physical(path))
+      if (
+        real &&
+        holders.some((folder) => isInside(folder, real)) &&
+        !(target && isInside(target, real))
+      ) {
+        stale[key] = path
+      }
+    }
+    yield* saveRoutes(root, (now) => without(now, (key, path) => stale[key] === path))
   })
 
   /** Move what lies in the general folder or in a former folder of the party. Count what stays on purpose. */
   const movePartyFiles = Effect.fnUntraced(function* (
     db: Store,
     partyId: string,
-    directory: string
+    directory: string,
+    earlier: Routes
   ) {
     const files = yield* partyFiles(db, partyId)
-    const { accounts } = yield* read(db, partyId)
+    const accounts = yield* Effect.forEach(
+      (yield* read(db, partyId)).accounts,
+      Effect.fnUntraced(function* (own) {
+        return { accountId: own.accountId, real: yield* physical(own.directory) }
+      })
+    )
     const saved = yield* readRoutes(root)
     const general = route.general()
     const roots = [general, ...formerFolders(saved, partyId)]
+    const target = yield* physical(directory)
+    const realRoots = yield* Effect.forEach(roots, physical)
+    /** The folder that takes the place of another one. It is undefined for a folder that stays. */
+    const movedTo = Effect.fnUntraced(function* (folder: string) {
+      const real = yield* physical(folder)
+      const rest =
+        belowGeneral(target, realRoots, real) ??
+        // A usual subfolder can lead to another drive.
+        (isInside(target, real) ? undefined : belowGeneral(directory, roots, folder))
+      return rest === undefined ? undefined : join(directory, rest)
+    })
     // A file that was put into the folder of another party by hand belongs there.
     const hands = HashSet.fromIterable(
       (yield* db.rows(
@@ -242,35 +284,55 @@ export function makePartyFolders(host: {
         partyId
       )).map(({ item, party }) => JSON.stringify([partyKey(party), item]))
     )
-    const others = Object.entries(saved).filter(
-      ([key, folder]) => key.startsWith('party:') && folder !== directory && folder !== general
-    )
+    const others: { readonly key: string; readonly real: string }[] = []
+    for (const [key, folder] of Object.entries(saved)) {
+      const real = key.startsWith('party:') ? yield* physical(folder) : target
+      if (real !== target && real !== realRoots[0]) {
+        others.push({ key, real })
+      }
+    }
     let kept = 0
     const selected: { readonly file: File; readonly directory: string }[] = []
     for (const { owner, item, ...file } of files) {
+      const folder = dirname(file.path)
+      const real = yield* physical(folder)
       const own = accounts.find(({ accountId }) => accountId === owner)
       if (own) {
-        kept += isInside(own.directory, file.path) ? 0 : 1
+        kept += isInside(own.real, real) ? 0 : 1
         continue
       }
-      const folder = dirname(file.path)
-      const rest = belowGeneral(directory, roots, folder)
+      const next = yield* movedTo(folder)
       const shared = others.some(
-        ([key, other]) =>
-          isInside(other, file.path) && HashSet.has(hands, JSON.stringify([key, item]))
+        (other) =>
+          isInside(other.real, real) && HashSet.has(hands, JSON.stringify([other.key, item]))
       )
-      if (rest === undefined || shared) {
-        kept += isInside(directory, file.path) ? 0 : 1
-      } else if (join(directory, rest) !== folder) {
-        selected.push({ file, directory: join(directory, rest) })
+      if (next === undefined || shared) {
+        kept += isInside(target, real) ? 0 : 1
+      } else if ((yield* physical(next)) !== real) {
+        selected.push({ file, directory: next })
       }
     }
     const result = yield* mover.moveFiles(db, selected)
+    // The next download of a file gets the folder of its task, where the engine adds its subfolders again.
+    const placed = yield* Effect.forEach(
+      result.placed,
+      Effect.fnUntraced(function* (owner) {
+        const { input } = owner
+        const { customDownloadPath, downloadPath, galleryDlDirectorySegments } = input.options ?? {}
+        const own = earlier[assetKey(input)] ?? customDownloadPath ?? downloadPath
+        const usual = own === undefined && input.kind !== 'subtitles' ? directory : undefined
+        const next = typeof own === 'string' && isAbsolute(own) ? yield* movedTo(own) : usual
+        // An exact route replaces the subfolders that a task names itself.
+        return next !== undefined && !galleryDlDirectorySegments && isInside(next, owner.directory)
+          ? { ...owner, directory: next }
+          : owner
+      })
+    )
     yield* saveRoutes(root, (now) => {
-      const keys = HashSet.fromIterable(result.placed.map(({ input }) => assetKey(input)))
+      const keys = HashSet.fromIterable(placed.map(({ input }) => assetKey(input)))
       const rest = without(now, (key) => HashSet.has(keys, key))
       // A task that kept another folder in its own options needs an exact route to follow its file.
-      const exact = result.placed.filter(({ taskId, input, directory: placed }) => {
+      const exact = placed.filter(({ taskId, input, directory: next }) => {
         const context = { input, taskId, attemptId: '', attemptNumber: 0 }
         const { options } = routeTask(rest, context, route).input
         const path = options?.customDownloadPath ?? options?.downloadPath
@@ -278,7 +340,7 @@ export function makePartyFolders(host: {
           typeof path === 'string' &&
           isAbsolute(path) &&
           isInside(directory, path) &&
-          isInside(path, placed)
+          isInside(path, next)
         return !follows
       })
       return { ...rest, ...assetRoutes(exact) }
@@ -317,10 +379,11 @@ export function makePartyFolders(host: {
       }
       if (accountId === undefined) {
         const folder = directory
+        const earlier = yield* readRoutes(root)
         yield* refreshMembers(root, db, (saved) => withPartyFolder(saved, partyId, folder))
         yield* dropFormerAssets(db, partyId)
         if (folder && moveExisting) {
-          result = yield* movePartyFiles(db, partyId, folder)
+          result = yield* movePartyFiles(db, partyId, folder, earlier)
         }
       } else {
         result = yield* changeAccount(db, partyId, accountId, directory, moveExisting)

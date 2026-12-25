@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,13 +16,15 @@ import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import {
+  assetKey,
   makeFileMover,
   makeMediaDestinations,
   partyDestination,
   profileDestination,
   QueueRollbackFailure,
   routePartyTask,
-  routes
+  routes,
+  saveRoutes
 } from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import { makePartyFolders } from '../../src/main/lib/legacy/PartyFolders.driver.js'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
@@ -649,9 +652,216 @@ describe('party folders', () => {
       const { moved, kept } = await set(join(root, 'next'), { moveExisting: true })
       expect({ moved, kept }).toEqual({ moved: 0, kept: 2 })
       expect(await where('gift')).toBe(join(other, 'gift.mp4'))
-      // The folder of the other party can change later. The link still is not taken over.
+      // The folder of the other party can change later. The link follows it and is not taken over.
+      const south = join(root, 'south')
+      await set(south, { partyId: 'q' })
+      expect(route({ ...pasted, customDownloadPath: other }).customDownloadPath).toBe(south)
+    }))
+
+  /** Former and next folder: apart, both below the general folder, and one inside the other. */
+  const changes = [
+    ['one', 'two'],
+    ['general/one', 'general/two'],
+    ['one', 'one/two'],
+    ['one/two', 'one'],
+    ['general/one', 'two'],
+    ['one', 'general/two'],
+    ['general/one', 'general/one/two']
+  ]
+  it.each(changes)('sends waiting batch downloads from %s to %s and back', (first, next) =>
+    setup(async ({ root, general, change, set, route }) => {
+      // Batches used to save the folder that the party had when they were started.
+      const waiting = (folder) => [
+        { customDownloadPath: folder, downloadPath: folder },
+        {
+          customDownloadPath: join(folder, posts),
+          galleryDlBaseDirectory: join(folder, 'Instagram', 'northline'),
+          galleryDlDirectoryTemplate: join(folder, posts)
+        },
+        { recoveryOf: 'old', customDownloadPath: join(folder, 'Videos') }
+      ]
+      const expected = (folder) => [
+        { customDownloadPath: folder, downloadPath: folder },
+        {
+          customDownloadPath: join(folder, posts),
+          galleryDlBaseDirectory: join(folder, 'Instagram', 'northline'),
+          galleryDlDirectoryTemplate: join(folder, posts)
+        },
+        { customDownloadPath: join(folder, 'Videos') }
+      ]
+      const [before, after] = [join(root, first), join(root, next)]
+      const check = (folder, ...saves) => {
+        for (const saved of [general, ...saves]) {
+          waiting(saved).forEach((options, index) => {
+            expect(route(options)).toMatchObject(expected(folder)[index])
+          })
+        }
+      }
+      await set(before)
+      check(before, before)
+      await set(after)
+      check(after, before, after)
+      await change({ action: 'clear' })
+      check(general, before, after)
+      await set(before)
+      check(before, before, after)
+    })
+  )
+
+  it('keeps the usual subfolder of a site that a party had as its folder', () =>
+    setup(async ({ general, folder, set, route }) => {
+      await set(join(general, 'Instagram'))
+      await set(folder)
+      expect(route({ customDownloadPath: join(general, posts) }).customDownloadPath).toBe(
+        join(folder, posts)
+      )
+    }))
+
+  it('leaves a former folder that was chosen for one download', () =>
+    setup(async ({ root, folder, set, route }) => {
+      await set(join(root, 'one'))
+      await set(folder)
+      const chosen = join(root, 'one', 'Mixes')
+      expect(
+        route({ customDownloadPath: chosen, sourceContext: undefined }, url, 'video')
+          .customDownloadPath
+      ).toBe(chosen)
+    }))
+
+  const strange = 'https://x.com/stranger/status/9'
+  it.each(changes)(
+    'sends waiting pasted links of strangers from %s to %s and back',
+    (first, next) =>
+      setup(async ({ root, general, change, set, route }) => {
+        const [before, after] = [join(root, first), join(root, next)]
+        const pasted = (kept, path, options) =>
+          route(
+            {
+              sourceContext: undefined,
+              settings: { downloadPath: kept },
+              customDownloadPath: join(kept, path),
+              ...options
+            },
+            strange,
+            'video'
+          ).customDownloadPath
+        const check = (folder) => {
+          for (const path of ['', 'YouTube/Atlas']) {
+            // Links that waited before the party was saved on them are known by their folder.
+            expect(pasted(before, path)).toBe(join(folder, path))
+            expect(pasted(before, path, { partyId: 'p' })).toBe(join(folder, path))
+            expect(pasted(general, path, { partyId: 'p' })).toBe(join(folder, path))
+            expect(pasted(general, path)).toBe(join(general, path))
+          }
+        }
+        await set(before)
+        check(before)
+        await set(after)
+        check(after)
+        await change({ action: 'clear' })
+        check(general)
+        // A new start of a finished collection names the present general folder, but keeps its own.
+        await set(after)
+        expect(
+          route(
+            { sourceContext: undefined, partyId: 'p', customDownloadPath: before },
+            strange,
+            'social-media'
+          ).customDownloadPath
+        ).toBe(after)
+      })
+  )
+
+  it('leaves the folder that was chosen for one download of a party', () =>
+    setup(async ({ root, folder, set, route }) => {
+      const chosen = join(root, 'elsewhere')
+      await set(join(root, 'one'))
+      await set(folder)
+      for (const options of [{ partyId: 'p' }, { settings: { downloadPath: join(root, 'one') } }]) {
+        const task = { ...options, sourceContext: undefined, customDownloadPath: chosen }
+        expect(route(task, strange, 'video').customDownloadPath).toBe(chosen)
+      }
+    }))
+
+  it('never guesses between two parties that used the same folder', () =>
+    setup(async ({ root, db, general, change, set, route }) => {
+      await second(db)
+      const shared = join(root, 'shared')
+      const pasted = (options) =>
+        route(
+          {
+            sourceContext: undefined,
+            settings: { downloadPath: shared },
+            customDownloadPath: join(shared, 'YouTube'),
+            ...options
+          },
+          strange,
+          'video'
+        ).customDownloadPath
+      await set(shared)
+      await set(shared, { partyId: 'q' })
+      expect(pasted()).toBe(join(shared, 'YouTube'))
+      await set(join(root, 'north'))
+      // One party left, the other stayed. The saved party decides, and without it nothing changes.
+      expect(pasted()).toBe(join(shared, 'YouTube'))
+      expect(pasted({ partyId: 'p' })).toBe(join(root, 'north', 'YouTube'))
+      expect(pasted({ partyId: 'q' })).toBe(join(shared, 'YouTube'))
       await set(join(root, 'south'), { partyId: 'q' })
-      expect(route({ ...pasted, customDownloadPath: other }).customDownloadPath).toBe(other)
+      expect(pasted()).toBe(join(shared, 'YouTube'))
+      expect(pasted({ partyId: 'q' })).toBe(join(root, 'south', 'YouTube'))
+      // Both lead to one place, so there is nothing left to guess.
+      await change({ action: 'clear' })
+      await change({ action: 'clear', partyId: 'q' })
+      expect(pasted()).toBe(join(general, 'YouTube'))
+    }))
+
+  it('keeps a pasted link of a linked account with its party, but not from the own folder of the account', () =>
+    setup(async ({ root, db, folder, set, route }) => {
+      await second(db)
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('x','x','northline','https://x.com/northline')"
+        )
+      )
+      await run(db.exec("INSERT INTO claim VALUES ('x','p')"))
+      await set(folder)
+      await set(join(root, 'southline'), { partyId: 'q' })
+      // Only the address of a pasted link names its account.
+      const target = () =>
+        route(
+          { partyId: 'q', sourceContext: undefined },
+          'https://x.com/northline/status/9',
+          'video'
+        ).customDownloadPath
+      expect(target()).toBe(join(root, 'southline'))
+      const own = join(root, 'own')
+      await set(own, { accountId: 'x' })
+      expect(target()).toBe(own)
+    }))
+
+  it('sends a waiting batch download to the party that its account has now', () =>
+    setup(async ({ root, db, general, folder, folders, set, route }) => {
+      await second(db)
+      const south = join(root, 'south')
+      await set(folder)
+      await set(south, { partyId: 'q' })
+      const waiting = { partyId: 'p', customDownloadPath: join(general, posts) }
+      expect(route(waiting).customDownloadPath).toBe(join(folder, posts))
+      await run(db.exec("UPDATE claim SET party_id='q' WHERE account_id='a'"))
+      await run(folders.refresh(db))
+      expect(route(waiting).customDownloadPath).toBe(join(south, posts))
+      // An account that no party holds any more leaves the download with the party of its batch.
+      await run(db.exec("DELETE FROM claim WHERE account_id='a'"))
+      await run(folders.refresh(db))
+      expect(route(waiting).customDownloadPath).toBe(join(folder, posts))
+    }))
+
+  it('uses the party folder for a task that was saved with a blank general folder', () =>
+    setup(async ({ folder, set, route }) => {
+      await set(folder)
+      for (const downloadPath of ['', ' ']) {
+        expect(route({ settings: { downloadPath } }).customDownloadPath).toBe(folder)
+      }
     }))
 
   it('reroutes a chosen folder only inside the general folder, unless the account has its own', () =>
@@ -718,6 +928,147 @@ describe('party folders', () => {
       // Nothing is left to move the second time.
       expect(await set(all, { moveExisting: true })).toMatchObject({ moved: 0 })
       expect(await where('one')).toBe(join(all, posts, 'one.mp4'))
+    }))
+
+  /** A folder that leads to another drive, as `~/Videos` often does. */
+  const link = (path, drive) => {
+    mkdirSync(drive, { recursive: true })
+    symlinkSync(drive, path)
+  }
+  /** An account that no party holds. Its files follow the party only when they are linked by hand. */
+  const stranger = async (db) => {
+    await second(db)
+    await run(db.exec("DELETE FROM claim WHERE account_id='s'"))
+  }
+  const byHand = (db, id) =>
+    run(db.exec('INSERT INTO party_item(party_id,item_id,task_id) VALUES (?,?,?)', 'p', id, id))
+
+  it('moves files that a downloader saved under the real path of a linked general folder', () =>
+    setup(async ({ root, general, folder, set, save, where }) => {
+      const drive = join(root, 'disk', 'media')
+      link(general, drive)
+      await save('named', join(general, posts, 'named.mp4'))
+      await save('real', join(drive, 'X', 'northline', 'real.mp4'))
+      expect(await set(folder, { moveExisting: true })).toMatchObject({ moved: 2, kept: 1 })
+      expect(await where('named')).toBe(join(folder, posts, 'named.mp4'))
+      expect(await where('real')).toBe(join(folder, 'X', 'northline', 'real.mp4'))
+    }))
+
+  it('moves files that lie under the real path of a linked former folder', () =>
+    setup(async ({ root, folder, set, save, where }) => {
+      const drive = join(root, 'disk')
+      link(folder, drive)
+      await set(folder)
+      await save('real', join(drive, 'X', 'northline', 'real.mp4'))
+      const next = join(root, 'next')
+      expect(await set(next, { moveExisting: true })).toMatchObject({ moved: 1, kept: 1 })
+      expect(await where('real')).toBe(join(next, 'X', 'northline', 'real.mp4'))
+    }))
+
+  it('leaves files that lie in the new folder already, under whichever name', () =>
+    setup(async ({ root, general, set, save, where }) => {
+      const drive = join(root, 'disk')
+      link(general, drive)
+      const named = join(general, 'northline', 'X', 'named.mp4')
+      const real = join(drive, 'northline', 'X', 'real.mp4')
+      await save('named', named)
+      await save('real', real)
+      const inside = join(drive, 'northline')
+      expect(await set(inside, { moveExisting: true })).toMatchObject({ moved: 0, kept: 1 })
+      // The same folder under its other name moves nothing either.
+      const other = join(general, 'northline')
+      expect(await set(other, { moveExisting: true })).toMatchObject({ moved: 0, kept: 1 })
+      expect(await where('named')).toBe(named)
+      expect(await where('real')).toBe(real)
+    }))
+
+  it('moves files below a usual subfolder that leads to another drive', () =>
+    setup(async ({ root, general, folder, set, save, where }) => {
+      mkdirSync(general)
+      link(join(general, 'X'), join(root, 'disk'))
+      await save('far', join(general, 'X', 'northline', 'far.mp4'))
+      expect(await set(folder, { moveExisting: true })).toMatchObject({ moved: 1 })
+      expect(await where('far')).toBe(join(folder, 'X', 'northline', 'far.mp4'))
+    }))
+
+  it('counts no file as left behind that lies in the linked folder of its account', () =>
+    setup(async ({ root, folder, set, save }) => {
+      const own = join(root, 'own')
+      link(own, join(root, 'disk'))
+      await set(own, { accountId: 'a' })
+      await save('mine', join(root, 'disk', 'mine.mp4'))
+      expect(await set(folder, { moveExisting: true })).toMatchObject({ moved: 0, kept: 1 })
+    }))
+
+  it('drops an exact route into a former folder that was reached through a link', () =>
+    setup(async ({ root, folder, tasks, change, set, save }) => {
+      const drive = join(root, 'disk')
+      link(folder, drive)
+      await set(folder)
+      await save('one', join(drive, 'Videos', 'one.mp4'))
+      const key = assetKey(tasks.one.input)
+      await run(saveRoutes(root, (saved) => ({ ...saved, [key]: join(drive, 'Videos') })))
+      await change({ action: 'clear' })
+      expect(routes(root)).not.toHaveProperty([key])
+    }))
+
+  it('does not repeat the subfolders of the downloader in the exact route of a moved post', () =>
+    setup(async ({ root, db, general, folder, tasks, change, set, route, save, where }) => {
+      const post = 'https://x.com/stranger/status/1'
+      const options = { sourceContext: undefined }
+      const usual = join('X', 'stranger', 'c.mp4')
+      await stranger(db)
+      await save('c', join(general, usual), { account: 's' })
+      tasks.c.input = {
+        url: post,
+        kind: 'social-media',
+        options: { settings: { downloadPath: general } }
+      }
+      await byHand(db, 'c')
+      const next = () => route(options, post, 'social-media').customDownloadPath
+      expect(next()).toBeUndefined()
+      expect(await set(folder, { moveExisting: true })).toMatchObject({ moved: 1 })
+      expect(await where('c')).toBe(join(folder, usual))
+      // The downloader adds X/stranger to this folder itself.
+      expect(next()).toBe(folder)
+      const two = join(root, 'two')
+      expect(await set(two, { moveExisting: true })).toMatchObject({ moved: 1 })
+      expect(await where('c')).toBe(join(two, usual))
+      expect(next()).toBe(two)
+      await change({ action: 'clear' })
+      expect(next()).toBeUndefined()
+    }))
+
+  it('keeps the subfolders that a post was moved to or that its task names', () =>
+    setup(async ({ root, db, general, folder, tasks, set, route, save }) => {
+      const strange = { sourceContext: undefined }
+      const next = (id) => route(tasks[id].input.options, tasks[id].input.url).customDownloadPath
+      // The person moved this one to a folder below the general folder before.
+      await stranger(db)
+      await save('chosen', join(general, 'Best', 'chosen.mp4'), { account: 's', options: strange })
+      const key = assetKey(tasks.chosen.input)
+      await run(saveRoutes(root, (saved) => ({ ...saved, [key]: join(general, 'Best') })))
+      // Here the task names the subfolders below another folder. An exact route replaces them.
+      const profile = join(general, 'Instagram', 'stranger')
+      const title = join('Instagram', 'stranger', 'Highlights', 'Tour')
+      await save('tour', join(general, title, 'tour.mp4'), {
+        account: 's',
+        options: {
+          ...strange,
+          customDownloadPath: join(profile, 'Highlights'),
+          galleryDlBaseDirectory: profile,
+          galleryDlDirectorySegments: ['Highlights', '{highlight_title}']
+        }
+      })
+      await byHand(db, 'chosen')
+      await byHand(db, 'tour')
+      expect(await set(folder, { moveExisting: true })).toMatchObject({ moved: 2 })
+      expect(next('chosen')).toBe(join(folder, 'Best'))
+      expect(next('tour')).toBe(join(folder, title))
+      const two = join(root, 'two')
+      expect(await set(two, { moveExisting: true })).toMatchObject({ moved: 2 })
+      expect(next('chosen')).toBe(join(two, 'Best'))
+      expect(next('tour')).toBe(join(two, title))
     }))
 
   it('gives no exact route to an address that names more than one download', () =>

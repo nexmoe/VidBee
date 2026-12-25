@@ -34,10 +34,13 @@ import type { PartyServices } from '../parties/PartyServices'
 import { peekDesktopTaskQueueRef } from '../queue-ref'
 import { previewSavedDownload } from './DownloadReconciliation.entry'
 import {
+  formerFolders,
   isInside,
   partyDestination,
+  partyKey,
   profileDestination,
-  routePartyTask
+  routePartyTask,
+  routes
 } from './PartyDestinations.driver'
 
 type Request = Parameters<TaskQueueAPI['add']>[0]
@@ -287,7 +290,7 @@ async function inventory(root: string, family: string): Promise<Index> {
         {
           ...file,
           downloaded: item.downloaded,
-          build(_id, directory) {
+          build(_id, directory, settings) {
             return {
               groupKey: `${family}-browser`,
               input: {
@@ -306,6 +309,7 @@ async function inventory(root: string, family: string): Promise<Index> {
                   ...(scope ? { profileCreator: owner } : {}),
                   onlyFansProfile: map.profileUrl,
                   onlyFansMediaId: item.id,
+                  settings: toSharedSettings(settings),
                   customDownloadPath: directory
                 }
               }
@@ -479,14 +483,18 @@ export function makePartyDownloads(root: string): DownloadPort {
     const settings = preview && snapshot ? snapshot : settingsManager.getAll()
     const configured = settings.downloadPath?.trim()
     const base = configured || join(app.getPath('downloads'), 'VidBee')
-    const { custom, party } = yield* Effect.try({
+    const {
+      saved: folders,
+      custom,
+      party
+    } = yield* Effect.try({
       try: () => ({
+        saved: routes(root),
         custom: profileDestination(root, row.profile),
         party: partyDestination(root, row.profile)
       }),
       catch: invalid
     })
-    const directory = custom ?? party ?? base
     let requests: readonly Request[]
     if (row.receipt === null) {
       const browser = row.site === 'onlyfans' || row.site === 'fansly'
@@ -530,7 +538,7 @@ export function makePartyDownloads(root: string): DownloadPort {
       }
       requests = matches
         .filter((source) => row.kind !== 'new' || !source.downloaded)
-        .map((source) => source.build(id, directory, settings))
+        .map((source) => source.build(id, base, settings))
         .filter((request) => !H.has(held, String(request.input.options?.onlyFansMediaId)))
       if (!requests.length) {
         return { duplicate: true } as const
@@ -571,33 +579,51 @@ export function makePartyDownloads(root: string): DownloadPort {
         }
       ]
     }
-    const routed = requests.map((request) => {
-      const input = routePartyTask(
+    // The dispatch finds the folder. It can change while a task waits, so the task keeps the usual path.
+    const routed = requests.map((built) => {
+      const request = custom
+        ? built
+        : {
+            ...built,
+            input: { ...built.input, options: { partyId: row.partyId, ...built.input.options } }
+          }
+      const { input } = routePartyTask(
         root,
         { input: request.input, taskId: id, attemptId: '', attemptNumber: 0 },
         { general: () => base }
-      ).input
+      )
+      const followed = input !== request.input
       const options = input.options ?? {}
       const path =
-        (input === request.input ? custom : options.customDownloadPath) ||
+        (followed ? undefined : custom) ||
         options.customDownloadPath ||
         options.downloadPath ||
-        directory
+        base
       if (typeof path !== 'string' || !isAbsolute(path)) {
         return undefined
       }
       return {
-        ...request,
-        input: { ...input, options: { ...options, customDownloadPath: path, downloadPath: path } }
+        path,
+        followed,
+        request: followed
+          ? request
+          : {
+              ...request,
+              input: {
+                ...input,
+                options: { ...options, customDownloadPath: path, downloadPath: path }
+              }
+            }
       }
     })
-    const path = routed[0]?.input.options.customDownloadPath
-    if (!path || routed.some((request) => request?.input.options.customDownloadPath !== path)) {
+    const first = routed[0]
+    if (!first || routed.some((next) => next?.path !== first.path)) {
       return
     }
+    const { path, followed } = first
     const seen = H.empty<string>()
     const resolved = routed
-      .filter((request) => request !== undefined)
+      .flatMap((next) => next?.request ?? [])
       .filter((request) => {
         const key = identity(request.input)
         if (H.has(seen, key)) {
@@ -616,16 +642,15 @@ export function makePartyDownloads(root: string): DownloadPort {
     if (!pending.length) {
       return { duplicate: true } as const
     }
-    const automatic =
-      !(custom || row.receipt) && path === requests[0].input.options?.customDownloadPath
     // The usual subfolders are created on demand below a party folder or the general folder.
-    const anchor =
-      party && !custom && isInside(party, path)
-        ? party
-        : automatic
-          ? configured || app.getPath('downloads')
-          : path
-    return { duplicate: false, requests: pending, path, anchor } as const
+    const home = [folders[partyKey(row.partyId)], party].find(
+      (folder) => folder !== undefined && isInside(folder, path)
+    )
+    const automatic = (followed || !row.receipt) && isInside(base, path)
+    const anchor = custom
+      ? path
+      : (home ?? (automatic ? configured || app.getPath('downloads') : path))
+    return { duplicate: false, requests: pending, path, anchor, followed } as const
   })
   const prepare = Effect.fnUntraced(function* (services: PartyServices, row: Candidate) {
     const next = yield* plan(services, row, '', true)
@@ -664,11 +689,17 @@ export function makePartyDownloads(root: string): DownloadPort {
     if (!next || next.duplicate) {
       return 'skipped' as const
     }
-    if (next.path !== target.path) {
+    // The party can change its folder after the preview, and the account can get its own. The rest of
+    // the batch follows, as waiting downloads do. Any other change needs a new preview.
+    const moved =
+      next.path !== target.path &&
+      (next.followed ||
+        formerFolders(routes(root), row.partyId).some((folder) => isInside(folder, target.path)))
+    if (next.path !== target.path && !moved) {
       return 'storage' as const
     }
     const current = yield* Effect.option(io(() => storage(next.path, next.anchor)))
-    if (O.isNone(current) || current.value.volume !== target.volume) {
+    if (O.isNone(current) || !(moved || current.value.volume === target.volume)) {
       return 'storage' as const
     }
     if ((current.value.free ?? 0) < Math.max(row.bytes ?? 0, 1)) {

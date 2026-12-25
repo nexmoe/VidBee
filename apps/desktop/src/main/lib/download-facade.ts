@@ -79,7 +79,8 @@ import { galleryDlManager } from './gallery-dl-manager'
 import {
   formerFolders,
   numberForFolder,
-  shareSequentialNumbers
+  shareSequentialNumbers,
+  startedFor
 } from './legacy/DispatchFolders.driver'
 import { applyAutoVideoDownloadPath } from './path-resolver'
 import { projectProgressForRenderer, projectTaskForRenderer } from './projection'
@@ -247,6 +248,7 @@ const buildTaskInput = (id: string, options: DownloadOptions): TaskInput => {
       duration: options.duration,
       selectedFormat: options.selectedFormat,
       ...(savedProfileSource in options ? profileSourceOptions(options[savedProfileSource]) : {}),
+      ...(startedFor in options ? { partyId: options[startedFor] } : {}),
       batchId: options.batchId,
       batchKind: options.batchId ? 'social-media' : undefined,
       batchTitle: options.batchTitle,
@@ -1044,6 +1046,7 @@ class DownloadFacade extends EventEmitter {
               playlistSize: selected.length,
               mediaKind: entry.mediaKind,
               ...(channel ? { playlistUrl: channel.url } : {}),
+              ...(startedFor in options ? { partyId: options[startedFor] } : {}),
               origin: 'manual'
             }
           },
