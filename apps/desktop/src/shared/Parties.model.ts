@@ -266,6 +266,7 @@ export type Summary = typeof Summary.Type;
  * export const progress = Effect.gen(function* () {
  *   const status = yield* S.decodeEffect(Status)({
  *     revision: 8,
+ *     folders: 1,
  *     scanning: true,
  *     partial: true,
  *     pending: 2,
@@ -284,6 +285,8 @@ export type Summary = typeof Summary.Type;
  */
 export const Status = S.Struct({
   revision: Count,
+  /** Rises when a download folder changes while the app runs. The revision does not, because no media changed. */
+  folders: Count,
   scanning: S.Boolean,
   partial: S.Boolean,
   pending: Count,

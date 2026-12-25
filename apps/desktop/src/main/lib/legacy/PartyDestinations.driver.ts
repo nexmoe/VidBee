@@ -9,7 +9,7 @@ import * as HashSet from 'effect/HashSet'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import * as Semaphore from 'effect/Semaphore'
-import { PartyFailure } from '../../../shared/Parties.model'
+import { PartyFailure, PartyLabel } from '../../../shared/Parties.model'
 import {
   browserRoute,
   parsePartyPost,
@@ -139,6 +139,15 @@ export const saveRoutes = (root: string, update: (current: Routes) => Routes) =>
       cache.routes = next
     }).pipe(Effect.uninterruptible)
   )
+
+/** Read the saved routes. A damaged file is reported, not replaced. */
+export const readRoutes = (root: string) =>
+  Effect.try({
+    try: () => routes(root),
+    catch: () => PartyFailure.make({ code: 'unavailable' })
+  })
+export const without = (saved: Routes, drop: (key: string, folder: string) => boolean): Routes =>
+  Object.fromEntries(Object.entries(saved).filter(([key, folder]) => !drop(key, folder)))
 
 /** The folders that parties have or had. VidBeep arranges their files as in the general folder. */
 export const partyFolders = (root: string): readonly string[] =>
@@ -488,11 +497,15 @@ async function removeUnchanged(path: string, stamp: string) {
 
 export const columns =
   'SELECT o.id,o.path,o.stamp,c.kind,c.sha FROM occurrence o JOIN content c ON c.id=o.item_id'
-export const current = 'o.current=1 AND o.available=1'
+/** The files that the library lists. A missing file can come back, and its download can run again. */
+export const listedFiles = 'o.current=1'
+export const current = `${listedFiles} AND o.available=1`
 
 export class QueueRollbackFailure extends Error {}
 
 type Tasks = PartyDesktop['queue']['get']
+/** A download of a file and the account that it ran for. */
+const Owner = S.Struct({ taskId: S.String, accountId: S.String })
 
 /** Move saved files with verified copies. The library and the queue follow each file. */
 export function makeFileMover(task: Tasks, relocate: (from: string, to: string) => Promise<void>) {
@@ -545,19 +558,22 @@ export function makeFileMover(task: Tasks, relocate: (from: string, to: string) 
     const removed = yield* Effect.isSuccess(io(() => removeUnchanged(file.path, file.stamp)))
     return { moved: removed, retained: !removed }
   })
-  /** The downloads that saved a file and that the queue still knows. */
+  /**
+   * The downloads that saved a file and that the queue still knows. A tag of a post and the publisher of a
+   * tagged post are observations too, but they name no download.
+   */
   const downloads = Effect.fnUntraced(function* (db: Store, files: readonly File[]) {
-    const found: { readonly taskId: string; readonly input: Context['input'] }[] = []
+    const found: (typeof Owner.Type & { readonly input: Context['input'] })[] = []
     for (const file of files) {
       const owners = yield* db.rows(
-        TextId,
-        'SELECT DISTINCT task_id id FROM observation WHERE occurrence_id=?',
+        Owner,
+        'SELECT DISTINCT task_id taskId,account_id accountId FROM observation WHERE occurrence_id=?',
         file.id
       )
-      for (const { id } of owners) {
-        const input = task(id)?.input
+      for (const owner of owners) {
+        const input = task(owner.taskId)?.input
         if (input) {
-          found.push({ taskId: id, input })
+          found.push({ ...owner, input })
         }
       }
     }
@@ -602,16 +618,27 @@ export function makeFileMover(task: Tasks, relocate: (from: string, to: string) 
 export type FileMover = ReturnType<typeof makeFileMover>
 
 /** The files that an account's own downloads saved. */
-export const accountFiles = (db: Store, accountId: string) =>
+export const accountFiles = (db: Store, accountId: string, among = current) =>
   db.rows(
     File,
-    `${columns} WHERE ${current} AND EXISTS (
+    `${columns} WHERE ${among} AND EXISTS (
       SELECT 1 FROM observation b WHERE b.occurrence_id=o.id AND b.account_id=? AND b.state IN ('supported','attached'))`,
     accountId
   )
 
 const Handle = S.Struct({ site: S.String, handle: S.String })
-/** The route keys of an account linked to the party, including the names of accounts merged into it. */
+/** SQL: whether an account that is not joined with `a` has the name of `a` too. */
+export const commonName = `EXISTS(SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
+  AND coalesce(b.canonical,b.id)<>coalesce(a.canonical,a.id))`
+/**
+ * SQL: whether the name of `a` decides where its account saves. The present name does. The name of a joined
+ * account does only while no other account has it, because its downloads can then belong to that account.
+ */
+export const ownName = `(a.canonical IS NULL OR NOT ${commonName})`
+/**
+ * The route keys of an account linked to the party. A route knows only the site and the name. If an account of
+ * another party has the same present name, a change would also be a change for that party, so it is refused.
+ */
 export const accountKeys = Effect.fnUntraced(function* (
   db: Store,
   partyId: string,
@@ -620,14 +647,111 @@ export const accountKeys = Effect.fnUntraced(function* (
   const handles = yield* db.rows(
     Handle,
     `SELECT DISTINCT a.site,a.handle FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
-      WHERE c.account_id=? AND c.party_id=?`,
+      WHERE c.account_id=? AND c.party_id=? AND ${ownName}`,
     accountId,
     partyId
   )
   if (handles.length === 0) {
     return yield* fail('missing')
   }
+  const [holder] = yield* db.rows(
+    PartyLabel,
+    `SELECT p.id,p.name,p.kind FROM account a JOIN account b ON b.site=a.site AND b.handle=a.handle
+      JOIN claim c ON c.account_id=b.id JOIN party p ON p.id=c.party_id
+      WHERE a.id=? AND p.id<>? ORDER BY p.id LIMIT 1`,
+    accountId,
+    partyId
+  )
+  if (holder) {
+    return yield* PartyFailure.make({ code: 'claimed', holder })
+  }
   return handles.map(({ site, handle }) => accountKey(site, handle))
+})
+
+/**
+ * How an account gives up its folder for another one, or for none. Moved files keep an exact route for their
+ * next download. It must not outlive the folder, so it follows to the next one. Every account of the party
+ * whose present name gets the folder follows. One that only had such a name earlier loses what it borrowed,
+ * but keeps a folder of its own.
+ */
+export const leaveFolder = Effect.fnUntraced(function* (
+  root: string,
+  db: Store,
+  { downloads }: Pick<FileMover, 'downloads'>,
+  partyId: string,
+  keys: readonly string[],
+  next: string | null
+) {
+  const before = yield* readRoutes(root)
+  const former = keys.flatMap((key) => before[key] ?? before[sharedKey(key)] ?? [])
+  const rows = keys.length
+    ? yield* db.rows(
+        S.Struct({ id: S.String, ...Handle.fields, present: S.Int, common: S.Int }),
+        `SELECT c.account_id id,a.site,a.handle,a.canonical IS NULL present,${commonName} common
+          FROM claim c JOIN account a ON coalesce(a.canonical,a.id)=c.account_id WHERE c.party_id=?`,
+        partyId
+      )
+    : []
+  const names = rows.map(({ site, handle, ...name }) => ({
+    ...name,
+    key: accountKey(site, handle)
+  }))
+  const leads = (key: string, folders = former) =>
+    before[key] !== undefined && before[key] !== next && folders.includes(before[key])
+  /** Whether a route leads to the own folder of an account. */
+  const houses = Effect.fnUntraced(function* (accountId: string, key: string) {
+    const [present] = yield* db.rows(
+      Handle,
+      'SELECT site,handle FROM account WHERE id=?',
+      accountId
+    )
+    return present && accountFolder(before, present.site, present.handle) === before[key]
+  })
+  const following = [...keys]
+  const ending: string[] = []
+  for (const { id, key } of names.filter(({ present }) => present === 1)) {
+    const others = names.filter((name) => name.id === id && name.key !== key)
+    const follows = keys.includes(key)
+    const borrows = before[key] === undefined && others.some((other) => keys.includes(other.key))
+    if (!(follows || borrows)) {
+      continue
+    }
+    if (follows) {
+      const own = others.filter(({ common }) => common === 0).map((other) => other.key)
+      ending.push(...own.filter((other) => !keys.includes(other) && leads(other)))
+    }
+    // Its posts can also have been moved to the folder of a joined name that belongs to another account now.
+    const shared = others
+      .filter(({ common }) => common === 1)
+      .flatMap(({ key: k }) => before[k] ?? [])
+    const held = follows ? [...former, ...shared] : former
+    const files = held.length ? yield* accountFiles(db, id, listedFiles) : []
+    const saved = (yield* downloads(db, files)).map((owner) => ({
+      ...owner,
+      route: assetKey(owner.input)
+    }))
+    const own = saved.filter(({ accountId }) => accountId === id)
+    const tasks = HashSet.fromIterable(own.map(({ taskId }) => taskId))
+    // The account can also be tagged in a post that another account downloaded.
+    const foreign = saved.filter(({ taskId }) => !HashSet.has(tasks, taskId))
+    const contested = HashSet.fromIterable(foreign.map(({ route }) => route))
+    for (const { route } of own.filter((owner) => leads(owner.route, held))) {
+      // Two accounts downloaded this post. Each finds its own folder without the exact route.
+      ;(follows && !HashSet.has(contested, route) ? following : ending).push(route)
+    }
+    for (const { accountId, route } of foreign.filter((owner) => leads(owner.route))) {
+      if (!(yield* houses(accountId, route))) {
+        ending.push(route)
+      }
+    }
+  }
+  const changed = HashSet.fromIterable([...following, ...ending])
+  return (saved: Routes): Routes => {
+    const rest = without(saved, (key) => HashSet.has(changed, key))
+    return next === null
+      ? rest
+      : { ...rest, ...Object.fromEntries(following.map((key) => [key, next])) }
+  }
 })
 
 export function makeMediaDestinations(
@@ -637,18 +761,26 @@ export function makeMediaDestinations(
   relocate: (from: string, to: string) => Promise<void>
 ): NonNullable<PartyDesktop['destinations']> {
   const started = Date.now()
-  const { moveOne, moveFiles } = makeFileMover(task, relocate)
+  const mover = makeFileMover(task, relocate)
+  const { moveOne, moveFiles } = mover
+  const ask = io(choose)
   return {
+    choose: ask,
+    check: Effect.fnUntraced(function* (db, { partyId, scope }) {
+      yield* db.one(TextId, 'SELECT id FROM party WHERE id=?', partyId)
+      if ('accountId' in scope) {
+        yield* accountKeys(db, partyId, scope.accountId)
+      }
+    }),
     move: Effect.fnUntraced(function* (db, { partyId, scope }) {
+      const keys = 'accountId' in scope ? yield* accountKeys(db, partyId, scope.accountId) : []
       const chosen = yield* PartyChosenPath
-      const directory = Option.isSome(chosen) ? chosen.value : yield* io(choose)
+      const directory = Option.isSome(chosen) ? chosen.value : yield* ask
       if (!directory) {
         return { moved: 0, cancelled: true }
       }
-      let keys: string[] = []
       let files: File[] = []
       if ('accountId' in scope) {
-        keys = yield* accountKeys(db, partyId, scope.accountId)
         files = [...(yield* accountFiles(db, scope.accountId))]
       } else {
         for (const item of scope.items) {
@@ -667,6 +799,7 @@ export function makeMediaDestinations(
         }
       }
       yield* prepareFolder(directory)
+      const leave = yield* leaveFolder(root, db, mover, partyId, keys, directory)
       const { moved, incomplete, committed, placed } = yield* moveFiles(
         db,
         files.map((file) => ({ file, directory }))
@@ -674,11 +807,7 @@ export function makeMediaDestinations(
       if (incomplete && !committed) {
         return yield* fail('unavailable')
       }
-      yield* saveRoutes(root, (saved) => ({
-        ...saved,
-        ...Object.fromEntries(keys.map((key) => [key, directory])),
-        ...assetRoutes(placed)
-      }))
+      yield* saveRoutes(root, (saved) => ({ ...leave(saved), ...assetRoutes(placed) }))
       return { moved, cancelled: false, ...(incomplete ? { incomplete } : {}) }
     }),
     nameImages: Effect.fnUntraced(function* (db) {

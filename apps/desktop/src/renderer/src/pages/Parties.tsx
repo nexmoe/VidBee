@@ -713,7 +713,7 @@ function PartyDetail({
       void navigate({ to: '/parties/$partyId', params: { partyId }, search: {}, replace: true })
     }
   }
-  const folders = usePartyFolders(partyId, index.revision)
+  const folders = usePartyFolders(partyId, index.revision, index.status?.folders ?? 0)
   const refreshParty = () => {
     party.retry()
     profiles.retry()

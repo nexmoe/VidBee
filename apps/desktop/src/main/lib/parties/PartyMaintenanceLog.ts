@@ -118,8 +118,11 @@ export const makeMaintenanceLog = () => {
       return status;
     },
     hasResults: () => recent.length > 0,
-    /** The status before the operation. Without one the counts and the revision are zero and marked as partial. */
-    snapshot: (backup: boolean, scanning: boolean): Status =>
+    /**
+     * The status before the operation, with what the host knows without the library. Without an earlier status the
+     * counts and the revision are zero and marked as partial.
+     */
+    snapshot: (live: Pick<Status, "folders" | "scanning" | "backup">): Status =>
       annotate({
         ...(known ?? {
           revision: 0,
@@ -130,8 +133,7 @@ export const makeMaintenanceLog = () => {
           cleanup: false,
           lastRefresh: null,
         }),
-        scanning,
-        backup,
+        ...live,
       }),
   };
 };

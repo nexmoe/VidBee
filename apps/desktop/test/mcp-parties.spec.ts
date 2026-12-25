@@ -227,6 +227,41 @@ describe('Party MCP parity', () => {
     ).rejects.toThrow(/folder/i)
   })
 
+  it('refuses the folder of an account whose name another party holds too', async () => {
+    const claimed = Effect.fail(
+      PartyFailure.make({
+        code: 'claimed',
+        holder: { id: 'q', name: 'Southline', kind: 'person' }
+      })
+    )
+    mocks.operations.SetFolder.mockReturnValueOnce(claimed)
+    mocks.operations.MoveMedia.mockReturnValueOnce(claimed)
+    const target = { partyId: 'p', directory: '/tmp/northline' }
+    const attempts = [
+      ['set_party_folder', { ...target, accountId: 'a', action: 'set' }],
+      ['move_party_media', { ...target, scope: { accountId: 'a' } }]
+    ] as const
+    for (const [name, input] of attempts) {
+      const text = await invoke(name, input).then(
+        () => '',
+        (error: Error) => error.message
+      )
+      expect(text).toMatch(/^Party claimed: .*another party.*same name/)
+      // The general hint speaks of this account, but it is another one with the same name.
+      expect(text).not.toContain('preview a transfer instead')
+      expect(text).toContain('Holder: Southline (q).')
+      expect(toolNamed(name).definition.description).toMatch(/refused.*another party.*same name/)
+    }
+  })
+
+  it('names the count of folder changes in the status', async () => {
+    mocks.operations.Status.mockReturnValueOnce(Effect.succeed({ revision: 4, folders: 2 }))
+    expect(await answer('get_party_status', {})).toMatchObject({ revision: 4, folders: 2 })
+    expect(toolNamed('get_party_status').definition.description).toMatch(
+      /folders rises .*get_party_folders/
+    )
+  })
+
   it('marks the tool that downloads from the web', () => {
     const hint = (name: string) =>
       tools.find(({ definition }) => definition.name === name)?.definition.annotations
@@ -515,6 +550,17 @@ describe('Party MCP parity', () => {
         { action: 'set_auto_download', enabled: false },
         { action: 'autoDownload', enabled: false }
       ],
+      // One address for each mapper
+      ...[
+        'https://www.instagram.com/northline/',
+        'https://onlyfans.com/northline',
+        'https://fansly.com/northline',
+        'https://www.tiktok.com/@northline',
+        'https://x.com/northline'
+      ].map((address) => [
+        { action: 'start', url: address },
+        { action: 'start', url: address }
+      ]),
       ...['pause', 'resume', 'retry', 'cancel'].flatMap((action) => [
         [{ action }, { action }],
         [
@@ -533,6 +579,22 @@ describe('Party MCP parity', () => {
       { action: 'start', partyId: 'p', destination: '/tmp/m' },
       { action: 'start', partyId: 'p', runId: 'r' },
       { action: 'pause', partyId: 'p' },
+      // Every agent can read the queue, so a sign-in must never get into it, however it is written.
+      ...[
+        'https://alice:s3cret@vsco.co/rei',
+        'https://alice@vsco.co/rei',
+        'https://alice:s3cr/et@vsco.co/rei',
+        'https://alice:s3cr#et@vsco.co/rei',
+        'https://alice:s3cr?et@vsco.co/rei',
+        'https://alice:12/s3cret@vsco.co/rei',
+        'https://alice:12/s3cret@www.instagram.com/northline',
+        // An Instagram address with a port is none that the queue can map.
+        'https://www.instagram.com:8443/northline/',
+        '//alice:s3cret@vsco.co/rei',
+        'alice:s3cret@vsco.co/rei',
+        'ftp://vsco.co/rei',
+        'https://social.example/northline'
+      ].map((address) => ({ action: 'start', url: address })),
       { action: 'set_auto_download' },
       { action: 'set_auto_download', enabled: true, runId: 'r' },
       { action: 'import', batch: '{}' }

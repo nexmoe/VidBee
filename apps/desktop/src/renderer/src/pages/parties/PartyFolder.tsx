@@ -5,9 +5,12 @@ import type { PartyFolders } from '../../../../shared/PartyFolders.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { failureCode, usePartyQuery } from './PartyQueries'
 
-/** Read where new downloads of a party go. */
-export const usePartyFolders = (partyId: string, revision: number) =>
-  usePartyQuery(partyId, revision, async () => {
+/**
+ * Read where new downloads of a party go, again after each library or folder change. Both counts only rise,
+ * so their sum changes with either.
+ */
+export const usePartyFolders = (partyId: string, revision: number, changes: number) =>
+  usePartyQuery(partyId, revision + changes, async () => {
     const client = await partyClient()
     return client['Parties.Folders']({ partyId })
   })

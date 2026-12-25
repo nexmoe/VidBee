@@ -8,6 +8,9 @@ import { absolute, call, MCP_PARTY_CLIENT, procedure, read, run } from './party-
 import { type DesktopMcpTool, defineMcpSchemaTool } from './tool'
 
 const { partyId } = requests.Folders.fields
+/** Why the folder of one account can be refused. A folder is kept per site and name, not per account. */
+export const sharedName =
+  'An account of another party has the same name on this site, so the folder would apply to both.'
 /** SetFolder is a union; MCP needs an object root, so both actions share one struct. */
 const folderInput = S.Struct({
   partyId,
@@ -73,7 +76,7 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
       'set_party_folder',
       [
         'Set or clear the folder for new downloads of a party (partyId from find_parties), or of one linked account with accountId (from list_party_profiles).',
-        'A party folder takes the place of the general download folder and keeps the usual subfolders of each site. An account folder always wins and receives the files directly. A missing folder is created. The window asks with a folder dialog; here directory replaces it.',
+        'A party folder takes the place of the general download folder and keeps the usual subfolders of each site. An account folder always wins and receives the files directly; its change is refused while another party has an account with the same name on that site. A missing folder is created. The window asks with a folder dialog; here directory replaces it.',
         "The folder applies to every download of the party's linked accounts that starts from now on, queued ones and retries included. A download that was given a folder of its own keeps it only outside the general folder; a folder inside the general folder moves below the party folder.",
         'A single post link counts only if its address names a linked account, or if a finished mapping of that account lists the post and the party library was opened since VidBeep started, which this call does. For any other link use add_party_links.',
         'moveExisting=true also moves the saved files and can take a while. The result counts moved files, incomplete ones that failed and are still where they were, and kept ones that stay on purpose: those in a folder that someone chose outside the general folder, or in the care of an account or another party with a folder of its own. If the call times out, read recentMaintenance in get_party_status before you repeat it.',
@@ -90,7 +93,10 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
               MCP_PARTY_CLIENT
             )
             .pipe(Effect.provideService(PartyChosenPath, Option.fromUndefinedOr(directory))),
-          signal
+          signal,
+          {
+            claimed: `${sharedName} Nothing was changed. The folder of the whole party does not replace it: while both parties hold the name, a download that names this account follows neither party's folder. Only downloads started from the party follow its folder, unless the account has one already. To free the name, join the two accounts or unlink one of them with preview_party_accounts.`
+          }
         )
     ),
     defineMcpSchemaTool(

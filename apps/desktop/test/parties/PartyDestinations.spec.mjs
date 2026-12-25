@@ -325,7 +325,7 @@ describe('party folders', () => {
           await run(
             db.exec(
               `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
-               VALUES (?,?,?,?,'posts',?,'',?,'source-context','supported')`,
+               VALUES (?,?,?,?,'posts',?,'',?,'source-context:post-manifest','supported')`,
               id,
               id,
               account,
@@ -1129,8 +1129,8 @@ describe('party folders', () => {
       await run(db.exec("UPDATE claim SET account_id='n'"))
       await save('late', join(general, 'late.mp4'), { account: 'n' })
       const read = () => run(folders.read(db, { partyId: 'p' }))
-      expect((await read()).accounts).toEqual([{ accountId: 'n', directory: own }])
       await run(folders.refresh(db))
+      expect((await read()).accounts).toEqual([{ accountId: 'n', directory: own }])
       const renamed = {
         sourceContext: { site: 'instagram', account: 'northline.new', version: 1 }
       }
@@ -1236,6 +1236,626 @@ describe('party folders', () => {
         expect(profileDestination(root, 'https://www.instagram.com/northline.c/')).toBe(first)
         expect([goes('northline'), goes('northline.b')]).toEqual([first, second])
       }
+    }))
+
+  it('uses the account folder that is shown after a split and a join', () =>
+    setup(async ({ root, db, general, folder, folders, change, set, route, save, where }) => {
+      const page = (handle) => `https://www.instagram.com/${handle}/`
+      const linked = async (id, handle) => {
+        await run(
+          db.exec(
+            "INSERT INTO account(id,site,handle,url) VALUES (?,'instagram',?,?)",
+            id,
+            handle,
+            page(handle)
+          )
+        )
+        await run(db.exec("INSERT INTO claim VALUES (?,'p')", id))
+      }
+      const joined = async (source, target) => {
+        await run(db.exec('DELETE FROM claim WHERE account_id=?', source))
+        await run(db.exec('UPDATE account SET canonical=? WHERE id=?', target, source))
+        await run(folders.refresh(db))
+      }
+      /** The shown folder of each account is the one that its next download gets. */
+      const goes = async (expected) => {
+        const { accounts } = await run(folders.read(db, { partyId: 'p' }))
+        expect(
+          Object.fromEntries(accounts.map(({ accountId, directory }) => [accountId, directory]))
+        ).toEqual(expected)
+        for (const [id, handle] of [
+          ['a', 'northline'],
+          ['c', 'northline.c']
+        ]) {
+          const context = { sourceContext: { site: 'instagram', account: handle, version: 1 } }
+          expect(route(context).customDownloadPath, id).toBe(expected[id] ?? folder)
+          expect(profileDestination(root, page(handle)), id).toBe(expected[id])
+        }
+      }
+      const media = makeMediaDestinations(
+        root,
+        async () => undefined,
+        () => undefined,
+        async () => {}
+      )
+      const move = (accountId, directory) =>
+        run(
+          media
+            .move(db, { partyId: 'p', scope: { accountId } })
+            .pipe(Effect.provideService(PartyChosenPath, Option.some(directory)))
+        )
+      const [own, third, fourth] = ['own', 'third', 'fourth'].map((name) => join(root, name))
+      await linked('c', 'northline.c')
+      await set(folder)
+      await set(own, { accountId: 'a' })
+      // A split gives the new account the same name. Then that account is joined to a third one.
+      await linked('split', 'northline')
+      await joined('split', 'c')
+      await goes({ a: own })
+      await set(third, { accountId: 'c' })
+      await goes({ a: own, c: third })
+      await set(fourth, { accountId: 'a' })
+      await goes({ a: fourth, c: third })
+      await change({ action: 'clear', accountId: 'c' })
+      await goes({ a: fourth })
+      await save('late', join(general, 'late.mp4'), { account: 'c' })
+      expect(await move('c', third)).toMatchObject({ moved: 1 })
+      expect(await where('late')).toBe(join(third, 'late.mp4'))
+      await goes({ a: fourth, c: third })
+      expect(await move('a', own)).toMatchObject({ cancelled: false })
+      await goes({ a: own, c: third })
+      await change({ action: 'clear', accountId: 'a' })
+      await goes({ c: third })
+      await run(folders.refresh(db))
+      await goes({ c: third })
+    }))
+
+  it('lends the folder of a common name to the joined names of each account that has it', () =>
+    setup(async ({ root, db, folder, folders, change, set, route }) => {
+      const [own, next] = ['own', 'next'].map((name) => join(root, name))
+      const former = {
+        sourceContext: { site: 'instagram', account: 'northline.old', version: 1 }
+      }
+      const add = "INSERT INTO account(id,site,handle,url,canonical) VALUES (?,'instagram',?,?,?)"
+      const old = 'https://www.instagram.com/northline.old/'
+      await run(db.exec(add, 'old', 'northline.old', old, 'a'))
+      await run(db.exec(add, 'split', 'northline', url, null))
+      await run(db.exec("INSERT INTO claim VALUES ('split','p')"))
+      await set(folder)
+      const goes = async (directory) => {
+        const { accounts } = await run(folders.read(db, { partyId: 'p' }))
+        expect(accounts).toEqual(
+          directory ? ['a', 'split'].map((accountId) => ({ accountId, directory })) : []
+        )
+        expect(route({}).customDownloadPath).toBe(directory ?? folder)
+        expect(route(former).customDownloadPath).toBe(directory ?? folder)
+      }
+      await goes()
+      for (const directory of [own, next]) {
+        await set(directory, { accountId: 'split' })
+        await goes(directory)
+      }
+      await change({ action: 'clear', accountId: 'split' })
+      await goes()
+      await set(own, { accountId: 'a' })
+      await goes(own)
+      await change({ action: 'clear', accountId: 'a' })
+      await goes()
+      // Each account can also change or clear the folder that the other one had chosen.
+      for (const [first, second] of [
+        ['a', 'split'],
+        ['split', 'a']
+      ]) {
+        await set(own, { accountId: first })
+        await set(next, { accountId: second })
+        await goes(next)
+        await set(own, { accountId: first })
+        await change({ action: 'clear', accountId: second })
+        await goes()
+      }
+    }))
+
+  it('sends downloads of a name to the party of its account, not to one with a joined former name', () =>
+    setup(async ({ root, db, folder, folders, set, route }) => {
+      const page = 'https://www.instagram.com/northline.z/'
+      await run(db.exec("INSERT INTO party VALUES ('q','Southline','person','s')"))
+      // A split keeps the name. The new account goes to another party, and the first one is joined to a third.
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('split','instagram','northline',?),('z','instagram','northline.z',?)",
+          url,
+          page
+        )
+      )
+      await run(db.exec("INSERT INTO claim VALUES ('split','q'),('z','p')"))
+      await set(folder)
+      // Two present accounts have the name here, so it decides nothing.
+      expect(route({}).customDownloadPath).toBeUndefined()
+      await run(db.exec("DELETE FROM claim WHERE account_id='a'"))
+      await run(db.exec("UPDATE account SET canonical='z' WHERE id='a'"))
+      await run(folders.refresh(db))
+      expect(route({}).customDownloadPath).toBeUndefined()
+      const second = join(root, 'southline')
+      await set(second, { partyId: 'q' })
+      expect(route({}).customDownloadPath).toBe(second)
+      const third = { sourceContext: { site: 'instagram', account: 'northline.z', version: 1 } }
+      expect(route(third).customDownloadPath).toBe(folder)
+    }))
+
+  it('drops the exact routes of every account that loses its folder with a common name', () =>
+    setup(async ({ root, db, general, folder, tasks, change, set, route, save, where }) => {
+      const own = join(root, 'own')
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('split','instagram','northline',?)",
+          url
+        )
+      )
+      await run(db.exec("INSERT INTO claim VALUES ('split','p')"))
+      await set(folder)
+      const later = (id) => route({}, tasks[id].input.url).customDownloadPath
+      for (const [index, accountId] of ['a', 'split'].entries()) {
+        const id = `post${index}`
+        await save(id, join(general, `${id}.mp4`), { account: 'split' })
+        await set(own, { accountId: 'split', moveExisting: true })
+        expect(await where(id)).toBe(join(own, `${id}.mp4`))
+        expect(later(id)).toBe(own)
+        await change({ action: 'clear', accountId })
+        expect(later(id), accountId).toBe(folder)
+      }
+    }))
+
+  it('drops the exact route of a moved file that is missing while its folder changes', () =>
+    setup(async ({ root, db, general, folder, tasks, change, set, route, save, where }) => {
+      const own = join(root, 'own')
+      const other = join(root, 'other')
+      const options = { customDownloadPath: join(general, 'Videos') }
+      const later = (id) => route(options, tasks[id].input.url).customDownloadPath
+      const missing = (id) => run(db.exec('UPDATE occurrence SET available=0 WHERE id=?', id))
+      for (const [id, next, expected] of [
+        ['cleared', () => change({ action: 'clear', accountId: 'a' }), join(general, 'Videos')],
+        ['replaced', () => set(other, { accountId: 'a' }), other]
+      ]) {
+        await save(id, join(general, 'Videos', `${id}.mp4`), { options })
+        await set(own, { accountId: 'a', moveExisting: true })
+        expect(await where(id)).toBe(join(own, `${id}.mp4`))
+        expect(later(id)).toBe(own)
+        await missing(id)
+        await next()
+        expect(later(id), id).toBe(expected)
+      }
+      // The same for the folder of the party. A pasted link has no account that decides.
+      const pasted = { ...options, sourceContext: undefined }
+      await second(db)
+      await run(db.exec("DELETE FROM claim WHERE account_id='s'"))
+      await save('hand', join(general, 'Videos', 'hand.mp4'), { account: 's', options: pasted })
+      await run(
+        db.exec("INSERT INTO party_item(party_id,item_id,task_id) VALUES ('p','hand','hand')")
+      )
+      const retry = () => route(pasted, tasks.hand.input.url).customDownloadPath
+      await set(folder, { moveExisting: true })
+      expect(retry()).toBe(join(folder, 'Videos'))
+      await missing('hand')
+      await change({ action: 'clear' })
+      expect(retry()).toBe(join(general, 'Videos'))
+    }))
+
+  it('keeps the exact routes when the same account folder is chosen again', () =>
+    setup(async ({ root, general, tasks, set, save }) => {
+      const own = join(root, 'own')
+      const file = join(root, 'party-destinations.json')
+      await save('post', join(general, 'post.mp4'))
+      await set(own, { accountId: 'a', moveExisting: true })
+      const saved = JSON.parse(readFileSync(file, 'utf8'))
+      expect(saved[assetKey(tasks.post.input)]).toBe(own)
+      await set(own, { accountId: 'a' })
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(saved)
+    }))
+
+  it('drops the exact routes of a joined account whose name is common', () =>
+    setup(async ({ root, db, general, folder, tasks, change, set, route, save }) => {
+      const own = join(root, 'own')
+      await set(folder)
+      await save('joined', join(general, 'joined.mp4'))
+      await set(own, { accountId: 'a', moveExisting: true })
+      expect(route({}, tasks.joined.input.url).customDownloadPath).toBe(own)
+      // The account is joined to another one, and a third account of the party has its name.
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('n','instagram','northline.new','https://www.instagram.com/northline.new/')"
+        )
+      )
+      await run(db.exec("UPDATE account SET canonical='n' WHERE id='a'"))
+      await run(db.exec("UPDATE claim SET account_id='n' WHERE account_id='a'"))
+      await run(db.exec("UPDATE observation SET account_id='n' WHERE account_id='a'"))
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('split','instagram','northline',?)",
+          url
+        )
+      )
+      await run(db.exec("INSERT INTO claim VALUES ('split','p')"))
+      await change({ action: 'clear', accountId: 'split' })
+      expect(route({}, tasks.joined.input.url).customDownloadPath).toBe(folder)
+    }))
+
+  it('takes back the exact routes into the former folder when Move files changes the folder', () =>
+    setup(async ({ root, db, general, tasks, set, route, save, where }) => {
+      const own = join(root, 'own')
+      const next = join(root, 'next')
+      const later = (id) => route({}, tasks[id].input.url).customDownloadPath
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('split','instagram','northline',?)",
+          url
+        )
+      )
+      await run(db.exec("INSERT INTO claim VALUES ('split','p')"))
+      for (const [id, account] of [
+        ['moved', 'a'],
+        ['stuck', 'a'],
+        ['other', 'split']
+      ]) {
+        await save(id, join(general, `${id}.mp4`), { account })
+      }
+      for (const accountId of ['a', 'split']) {
+        await set(own, { accountId, moveExisting: true })
+      }
+      expect(['moved', 'stuck', 'other'].map(later)).toEqual([own, own, own])
+      // One file cannot be moved, because it changed after the last scan.
+      writeFileSync(await where('stuck'), 'changed')
+      const media = makeMediaDestinations(
+        root,
+        async () => next,
+        (id) => tasks[id],
+        async () => {}
+      )
+      // The second one is the file that the account has from the start.
+      expect(await run(media.move(db, { partyId: 'p', scope: { accountId: 'a' } }))).toEqual({
+        moved: 2,
+        cancelled: false,
+        incomplete: 1
+      })
+      expect(await where('moved')).toBe(join(next, 'moved.mp4'))
+      expect(['moved', 'stuck', 'other'].map(later)).toEqual([next, next, next])
+    }))
+
+  it('takes the posts of pasted links along when the folder of their account changes', () =>
+    setup(async ({ root, db, general, folder, tasks, change, set, route, save, where }) => {
+      const [own, next, third] = ['own', 'next', 'third'].map((name) => join(root, name))
+      // Only its exact route tells where such a post goes.
+      const options = { sourceContext: undefined }
+      const later = () =>
+        ['moved', 'stuck'].map((id) => route(options, tasks[id].input.url).customDownloadPath)
+      for (const id of ['moved', 'stuck']) {
+        await save(id, join(general, `${id}.mp4`), { options })
+      }
+      await set(folder)
+      await set(own, { accountId: 'a', moveExisting: true })
+      expect(later()).toEqual([own, own])
+      // One file cannot be moved, because it changed after the last scan.
+      writeFileSync(await where('stuck'), 'changed')
+      const media = makeMediaDestinations(
+        root,
+        async () => next,
+        (id) => tasks[id],
+        async () => {}
+      )
+      expect(await run(media.move(db, { partyId: 'p', scope: { accountId: 'a' } }))).toMatchObject({
+        incomplete: 1
+      })
+      expect(await where('moved')).toBe(join(next, 'moved.mp4'))
+      expect(later()).toEqual([next, next])
+      await set(third, { accountId: 'a' })
+      expect(later()).toEqual([third, third])
+      await change({ action: 'clear', accountId: 'a' })
+      expect(later()).toEqual([undefined, undefined])
+    }))
+
+  it('leaves the posts of an account in its own folder when only a former name is common', () =>
+    setup(async ({ root, db, general, folder, tasks, change, set, route, save }) => {
+      const [own, next] = ['own', 'next'].map((name) => join(root, name))
+      const add = "INSERT INTO account(id,site,handle,url,canonical) VALUES (?,'instagram',?,?,?)"
+      const page = 'https://www.instagram.com/northline.b/'
+      await run(db.exec(add, 'b', 'northline.b', page, null))
+      await run(db.exec(add, 'old', 'northline', url, 'b'))
+      await run(db.exec("INSERT INTO claim VALUES ('b','p')"))
+      const options = { sourceContext: undefined }
+      const later = (id) => route(options, tasks[id].input.url).customDownloadPath
+      await save('first', join(general, 'first.mp4'), { options })
+      await save('second', join(general, 'second.mp4'), { account: 'b', options })
+      await set(folder)
+      for (const accountId of ['a', 'b']) {
+        await set(own, { accountId, moveExisting: true })
+      }
+      expect(['first', 'second'].map(later)).toEqual([own, own])
+      await set(next, { accountId: 'a' })
+      expect(['first', 'second'].map(later)).toEqual([next, own])
+      await change({ action: 'clear', accountId: 'a' })
+      expect(['first', 'second'].map(later)).toEqual([undefined, own])
+    }))
+
+  /** Link a second account to the party. */
+  const linkSecond = async (db, id = 'b', handle = 'northline.b') => {
+    await run(
+      db.exec(
+        "INSERT INTO account(id,site,handle,url) VALUES (?,'instagram',?,?)",
+        id,
+        handle,
+        `https://www.instagram.com/${handle}/`
+      )
+    )
+    await run(db.exec("INSERT INTO claim VALUES (?,'p')", id))
+  }
+  /** What the library notes about an account that is tagged in a post of another one. */
+  const tag = (db, file, account, id) =>
+    run(
+      db.exec(
+        `INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+         VALUES (?,?,?,?,'tagged',?,'',?,'structured-tag-post','supported')`,
+        id,
+        file,
+        account,
+        account,
+        file,
+        `tag:${file}`
+      )
+    )
+
+  it('leaves a post in the folder of its account when an account tagged in it changes', () =>
+    setup(async ({ root, db, general, folder, tasks, change, set, route, save }) => {
+      const [own, next] = ['own', 'next'].map((name) => join(root, name))
+      const options = { sourceContext: undefined }
+      const later = () =>
+        ['first', 'second'].map((id) => route(options, tasks[id].input.url).customDownloadPath)
+      await linkSecond(db)
+      await save('first', join(general, 'first.mp4'), { options })
+      await save('second', join(general, 'second.mp4'), { account: 'b', options })
+      await tag(db, 'second', 'a', '0')
+      await set(folder)
+      // The files of an account include the posts that it is tagged in.
+      await set(own, { accountId: 'a', moveExisting: true })
+      expect(later()).toEqual([own, own])
+      await set(own, { accountId: 'b' })
+      await set(next, { accountId: 'a' })
+      expect(later()).toEqual([next, own])
+      await change({ action: 'clear', accountId: 'a' })
+      expect(later()).toEqual([undefined, own])
+      await set(own, { accountId: 'a', moveExisting: true })
+      await change({ action: 'clear', accountId: 'b' })
+      expect(later()).toEqual([own, undefined])
+    }))
+
+  it('drops the route of a post when a tagged account without its download gives up the folder', () =>
+    setup(async ({ root, db, general, folder, tasks, set, route, save }) => {
+      const [own, next] = ['own', 'next'].map((name) => join(root, name))
+      await linkSecond(db)
+      await save('second', join(general, 'second.mp4'), { account: 'b' })
+      await tag(db, 'second', 'a', '0')
+      await set(folder)
+      await set(own, { accountId: 'a', moveExisting: true })
+      await set(next, { accountId: 'a' })
+      const context = { sourceContext: { site: 'instagram', account: 'northline.b', version: 1 } }
+      expect(route(context, tasks.second.input.url).customDownloadPath).toBe(folder)
+    }))
+
+  it('sends a post that two accounts downloaded to the folder of each', () =>
+    setup(async ({ root, db, general, folder, tasks, set, route, save }) => {
+      const [own, next] = ['own', 'next'].map((name) => join(root, name))
+      await linkSecond(db)
+      await save('first', join(general, 'first.mp4'))
+      await save('second', join(general, 'second.mp4'), { account: 'b' })
+      tasks.second.input.url = tasks.first.input.url
+      await tag(db, 'second', 'a', '0')
+      await set(folder)
+      for (const accountId of ['a', 'b']) {
+        await set(own, { accountId, moveExisting: true })
+      }
+      await set(next, { accountId: 'a' })
+      const later = ['northline', 'northline.b'].map(
+        (handle) =>
+          route(
+            { sourceContext: { site: 'instagram', account: handle, version: 1 } },
+            tasks.first.input.url
+          ).customDownloadPath
+      )
+      expect(later).toEqual([next, own])
+    }))
+
+  it('takes the posts of a joined account along when its former name is common', () =>
+    setup(async ({ root, db, general, folder, folders, tasks, change, set, route, save }) => {
+      const [own, next] = ['own', 'next'].map((name) => join(root, name))
+      const options = { sourceContext: undefined }
+      const later = () =>
+        ['first', 'joined'].map((id) => route(options, tasks[id].input.url).customDownloadPath)
+      await linkSecond(db, 'c', 'northline.c')
+      await linkSecond(db, 'split', 'northline')
+      await save('first', join(general, 'first.mp4'), { options })
+      await save('joined', join(general, 'joined.mp4'), { account: 'split', options })
+      await set(folder)
+      await set(own, { accountId: 'a', moveExisting: true })
+      await set(own, { accountId: 'split', moveExisting: true })
+      expect(later()).toEqual([own, own])
+      await run(db.exec("DELETE FROM claim WHERE account_id='split'"))
+      await run(db.exec("UPDATE account SET canonical='c' WHERE id='split'"))
+      await run(db.exec("UPDATE observation SET account_id='c' WHERE account_id='split'"))
+      await run(folders.refresh(db))
+      await set(next, { accountId: 'c' })
+      expect(later()).toEqual([own, next])
+      await change({ action: 'clear', accountId: 'c' })
+      expect(later()).toEqual([own, undefined])
+      expect(profileDestination(root, url)).toBe(own)
+    }))
+
+  for (const order of ['first', 'last']) {
+    it(`gives a post to the account that downloaded it, with the tag of another one ${order}`, () =>
+      setup(async ({ root, db, general, folder, tasks, set, route, save, where }) => {
+        const own = join(folder, 'own')
+        const second = join(root, 'second')
+        await linkSecond(db)
+        await save('first', join(general, 'first.mp4'))
+        await save('pasted', join(general, 'pasted.mp4'), { account: 'b' })
+        // The account of the download decides, not the order of the notes.
+        await tag(db, 'pasted', 'a', order === 'first' ? '0' : 'z')
+        const later = () =>
+          ['northline', 'northline.b'].map(
+            (handle, index) =>
+              route(
+                { sourceContext: { site: 'instagram', account: handle, version: 1 } },
+                tasks[index === 0 ? 'first' : 'pasted'].input.url
+              ).customDownloadPath
+          )
+        await set(folder)
+        await set(own, { accountId: 'a', moveExisting: true })
+        expect(await where('pasted')).toBe(join(own, 'pasted.mp4'))
+        expect(later()).toEqual([own, own])
+        await set(second)
+        expect(later()).toEqual([own, second])
+        expect(await set(second, { moveExisting: true })).toMatchObject({ moved: 1 })
+        expect(await where('pasted')).toBe(join(second, 'own', 'pasted.mp4'))
+        expect(await where('first')).toBe(join(own, 'first.mp4'))
+      }))
+  }
+
+  it('keeps the posts of an account folder that lies in the party folder', () =>
+    setup(async ({ root, general, folder, tasks, change, set, route, save }) => {
+      const own = join(folder, 'own')
+      const options = { sourceContext: undefined }
+      const later = () => route(options, tasks.pasted.input.url).customDownloadPath
+      await save('pasted', join(general, 'pasted.mp4'), { options })
+      await set(folder)
+      await set(own, { accountId: 'a', moveExisting: true })
+      expect(later()).toBe(own)
+      await set(join(root, 'second'))
+      expect(later()).toBe(own)
+      await set(folder)
+      await change({ action: 'clear' })
+      expect(later()).toBe(own)
+      await change({ action: 'clear', accountId: 'a' })
+      expect(later()).toBeUndefined()
+    }))
+
+  it('keeps a party folder that is set while the last account folder is cleared', () =>
+    setup(async ({ root, db, folder, folders, change, set, route }) => {
+      const own = join(root, 'own')
+      for (let round = 0; round < 20; round += 1) {
+        await set(own, { accountId: 'a' })
+        await Promise.all([
+          change({ action: 'clear', accountId: 'a' }),
+          new Promise((resolve) => setTimeout(resolve, round / 8)).then(() => set(folder))
+        ])
+        const { directory, accounts } = await run(folders.read(db, { partyId: 'p' }))
+        expect({ round, directory, accounts }).toEqual({ round, directory: folder, accounts: [] })
+        expect(route({}).customDownloadPath).toBe(folder)
+        await change({ action: 'clear' })
+      }
+    }))
+
+  it('leaves the folder of an account alone whose name another party holds too', () =>
+    setup(async ({ root, db, general, folder, folders, change, set, route, save, where }) => {
+      const own = join(root, 'own')
+      const file = join(root, 'party-destinations.json')
+      await run(db.exec("INSERT INTO party VALUES ('q','Southline','person','s')"))
+      await set(folder)
+      await set(own, { accountId: 'a' })
+      await save('late', join(general, 'late.mp4'))
+      const saved = readFileSync(file, 'utf8')
+      let asked = 0
+      const pick = async () => {
+        asked += 1
+        return join(root, 'other')
+      }
+      const mover = makeFileMover(
+        () => undefined,
+        async () => {}
+      )
+      const window = makePartyFolders({
+        root,
+        route: { general: () => general },
+        choose: pick,
+        mover
+      })
+      const media = makeMediaDestinations(
+        root,
+        pick,
+        () => undefined,
+        async () => {}
+      )
+      const attempts = (accountId, partyId) => {
+        const target = { partyId, accountId }
+        const preset = Effect.provideService(PartyChosenPath, Option.some(join(root, 'other')))
+        const move = { partyId, scope: { accountId } }
+        return [
+          window.change(db, { ...target, action: 'clear' }),
+          window.change(db, { ...target, action: 'choose', moveExisting: true }),
+          window.change(db, { ...target, action: 'choose', moveExisting: false }).pipe(preset),
+          window.check(db, { ...target, action: 'choose', moveExisting: true }),
+          media.move(db, move),
+          media.move(db, move).pipe(preset),
+          media.check(db, move)
+        ]
+      }
+      const refused = async (accountId, partyId, holder) => {
+        for (const attempt of attempts(accountId, partyId)) {
+          expect(await run(Effect.flip(attempt))).toMatchObject({ code: 'claimed', holder })
+        }
+        expect(asked).toBe(0)
+        expect(readFileSync(file, 'utf8')).toBe(saved)
+        expect(existsSync(join(root, 'other'))).toBe(false)
+        expect(await where('late')).toBe(join(general, 'late.mp4'))
+      }
+      // A split keeps the name. The new account can then go to another party.
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('split','instagram','Northline',?)",
+          url
+        )
+      )
+      await run(db.exec("INSERT INTO claim VALUES ('split','q')"))
+      await refused('a', 'p', { id: 'q', name: 'Southline' })
+      await refused('split', 'q', { id: 'p', name: 'Northline' })
+      // A joined account gives its name back to the one that still has it. Both accounts are free again.
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('s','instagram','southline','https://www.instagram.com/southline/')"
+        )
+      )
+      await run(db.exec("UPDATE claim SET account_id='s' WHERE account_id='split'"))
+      await run(db.exec("UPDATE account SET canonical='s' WHERE id='split'"))
+      const [other, next] = ['southline', 'next'].map((name) => join(root, name))
+      const southline = () => profileDestination(root, 'https://www.instagram.com/southline/')
+      const northline = () => profileDestination(root, url)
+      const theirs = (request) =>
+        run(window.change(db, { ...request, partyId: 'q', accountId: 's' }))
+      await run(folders.refresh(db))
+      expect([northline(), southline()]).toEqual([own, undefined])
+      const choose = window.change(db, {
+        partyId: 'q',
+        accountId: 's',
+        action: 'choose',
+        moveExisting: false
+      })
+      await run(Effect.provideService(choose, PartyChosenPath, Option.some(other)))
+      expect([northline(), southline()]).toEqual([own, other])
+      await set(next, { accountId: 'a' })
+      expect([northline(), southline()]).toEqual([next, other])
+      expect((await run(folders.read(db, { partyId: 'q' }))).accounts).toEqual([
+        { accountId: 's', directory: other }
+      ])
+      await theirs({ action: 'clear' })
+      expect([northline(), southline()]).toEqual([next, undefined])
+      // The folder of the whole party has nothing to do with it.
+      expect(await set(join(root, 'second'))).toMatchObject({ cancelled: false })
+
+      // Another account of the same party, or of none, takes nothing from anyone.
+      await run(db.exec("UPDATE claim SET party_id='p' WHERE account_id='s'"))
+      expect(await change({ action: 'clear', accountId: 'a' })).toMatchObject({ cancelled: false })
+      await run(db.exec("DELETE FROM claim WHERE account_id='s'"))
+      expect(await set(own, { accountId: 'a' })).toMatchObject({ cancelled: false })
+      expect(route({}).customDownloadPath).toBe(own)
+      expect((await run(folders.read(db, { partyId: 'p' }))).accounts).toEqual([
+        { accountId: 'a', directory: own }
+      ])
     }))
 
   it('reads folders saved by an older version and keeps party folders over a restart', () =>

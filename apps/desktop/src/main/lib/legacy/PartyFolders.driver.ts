@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect'
 import * as HashSet from 'effect/HashSet'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
+import * as Semaphore from 'effect/Semaphore'
 import { PartyFailure } from '../../../shared/Parties.model'
 import type { PartyFolders } from '../../../shared/PartyFolders.model'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
@@ -18,6 +19,7 @@ import {
   assetRoutes,
   belowGeneral,
   columns,
+  commonName,
   current,
   File,
   type FileMover,
@@ -25,21 +27,27 @@ import {
   formerFolders,
   formerPrefix,
   isInside,
+  leaveFolder,
+  listedFiles,
   memberKey,
+  ownName,
   partyKey,
   prepareFolder,
   type RouteHost,
   type Routes,
-  routes,
+  readRoutes,
   routeTask,
   saveRoutes,
   sharedKey,
+  without,
   withPartyFolder
 } from './PartyDestinations.driver'
 
 type Folders = NonNullable<PartyDesktop['folders']>
 const Member = S.Struct({ site: S.String, handle: S.String, party: S.String })
 const Linked = S.Struct({ id: S.String, site: S.String, handle: S.String })
+/** An own name of an account. It is common when another account has it too. */
+const Named = S.Struct({ ...Linked.fields, common: S.Int })
 const OwnedFile = S.Struct({ ...File.fields, item: S.String, owner: S.NullOr(S.String) })
 const Hand = S.Struct({ item: S.String, party: S.String })
 
@@ -57,57 +65,47 @@ const realPath = async (path: string): Promise<string> => {
  */
 const physical = (path: string) => Effect.promise(() => realPath(path))
 
-const without = (saved: Routes, drop: (key: string, folder: string) => boolean): Routes =>
-  Object.fromEntries(Object.entries(saved).filter(([key, folder]) => !drop(key, folder)))
-
-/** Read the saved routes. A damaged file is reported, not replaced. */
-const readRoutes = (root: string) =>
-  Effect.try({
-    try: () => routes(root),
-    catch: () => PartyFailure.make({ code: 'unavailable' })
-  })
-
-/** A joined name without a folder of its own gets the one that `read` shows for the account. */
-const shareFolders = (saved: Routes, names: readonly (typeof Linked.Type)[]): Routes => {
+/**
+ * A name without a folder gets the one of the account's other names. A common name gets none, because it would
+ * take the folder to the other account too.
+ */
+const shareFolders = (saved: Routes, names: readonly (typeof Named.Type)[]): Routes => {
   const next: Record<string, string> = { ...saved }
-  for (const { id, site, handle } of names) {
+  for (const { id, site, handle, common } of names) {
     const own = names.flatMap((name) =>
       name.id === id ? (saved[accountKey(name.site, name.handle)] ?? []) : []
     )
     const key = accountKey(site, handle)
-    if (saved[key] === undefined && own.length > 0) {
+    if (common === 0 && saved[key] === undefined && own.length > 0) {
       next[sharedKey(key)] = own[0]
     }
   }
   return next
 }
 
-/**
- * Save which account belongs to which party, for the parties that have or had a folder.
- * A dispatch reads this without opening the library.
- */
-export const refreshMembers = Effect.fnUntraced(function* (
+const readMembers = Effect.fnUntraced(function* (
   root: string,
   db: Store,
-  change: (saved: Routes) => Routes = (saved) => saved
+  change: (saved: Routes) => Routes
 ) {
   const known = Object.keys(change(yield* readRoutes(root))).length > 0
   const parties = known ? yield* db.rows(TextId, 'SELECT id FROM party') : []
-  // An account keeps the names of the accounts that were merged into it.
+  // An account keeps the names of the accounts that were merged into it, but the account that has a name at
+  // present comes first.
   const members = known
     ? yield* db.rows(
         Member,
         `SELECT DISTINCT a.site,a.handle,c.party_id party FROM account a
-          JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)`
+          JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+          WHERE a.canonical IS NULL OR NOT EXISTS(
+            SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle AND b.canonical IS NULL)`
       )
     : []
   const merged = known
     ? yield* db.rows(
-        Linked,
-        `SELECT DISTINCT coalesce(a.canonical,a.id) id,a.site,a.handle FROM account a
-          WHERE (a.canonical IS NOT NULL OR EXISTS(SELECT 1 FROM account b WHERE b.canonical=a.id))
-          AND NOT EXISTS(SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
-            AND coalesce(b.canonical,b.id)<>coalesce(a.canonical,a.id))
+        Named,
+        `SELECT DISTINCT coalesce(a.canonical,a.id) id,a.site,a.handle,${commonName} common FROM account a
+          WHERE ${ownName} AND (a.canonical IS NOT NULL OR EXISTS(SELECT 1 FROM account b WHERE b.canonical=a.id))
           ORDER BY id,a.canonical IS NOT NULL,a.id`
       )
     : []
@@ -123,7 +121,7 @@ export const refreshMembers = Effect.fnUntraced(function* (
     const owners: Record<string, string> = {}
     for (const { site, handle, party } of members) {
       const key = memberKey(site, handle)
-      // Two parties can hold accounts with the same former name. That name decides nothing.
+      // Two parties can hold accounts with the same name. That name decides nothing.
       owners[key] = key in owners && owners[key] !== party ? '' : party
     }
     // Waiting downloads of an account also follow its party back to the general folder.
@@ -132,6 +130,19 @@ export const refreshMembers = Effect.fnUntraced(function* (
     return { ...shareFolders(kept, merged), ...Object.fromEntries(listed) }
   })
 })
+const refreshing = Semaphore.makeUnsafe(1)
+/**
+ * Save which account belongs to which party, for the parties that have or had a folder.
+ * A dispatch reads this without opening the library.
+ *
+ * `change` is saved in the same step. One refresh at a time, because a second one would judge its folders
+ * by the parties that the first one has read.
+ */
+export const refreshMembers = (
+  root: string,
+  db: Store,
+  change: (saved: Routes) => Routes = (saved) => saved
+) => refreshing.withPermit(readMembers(root, db, change))
 
 export function makePartyFolders(host: {
   readonly root: string
@@ -143,21 +154,17 @@ export function makePartyFolders(host: {
   const read = Effect.fnUntraced(function* (db: Store, partyId: string) {
     yield* db.one(TextId, 'SELECT id FROM party WHERE id=?', partyId)
     const saved = yield* readRoutes(root)
-    // An account can have several names after a merge. Its present name comes first.
+    // The present name of an account decides, exactly as it does for its next download.
     const names = yield* db.rows(
       Linked,
-      `SELECT DISTINCT c.account_id id,a.site,a.handle FROM claim c
-        JOIN account a ON coalesce(a.canonical,a.id)=c.account_id
-        WHERE c.party_id=? ORDER BY c.account_id,a.canonical IS NOT NULL,a.id`,
+      `SELECT a.id,a.site,a.handle FROM claim c JOIN account a ON a.id=c.account_id
+        WHERE c.party_id=? ORDER BY a.id`,
       partyId
     )
-    const accounts: PartyFolders['accounts'][number][] = []
-    for (const { id, site, handle } of names) {
+    const accounts = names.flatMap(({ id, site, handle }) => {
       const directory = accountFolder(saved, site, handle)
-      if (directory && accounts.at(-1)?.accountId !== id) {
-        accounts.push({ accountId: id, directory })
-      }
-    }
+      return directory ? [{ accountId: id, directory }] : []
+    })
     const folders: PartyFolders = {
       partyId,
       general: route.general(),
@@ -176,22 +183,9 @@ export function makePartyFolders(host: {
     moveExisting: boolean
   ) {
     const keys = yield* accountKeys(db, partyId, accountId)
-    const held = keys.flatMap((key) => [key, sharedKey(key)])
-    const before = yield* readRoutes(root)
-    const former = held.flatMap((key) => before[key] ?? [])
-    // Moved files keep an exact route for their next download. It must not outlive the account's former folder.
-    const files = former.length || moveExisting ? yield* accountFiles(db, accountId) : []
-    const followed = former.length ? yield* mover.downloads(db, files) : []
-    yield* saveRoutes(root, (saved) => {
-      const stale = HashSet.fromIterable(followed.map(({ input }) => assetKey(input)))
-      const rest = without(
-        saved,
-        (key, folder) => held.includes(key) || (HashSet.has(stale, key) && former.includes(folder))
-      )
-      return directory
-        ? { ...rest, ...Object.fromEntries(keys.map((key) => [key, directory])) }
-        : rest
-    })
+    const files = moveExisting ? yield* accountFiles(db, accountId) : []
+    // The folder of a common name is also lent to the joined names of the other account.
+    yield* refreshMembers(root, db, yield* leaveFolder(root, db, mover, partyId, keys, directory))
     if (!(directory && moveExisting)) {
       return { moved: 0, incomplete: 0 }
     }
@@ -205,19 +199,20 @@ export function makePartyFolders(host: {
 
   /**
    * The saved files that follow the party's folder. A file can belong to several parties. The account that it
-   * was downloaded from decides, so that two parties never move one file back and forth. A file linked by hand
-   * follows only without such an account.
+   * was downloaded from decides, so that two parties never move one file back and forth. An account that is only
+   * tagged in the post comes after it. A file linked by hand follows only without such an account.
    */
-  const partyFiles = (db: Store, partyId: string) =>
+  const partyFiles = (db: Store, partyId: string, among = current) =>
     db.rows(
       OwnedFile,
       `SELECT * FROM (${columns.replace(
         ' FROM ',
         `,o.item_id item,(SELECT b.account_id FROM observation b JOIN claim k ON k.account_id=b.account_id
           WHERE b.occurrence_id=o.id AND b.state IN ('supported','attached')
-          ORDER BY CASE b.reason WHEN 'source-context' THEN 0 WHEN 'subscription' THEN 1 ELSE 2 END,b.id
+          ORDER BY CASE WHEN b.task_id GLOB 'publisher:*' THEN 4 WHEN b.task_id GLOB 'tag:*' THEN 3
+            WHEN b.reason GLOB 'source-context*' THEN 0 WHEN b.reason GLOB 'subscription*' THEN 1 ELSE 2 END,b.id
           LIMIT 1) owner FROM `
-      )} WHERE ${current} AND (
+      )} WHERE ${among} AND (
         EXISTS(SELECT 1 FROM party_item p WHERE p.party_id=? AND p.item_id=c.id)
         OR EXISTS(SELECT 1 FROM observation b JOIN claim k ON k.account_id=b.account_id
           WHERE b.occurrence_id=o.id AND k.party_id=? AND b.state IN ('supported','attached')))
@@ -227,24 +222,38 @@ export function makePartyFolders(host: {
       partyId
     )
 
-  /** Moved files keep an exact route. It must not outlive the party folder that it points to. */
+  /**
+   * Moved files keep an exact route. It must not outlive the party folder that it points to. The folder of an
+   * account can lie in there, and it stays.
+   */
   const dropFormerAssets = Effect.fnUntraced(function* (db: Store, partyId: string) {
     const former = formerFolders(yield* readRoutes(root), partyId)
     if (former.length === 0) {
       return
     }
-    const followed = yield* mover.downloads(db, yield* partyFiles(db, partyId))
+    const { accounts } = yield* read(db, partyId)
+    const files = yield* partyFiles(db, partyId, listedFiles)
     const saved = yield* readRoutes(root)
+    const followed = yield* mover.downloads(db, files)
+    const settled = HashSet.fromIterable(
+      followed
+        .filter(({ accountId, input }) => {
+          const own = accounts.find((account) => account.accountId === accountId)
+          return own !== undefined && own.directory === saved[assetKey(input)]
+        })
+        .map(({ taskId }) => taskId)
+    )
     const present = saved[partyKey(partyId)]
     const holders = yield* Effect.forEach(former, physical)
     const target = present && (yield* physical(present))
     const stale: Record<string, string> = {}
-    for (const { input } of followed) {
+    for (const { taskId, input } of followed) {
       const key = assetKey(input)
       const path = saved[key]
       const real = path && (yield* physical(path))
       if (
         real &&
+        !HashSet.has(settled, taskId) &&
         holders.some((folder) => isInside(folder, real)) &&
         !(target && isInside(target, real))
       ) {
@@ -354,24 +363,33 @@ export function makePartyFolders(host: {
     return { ...result, kept }
   })
 
+  const check = Effect.fnUntraced(function* (
+    db: Store,
+    input: { readonly partyId: string; readonly accountId?: string | undefined }
+  ) {
+    yield* db.one(TextId, 'SELECT id FROM party WHERE id=?', input.partyId)
+    if (input.accountId !== undefined) {
+      yield* accountKeys(db, input.partyId, input.accountId)
+    }
+  })
+  const ask = Effect.tryPromise({
+    try: host.choose,
+    catch: () => PartyFailure.make({ code: 'unavailable' })
+  })
+
   return {
+    check,
+    choose: ask,
     read: (db, { partyId }) => read(db, partyId),
     refresh: (db) => refreshMembers(root, db),
     change: Effect.fnUntraced(function* (db, input) {
       const { partyId, accountId } = input
+      yield* check(db, input)
       const before = yield* read(db, partyId)
-      if (accountId !== undefined) {
-        yield* accountKeys(db, partyId, accountId)
-      }
       let directory: string | null = null
       if (input.action === 'choose') {
         const preset = yield* PartyChosenPath
-        const chosen = Option.isSome(preset)
-          ? preset.value
-          : yield* Effect.tryPromise({
-              try: host.choose,
-              catch: () => PartyFailure.make({ code: 'unavailable' })
-            })
+        const chosen = Option.isSome(preset) ? preset.value : yield* ask
         if (!chosen) {
           return { folders: before, moved: 0, cancelled: true }
         }

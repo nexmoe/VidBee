@@ -1622,3 +1622,58 @@ it.live('gives a linked account its own folder inside the account list', () =>
     expect(button(copy.useParty, control)).toBeTruthy()
   })
 )
+
+it.live('shows folders that someone else changed while the library stays as it is', () =>
+  workspace('folder-elsewhere', async ({ client, render }) => {
+    const later = (assertion) => vi.waitFor(assertion, { interval: 10, timeout: 5000 })
+    let changes = 0
+    let saved = { partyId: 'folder-elsewhere', ...folders }
+    client['Parties.Status'] = async () => ({ revision: 1, folders: changes, pending: 0 })
+    client['Parties.Folders'].mockImplementation(async () => saved)
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
+    const reads = client['Parties.Library'].mock.calls.length
+    const account = find('[role="dialog"] .party-folder summary')
+    const party = [...document.querySelectorAll('.party-folder summary')].find(
+      (summary) => summary !== account
+    )
+    saved = {
+      ...saved,
+      directory: '/fixture/northline',
+      accounts: [{ accountId: 'one', directory: '/fixture/publisher' }]
+    }
+    changes = 1
+    await later(() => expect(account.textContent).toContain('/fixture/publisher'))
+    expect(party.textContent).toContain('/fixture/northline')
+    saved = { ...saved, accounts: [] }
+    changes = 2
+    await later(() => expect(account.textContent).toContain(en.partyFolders.party))
+    expect(client['Parties.Library'].mock.calls.length).toBe(reads)
+  })
+)
+
+it.live('says that another party holds an account whose folder cannot change', () =>
+  workspace('folder-claimed', async ({ client, render }) => {
+    const refusal = { code: 'claimed', holder: guest }
+    client['Parties.SetFolder'] = vi.fn().mockRejectedValue(refusal)
+    client['Parties.MoveMedia'].mockRejectedValue(refusal)
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
+    const control = find('[role="dialog"] .party-folder')
+    button(en.partyFolders.choose, control).click()
+    await wait(() =>
+      expect(control.querySelector('[role="alert"]')?.textContent).toBe(p.error_claimed)
+    )
+    const filter = find('.party-filters select')
+    filter.value = 'one'
+    filter.dispatchEvent(new Event('change', { bubbles: true }))
+    await wait(() => expect(button(p.moveAccount)?.disabled).toBe(false))
+    button(p.moveAccount).click()
+    await wait(() => expect(find('.party-move-feedback')?.textContent).toBe(p.error_claimed))
+    expect(find('.party-move-feedback').getAttribute('role')).toBe('alert')
+  })
+)
