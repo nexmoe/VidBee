@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, vi } from 'vitest'
 import {
   downloadBrowserProfileWhenMapped,
   downloadInstagramWhenMapped,
-  downloadSocialWhenMapped
+  downloadSocialWhenMapped,
+  mapIds
 } from '../src/renderer/src/lib/map-auto-download.js'
 import {
   clearStartFailures,
@@ -15,6 +16,7 @@ import {
 const main = vi.hoisted(() => ({
   downloadItems: vi.fn(),
   jobs: vi.fn(),
+  social: vi.fn(),
   startInstagram: vi.fn()
 }))
 vi.mock('../src/renderer/src/i18n.js', () => ({ default: { t: (key) => key } }))
@@ -27,11 +29,7 @@ vi.mock('../src/renderer/src/lib/ipc.js', () => ({
     download: {
       downloadSocialProfileItems: main.downloadItems,
       getActiveDownloads: async () => [],
-      getSocialProfile: async () => ({
-        categories: {
-          media: { state: 'complete', items: [{ id: 'a', url: 'https://example.test/a' }] }
-        }
-      }),
+      getSocialProfile: main.social,
       listMappingJobs: main.jobs,
       startInstagramProfileDownload: main.startInstagram
     },
@@ -43,13 +41,23 @@ const store = getDefaultStore()
 const notices = () => store.get(startFailureGroupsAtom)
 const settle = () => vi.advanceTimersByTimeAsync(5000)
 
-const instagram = (category) =>
+const mappedSocial = (state) => ({
+  categories: { media: { state, items: [{ id: 'a', url: 'https://example.test/a' }] } }
+})
+
+const instagram = (category, change = {}) =>
   downloadInstagramWhenMapped(
     Promise.resolve({
       inspectionId: 'fixture',
       profile: { username: 'Rei' },
       categories: [
-        { category, state: 'ready', mappedAt: Date.now(), items: [{ id: 'p', downloaded: false }] }
+        {
+          category,
+          state: 'ready',
+          mappedAt: Date.now(),
+          items: [{ id: 'p', downloaded: false }],
+          ...change
+        }
       ]
     }),
     category
@@ -69,6 +77,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   main.jobs.mockReset().mockResolvedValue([])
   main.downloadItems.mockReset().mockResolvedValue(undefined)
+  main.social.mockReset().mockResolvedValue(mappedSocial('complete'))
   main.startInstagram.mockReset().mockResolvedValue(undefined)
 })
 afterEach(() => {
@@ -100,6 +109,39 @@ it('keeps the notice when the next map is cancelled before it ran', async () => 
   await settle()
   expect(main.downloadItems).toHaveBeenCalledTimes(1)
   expect(notices()).toHaveLength(1)
+})
+
+it('keeps the notice when the next map stops before its end', async () => {
+  main.downloadItems.mockRejectedValueOnce(new Error('The folder is gone'))
+  social('running')
+  await settle()
+  main.social.mockResolvedValue(mappedSocial('partial'))
+  social('running')
+  await settle()
+  expect(main.downloadItems).toHaveBeenCalledTimes(1)
+  expect(notices()).toHaveLength(1)
+
+  // The names of the maps are shared with the dialogs, which clear the notice after a download by hand.
+  clearStartFailures([mapIds.social('vsco', 'Rei', 'media')])
+  expect(notices()).toEqual([])
+})
+
+it('drops the notice once a finished map finds nothing left to download', async () => {
+  main.startInstagram.mockRejectedValueOnce(new Error('The folder is gone'))
+  instagram('posts')
+  await settle()
+  expect(notices()).toHaveLength(1)
+
+  // A cancelled request answers with an earlier map, and a failed one says nothing about downloads.
+  instagram('posts', { mappedAt: 1 })
+  instagram('posts', { state: 'partial' })
+  await settle()
+  expect(notices()).toHaveLength(1)
+
+  instagram('posts', { items: [{ id: 'p', downloaded: true }] })
+  await settle()
+  expect(main.startInstagram).toHaveBeenCalledTimes(1)
+  expect(notices()).toEqual([])
 })
 
 it('shows one notice for the parts of a profile that fail for the same reason', async () => {

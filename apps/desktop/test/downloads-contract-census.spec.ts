@@ -1229,7 +1229,7 @@ const shiftSharedQueueSite = shiftSite([
 // 2026-12-25 (download-failure-notices): failed downloads show in the list and no longer raise a
 // toast, so the event hook loses its toast and cookie prompt code, and the list, its rows and the
 // main process gain imports. The existing calls did not change.
-const shiftFailureNoticeSite = shiftSite([
+const shiftNoticeSite = shiftSite([
   [mainSite, 60, 1121, 5],
   [mainSite, 1166, 99_999, 10],
   [downloadItemSite, 60, 99_999, 1],
@@ -1244,6 +1244,18 @@ const shiftFailureNoticeSite = shiftSite([
   [`${rendererRoot}lib/map-auto-download.ts`, 146, 163, 6],
   [`${rendererRoot}lib/map-auto-download.ts`, 164, 173, 4],
 ]);
+// 2026-12-25 (download-notices-follow-up): a download by hand clears the notice of the same map, so
+// the dialog and the follow-up of a map share its name. The existing calls did not change.
+const shiftNoticeFollowUpSite = shiftSite([
+  [mappingDialogSite, 75, 847, 2],
+  [mappingDialogSite, 848, 1702, 6],
+  [mappingDialogSite, 1703, 1775, 10],
+  [mappingDialogSite, 1776, 99_999, 20],
+  [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 3],
+  [`${rendererRoot}lib/map-auto-download.ts`, 104, 104, 13],
+  [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 14],
+]);
+const shiftFailureNoticeSite = (site: CensusAnchor) => shiftNoticeFollowUpSite(shiftNoticeSite(site));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1273,7 +1285,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 153, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 167, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];

@@ -64,7 +64,8 @@ import { logger } from '../../lib/logger'
 import {
   downloadBrowserProfileWhenMapped,
   downloadInstagramWhenMapped,
-  downloadSocialWhenMapped
+  downloadSocialWhenMapped,
+  mapIds
 } from '../../lib/map-auto-download'
 import {
   mapAllProfileSources,
@@ -72,6 +73,7 @@ import {
   profileMapScope,
   useProfileMapQueue
 } from '../../lib/map-queue-client'
+import { clearStartFailures } from '../../store/download-notices'
 import { addDownloadAtom, removeDownloadAtom } from '../../store/downloads'
 import {
   loadSettingsAtom,
@@ -845,6 +847,10 @@ export function DownloadDialog({
         categories: [...selectedProfileCategories],
         customDownloadPath: profileCustomDownloadPath.trim() || undefined
       })
+      const { username } = profileInspection.profile
+      clearStartFailures(
+        [...selectedProfileCategories].map((category) => mapIds.instagram(username, category))
+      )
       if (result.tasks.length === 0) {
         toast.info(t('instagramResume.alreadySaved'))
         return
@@ -1699,7 +1705,11 @@ export function DownloadDialog({
           batchMapping={batchMapping}
           command={browserProfileCommand}
           destination={settings.downloadPath}
-          download={browserProfileDownload}
+          download={async (input) => {
+            const result = await browserProfileDownload(input)
+            clearStartFailures([mapIds.browser(input.url)])
+            return result
+          }}
           key={onlyFansUrl}
           mapOptions={
             <>
@@ -1770,9 +1780,19 @@ export function DownloadDialog({
             }
           }}
           destination={socialProfileDestination || settings.downloadPath}
-          downloadItems={(profileUrl, category, ids, destination) =>
-            ipcServices.download.downloadSocialProfileItems(profileUrl, category, ids, destination)
-          }
+          downloadItems={async (profileUrl, category, ids, destination) => {
+            const result = await ipcServices.download.downloadSocialProfileItems(
+              profileUrl,
+              category,
+              ids,
+              destination
+            )
+            if (socialProfileSource) {
+              const { owner, platform } = socialProfileSource
+              clearStartFailures([mapIds.social(platform, owner, category)])
+            }
+            return result
+          }}
           getProfile={(profileUrl) => ipcServices.download.getSocialProfile(profileUrl)}
           jobs={socialProfileJobs}
           key={socialProfileUrl}

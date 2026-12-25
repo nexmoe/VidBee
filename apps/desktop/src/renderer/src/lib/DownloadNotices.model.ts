@@ -161,7 +161,7 @@ export interface DownloadNotice {
 
 /**
  * The notices of one header: `shown` stand under it, `waiting` were dismissed while their downloads still wait.
- * `uncovered` counts the failed downloads that no shown notice can retry.
+ * `uncovered` holds the failed downloads that no shown notice can retry.
  *
  * **Example** (Keep a Resume button)
  *
@@ -173,9 +173,9 @@ export interface DownloadNotice {
  * @category models
  * @since 0.0.0
  */
-export interface GroupNotices {
+export interface GroupNotices<T extends NoticeRecord = NoticeRecord> {
   readonly shown: ReadonlyArray<DownloadNotice>;
-  readonly uncovered: number;
+  readonly uncovered: ReadonlyArray<T>;
   readonly waiting: ReadonlyArray<DownloadNotice>;
 }
 
@@ -315,11 +315,14 @@ const withoutClutter = (notices: ReadonlyArray<DownloadNotice>): ReadonlyArray<D
 };
 
 /** The failed rows whose cause no notice offers to retry. A notice for several reasons has no such button. */
-const countUncovered = (records: ReadonlyArray<NoticeRecord>, shown: ReadonlyArray<DownloadNotice>): number => {
+const withoutNotice = <T extends NoticeRecord>(
+  records: ReadonlyArray<T>,
+  shown: ReadonlyArray<DownloadNotice>
+): ReadonlyArray<T> => {
   const covered = MutableHashSet.fromIterable(
     A.flatMap(shown, (notice) => (notice.cause === null ? [] : A.map(notice.entries, entryId)))
   );
-  return A.countBy(records, (record) => {
+  return A.filter(records, (record) => {
     const { failedAt, group, key } = factsOf(record);
     if (failedAt === null) return false;
     return group === null || key === null || !MutableHashSet.has(covered, entryId({ group, key }));
@@ -341,11 +344,11 @@ const countUncovered = (records: ReadonlyArray<NoticeRecord>, shown: ReadonlyArr
  * @category constructors
  * @since 0.0.0
  */
-export const groupNotices = (input: {
+export const groupNotices = <T extends NoticeRecord>(input: {
   readonly dismissed: NoticeDismissals;
   readonly index: FailureIndex;
-  readonly records: ReadonlyArray<NoticeRecord>;
-}): GroupNotices => {
+  readonly records: ReadonlyArray<T>;
+}): GroupNotices<T> => {
   const groups = MutableHashSet.empty<string>();
   for (const record of input.records) {
     const { group } = factsOf(record);
@@ -355,7 +358,7 @@ export const groupNotices = (input: {
   const open = A.filter(entries, (entry) => !isDismissed(entry, input.dismissed));
   const hidden = A.filter(entries, (entry) => entry.paused > 0 && isDismissed(entry, input.dismissed));
   const shown = A.sort(withoutClutter(mergeByCause(open)), byImportance);
-  return { shown, uncovered: countUncovered(input.records, shown), waiting: mergeByCause(hidden) };
+  return { shown, uncovered: withoutNotice(input.records, shown), waiting: mergeByCause(hidden) };
 };
 
 /**

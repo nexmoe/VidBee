@@ -11,6 +11,7 @@ import {
 import { Fragment, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { useGroupNotices } from '../../hooks/use-download-notices'
 import { useRowThumbnail } from '../../hooks/use-row-thumbnail'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
@@ -85,7 +86,9 @@ export function PostDownloadGroup({
   const post = describeSourcePost({ title: records[0]?.title, url })
   const title = post.postId ? t('playlist.postTitle', { id: post.postId }) : url
   const toggleLabel = expanded ? t('playlist.groupCollapse') : t('playlist.groupExpand')
-  const failedRecords = records.filter((record) => record.status === 'error')
+  // The notices under the header above already retry the rest.
+  const { uncovered } = useGroupNotices(records)
+  const retryLabel = t('playlist.groupRetryFailed', { count: uncovered.length })
   const canOpen = isBrowserOpenableUrl(url)
   const counts: { key: string; label: string; failed?: boolean }[] = [
     { key: 'items', label: t('playlist.postItems', { count: summary.total }) },
@@ -168,21 +171,21 @@ export function PostDownloadGroup({
         </button>
         <div className="flex shrink-0 items-center gap-1 pr-2">
           {partyShortcut}
-          {failedRecords.length > 0 && onRetryFailed ? (
+          {uncovered.length > 0 && onRetryFailed ? (
             <Button
-              aria-label={t('playlist.groupRetryFailed', { count: failedRecords.length })}
+              aria-label={retryLabel}
               className="h-6 gap-1 rounded-full px-2 text-xs"
               onClick={(event) => {
                 event.stopPropagation()
-                onRetryFailed(records)
+                onRetryFailed([...uncovered])
               }}
               size="sm"
-              title={t('playlist.groupRetryFailed', { count: failedRecords.length })}
+              title={retryLabel}
               type="button"
               variant="ghost"
             >
               <RotateCw className="h-3.5 w-3.5" />
-              {t('playlist.groupRetryFailed', { count: failedRecords.length })}
+              {retryLabel}
             </Button>
           ) : null}
           {canOpen ? (

@@ -617,7 +617,9 @@ describe('the checkpoint of a run', () => {
     expect(await view(second)).toMatchObject({ url, phase: 'paused' })
     await send(second, { action: 'resume' })
     await reaches(second, 'finished')
-    expect((await view(second))?.errorCount).toBe(1)
+    expect((await view(second))?.errors).toMatchObject([
+      { code: 'downloadFailed', label: { category: 'chat' }, message: 'busy' }
+    ])
     const third = make()
     await send(third, { action: 'retry' })
     await vi.waitFor(async () =>
@@ -985,6 +987,29 @@ describe('the sites of the queue', () => {
     )
   })
 
+  it('tells a download that did not start apart from a map that failed', async () => {
+    const url = 'https://x.com/sample'
+    const item = { id: '1', url: `${url}/status/1`, downloaded: false }
+    engine.listMappingJobs.mockReturnValue([])
+    engine.mapSocialProfile.mockReturnValue({ profileUrl: url })
+    engine.getSocialProfile.mockImplementation(() => {
+      const category = engine.mapSocialProfile.mock.lastCall?.[1]
+      const state = category === 'media' ? 'complete' : 'partial'
+      return { profileUrl: url, categories: { [category]: { state, items: [item] } } }
+    })
+    engine.getActiveDownloads.mockReturnValue([])
+    engine.downloadSocialProfileItems.mockRejectedValue(new Error('The folder is gone'))
+    const { queue } = await openDesktop()
+    await send(queue, { action: 'start', url })
+    await reaches(queue, 'finished')
+    const errors = (await view(queue))?.errors ?? []
+    const media = errors.filter(({ label }) => label?.category === 'media')
+    expect(media).toMatchObject([{ code: 'downloadFailed', message: 'The folder is gone' }])
+    const others = errors.filter((error) => !media.includes(error))
+    expect(others.length).toBeGreaterThan(0)
+    expect(others.every(({ code }) => code === 'incomplete')).toBe(true)
+  })
+
   it('maps OnlyFans posts and six linked chat routes before admitting browser downloads', async () => {
     const url = 'https://onlyfans.com/sample'
     const chat = 'https://onlyfans.com/my/chats/chat/123'
@@ -1063,7 +1088,7 @@ describe('the sites of the queue', () => {
     await reaches(queue, 'finished')
     expect((await view(queue))?.errors).toMatchObject([
       { code: 'incomplete', state: 'failed', message: 'Media unavailable' },
-      { code: 'incomplete', state: 'failed', message: 'Media unavailable' }
+      { code: 'downloadFailed', state: 'failed', message: 'Media unavailable' }
     ])
     expect(engine.downloadFanslyProfile).not.toHaveBeenCalled()
 

@@ -433,11 +433,64 @@ it.effect(
       f.statuses[task] = 'completed'
     }
     f.statuses[waiting.task] = 'queued'
+    // They finished in Home meanwhile, so the library no longer offers them as new posts.
+    f.app.stale.push('a0', 'a1', 'a3')
     yield* f.api.control(f.app, { id: first.id, action: 'resume' })
     yield* f.api.step(f.app)
     // The same queue task goes on. Nothing is added twice.
-    expect(f.calls.slice(8).map(({ key, task }) => [key, task])).toEqual(
-      f.calls.slice(0, 4).map(({ key, task }) => [key, task])
-    )
+    expect(f.calls.slice(8).map(({ key, task }) => [key, task])).toEqual([
+      [waiting.key, waiting.task]
+    ])
+    expect(yield* f.api.list(f.app, { id: first.id })).toMatchObject([
+      { phase: 'running', completed: 3, skipped: 0, active: 1 }
+    ])
+  })
+)
+
+it.effect(
+  'does not keep a post of a cancelled batch that waits in the queue',
+  Effect.fnUntraced(function* () {
+    const f = yield* fixture(group('a', 6))
+    const { id } = yield* f.start()
+    yield* f.api.step(f.app)
+    yield* f.api.control(f.app, { id, action: 'cancel' })
+    for (const { task } of f.calls) {
+      f.statuses[task] = 'repeated'
+    }
+    yield* f.api.step(f.app)
+    expect(yield* f.api.list(f.app, {})).toMatchObject([
+      { phase: 'cancelled', pending: 0, active: 0, skipped: 6 }
+    ])
+    expect(yield* f.preview()).toMatchObject({ eligible: 6, duplicates: 0 })
+
+    // An earlier version left such posts behind. Opening the library frees them.
+    yield* f.app.db.exec("UPDATE download_item SET state='pending' WHERE batch=?", id)
+    expect(yield* f.preview()).toMatchObject({ eligible: 0, duplicates: 6 })
+    yield* f.api.interrupt(f.app)
+    expect(yield* f.preview()).toMatchObject({ eligible: 6, duplicates: 0 })
+  })
+)
+
+it.effect(
+  'gives the queue a new count when the user goes on with a batch',
+  Effect.fnUntraced(function* () {
+    const f = yield* fixture(group('a', 6))
+    const counted = []
+    f.port.startOver = (tasks) => Effect.sync(() => counted.push([...tasks]))
+    const { id } = yield* f.start()
+    yield* f.api.step(f.app)
+    const [failed, ...others] = f.calls.map(({ task }) => task)
+    f.statuses[failed] = 'rate'
+    yield* f.api.step(f.app)
+    expect(counted).toEqual([])
+    yield* f.api.control(f.app, { id, action: 'retry' })
+    expect(counted).toHaveLength(1)
+    expect(counted[0]).toHaveLength(3)
+    expect(counted[0]).toContain(failed)
+    expect(others.some((task) => counted[0].includes(task))).toBe(false)
+    // Nothing changes, so nothing starts over.
+    yield* f.api.control(f.app, { id, action: 'resume' })
+    yield* f.api.control(f.app, { id, action: 'pause' })
+    expect(counted).toHaveLength(1)
   })
 )

@@ -81,6 +81,15 @@ const mapperJob = <A>(run: (signal: AbortSignal) => Promise<A>) =>
     return Effect.promise(() => settled)
   })
 
+/** The map worked. Only the downloads of what it found could not start. */
+const startDownloads = async (start: () => Promise<unknown>): Promise<void> => {
+  try {
+    await start()
+  } catch (error) {
+    throw problem('downloadFailed', undefined, error instanceof Error ? error.message : undefined)
+  }
+}
+
 const instagramErrors: Readonly<Record<string, MapErrorCode>> = {
   'rate-limited': 'rateLimited',
   'auth-required': 'authRequired'
@@ -301,11 +310,13 @@ export const makeMapQueuePort = ({
             }
             const input = instagramAutoDownload(inspection, category, since)
             if (input && (await wanted())) {
-              await engine.startInstagramProfileDownload({
-                ...input,
-                newOnly: true,
-                customDownloadPath: destination
-              })
+              await startDownloads(() =>
+                engine.startInstagramProfileDownload({
+                  ...input,
+                  newOnly: true,
+                  customDownloadPath: destination
+                })
+              )
             }
             return false
           }
@@ -329,7 +340,9 @@ export const makeMapQueuePort = ({
               if (!(await wanted())) {
                 break
               }
-              await engine.downloadSocialProfileItems(social.profileUrl, key, batch, destination)
+              await startDownloads(() =>
+                engine.downloadSocialProfileItems(social.profileUrl, key, batch, destination)
+              )
             }
           }
           return false

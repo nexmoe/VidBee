@@ -54,6 +54,7 @@ export function PlaylistDownloadGroup({
   const { t } = useTranslation()
   const { uncovered, waiting } = useGroupNotices(records)
   const resume = useResumeNotices()
+  const retryLabel = t('playlist.groupRetryFailed', { count: uncovered.length })
   const percentAtom = useMemo(
     () =>
       selectAtom(downloadLivePatchesAtom, (patches) =>
@@ -184,21 +185,21 @@ export function PlaylistDownloadGroup({
               {t('download.resume')}
             </Button>
           )}
-          {uncovered > 0 && onRetryFailed && (
+          {uncovered.length > 0 && onRetryFailed && (
             <Button
-              aria-label={t('playlist.groupRetryFailed', { count: errorCount })}
+              aria-label={retryLabel}
               className="h-6 gap-1 rounded-full px-2 text-xs"
               onClick={(event) => {
                 event.stopPropagation()
-                onRetryFailed(records)
+                onRetryFailed([...uncovered])
               }}
               size="sm"
-              title={t('playlist.groupRetryFailed', { count: errorCount })}
+              title={retryLabel}
               type="button"
               variant="ghost"
             >
               <RotateCw className="h-3.5 w-3.5" />
-              {t('playlist.groupRetryFailed', { count: errorCount })}
+              {retryLabel}
             </Button>
           )}
           {canDeletePlaylist && (

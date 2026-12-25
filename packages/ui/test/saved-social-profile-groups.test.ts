@@ -83,6 +83,13 @@ test('OnlyFans and Fansly media resolve to one group per creator', () => {
     }),
     { id: 'creator-profile:onlyfans:chat:160988745', title: '@160988745' }
   )
+  assert.deepEqual(
+    resolveCreatorProfileGroup({
+      url: 'https://onlyfans.com/my/collections/user-lists/purchased/posts/160988745?postType=photos#media=7',
+      title: '@160988745 · photos · 7'
+    }),
+    { id: 'creator-profile:onlyfans:purchased:160988745', title: '@160988745' }
+  )
   assert.deepEqual(resolveCreatorProfileGroup({ url: 'https://fansly.com/creator/posts' }), {
     id: 'creator-profile:fansly:creator',
     title: '@creator'

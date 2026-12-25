@@ -316,6 +316,8 @@ const creatorGroup = (address: string): string | null => {
   if (host === "onlyfans.com") {
     if (first === "my" && second === "chats" && third === "chat" && fourth !== undefined)
       return `creator:onlyfans:chat:${fourth}`;
+    const [, bought] = /^\/my\/collections\/user-lists\/purchased\/posts\/(\d+)\/?$/.exec(parsed.pathname) ?? [];
+    if (bought !== undefined) return `creator:onlyfans:purchased:${bought}`;
     return segments.length === 2 && second !== undefined && /^\d+$/.test(first)
       ? `creator:onlyfans:${Str.toLowerCase(second)}`
       : null;

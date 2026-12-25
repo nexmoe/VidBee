@@ -130,12 +130,12 @@ const fail = Effect.fnUntraced(function* (selected: ReadonlyArray<string>, messa
   for (const id of selected) yield* end(id, "failed", message);
 });
 
-/** The user adds a download, or starts one again. */
+/** The user adds a download, retries a failed one, or resumes a single waiting one. */
 const begin = Effect.fnUntraced(function* (id: string, from: TaskStatus | null) {
   const host = yield* Host;
   const pause = yield* FailurePause;
-  host.change(id, { status: "queued", statusReason: from === null ? null : "manual" });
-  const reason = from === null ? null : "manual";
+  const reason = from === null ? null : from === "paused" ? "resume" : "manual";
+  host.change(id, { status: "queued", statusReason: reason });
   yield* pause.observe({ type: "transition", taskId: id, from, to: "queued", reason, attempt: 1, at: 1 });
 });
 
@@ -294,6 +294,49 @@ layer(testLayer, { buildPerTest: true })("FailurePause", (it) => {
       expect(state.notices).toHaveLength(1);
       yield* fail(["n5"], CLOUDFLARE);
       expect(ids("paused")).toEqual(["n6", "n7"]);
+      expect(state.notices).toHaveLength(2);
+    })
+  );
+
+  it.effect(
+    "counts from zero when the user resumes every waiting download one by one",
+    Effect.fnUntraced(function* () {
+      const { ids, state } = yield* Host;
+      state.tasks = numbered(16);
+      yield* fail(["t1", "t2", "t3", "t4", "t5"], CLOUDFLARE);
+      const waiting = ids("paused");
+      expect(waiting).toHaveLength(11);
+      yield* begin("t6", "paused");
+      yield* fail(["t6"], CLOUDFLARE);
+      expect(ids("queued")).toEqual([]);
+      for (const id of waiting.slice(1)) yield* begin(id, "paused");
+      yield* fail(["t7", "t8", "t9", "t10"], CLOUDFLARE);
+      expect(ids("paused")).toEqual([]);
+      yield* fail(["t11"], CLOUDFLARE);
+      expect(ids("paused")).toEqual(["t12", "t13", "t14", "t15", "t16"]);
+      expect(state.notices).toHaveLength(2);
+    })
+  );
+
+  it.effect(
+    "counts from zero when the user goes on with some of its downloads on another page",
+    Effect.fnUntraced(function* () {
+      const { ids, state } = yield* Host;
+      const pause = yield* FailurePause;
+      state.tasks = numbered(12);
+      yield* fail(["t1", "t2", "t3", "t4", "t5"], CLOUDFLARE);
+      // Only one of these is in the queue, and others still wait.
+      yield* pause.startOver(["t1", "unknown"]);
+      yield* begin("t6", "paused");
+      yield* fail(["t6"], CLOUDFLARE);
+      yield* begin("t1", "failed");
+      yield* fail(["t1"], CLOUDFLARE);
+      expect(state.notices).toHaveLength(1);
+      for (const id of ["t7", "t8", "t9"]) yield* begin(id, "paused");
+      yield* fail(["t7", "t8"], CLOUDFLARE);
+      expect(ids("queued")).toEqual(["t9"]);
+      yield* fail(["t2"], CLOUDFLARE);
+      expect(ids("paused")).toEqual(["t9", "t10", "t11", "t12"]);
       expect(state.notices).toHaveLength(2);
     })
   );

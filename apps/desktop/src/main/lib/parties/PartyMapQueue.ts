@@ -317,7 +317,8 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
         const queued = yield* port.download(account, key, wanted(account)).pipe(guarded, Effect.result);
         yield* unlessEnding;
         if (Result.isFailure(queued)) {
-          failStep(index, key, label, queued.failure);
+          const { state, message } = queued.failure;
+          failStep(index, key, label, MapProblem.make({ code: "downloadFailed", state, message }));
           yield* save;
           continue;
         }

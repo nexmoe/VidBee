@@ -9,6 +9,7 @@ import type {
 import i18n from '../i18n'
 import { failureCode } from '../pages/parties/PartyQueries'
 import { partyClient } from '../runtime/PartyClient.entry'
+import { clearStartFailures, reportStartFailure } from '../store/download-notices'
 
 /**
  * The window's view of the mapping queue in the main process. Agents use the same queue, so a run
@@ -38,10 +39,41 @@ export const profileMapBusy = (state: MapQueueState | null | undefined): boolean
 export const profileMapScope = (state: MapQueueState): string =>
   state.partyId === null ? (state.url ?? '') : `party:${state.partyId}`
 
+/** The parts of a run whose downloads did not start, as Home names them. */
+const startFailures = (state: MapQueueState) =>
+  state.errors.flatMap(({ code, id, label, message }) =>
+    code === 'downloadFailed' && label
+      ? [
+          {
+            error: id,
+            id: ['queue', profileMapScope(state), label.site, label.account, label.category].join(),
+            message: message ?? i18n.t('notifications.downloadFailed'),
+            owner: label.account
+          }
+        ]
+      : []
+  )
+
+/** Home shows what a run could not download, until that run is tried again or discarded. */
+const tellHome = (before: MapQueueState | null, now: MapQueueState | null): void => {
+  const same = now !== null && before?.runId === now.runId && before.errorCount <= now.errorCount
+  if (before && !same && (now === null || profileMapScope(before) === profileMapScope(now))) {
+    clearStartFailures(startFailures(before).map(({ id }) => id))
+  }
+  // Errors are only added while a run goes on, so a dismissed notice does not come back.
+  const known = same ? (before?.errors.length ?? 0) : 0
+  for (const { error, ...failure } of now ? startFailures(now) : []) {
+    if (error >= known) {
+      reportStartFailure(failure)
+    }
+  }
+}
+
 const publish = (next: MapQueueStatus): void => {
   if (JSON.stringify(next) === JSON.stringify(status)) {
     return
   }
+  tellHome(status?.queue ?? null, next.queue)
   status = next
   for (const listener of listeners) {
     listener()
@@ -94,6 +126,9 @@ const refresh = async (): Promise<void> => {
   }
 }
 
+/** A run that goes on is followed to its end, also when no page shows it. */
+const underWay = (): boolean => profileMapBusy(status?.queue) && status?.queue?.phase !== 'paused'
+
 const poll = async (): Promise<void> => {
   clearTimeout(timer)
   if (polling) {
@@ -106,9 +141,10 @@ const poll = async (): Promise<void> => {
     // A failed poll keeps the last known status; the next one retries.
   } finally {
     polling = false
-    if (MutableHashSet.size(listeners) > 0) {
-      const active = profileMapBusy(status?.queue) && status?.queue?.phase !== 'paused'
-      timer = setTimeout(() => void poll(), active ? ACTIVE_POLL_MS : IDLE_POLL_MS)
+    if (underWay()) {
+      timer = setTimeout(() => void poll(), ACTIVE_POLL_MS)
+    } else if (MutableHashSet.size(listeners) > 0) {
+      timer = setTimeout(() => void poll(), IDLE_POLL_MS)
     }
   }
 }
@@ -140,7 +176,7 @@ const subscribe = (listener: () => void): (() => void) => {
   }
   return () => {
     MutableHashSet.remove(listeners, listener)
-    if (MutableHashSet.size(listeners) === 0) {
+    if (MutableHashSet.size(listeners) === 0 && !underWay()) {
       clearTimeout(timer)
     }
   }

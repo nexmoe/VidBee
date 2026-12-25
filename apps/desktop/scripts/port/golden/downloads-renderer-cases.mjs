@@ -179,7 +179,17 @@ export async function runDownloadsRenderer({
       "[...document.querySelectorAll('[role=dialog] button')].find(button => button.textContent.trim() === 'Remove').click()"
     )
     await wait(`${count(id)} === 0`, 'removed renderer row')
-    await assert.rejects(readFile(file), { code: 'ENOENT' })
+    // The row leaves the list before its file is gone.
+    const failure = await until(
+      () =>
+        readFile(file).then(
+          () => null,
+          ({ code }) => code
+        ),
+      (code) => code !== null,
+      'deleted file'
+    )
+    assert.equal(failure, 'ENOENT')
     await record('renderer/downloads/selection-file-actions', {
       selected,
       dialog,
