@@ -194,6 +194,10 @@ const run = async (mode, scenario, shape) => {
             }
           })
         },
+        './legacy/DispatchFolders.driver': {
+          formerFolders: () => [],
+          shareSequentialNumbers: () => undefined
+        },
         './cancelled-download-parts': {
           get cancelledPartTargets() {
             return f.host.targets

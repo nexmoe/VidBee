@@ -207,6 +207,14 @@ describe('Party MCP parity', () => {
     ).rejects.toThrow(/folder/i)
   })
 
+  it('marks the tool that downloads from the web', () => {
+    const hint = (name: string) =>
+      tools.find(({ definition }) => definition.name === name)?.definition.annotations
+        ?.openWorldHint
+    expect(hint('add_party_links')).toBe(true)
+    expect(hint('set_party_folder')).toBe(false)
+  })
+
   it('bounds the links of one request', async () => {
     const url = 'https://x.com/northline/status/1'
     await expect(invoke('add_party_links', { partyId: 'p', urls: [] })).rejects.toThrow()

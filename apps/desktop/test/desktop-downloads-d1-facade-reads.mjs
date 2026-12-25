@@ -108,6 +108,7 @@ const loadBase = (f, compiled = code) => {
     './download-queue-events': QueueEvents,
     './legacy/DownloadsCleanup.entry': ControlEntry,
     './legacy/DownloadReconciliation.entry': { recoverSavedDownload },
+    './legacy/DispatchFolders.driver': { shareSequentialNumbers: () => undefined },
     'node:events': { EventEmitter },
     'node:crypto': { randomUUID: f.primitive.uuid },
     'node:path': path,

@@ -130,9 +130,10 @@ const fixture = Effect.fnUntraced(
     let queueListener
     let reportListener
 
-    const boot = () => {
+    const boot = (ports = {}) => {
       const files = makePartyFilesWithWorker(() => new Worker(workerSource, { eval: true }))
       startPartyHost({
+        ...ports,
         userData: root,
         storage: makePartyStorage(root),
         portraits,
@@ -1626,6 +1627,72 @@ const youtube = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 const linkMedia = (call, partyIds, taskIds, linked = true) =>
   call('LinkMedia', { partyIds, taskIds, linked })
 const libraryOf = (call, partyId) => call('Library', { partyId })
+
+it.live('links each download of a pasted address before the next address is read', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const seen = []
+    const store = () => f.inspectStore('SELECT party_id party,task_id task FROM party_link')
+    f.boot({
+      links: {
+        add: Effect.fnUntraced(function* ({ urls }, link) {
+          const results = []
+          for (const id of urls) {
+            f.starting.add(id)
+            results.push(yield* link([id]))
+            seen.push(store().map(({ task }) => task))
+          }
+          return { started: urls, existing: [], link: results.at(-1), skipped: [] }
+        })
+      }
+    })
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: band } = await create(call)
+      const added = await call('AddLinks', { partyId: band, urls: ['one', 'two'] })
+      expect(added.link).toEqual({ linked: 0, waiting: 1, missing: 0, already: [] })
+      expect(seen).toEqual([['one'], ['one', 'two']])
+      expect(store()).toEqual([
+        { party: band, task: 'one' },
+        { party: band, task: 'two' }
+      ])
+      await expect(call('AddLinks', { partyId: 'gone', urls: ['three'] })).rejects.toMatchObject(
+        failure('missing')
+      )
+      expect(seen).toHaveLength(2)
+    })
+  })
+)
+
+it.live('tells an open window about a folder that someone else changed', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    let cancelled = false
+    const folders = { partyId: 'one', general: '/general', directory: null, accounts: [] }
+    f.boot({
+      folders: {
+        read: () => Effect.succeed(folders),
+        refresh: () => Effect.void,
+        change: () => Effect.succeed({ folders, moved: 0, cancelled })
+      }
+    })
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: partyId } = await create(call)
+      // The first scan of the library also advances the revision.
+      const revision = async () => (await settled(call)).revision
+      const before = await revision()
+      await call('SetFolder', { partyId, action: 'clear' })
+      const changed = await revision()
+      expect(changed).toBeGreaterThan(before)
+      cancelled = true
+      await call('SetFolder', { partyId, action: 'choose', moveExisting: false })
+      expect(await revision()).toBe(changed)
+    })
+  })
+)
 
 it.live('links downloads to parties by hand without claiming accounts or appearances', () =>
   Effect.gen(function* () {

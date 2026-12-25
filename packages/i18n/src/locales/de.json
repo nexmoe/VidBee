@@ -2724,7 +2724,7 @@
     "title": "Download-Ordner",
     "general": "Allgemeiner Ordner",
     "party": "Wie bei diesem Akteur",
-    "partyHint": "Neue Downloads verknüpfter Konten und hier eingefügter Links landen in diesem Ordner, sortiert nach Website. Der eigene Ordner eines Kontos hat Vorrang.",
+    "partyHint": "Neue Downloads verknüpfter Konten und hier eingefügter Links landen in diesem Ordner, sortiert nach Website. Der eigene Ordner eines Kontos hat Vorrang. Ein einzelner Link, den du anderswo hinzufügst, wird nur erkannt, wenn seine Adresse oder eine fertige Erfassung das Konto nennt.",
     "accountHint": "Neue Dateien dieses Kontos landen direkt im gewählten Ordner.",
     "choose": "Ordner wählen…",
     "useGeneral": "Allgemeinen Ordner verwenden",
@@ -2732,6 +2732,7 @@
     "moveParty": "Vorhandene Dateien dieses Akteurs ebenfalls verschieben",
     "moveAccount": "Vorhandene Dateien dieses Kontos ebenfalls verschieben",
     "saved": "Ordner aktualisiert.",
+    "kept": "Absichtlich nicht verschobene Dateien: {{count}}.",
     "cleared": "Ordner entfernt. Gespeicherte Dateien bleiben, wo sie sind."
   },
   "partyDownloads": {

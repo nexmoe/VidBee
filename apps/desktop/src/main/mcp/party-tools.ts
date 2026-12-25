@@ -330,7 +330,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'link_party_media',
       'LinkMedia',
-      'Link downloads (task IDs) to one or more parties by hand, or remove those links with linked=false. Linked files join the party library once their download finishes. This claims no account and answers no appearance.'
+      'Link downloads (task IDs from list_tasks or add_party_links) to one or more parties (from find_parties) by hand, or remove those links with linked=false. Linked files join the party library once their download finishes. This claims no account and answers no appearance.'
     ),
     procedure(
       'unlink_party_item',
@@ -437,7 +437,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'move_party_media',
-      "Move a party's files into directory: every file of one linked account (scope.accountId, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
+      "Move files of a party (partyId from find_parties) into directory: every file of one linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
       S.Struct({ ...requests.MoveMedia.fields, directory: absolute }),
       ({ directory, ...input }, signal) =>
         run(

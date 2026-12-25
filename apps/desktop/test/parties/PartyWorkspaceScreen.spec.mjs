@@ -1481,7 +1481,11 @@ it.live('chooses, moves into and clears the download folder of a party', () =>
     client['Parties.Folders'].mockImplementation(async () => saved)
     client['Parties.SetFolder'] = vi.fn(async ({ action, moveExisting }) => {
       saved = { ...saved, directory: action === 'choose' ? chosen : null }
-      return { folders: saved, moved: moveExisting ? 3 : 0, cancelled: false }
+      return {
+        folders: saved,
+        ...(moveExisting ? { moved: 3, kept: 2 } : { moved: 0 }),
+        cancelled: false
+      }
     })
     render()
     await wait(() => expect(folderSummary()?.textContent).toContain(copy.general))
@@ -1501,7 +1505,7 @@ it.live('chooses, moves into and clears the download folder of a party', () =>
     button(copy.choose, control).click()
     await wait(() =>
       expect(control.querySelector('[role="status"]')?.textContent).toBe(
-        p.moveDone.replace('{{count}}', '3')
+        `${p.moveDone.replace('{{count}}', '3')} ${copy.kept.replace('{{count}}', '2')}`
       )
     )
     expect(client['Parties.SetFolder'].mock.calls[1][0].moveExisting).toBe(true)

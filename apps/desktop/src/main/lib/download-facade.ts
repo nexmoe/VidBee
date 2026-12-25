@@ -76,6 +76,11 @@ import { toSharedSettings } from './command-utils'
 import { hydrateDownloadMetadata } from './download-metadata'
 import { shouldSurfaceQueuedDownload } from './download-queue-events'
 import { galleryDlManager } from './gallery-dl-manager'
+import {
+  formerFolders,
+  numberForFolder,
+  shareSequentialNumbers
+} from './legacy/DispatchFolders.driver'
 import { applyAutoVideoDownloadPath } from './path-resolver'
 import { projectProgressForRenderer, projectTaskForRenderer } from './projection'
 import { getSocialProfileManager } from './social-profile-manager'
@@ -161,6 +166,7 @@ const reserveSequentialIndex = (dir: string): number => {
   sequentialNextByDir.set(dir, next + 1)
   return next
 }
+shareSequentialNumbers({ numbers: sequentialNextByDir, reserve: reserveSequentialIndex })
 
 const applySequentialFilename = (options: DownloadOptions): DownloadOptions => {
   const settingsManager = settingsFor(options)
@@ -259,6 +265,12 @@ export const prepareDownloadTaskInput = async (
   ensureDirectoryExists(resolved.customDownloadPath)
   return buildTaskInput(id, resolved)
 }
+
+/** Reserve the file name in the folder that the queue will use, which can be the one of a party. */
+const numberInPlace = (id: string, input: TaskInput): TaskInput =>
+  numberForFolder(input, dispatchInput({ id, input }))
+const buildNumberedInput = (id: string, options: DownloadOptions): TaskInput =>
+  numberInPlace(id, buildTaskInput(id, options))
 
 const playlistSelector = Symbol('playlistSelector')
 
@@ -464,7 +476,8 @@ class DownloadFacade extends EventEmitter {
       warn: (message, original) => logger.warn(message, original),
       acquireAdd: () => {
         const owner = this.queue
-        return owner.add.bind(owner)
+        const add = owner.add.bind(owner)
+        return (request) => add({ ...request, input: numberInPlace(id, request.input) })
       },
       cancel: (taskId) => this.queue.cancel(taskId, 'user'),
       cancelled: () => pending.cancelled,
@@ -696,6 +709,8 @@ class DownloadFacade extends EventEmitter {
             : applyAutoVideoDownloadPath(hydratedOptions, settingsManager.getAll())
         const finalOptions = applySequentialFilename(pathResolvedOptions)
         ensureDirectoryExists(finalOptions.customDownloadPath)
+        // This start also reserves its file name. The line that uses the builder is frozen.
+        const buildTaskInput = buildNumberedInput
         // Pass the renderer-generated id through so optimistic-UI rows merge
         // with the real task instead of showing as two separate entries.
         const result = await this.queue.add({
@@ -760,6 +775,18 @@ class DownloadFacade extends EventEmitter {
         outputTemplate:
           typeof options.customFilenameTemplate === 'string' ? options.customFilenameTemplate : null
       })
+      // The folder of a party can have changed since the partial files were written.
+      for (const formerDir of formerFolders(task, downloadDir)) {
+        const template = options.customFilenameTemplate
+        targets.push(
+          ...cancelledPartTargets({
+            downloadDir: formerDir,
+            filePath: task.output?.filePath,
+            log,
+            outputTemplate: typeof template === 'string' ? template : null
+          })
+        )
+      }
       for (const target of targets) {
         await deleteCancelledDownloadParts(target.directory, target.basenames)
       }

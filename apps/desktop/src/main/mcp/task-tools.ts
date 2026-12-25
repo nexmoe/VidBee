@@ -169,7 +169,7 @@ export function createMcpTaskTools() {
     ),
     defineMcpTool(
       'get_task',
-      'Read one task, local output paths, progress, retry state, child tasks and sanitized failure logs.',
+      'Read one task, local output paths, progress, retry state, child tasks and sanitized failure logs. A download that is still reading its page has only status=starting, and one that failed there status=failed with its error.',
       z.object({ id: mcpId }),
       async ({ id }) => {
         const detail = await getAgentTask(id)

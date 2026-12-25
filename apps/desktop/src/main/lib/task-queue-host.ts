@@ -74,6 +74,7 @@ import { ffmpegManager } from './ffmpeg-manager'
 import { galleryDlManager } from './gallery-dl-manager'
 import { DesktopAsrModelExecutor } from './legacy/AsrModelExecutor.entry'
 import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
+import { noteDispatch } from './legacy/DispatchFolders.driver'
 import { prepareVideoPublication } from './legacy/PartyCollection.driver'
 import { routePartyTask } from './legacy/PartyDestinations.driver'
 import { partyRouteHost } from './legacy/PartyRoutes.driver'
@@ -105,12 +106,14 @@ const routeToFolder = (context: Parameters<Executor['run']>[0]) =>
   routePartyTask(app.getPath('userData'), context, partyRouteHost(resolveDesktopDownloadDir))
 
 /** The input that a dispatch of this task uses. Its folder can differ from the saved one. */
-export const dispatchInput = (task: Task): Task['input'] =>
+export const dispatchInput = (task: Pick<Task, 'id' | 'input'>): Task['input'] =>
   routeToFolder({ taskId: task.id, attemptId: '', attemptNumber: 0, input: task.input }).input
 
 const observeDesktopGallery = (executor: Executor): Executor => {
   const observed = observeGallery(executor)
-  return { run: (context, events) => observed.run(routeToFolder(context), events) }
+  return {
+    run: (context, events) => observed.run(noteDispatch(context, routeToFolder(context)), events)
+  }
 }
 
 const observeGallery = observeGalleryDispatches({

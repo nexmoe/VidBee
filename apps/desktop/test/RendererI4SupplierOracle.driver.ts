@@ -298,6 +298,7 @@ export const makeQueueSupplierOracle = Effect.fnUntraced(function* ({
   const external = {
     "./legacy/DownloadReconciliation.entry": recovery,
     "./DownloadReconciliation.entry": recovery,
+    "./legacy/DispatchFolders.driver": { shareSequentialNumbers: () => undefined },
     "@vidbee/downloader-core-legacy": {},
     "@vidbee/downloader-core-legacy/fansly-profile": {},
     "@vidbee/downloader-core-legacy/social-media": {},

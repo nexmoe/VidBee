@@ -160,6 +160,7 @@ const fixture = (shape, scenario) => {
     },
     '../settings.compatibility': { settingsManager: { getAll: readSettings } },
     './command-utils': { toSharedSettings: runtimeSettings },
+    './legacy/DispatchFolders.driver': { shareSequentialNumbers: () => undefined },
     './DownloadsControl.driver': {
       applyDownloadSequentialFilename,
       buildDownloadTaskInput,

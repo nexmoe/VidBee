@@ -183,6 +183,7 @@ const run = async (mode, scenario, shape) => {
       },
       './path-resolver': { applyAutoVideoDownloadPath },
       './DownloadsControl.driver': Control,
+      './legacy/DispatchFolders.driver': { shareSequentialNumbers: () => undefined },
       './legacy/DownloadsCleanup.entry': entry,
       '../utils/logger': { scopedLoggers: { download: { warn: f.host.warn } } }
     })

@@ -1,5 +1,4 @@
 import { isDownloadTaskKind } from "@vidbee/task-queue/types";
-import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -18,7 +17,14 @@ import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
 import { fail, TextId } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
-import type { AddLinksResult, PartyFailure, Portrait, Request, Status } from "../../../shared/Parties.model.js";
+import type {
+  AddLinksResult,
+  LinkResult,
+  PartyFailure,
+  Portrait,
+  Request,
+  Status,
+} from "../../../shared/Parties.model.js";
 import type { FolderResult, PartyFolders } from "../../../shared/PartyFolders.model.js";
 import type { MapQueueResult, MapQueueStatus } from "../../../shared/PartyMapQueue.model.js";
 import type { AccountPicture } from "./AccountPictures.js";
@@ -67,8 +73,11 @@ export interface PartyDesktop {
     readonly refresh: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
   readonly links?: {
-    /** Start or find the downloads of post links. The caller links the returned downloads to the party. */
-    readonly add: (input: Request<"AddLinks">) => Effect.Effect<Omit<AddLinksResult, "link">, PartyFailure>;
+    /** Start or find the downloads of post links. Each one is linked before the next address is read. */
+    readonly add: (
+      input: Request<"AddLinks">,
+      link: (taskIds: ReadonlyArray<string>) => Effect.Effect<LinkResult, PartyFailure>
+    ) => Effect.Effect<AddLinksResult, PartyFailure>;
   };
   /** The shared mapping queue works without an open library, except for reading a party's accounts at a start. */
   readonly mapQueue?: {
@@ -655,20 +664,20 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     linkMedia,
     folders: (input: Request<"Folders">) => read((app) => desktop.folders?.read(app.db, input) ?? fail("unavailable")),
     setFolder: (input: Request<"SetFolder">) => {
-      const change = (app: PartyServices) => desktop.folders?.change(app.db, input) ?? fail("unavailable");
+      const change = (app: PartyServices) =>
+        (desktop.folders?.change(app.db, input) ?? fail("unavailable")).pipe(
+          // An open window reads the folder again when the revision changes, also after a change by an agent.
+          Effect.tap(({ cancelled }) => (cancelled ? Effect.void : app.db.write(app.db.advance())))
+        );
       // Only moving files needs the library for itself. The claims behind the projection cannot change under a permit.
       return input.action === "choose" && input.moveExisting ? maintain(Effect.flatMap(acquire, change)) : read(change);
     },
     addLinks: Effect.fn("PartyHost.addLinks")(function* (input: Request<"AddLinks">) {
       yield* read((app) => app.db.one(TextId, "SELECT id FROM party WHERE id=?", input.partyId));
       // Reading an address can take minutes. Library maintenance must not wait for it.
-      const added = yield* desktop.links?.add(input) ?? fail("unavailable");
-      const taskIds = Arr.dedupe([...added.started, ...added.existing]);
-      const link =
-        taskIds.length === 0
-          ? { linked: 0, waiting: 0, missing: 0, already: [] }
-          : yield* linkMedia({ partyIds: [input.partyId], taskIds, linked: true });
-      return { ...added, link };
+      return yield* desktop.links?.add(input, (taskIds) =>
+        linkMedia({ partyIds: [input.partyId], taskIds, linked: true })
+      ) ?? fail("unavailable");
     }),
     mapQueue: Effect.suspend(() => desktop.mapQueue?.status ?? fail("unavailable")),
     controlMapQueue: (input: Request<"ControlMapQueue">) => desktop.mapQueue?.control(input) ?? fail("unavailable"),

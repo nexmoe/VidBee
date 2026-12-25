@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, existsSync, readFileSync } from 'node:fs'
 import { access, copyFile, lstat, mkdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
 import type { Executor } from '@vidbee/task-queue-legacy'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
@@ -42,10 +43,53 @@ export const accountKey = (site: string, handle: string) =>
   digest(JSON.stringify([site, handle.toLowerCase()]))
 export const assetKey = (input: Context['input']) =>
   digest(JSON.stringify([input.url, input.options?.onlyFansMediaId]))
+/**
+ * Whether an address names one download. An address of a profile, a category or a playlist also
+ * brings files of others, so it never gets an exact route.
+ */
+export const namesItem = ({ url, kind, options }: Context['input']) =>
+  typeof options?.onlyFansMediaId === 'string' ||
+  parsePartyPost(url) !== null ||
+  resolveSocialSource(url)?.kind === 'post' ||
+  (['video', 'audio'].includes(kind) &&
+    parsePartyProfile(url) === null &&
+    !/\/playlists?\b/i.test(url))
+/** Exact routes for the downloads whose files were moved. */
+export const assetRoutes = (
+  placed: readonly { readonly input: Context['input']; readonly directory: string }[]
+): Routes =>
+  Object.fromEntries(
+    placed.flatMap(({ input, directory }) =>
+      namesItem(input) ? [[assetKey(input), directory]] : []
+    )
+  )
 /** The folder of a party. Account and asset keys are plain digests, so they never meet these prefixes. */
 export const partyKey = (partyId: string) => `party:${partyId}`
 /** The party that an account belongs to, saved so that a dispatch needs no open library. */
 export const memberKey = (site: string, handle: string) => `member:${accountKey(site, handle)}`
+/** Former folders of a party share this prefix. A digest of the folder makes each key unique. */
+export const formerPrefix = (partyId: string) => `former:${partyId}:`
+/** The folders that a party had before. Its files can still lie there. */
+export const formerFolders = (saved: Routes, partyId: string) =>
+  Object.entries(saved).flatMap(([key, folder]) =>
+    key.startsWith(formerPrefix(partyId)) ? [folder] : []
+  )
+/** Give a party its folder, or none, and remember the one that it had. */
+export const withPartyFolder = (saved: Routes, partyId: string, folder: string | null): Routes => {
+  const before = saved[partyKey(partyId)]
+  const former = (path: string) => formerPrefix(partyId) + digest(path)
+  const next: Record<string, string> = { ...saved }
+  if (before !== undefined && before !== folder) {
+    next[former(before)] = before
+  }
+  if (folder === null) {
+    delete next[partyKey(partyId)]
+  } else {
+    next[partyKey(partyId)] = folder
+    delete next[former(folder)]
+  }
+  return next
+}
 const contextSchema = S.Struct({ account: S.String, site: S.String })
 const cache: { root: string; routes: Routes } = { root: '', routes: {} }
 
@@ -87,7 +131,7 @@ export function profileDestination(root: string, url: string) {
 /** The folder of the party that an account is linked to. It takes the place of the general folder. */
 export function partyDestination(root: string, url: string) {
   const profile = parsePartyProfile(url)
-  return profile ? memberFolder(routes(root), profile) : undefined
+  return profile ? memberFolder(routes(root), profile)?.folder : undefined
 }
 
 interface Account {
@@ -95,8 +139,9 @@ interface Account {
   readonly account: string
 }
 const memberFolder = (saved: Routes, { site, account }: Account) => {
-  const party = saved[memberKey(site, account)]
-  return party ? saved[partyKey(party)] : undefined
+  const partyId = saved[memberKey(site, account)]
+  const folder = partyId ? saved[partyKey(partyId)] : undefined
+  return partyId && folder ? { partyId, folder } : undefined
 }
 
 /** What a dispatch asks the desktop. Tests and older callers can leave it out. */
@@ -113,22 +158,23 @@ export const isInside = (folder: string, path: string) => {
   const rest = relative(folder, path)
   return !(rest === '..' || rest.startsWith(`..${sep}`) || isAbsolute(rest))
 }
-/** The part of a path below the general folder, or undefined when it lies elsewhere or in a party folder. */
-export function belowGeneral(saved: Routes, generals: readonly string[], path: string) {
+/**
+ * The part of a path below one of the general folders. It is undefined when the path lies elsewhere
+ * or already in the folder that it would move to.
+ */
+export function belowGeneral(folder: string, generals: readonly string[], path: string) {
   if (!isAbsolute(path)) {
     return
   }
-  const deepest = (folders: readonly string[]) =>
-    folders
-      .filter((folder) => isAbsolute(folder) && isInside(folder, path))
-      .map((folder) => resolve(folder))
-      .sort((first, second) => second.length - first.length)[0]
-  const general = deepest(generals)
-  const party = deepest(
-    Object.entries(saved).flatMap(([key, folder]) => (key.startsWith('party:') ? [folder] : []))
-  )
-  // A party folder can lie below the general folder. Its files already are where they belong.
-  if (general === undefined || (party !== undefined && party.length >= general.length)) {
+  const general = generals
+    .filter((candidate) => isAbsolute(candidate) && isInside(candidate, path))
+    .map((candidate) => resolve(candidate))
+    .sort((first, second) => second.length - first.length)[0]
+  // The folder can lie below the general folder, or above it.
+  if (
+    general === undefined ||
+    (isInside(folder, path) && resolve(folder).length >= general.length)
+  ) {
     return
   }
   return relative(general, path)
@@ -140,7 +186,8 @@ const routed = [
   'social-media',
   'vk-media',
   'instagram-profile-category',
-  'subscription-item'
+  'subscription-item',
+  'subtitles'
 ]
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
 const settingsPath = S.Struct({ downloadPath: S.String })
@@ -184,6 +231,15 @@ function* taskAccounts({ input, taskId }: Context, host?: RouteHost): Generator<
 const isRouted = ({ options, kind }: Context['input']) =>
   options !== undefined && !options.socialInspect && routed.includes(kind)
 
+/** Whether a folder is, or was, the folder of another party. */
+const ofAnotherParty = (saved: Routes, partyId: string, folder: string) =>
+  Object.entries(saved).some(
+    ([key, path]) =>
+      path === folder &&
+      ((key.startsWith('party:') && key !== partyKey(partyId)) ||
+        (key.startsWith('former:') && !key.startsWith(formerPrefix(partyId))))
+  )
+
 /** Find the folder for one task among the saved routes. */
 export function routeTask(saved: Routes, context: Context, host?: RouteHost): Context {
   const { input } = context
@@ -196,7 +252,7 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
     input: { ...input, options: { ...options, ...changes } }
   })
   let flat: string | undefined = saved[assetKey(input)]
-  let party: string | undefined
+  let party: ReturnType<typeof memberFolder>
   if (!flat) {
     for (const account of taskAccounts(context, host)) {
       flat = saved[accountKey(account.site, account.account)]
@@ -215,21 +271,30 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
       galleryDlDirectorySegments: undefined
     })
   }
-  if (!(party && isAbsolute(party))) {
+  if (!(party && isAbsolute(party.folder))) {
     return context
   }
-  const folder = party
+  const { folder, partyId } = party
   const settings = options.settings
-  const generals = [
-    ...(S.is(settingsPath)(settings) ? [settings.downloadPath] : []),
-    ...(host ? [host.general()] : [])
-  ]
+  const kept = S.is(settingsPath)(settings) ? settings.downloadPath : undefined
+  const generals = [...(kept ? [kept] : []), ...(host ? [host.general()] : [])]
+  const chosen = text(options.customDownloadPath) ?? text(options.downloadPath)
+  // A link pasted on the page of another party stays with that party.
+  if (
+    kept &&
+    kept !== host?.general() &&
+    (chosen === undefined || isInside(kept, chosen)) &&
+    ofAnotherParty(saved, partyId, kept)
+  ) {
+    return context
+  }
   const move = (path: string) => {
-    const rest = belowGeneral(saved, generals, path)
+    const rest = belowGeneral(folder, generals, path)
     return rest === undefined ? path : join(folder, rest)
   }
-  const chosen = text(options.customDownloadPath) ?? text(options.downloadPath)
-  const path = chosen === undefined ? folder : move(chosen)
+  // Captions without a folder of their own go to Exports, as they do in the general folder.
+  const usual = input.kind === 'subtitles' ? join(folder, 'Exports') : folder
+  const path = chosen === undefined ? usual : move(chosen)
   const template = text(options.galleryDlDirectoryTemplate)
   const base = text(options.galleryDlBaseDirectory)
   // Without a custom path the engine adds its usual subfolders to this folder.
@@ -518,7 +583,7 @@ export function makeMediaDestinations(
       yield* saveRoutes(root, (saved) => ({
         ...saved,
         ...Object.fromEntries(keys.map((key) => [key, directory])),
-        ...Object.fromEntries(placed.map(({ input }) => [assetKey(input), directory]))
+        ...assetRoutes(placed)
       }))
       return { moved, cancelled: false, ...(incomplete ? { incomplete } : {}) }
     }),

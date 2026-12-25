@@ -2724,7 +2724,7 @@
     "title": "Cartella dei download",
     "general": "Cartella generale",
     "party": "La stessa di questo soggetto",
-    "partyHint": "I nuovi download degli account collegati e dei link incollati qui vengono salvati in questa cartella, suddivisi per sito. La cartella propria di un account ha la precedenza.",
+    "partyHint": "I nuovi download degli account collegati e dei link incollati qui vengono salvati in questa cartella, suddivisi per sito. La cartella propria di un account ha la precedenza. Un singolo link aggiunto altrove viene riconosciuto solo se il suo indirizzo o una mappatura completata indica l’account.",
     "accountHint": "I nuovi file di questo account vengono salvati direttamente nella cartella scelta.",
     "choose": "Scegli cartella…",
     "useGeneral": "Usa la cartella generale",
@@ -2732,6 +2732,7 @@
     "moveParty": "Sposta anche i file esistenti di questo soggetto",
     "moveAccount": "Sposta anche i file esistenti di questo account",
     "saved": "Cartella aggiornata.",
+    "kept": "File lasciati intenzionalmente al loro posto: {{count}}.",
     "cleared": "Cartella rimossa dalle impostazioni. I file salvati restano dove sono."
   },
   "partyDownloads": {

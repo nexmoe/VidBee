@@ -599,6 +599,193 @@ describe('party folders', () => {
       expect(await where('gone')).toBe(join(general, 'gone.mp4'))
     }))
 
+  /** A second party with its own linked account. */
+  const second = async (db) => {
+    await run(db.exec("INSERT INTO party VALUES ('q','Southline','person','s')"))
+    await run(
+      db.exec(
+        "INSERT INTO account(id,site,handle,url) VALUES ('s','instagram','southline','https://www.instagram.com/southline/')"
+      )
+    )
+    await run(db.exec("INSERT INTO claim VALUES ('s','q')"))
+  }
+  const posts = join('Instagram', 'northline', 'Posts')
+
+  for (const inner of ['', 'Instagram']) {
+    it(`works while another party has the folder general/${inner}`, () =>
+      setup(async ({ db, general, folder, set, route, save, where }) => {
+        await second(db)
+        await set(join(general, inner), { partyId: 'q' })
+        await save('one', join(general, posts, 'one.mp4'))
+        const { moved } = await set(folder, { moveExisting: true })
+        expect(moved).toBe(1)
+        expect(await where('one')).toBe(join(folder, posts, 'one.mp4'))
+        expect(route({ customDownloadPath: join(general, posts) }).customDownloadPath).toBe(
+          join(folder, posts)
+        )
+      }))
+  }
+
+  it('keeps a link that was pasted into another party, also when the files move', () =>
+    setup(async ({ root, db, general, folder, set, route, save, where }) => {
+      await second(db)
+      const other = join(general, 'southline')
+      await set(folder)
+      await set(other, { partyId: 'q' })
+      const pasted = { settings: { downloadPath: other } }
+      expect(route({ ...pasted, customDownloadPath: other }).customDownloadPath).toBe(other)
+      expect(route(pasted).customDownloadPath).toBeUndefined()
+      await save('gift', join(other, 'gift.mp4'), { options: pasted })
+      await run(
+        db.exec("INSERT INTO party_item(party_id,item_id,task_id) VALUES ('q','gift','gift')")
+      )
+      const { moved, kept } = await set(join(root, 'next'), { moveExisting: true })
+      expect({ moved, kept }).toEqual({ moved: 0, kept: 2 })
+      expect(await where('gift')).toBe(join(other, 'gift.mp4'))
+      // The folder of the other party can change later. The link still is not taken over.
+      await set(join(root, 'south'), { partyId: 'q' })
+      expect(route({ ...pasted, customDownloadPath: other }).customDownloadPath).toBe(other)
+    }))
+
+  it('reroutes a chosen folder only inside the general folder, unless the account has its own', () =>
+    setup(async ({ root, general, folder, set, route }) => {
+      await set(folder)
+      const inside = join(general, 'Projects', 'a')
+      const outside = join(root, 'else')
+      expect(route({ customDownloadPath: inside }).customDownloadPath).toBe(
+        join(folder, 'Projects', 'a')
+      )
+      expect(route({ customDownloadPath: outside }).customDownloadPath).toBe(outside)
+      const own = join(root, 'own')
+      await set(own, { accountId: 'a' })
+      for (const customDownloadPath of [inside, outside]) {
+        expect(route({ customDownloadPath }).customDownloadPath).toBe(own)
+      }
+    }))
+
+  it('saves captions of a linked account in the Exports folder of the party', () =>
+    setup(async ({ root, general, folder, set, route }) => {
+      const captions = (options) => route(options, `${input.url}new`, 'subtitles')
+      await set(folder)
+      expect(captions({}).customDownloadPath).toBe(join(folder, 'Exports'))
+      expect(captions({ customDownloadPath: join(general, 'Text') }).customDownloadPath).toBe(
+        join(folder, 'Text')
+      )
+      expect(captions({ customDownloadPath: join(root, 'else') }).customDownloadPath).toBe(
+        join(root, 'else')
+      )
+    }))
+
+  it('moves files that an earlier change left in a former folder, and counts what stays', () =>
+    setup(async ({ root, general, folder, set, change, save, where }) => {
+      await set(folder)
+      await save('old', join(folder, 'Instagram', 'old.mp4'))
+      const next = join(root, 'next')
+      expect(await set(next)).not.toHaveProperty('kept')
+      const again = await set(next, { moveExisting: true })
+      expect(again).toMatchObject({ moved: 1, kept: 1 })
+      expect(await where('old')).toBe(join(next, 'Instagram', 'old.mp4'))
+      // Clearing in between forgets no folder either.
+      await change({ action: 'clear' })
+      const last = join(root, 'last')
+      expect(await set(last, { moveExisting: true })).toMatchObject({ moved: 1, kept: 1 })
+      expect(await where('old')).toBe(join(last, 'Instagram', 'old.mp4'))
+      // An account with its own folder keeps its files. They are named, not silently left out.
+      await set(join(root, 'own'), { accountId: 'a' })
+      await save('rest', join(general, 'rest.mp4'))
+      expect(await set(folder, { moveExisting: true })).toMatchObject({ moved: 0, kept: 3 })
+      expect(await where('rest')).toBe(join(general, 'rest.mp4'))
+    }))
+
+  it('moves files up when the new folder holds the general or the former folder', () =>
+    setup(async ({ root, general, set, save, where }) => {
+      await save('one', join(general, posts, 'one.mp4'))
+      const all = join(root, 'parties')
+      const inner = join(all, 'northline')
+      expect(await set(root, { moveExisting: true })).toMatchObject({ moved: 1 })
+      expect(await where('one')).toBe(join(root, posts, 'one.mp4'))
+      await set(inner, { moveExisting: true })
+      expect(await where('one')).toBe(join(inner, posts, 'one.mp4'))
+      expect(await set(all, { moveExisting: true })).toMatchObject({ moved: 2 })
+      expect(await where('one')).toBe(join(all, posts, 'one.mp4'))
+      // Nothing is left to move the second time.
+      expect(await set(all, { moveExisting: true })).toMatchObject({ moved: 0 })
+      expect(await where('one')).toBe(join(all, posts, 'one.mp4'))
+    }))
+
+  it('gives no exact route to an address that names more than one download', () =>
+    setup(async ({ root, db, general, folder, tasks, set, route, save, where }) => {
+      await second(db)
+      await run(db.exec("DELETE FROM claim WHERE account_id='s'"))
+      const stranger = 'https://www.instagram.com/southline/'
+      await save('hand', join(general, 'Instagram', 'hand.mp4'), { account: 's' })
+      tasks.hand.input = {
+        url: stranger,
+        kind: input.kind,
+        options: { settings: { downloadPath: general }, sourceContext: undefined }
+      }
+      await run(
+        db.exec("INSERT INTO party_item(party_id,item_id,task_id) VALUES ('p','hand','hand')")
+      )
+      expect(await set(folder, { moveExisting: true })).toMatchObject({ moved: 1 })
+      expect(await where('hand')).toBe(join(folder, 'Instagram', 'hand.mp4'))
+      const strange = { sourceContext: undefined, customDownloadPath: join(general, 'Instagram') }
+      expect(route(strange, stranger).customDownloadPath).toBe(join(general, 'Instagram'))
+      expect(Object.values(routes(root))).not.toContain(join(folder, 'Instagram'))
+    }))
+
+  it('drops the exact routes of moved files when the party folder is cleared or replaced', () =>
+    setup(async ({ root, db, general, folder, tasks, change, set, route, save }) => {
+      const options = {
+        sourceContext: undefined,
+        customDownloadPath: join(general, 'Videos')
+      }
+      await second(db)
+      await run(db.exec("DELETE FROM claim WHERE account_id='s'"))
+      await save('hand', join(general, 'Videos', 'hand.mp4'), { account: 's', options })
+      await run(
+        db.exec("INSERT INTO party_item(party_id,item_id,task_id) VALUES ('p','hand','hand')")
+      )
+      const retry = () => route(options, tasks.hand.input.url).customDownloadPath
+      await set(folder, { moveExisting: true })
+      expect(retry()).toBe(join(folder, 'Videos'))
+      await change({ action: 'clear' })
+      expect(retry()).toBe(join(general, 'Videos'))
+      await set(folder, { moveExisting: true })
+      await set(join(root, 'other'), { moveExisting: true })
+      expect(retry()).toBe(join(root, 'other', 'Videos'))
+      await set(folder)
+      expect(retry()).toBe(join(general, 'Videos'))
+    }))
+
+  it('shows, uses and clears one folder for an account that was merged under a new name', () =>
+    setup(async ({ root, db, general, folder, folders, change, set, route, save, where }) => {
+      const own = join(root, 'own')
+      await set(own, { accountId: 'a' })
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('n','instagram','northline.new','https://www.instagram.com/northline.new/')"
+        )
+      )
+      await run(db.exec("UPDATE account SET canonical='n' WHERE id='a'"))
+      await run(db.exec("UPDATE claim SET account_id='n'"))
+      await save('late', join(general, 'late.mp4'), { account: 'n' })
+      const read = () => run(folders.read(db, { partyId: 'p' }))
+      expect((await read()).accounts).toEqual([{ accountId: 'n', directory: own }])
+      await run(folders.refresh(db))
+      const renamed = {
+        sourceContext: { site: 'instagram', account: 'northline.new', version: 1 }
+      }
+      expect(route({}).customDownloadPath).toBe(own)
+      expect(route(renamed).customDownloadPath).toBe(own)
+      expect(await set(folder, { moveExisting: true })).toMatchObject({ moved: 0 })
+      expect(await where('late')).toBe(join(general, 'late.mp4'))
+      await change({ action: 'clear', accountId: 'n' })
+      expect((await read()).accounts).toEqual([])
+      expect(route({}).customDownloadPath).toBe(folder)
+      expect(route(renamed).customDownloadPath).toBe(folder)
+    }))
+
   it('reads folders saved by an older version and keeps party folders over a restart', () =>
     setup(async ({ root, db, folder, folders, set, route }) => {
       const own = join(root, 'own')

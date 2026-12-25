@@ -80,7 +80,9 @@ export type FolderChange = typeof FolderChange.Type;
 
 /**
  * Folders after a change and the outcome of moving existing files. The folder stays saved when some files could not
- * move, so `incomplete` counts the files that remain at their old place.
+ * move, so `incomplete` counts the files that remain at their old place. `kept` counts files that stayed on purpose:
+ * their account has its own folder, another party's folder holds them, or they lie outside the general folder and the
+ * party's folders.
  *
  * **Example** (Check whether a dialog was closed without a choice)
  *
@@ -97,9 +99,11 @@ export const FolderResult = S.Struct({
   moved: count,
   cancelled: S.Boolean,
   incomplete: S.optionalKey(count),
+  kept: S.optionalKey(count),
 }).pipe(
   $I.annoteSchema("FolderResult", {
-    description: "The folders after a change, with the number of existing files that moved and that could not move.",
+    description:
+      "The folders after a change, with the number of existing files that moved, that could not move and that stayed on purpose.",
   })
 );
 /**

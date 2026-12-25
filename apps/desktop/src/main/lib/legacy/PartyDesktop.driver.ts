@@ -40,6 +40,7 @@ import { makePartyLinks } from './PartyLinks.driver'
 import { makeAccountPictures, makePartyPortraits } from './PartyPortrait.driver'
 import { lendLibrary, partyRouteHost, subscriptionProfile } from './PartyRoutes.driver'
 import { makePartyStorage } from './PartyStorage.driver'
+import { endedStart, watchStarts } from './StartOutcomes.driver'
 
 const chooseFolder = async () => {
   const result = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] })
@@ -69,6 +70,7 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
   const storage = makePartyStorage(userData)
   const portraits = makePartyPortraits(() => ffmpegManager.ensureInitialized())
   const task = (id: string) => getDesktopTaskQueueRef().get(id)
+  watchStarts(downloadEngine, (id) => task(id) !== undefined)
   const folders = makePartyFolders({
     root: userData,
     route: partyRouteHost(resolveDesktopDownloadDir),
@@ -101,6 +103,7 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
       startDownload: (id, options) => downloadEngine.startDownload(id, options),
       findExistingDownload: (options) => downloadEngine.findExistingDownload(options),
       startPlaylistDownload: (options) => downloadEngine.startPlaylistDownload(options),
+      endedStart,
       group: (id) => task(id)?.input.playlistId
     }),
     storage,

@@ -71,6 +71,7 @@ export function PartyFolder({
                 : 'partyFolders.saved',
             { count: result.moved }
           ),
+          ...(result.kept ? [t('partyFolders.kept', { count: result.kept })] : []),
           ...(result.incomplete ? [t('parties.moveIncomplete', { count: result.incomplete })] : [])
         ].join(' ')
         setOutcome({ text, problem: Boolean(result.incomplete) })

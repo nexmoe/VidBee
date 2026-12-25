@@ -1,10 +1,13 @@
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
+import * as Fiber from 'effect/Fiber'
 import { vi } from 'vitest'
 import { classifyPastedLink, makePartyLinks } from '../../src/main/lib/legacy/PartyLinks.driver.js'
+import { endedStart, watchStarts } from '../../src/main/lib/legacy/StartOutcomes.driver.js'
 
 const mocks = vi.hoisted(() => ({ generalFolder: Symbol('general folder'), error: vi.fn() }))
 vi.mock('../../src/main/lib/download-facade', () => ({ generalFolder: mocks.generalFolder }))
@@ -21,6 +24,8 @@ const settings = {
   oneClickQuality: 'best'
 }
 
+const waiting = (count) => ({ linked: 0, waiting: count, missing: 0, already: [] })
+
 const fixture = async (check, saved) => {
   const root = mkdtempSync(join(tmpdir(), 'party-links-'))
   if (saved) {
@@ -31,13 +36,19 @@ const fixture = async (check, saved) => {
     startDownload: vi.fn(() => true),
     findExistingDownload: vi.fn(),
     startPlaylistDownload: vi.fn(),
+    endedStart: vi.fn(),
     group: vi.fn()
   }
+  const link = vi.fn((ids) =>
+    Effect.succeed({ linked: 0, waiting: ids.length, missing: 0, already: [] })
+  )
   const links = makePartyLinks(root, () => settings, engine)
   try {
     await check({
       engine,
-      add: (...urls) => Effect.runPromise(links.add({ partyId: 'band', urls }))
+      link,
+      links,
+      add: (...urls) => Effect.runPromise(links.add({ partyId: 'band', urls }, link))
     })
   } finally {
     rmSync(root, { recursive: true, force: true })
@@ -78,7 +89,12 @@ it('starts each link with the one-click settings in the folder of its party', ()
     async ({ add, engine }) => {
       const result = await add(` ${talk}&list=RDx `, post)
       const { calls } = engine.startDownload.mock
-      expect(result).toEqual({ started: calls.map(([id]) => id), existing: [], skipped: [] })
+      expect(result).toEqual({
+        started: calls.map(([id]) => id),
+        existing: [],
+        link: waiting(2),
+        skipped: []
+      })
       expect(new Set(result.started).size).toBe(2)
       expect(calls.map(([, { url }]) => url)).toEqual([talk, post])
       expect(calls[0][1]).toMatchObject({ type: 'video', containerFormat: 'mp4' })
@@ -112,7 +128,12 @@ it('returns the download that already holds a link', () =>
   fixture(async ({ add, engine }) => {
     engine.startDownload.mockReturnValue(false)
     engine.findExistingDownload.mockReturnValueOnce('old')
-    expect(await add(post)).toEqual({ started: [], existing: ['old'], skipped: [] })
+    expect(await add(post)).toEqual({
+      started: [],
+      existing: ['old'],
+      link: waiting(1),
+      skipped: []
+    })
     expect(engine.findExistingDownload.mock.calls[0][0].url).toBe(post)
     expect((await add(post)).skipped).toEqual([
       { url: post, reason: 'failed', message: 'No media was found at this link.' }
@@ -130,6 +151,7 @@ it('separates new files of one post from files that were already under way', () 
       expect(await add('https://onlyfans.com/123/northline')).toEqual({
         started: ['fresh'],
         existing: ['running'],
+        link: waiting(2),
         skipped: []
       })
       expect(engine.startPlaylistDownload.mock.calls[0][0][mocks.generalFolder]).toBe(
@@ -149,6 +171,7 @@ it('never starts a profile or a collection, also behind a short link', () =>
     expect(await add('https://short.test/a', playlist)).toEqual({
       started: [],
       existing: [],
+      link: waiting(0),
       skipped: [
         { url: profile, reason: 'profile', message: null },
         { url: playlist, reason: 'collection', message: null }
@@ -174,3 +197,120 @@ it('continues after a failed link and passes on only a plain reason', () =>
     ])
     expect(mocks.error).toHaveBeenCalledTimes(2)
   }))
+
+it('refuses everything that is not an ordinary web address', () =>
+  fixture(async ({ add, engine }) => {
+    const refused = [
+      '--exec=touch /tmp/owned',
+      '--config-locations=/fixture/options',
+      'file:///etc/passwd',
+      'ytsearch5:cats',
+      '/etc/hosts',
+      'not a link',
+      'https://rei:secret@example.test/clip.mp4'
+    ]
+    const result = await add(...refused, post)
+    expect(result.started).toHaveLength(1)
+    expect(result.skipped.map(({ url, reason }) => [url, reason])).toEqual(
+      refused.map((url) => [url, 'failed'])
+    )
+    expect(result.skipped.every(({ message }) => message)).toBe(true)
+    expect(engine.resolveUrl.mock.calls).toEqual([[post]])
+    expect(engine.startDownload).toHaveBeenCalledOnce()
+    // A short link can lead anywhere.
+    engine.resolveUrl.mockResolvedValue('file:///etc/passwd')
+    expect((await add('https://short.test/a')).skipped).toMatchObject([
+      { url: 'https://short.test/a', reason: 'failed' }
+    ])
+    expect(engine.startDownload).toHaveBeenCalledOnce()
+  }))
+
+it('links what it started when the request is cancelled, and starts nothing more', () =>
+  fixture(async ({ engine, link, links }) => {
+    const second = Promise.withResolvers()
+    const linking = Promise.withResolvers()
+    const release = Promise.withResolvers()
+    engine.resolveUrl.mockImplementation((url) => (url === post ? second.promise : url))
+    link.mockImplementation((ids) =>
+      Effect.promise(async () => {
+        linking.resolve()
+        await release.promise
+        return waiting(ids.length)
+      })
+    )
+    // Cancelled while the first download is being linked.
+    const first = Effect.runFork(links.add({ partyId: 'band', urls: [talk, post] }, link))
+    await linking.promise
+    const stopped = Effect.runPromise(Fiber.interrupt(first))
+    release.resolve()
+    await stopped
+    expect(engine.startDownload).toHaveBeenCalledOnce()
+    expect(link).toHaveBeenCalledExactlyOnceWith([engine.startDownload.mock.calls[0][0]])
+    // Cancelled while the second address is being read.
+    link.mockClear()
+    link.mockImplementation((ids) => Effect.succeed(waiting(ids.length)))
+    engine.startDownload.mockClear()
+    const next = Effect.runFork(links.add({ partyId: 'band', urls: [talk, post] }, link))
+    await vi.waitFor(() => expect(engine.resolveUrl).toHaveBeenLastCalledWith(post))
+    await Effect.runPromise(Fiber.interrupt(next))
+    second.resolve(post)
+    await second.promise
+    expect(engine.startDownload).toHaveBeenCalledOnce()
+    expect(link).toHaveBeenCalledOnce()
+  }))
+
+it('still returns the ids of downloads that could not be linked, and starts no others', () =>
+  fixture(async ({ add, engine, link }) => {
+    const other = 'https://x.com/northline/status/123'
+    link
+      .mockReturnValueOnce(Effect.succeed(waiting(1)))
+      .mockReturnValueOnce(Effect.fail(new Error('closed')))
+    const result = await add(talk, post, other)
+    expect(result.started).toEqual(engine.startDownload.mock.calls.map(([id]) => id))
+    expect(result.started).toHaveLength(2)
+    expect(result.link).toEqual(waiting(1))
+    expect(result.skipped.map(({ url, reason }) => [url, reason])).toEqual([
+      [post, 'failed'],
+      [other, 'failed']
+    ])
+  }))
+
+it('counts a download once when two addresses lead to it', () =>
+  fixture(async ({ add, engine, link }) => {
+    engine.startDownload.mockReturnValueOnce(true).mockReturnValue(false)
+    engine.findExistingDownload.mockImplementation(() => engine.startDownload.mock.calls[0][0])
+    const result = await add(post, `${post}?igsh=1`)
+    expect(result).toMatchObject({ existing: [], link: waiting(1), skipped: [] })
+    expect(result.started).toHaveLength(1)
+    expect(link).toHaveBeenCalledOnce()
+  }))
+
+it('reports a start that ended before the queue had it', () =>
+  fixture(async ({ add, engine }) => {
+    engine.endedStart.mockImplementation((id) =>
+      id === engine.startDownload.mock.calls[0][0] ? 'This video is private.' : undefined
+    )
+    const result = await add(talk, post)
+    expect(result).toMatchObject({
+      started: [engine.startDownload.mock.calls[1][0]],
+      link: waiting(1),
+      skipped: [{ url: talk, reason: 'failed', message: 'This video is private.' }]
+    })
+  }))
+
+it('remembers only starts that the queue never had', () => {
+  const engine = Object.assign(new EventEmitter(), {
+    getPendingStart: (id) => (id === 'duplicate' ? {} : undefined)
+  })
+  watchStarts(engine, (id) => id === 'queued')
+  engine.emit('download-error', 'private', new Error('This video is private.'))
+  engine.emit('download-error', 'queued', new Error('Disk full'))
+  engine.emit('download-removed', 'duplicate')
+  engine.emit('download-removed', 'old row')
+  engine.emit('download-cancelled', 'cancelled')
+  expect(endedStart('private')).toBe('This video is private.')
+  expect(endedStart('duplicate')).toBeTruthy()
+  expect(endedStart('cancelled')).toBeTruthy()
+  expect(endedStart('queued')).toBeUndefined()
+  expect(endedStart('old row')).toBeUndefined()
+})
