@@ -24,6 +24,27 @@ opening its post in the dedicated browser. The CDN transfer sends no account
 cookies; partial transfers are not marked complete. Locked items and DRM-only
 videos are shown but cannot be selected. DRM recording is not implemented.
 
+### Checking and restoring files on desktop
+
+The desktop dialog checks saved paths for the open source, including previous
+destinations and replacement downloads. A saved map can list items before the
+first page of the current check arrives. Watch the pages read and time since
+the last matching response to follow the current check.
+
+Choose **Restore missing** to select files that were downloaded and are now
+missing. Remove any you want to leave deleted before submitting. Automatic
+downloads after a check still pick up only new media. If a drive is unavailable,
+reconnect it and check again. If no usable download record remains, the dialog
+cannot verify where the file was saved.
+
+You can submit a selection while mapping. The desktop holds it until the browser
+is free, then checks availability and local files again. Reopen the same source
+to cancel a waiting selection or review skipped and failed items. Closing the
+dialog keeps the selection. Quitting the application ends the waiting session.
+Once a transfer is queued, follow it in the normal downloads list.
+
+### Chat links
+
 Chat links (`/my/chats/chat/<id>`) also open the dedicated map dialog. Chat maps
 are saved independently of creator profiles, with All/Photos/Videos filters.
 Mapping observes the selected conversation's message responses and scrolls upward

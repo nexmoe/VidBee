@@ -112,6 +112,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
       } | null = null;
       let login: ProcessRun | null = null;
       let active: {
+        lastResponseAt?: number;
         profileUrl: string;
         controller: AbortController;
         done: Deferred.Deferred<void, CaptureError>;
@@ -221,6 +222,13 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           MutableHashMap.set(profiles, key, profile);
         }
         const snapshot = structuredClone(profile);
+        // Activity belongs to this run only. Never write it to the saved profile.
+        if (
+          snapshot.state === "mapping" &&
+          active?.profileUrl === snapshot.profileUrl &&
+          active.lastResponseAt !== undefined
+        )
+          snapshot.lastResponseAt = active.lastResponseAt;
         if (projectPresence !== false && options.missingDownload !== undefined)
           for (const item of snapshot.items)
             if (item.downloaded && options.missingDownload(snapshot.profileUrl, item.id)) item.downloaded = false;
@@ -508,7 +516,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           for (const id of listedIds) MutableHashSet.add(seen, id);
           profile.pages += 1;
           lastResponse = yield* timers.now;
-          if (adapter.key === "onlyfans") profile.lastResponseAt = lastResponse;
+          if (adapter.key === "onlyfans" && active?.controller.signal === signal) active.lastResponseAt = lastResponse;
           if (adapter.sideList?.(url) === true) return;
           finished = finished || (yield* attempt("feed complete", () => adapter.complete(payload)));
         });
@@ -752,7 +760,6 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         profile.state = "mapping";
         profile.category = input.category;
         profile.pages = 0;
-        if (adapter.key === "onlyfans") delete profile.lastResponseAt;
         profile.error = undefined;
         yield* save(profile);
         const done = yield* Deferred.make<void, CaptureError>();

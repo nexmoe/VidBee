@@ -459,12 +459,32 @@ describe('OnlyFans browser mapping', () => {
       await profiles.command({ url, action: 'map' })
       await vi.waitFor(() => expect(profiles.isMapping()).toBe(false), { timeout: 6000 })
       expect(profiles.get(url)).toMatchObject({state: 'partial', pages: limit === 'idle' ? 0 : 1})
-      expect(profiles.get(url).lastResponseAt).toBe(limit === 'idle' ? undefined : now)
+      expect(profiles.get(url).lastResponseAt).toBeUndefined()
     } finally {
       clock.mockRestore()
       await profiles.stop()
     }
   }, 9000)
+
+  it('exposes last response time only while the matching profile is mapping', async () => {
+    const { profiles, events, page, response } = setup(true, false, true)
+    const url = 'https://onlyfans.com/my/chats/chat/7'
+    try {
+      await profiles.command({ url, action: 'map' })
+      await vi.waitFor(() => expect(page.evaluate).toHaveBeenCalled())
+      const before = Date.now()
+      events.emit('response', response('https://onlyfans.com/api2/v2/chats/7/messages', {
+        ...fixture, hasMore: true
+      }))
+      await vi.waitFor(() => expect(profiles.get(url).lastResponseAt).toBeGreaterThanOrEqual(before))
+      expect(profiles.get(url).pages).toBe(1)
+      expect(profiles.get('https://onlyfans.com/other').lastResponseAt).toBeUndefined()
+      await profiles.command({ url, action: 'stop' })
+      expect(profiles.get(url).lastResponseAt).toBeUndefined()
+    } finally {
+      await profiles.stop()
+    }
+  })
 
   it('scrolls chat history upward and retains a partial map on stop', async () => {
     const { profiles, page } = setup(true, false, true)

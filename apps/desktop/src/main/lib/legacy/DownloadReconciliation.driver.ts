@@ -98,7 +98,7 @@ const browserReceipts = (
 }
 
 /** A session cache of path observations. The worker only reads the queue and filesystem. */
-export const makeDownloadReconciliation = (probe = probePhysicalFile) => {
+export const makeDownloadReconciliation = (probe = probePhysicalFile, verificationMs = 30_000) => {
   const devices = MutableHashMap.empty<string, bigint>()
   const known = MutableHashMap.empty<string, { task: Readonly<Task>; state: State }>()
   const bySource = MutableHashMap.empty<string, MutableHashSet.MutableHashSet<string>>()
@@ -268,18 +268,41 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile) => {
     const before = browserReceipts(queue, profileUrl, ids)
     const copies = MutableHashMap.empty<string, Awaited<ReturnType<typeof inspectCopies>>>()
     const pending = before[Symbol.iterator]()
+    // A stalled mount must not keep the dialog or the admission queue waiting
+    // forever. Stop issuing probes at the deadline and discard late answers.
+    const deadline = new AbortController()
+    const timeout = delay(verificationMs, undefined, { signal: deadline.signal, ref: false }).then(
+      () => deadline.abort(),
+      () => undefined
+    )
     const work = async () => {
-      for (let next = pending.next(); !next.done; next = pending.next()) {
+      for (
+        let next = pending.next();
+        !(next.done || deadline.signal.aborted);
+        next = pending.next()
+      ) {
         const [id, { completed }] = next.value
-        MutableHashMap.set(copies, id, await inspectCopies(completed, home, indexedPaths))
+        const copy = await inspectCopies(completed, home, indexedPaths).catch(() => ({
+          state: 'unavailable' as const
+        }))
+        if (!deadline.signal.aborted) {
+          MutableHashMap.set(copies, id, copy)
+        }
       }
     }
-    await Promise.all(Array.from({ length: Math.min(maxFileChecks, ids.length) }, work))
+    try {
+      await Promise.race([
+        Promise.all(Array.from({ length: Math.min(maxFileChecks, ids.length) }, work)),
+        timeout
+      ])
+    } finally {
+      deadline.abort()
+    }
     // Downloads can start, finish or move while the files are checked.
     const after = browserReceipts(queue, profileUrl, ids)
     return ids.map((id): OnlyFansFileEvidence => {
       const found = Option.getOrElse(MutableHashMap.get(copies, id), () => ({
-        state: 'unverified' as const
+        state: 'unavailable' as const
       }))
       const then = Option.getOrUndefined(MutableHashMap.get(before, id))?.completed ?? []
       const now = Option.getOrUndefined(MutableHashMap.get(after, id))

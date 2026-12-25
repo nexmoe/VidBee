@@ -631,3 +631,42 @@ it.each([true, false])(
     expect(queue.get('saved')).toBe(original)
   }
 )
+
+it('isolates a failed file probe from the rest of the profile', async () => {
+  const { root, save, verify } = await evidenceFixture(async (path, device, home) => {
+    if (path.endsWith('offline.mp4')) {
+      throw new Error('Drive unavailable')
+    }
+    return probePhysicalFile(path, device, home)
+  })
+  await save('offline', join(root, 'offline.mp4'))
+  const file = join(root, 'available.mp4')
+  await save('available', file, '2')
+  expect(
+    await verify([
+      { id: '1', downloaded: true },
+      { id: '2', downloaded: true }
+    ])
+  ).toEqual([
+    { id: '1', state: 'unavailable' },
+    { id: '2', state: 'present', path: file }
+  ])
+})
+
+it('ends a stalled check without authorizing a restoration', async () => {
+  const { queue, root, save } = await evidenceFixture()
+  await save('stalled', join(root, 'slow.mp4'))
+  const probe = Promise.withResolvers()
+  const worker = makeDownloadReconciliation(() => probe.promise, 15)
+  const result = await worker.verifyOnlyFans(
+    queue,
+    profileUrl,
+    [{ id: '1', downloaded: true }],
+    root,
+    async () => []
+  )
+  expect(result).toEqual([{ id: '1', state: 'unavailable' }])
+  probe.resolve({ state: 'missing' })
+  await Promise.resolve()
+  expect(result[0].state).toBe('unavailable')
+})
