@@ -7,7 +7,8 @@
         "text": {
           "$jsonText": {
             "result": {
-              "revision": 7,
+              "revision": 5,
+              "folders": 2,
               "scanning": false,
               "partial": true,
               "pending": 0,
@@ -47,7 +48,8 @@
     ],
     "structuredContent": {
       "result": {
-        "revision": 7,
+        "revision": 5,
+        "folders": 2,
         "scanning": false,
         "partial": true,
         "pending": 0,
