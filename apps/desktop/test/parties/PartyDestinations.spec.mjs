@@ -518,6 +518,13 @@ describe('party folders', () => {
       await expect(set(folder, { partyId: 'unknown' })).rejects.toBeDefined()
     }))
 
+  // Node's recursive mkdir would never answer here.
+  it.skipIf(!existsSync('/proc/self'))('refuses a folder below a special file system', () =>
+    setup(async ({ db, folders, set }) => {
+      await expect(set('/proc/not-here/deeper')).rejects.toMatchObject({ code: 'folder' })
+      expect(await run(folders.read(db, { partyId: 'p' }))).toMatchObject({ directory: null })
+    })
+  )
   it('changes nothing when the dialog is cancelled', () =>
     setup(async ({ root, general, change }) => {
       expect(await change({ action: 'choose', moveExisting: true })).toEqual({

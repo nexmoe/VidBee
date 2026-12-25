@@ -1664,7 +1664,7 @@ it.live('links each download of a pasted address before the next address is read
       const call = await client()
       const { id: band } = await create(call)
       const added = await call('AddLinks', { partyId: band, urls: ['one', 'two'] })
-      expect(added.link).toEqual({ linked: 0, waiting: 1, missing: 0, already: [] })
+      expect(added.link).toEqual({ linked: 0, waiting: 1, missing: 0, already: [], restored: [] })
       expect(seen).toEqual([['one'], ['one', 'two']])
       expect(store()).toEqual([
         { party: band, task: 'one' },

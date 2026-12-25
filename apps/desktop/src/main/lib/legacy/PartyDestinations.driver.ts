@@ -313,6 +313,39 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
 export const routePartyTask = (root: string, context: Context, host?: RouteHost): Context =>
   isRouted(context.input) ? routeTask(routes(root), context, host) : context
 
+const isErrno = (error: unknown, code: string) =>
+  error instanceof Error && 'code' in error && error.code === code
+
+/**
+ * Create a folder and its missing parents. Node's recursive `mkdir` never answers when the file
+ * system reports a new folder below an existing one as missing, as `/proc` does.
+ */
+const makeFolder = async (directory: string): Promise<void> => {
+  const found = await stat(directory).then(
+    () => true,
+    (error: unknown) => {
+      if (isErrno(error, 'ENOENT')) {
+        return false
+      }
+      throw error
+    }
+  )
+  if (found) {
+    return
+  }
+  const parent = dirname(directory)
+  if (parent === directory) {
+    throw new Error('No such drive')
+  }
+  await makeFolder(parent)
+  await mkdir(directory).catch((error: unknown) => {
+    // Another start may have created it in the meantime.
+    if (!isErrno(error, 'EEXIST')) {
+      throw error
+    }
+  })
+}
+
 /** Refuse a folder that cannot take a file before anything is saved. A missing folder is created. */
 export const prepareFolder = (directory: string) =>
   Effect.tryPromise({
@@ -320,7 +353,7 @@ export const prepareFolder = (directory: string) =>
       if (!isAbsolute(directory)) {
         throw new Error('Not an absolute path')
       }
-      await mkdir(directory, { recursive: true })
+      await makeFolder(directory)
       if (!(await stat(directory)).isDirectory()) {
         throw new Error('Not a folder')
       }
@@ -484,7 +517,7 @@ export function makeFileMover(task: Tasks, relocate: (from: string, to: string) 
     }[] = []
     for (const { file, directory } of files) {
       const owners = yield* downloads(db, [file])
-      const outcome = yield* io(() => mkdir(directory, { recursive: true })).pipe(
+      const outcome = yield* io(() => makeFolder(directory)).pipe(
         Effect.andThen(moveOne(db, file, directory)),
         Effect.orElseSucceed(() => null)
       )
