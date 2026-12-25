@@ -38,6 +38,14 @@ No production export, new automatic judgments, face matching, training, generati
 
 Carry forward [the confirmed decisions](../../explorations/party-lora-curation/README.md#decisions) and the [independent review's evidence gaps](../../explorations/party-lora-curation/research/09-review.md#unresolved-evidence-gaps). The [selection](../../explorations/party-lora-curation/research/02-selection.md), [quality](../../explorations/party-lora-curation/research/04-quality.md) and [caption audit](../../explorations/party-lora-curation/research/06-captioning.md) reports motivate the measurements.
 
+## Read-only preflight
+
+On 2026-12-18 Benjamin [requested a preflight](../../explorations/party-lora-curation/decisions/2026-12-18-quality-preflight.md). Show the existing size, light, detail and similarity warnings for eligible whole images before manual review. Verify on synthetic fixtures that decisions and graph records remain unchanged. This does not measure operator effort. Both real collections remain excluded.
+
+## Coverage guidance
+
+[Benjamin’s choice](../../explorations/party-lora-curation/decisions/2026-12-19-coverage.md) adds advisory missing views and session concentration to the saved training counts. Link relevant unreserved Review rows. Keep decisions manual and verify on synthetic fixtures only.
+
 ## Reference comparison
 
 [Manual comparison](../../explorations/party-lora-curation/decisions/2026-12-19-reference-comparison.md) shows the current crop alongside eligible references for the same party. Exclude the current item and reserved evaluation groups. Picking references must leave the draft, evidence and approvals unchanged. Verify only with generated fixtures.
