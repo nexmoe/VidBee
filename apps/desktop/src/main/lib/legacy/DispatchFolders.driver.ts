@@ -22,6 +22,12 @@ export const shareSequentialNumbers = (shared: SequentialNumbers) => {
   sequential = shared
 }
 
+/**
+ * Names the party that a start belongs to. A symbol, because options from the renderer or an agent
+ * must not be able to set it.
+ */
+export const startedFor = Symbol('party of a start')
+
 const GENERATED = /^\d+\.%\(ext\)s$/
 const savedIn = (input: TaskInput) => {
   const folder = input.options?.customDownloadPath

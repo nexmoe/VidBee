@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import { afterEach, beforeEach, describe, vi } from 'vitest'
 import { downloadEngine, generalFolder } from '../../src/main/lib/download-facade.js'
-import { noteDispatch } from '../../src/main/lib/legacy/DispatchFolders.driver.js'
+import { noteDispatch, startedFor } from '../../src/main/lib/legacy/DispatchFolders.driver.js'
 import {
   memberKey,
   partyKey,
@@ -95,6 +95,22 @@ it('puts a party folder in the place of the general folder and keeps the usual s
 it('ignores a folder that a caller names in plain data', async () => {
   const { options } = await started('plain', { ...request, generalFolder: '/fixture/elsewhere' })
   expect(options.customDownloadPath.startsWith(join(mocks.root, 'general'))).toBe(true)
+})
+
+it('saves the party of a pasted link on its task, but not one that a caller names', async () => {
+  const { options } = await started('pasted', { ...request, [startedFor]: 'band' })
+  expect(options.partyId).toBe('band')
+  mocks.tasks = []
+  queue.add.mockClear()
+  expect((await started('plain', { ...request, partyId: 'band' })).options).not.toHaveProperty(
+    'partyId'
+  )
+  mocks.entries = [{ id: 'one', url, title: 'One', index: 1 }]
+  const list = { url: 'https://www.youtube.com/playlist?list=PL123', type: 'video' }
+  await downloadEngine.startPlaylistDownload({ ...list, [startedFor]: 'band' })
+  expect(queue.add.mock.lastCall[0].input.options.partyId).toBe('band')
+  await downloadEngine.startPlaylistDownload({ ...list, partyId: 'band' })
+  expect(queue.add.mock.lastCall[0].input.options).not.toHaveProperty('partyId')
 })
 
 it('names the saved or starting download that holds a link', async () => {
