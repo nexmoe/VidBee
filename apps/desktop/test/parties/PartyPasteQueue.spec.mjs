@@ -281,7 +281,12 @@ for (const [first, second] of [
     'https://twitter.com/northline/status/1234567890123456789?s=20'
   ],
   ['https://www.instagram.com/p/StageSet/', 'https://www.instagram.com/p/StageSet/?igsh=c2hhcmU'],
-  ['https://vk.com/photo1_2', 'https://vk.com/photo1_2']
+  ['https://vk.com/photo1_2', 'https://vk.com/photo1_2'],
+  [
+    'https://www.reddit.com/r/music/comments/abc123/live_set/',
+    'https://www.reddit.com/r/music/comments/abc123/live_set/?utm_source=share&utm_medium=web2x'
+  ],
+  ['https://redd.it/abc123', 'https://old.reddit.com/r/music/comments/abc123/']
 ]) {
   it.live(`downloads one post once when ${second} follows ${first}`, () =>
     run(async ({ queue }) => {

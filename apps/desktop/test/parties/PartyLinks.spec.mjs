@@ -106,6 +106,9 @@ it('separates single media from profiles and collections', () => {
   expect(sameMediaLink(`${talk}&list=RDx`, talk)).toBe(true)
   expect(sameMediaLink(`${post}?igsh=abc`, post)).toBe(true)
   expect(sameMediaLink('https://m.vk.com/photo1_2', 'https://vk.ru/photo1_2')).toBe(true)
+  const thread = 'https://www.reddit.com/r/music/comments/abc123/live_set/'
+  expect(sameMediaLink(`${thread}?utm_source=share`, thread)).toBe(true)
+  expect(sameMediaLink(thread.replace('abc123', 'abc124'), thread)).toBe(false)
   expect(sameMediaLink(undefined, post)).toBe(false)
   expect(sameMediaLink('https://www.instagram.com/p/Other/', post)).toBe(false)
 })

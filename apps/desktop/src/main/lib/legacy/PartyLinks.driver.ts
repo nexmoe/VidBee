@@ -66,6 +66,12 @@ export const classifyPastedLink = (value: string): PastedLink => {
   return { kind: collection ? 'collection' : 'media', url }
 }
 
+/** The library knows no Reddit posts, but the downloader does: a shared address of one carries tracking keys. */
+const mediaAddress = (value: string): string => {
+  const url = singleMediaUrl(value)
+  return resolveSocialSource(url)?.url ?? url
+}
+
 /** Compare links without the address parts that do not change which media they name. */
 export const sameMediaLink = (first: string | undefined, second: string): boolean => {
   if (!first) {
@@ -76,7 +82,7 @@ export const sameMediaLink = (first: string | undefined, second: string): boolea
   if (left && right) {
     return left.site === right.site && left.post === right.post
   }
-  return singleMediaUrl(first) === singleMediaUrl(second)
+  return mediaAddress(first) === mediaAddress(second)
 }
 
 /** A download as the app lists it, finished or not. */
