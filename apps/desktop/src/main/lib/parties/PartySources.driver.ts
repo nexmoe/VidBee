@@ -82,6 +82,8 @@ export type PartyTaskBatch = ProfileInputs & {
   readonly tasks: readonly Task[];
   readonly members: (taskId: string) => readonly string[];
   readonly located?: (taskId: string) => readonly LocatedFile[];
+  /** True for a file that the library should hold but does not. It counts as missing, not as forgotten. */
+  readonly unread?: (path: string) => boolean;
   readonly publications?: (taskId: string) => readonly Publication[];
   readonly subscription: (taskId: string, subscriptionId?: string) => SourceProfile | null;
 };
@@ -482,6 +484,18 @@ const pathProbe = Effect.fnUntraced(function* (files: FileSystem, paths: Path, p
   return Result.isSuccess(current) && current.success.type === "File";
 });
 
+/** Count the files on the disk that the queue names for a task and that the scan has not matched. */
+const namedFiles = Effect.fnUntraced(function* (named: readonly string[], matched: readonly CandidatePath[]) {
+  const files = yield* FileSystem;
+  const paths = yield* Path;
+  const seen = H.fromIterable(A.map(matched, ({ path }) => path));
+  let count = 0;
+  for (const path of A.dedupe(named)) {
+    if (!H.has(seen, path) && (yield* pathProbe(files, paths, path))) count += 1;
+  }
+  return count;
+});
+
 const assetPost = (id: string): string | undefined =>
   /^(?:twitter|tiktok):(\d+):[^\0]+:(?:image|video|audio)$/.exec(id)?.[1];
 
@@ -530,23 +544,30 @@ interface CandidatePath {
 // The downloader's own list of a post's files keeps the path of each file from the time of its
 // download. Follow a file that got another folder or name since then: by the member ID that an
 // earlier scan saved, or else by number among the post's files that the list does not name.
-const followMoved = (gone: Lookup<readonly string[]>, known: readonly LocatedFile[]) => {
+// Another file can be at the former path of a moved file. Such a path is no sign of a missing file.
+const followMoved = (
+  gone: Lookup<readonly string[]>,
+  reused: H.MutableHashSet<string>,
+  known: readonly LocatedFile[]
+) => {
   const left = H.fromIterable(A.map(known, ({ path }) => path));
   const found: CandidatePath[] = [];
   let unmatched = 0;
-  for (const ids of M.values(gone)) {
+  let missing = 0;
+  for (const [listed, ids] of gone) {
     const file = A.findFirst(
       known,
       ({ member, path }) => member !== undefined && A.contains(ids, member) && H.has(left, path)
     );
     if (O.isNone(file)) {
       unmatched += 1;
+      if (!H.has(reused, listed)) missing += 1;
       continue;
     }
     H.remove(left, file.value.path);
     found.push({ ...file.value, reason: "post-manifest" });
   }
-  const complete = unmatched <= H.size(left);
+  const complete = missing <= H.size(left);
   if (unmatched > 0) {
     for (const file of known) if (H.has(left, file.path)) found.push({ ...file, reason: "post-manifest" });
   }
@@ -608,7 +629,13 @@ const completedPaths = Effect.fnUntraced(function* ({
       issues.push({ kind: "manifest", reference: task.id });
     }
     const gone = M.empty<string, string[]>();
+    const reused = H.empty<string>();
     const named = H.empty<string>();
+    // The queue follows the files of its task. At a path that it does not name is a file of another
+    // download, or any file that was saved there after the move.
+    const members = output.memberPaths ?? [];
+    const queued = members.length === 0 ? undefined : H.fromIterable([output.filePath, ...members]);
+    const foreign = (path: string) => queued !== undefined && !H.has(queued, path);
     for (const item of A.take(raw.success, maxManifestMembers)) {
       const row = yield* Effect.result(S.decodeUnknownEffect(ManifestRow)(item));
       if (
@@ -620,21 +647,39 @@ const completedPaths = Effect.fnUntraced(function* ({
         issues.push({ kind: "manifest", reference: task.id });
         continue;
       }
-      if (yield* pathProbe(files, paths, row.success.path)) {
+      const present = yield* pathProbe(files, paths, row.success.path);
+      if (present && !foreign(row.success.path)) {
         H.add(named, row.success.path);
         yield* register({ path: row.success.path, member: row.success.id, reason: "post-manifest" });
-      } else add(gone, row.success.path, row.success.id);
+        continue;
+      }
+      if (present) H.add(reused, row.success.path);
+      add(gone, row.success.path, row.success.id);
     }
     if (M.size(gone) > 0) {
       const known: LocatedFile[] = [];
+      const own = (path: string) => !multiPost || at(publications, path)?.post === ownPost;
       for (const path of M.keys(candidates)) {
-        if (!multiPost || at(publications, path)?.post === ownPost) known.push({ path, post: ownPost });
+        if (own(path)) known.push({ path, post: ownPost });
       }
       for (const file of located) {
-        if (file.post === ownPost && (yield* pathProbe(files, paths, file.path))) known.push(file);
+        if (file.post !== ownPost || foreign(file.path)) continue;
+        if (yield* pathProbe(files, paths, file.path)) known.push(file);
+      }
+      // Forget removes a file from the library, but not from the disk. The queue still follows it.
+      const checked = H.fromIterable([
+        ...named,
+        ...M.keys(gone),
+        ...M.keys(candidates),
+        ...A.map(located, ({ path }) => path),
+      ]);
+      for (const path of A.dedupe(members)) {
+        if (H.has(checked, path) || !own(path)) continue;
+        if (yield* pathProbe(files, paths, path)) known.push({ path, post: ownPost });
       }
       const moved = followMoved(
         gone,
+        reused,
         A.filter(known, ({ path }) => !H.has(named, path))
       );
       if (!moved.complete) issues.push({ kind: "output", reference: task.id });
@@ -681,15 +726,22 @@ const completedPaths = Effect.fnUntraced(function* ({
         }
       }
     }
-  } else if (browser && paths.isAbsolute(manifest) && manifest === `${output.filePath}.manifest.json`) {
+  } else if (browser && paths.isAbsolute(manifest)) {
     const result = yield* Effect.result(
       Effect.flatMap(readText(files, manifest, 64 * 1024), S.decodeUnknownEffect(BrowserManifestJson))
     );
-    if (Result.isSuccess(result) && result.success.files[0] === output.filePath) {
-      yield* register({ path: output.filePath, reason: "browser-manifest" });
-    } else {
-      issues.push({ kind: "manifest", reference: task.id });
-    }
+    const first = Result.isSuccess(result) ? result.success.files[0] : null;
+    // A move or another name updates the task, but not the manifest. Another download can take the
+    // first name later. Then only the library can tell that the file is still the same one.
+    const same =
+      first !== null &&
+      manifest === `${first}.manifest.json` &&
+      (first === output.filePath ||
+        (M.has(candidates, output.filePath) &&
+          (A.some(located, ({ path }) => path === output.filePath) ||
+            !(yield* files.exists(first).pipe(Effect.orElseSucceed(() => true))))));
+    if (same) yield* register({ path: output.filePath, reason: "browser-manifest" });
+    else issues.push({ kind: "manifest", reference: task.id });
   } else if (!resolved) {
     issues.push({ kind: "manifest", reference: task.id });
   }
@@ -991,10 +1043,11 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
 
     const reported = yield* Effect.result(settle(() => (isBrowser ? [] : input.members(task.id))));
     if (Result.isFailure(reported)) issues.push({ kind: "callback", reference: task.id });
+    const located = input.located?.(task.id) ?? [];
     const paths = yield* completedPaths({
       browser: isBrowser,
       issues,
-      located: input.located?.(task.id) ?? [],
+      located,
       multiPost,
       output,
       post: key ?? "",
@@ -1003,6 +1056,12 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
       reports: Result.isSuccess(reported) ? reported.success : [],
       task,
     });
+    // Forget leaves the file on the disk and the queue still names it. It is not missing, so the
+    // counts below include it. It never becomes a match, because that would bring it back.
+    const forgotten = yield* namedFiles(
+      A.filter(output.memberPaths ?? [], (path) => input.unread?.(path) !== true),
+      paths
+    );
     const pathsByPost = M.empty<string, number>();
     const matchesByPost = M.empty<string, readonly Match[]>();
     M.set(matchesByPost, key ?? "", eligible);
@@ -1061,8 +1120,14 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
         M.set(profiles, profileKey(observation.profile), observation.profile);
         M.set(posts, observationKey(observation), observation);
         const igId = instagramMember(pathsService, task, path.path);
+        // A report can number a file differently than the download list. The first number stays.
+        const stored = A.findFirst(
+          located,
+          (file) => file.path === path.path && file.post === observation.post && file.member !== undefined
+        );
         const id =
           publication?.member ??
+          O.getOrUndefined(stored)?.member ??
           path.member ??
           match.nativeMember ??
           (igId !== undefined && match.members.includes(igId) ? igId : undefined) ??
@@ -1089,13 +1154,13 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
     if (
       multiPost &&
       ((key === undefined && M.size(publications) === 0) ||
-        paths.length < Math.max(taskExpected, completedCount) ||
-        M.size(pathsByPost) < Math.min(summary?.posts ?? 0, completedCount))
+        paths.length + forgotten < Math.max(taskExpected, completedCount) ||
+        M.size(pathsByPost) + forgotten < Math.min(summary?.posts ?? 0, completedCount))
     ) {
       issues.push({ kind: "coverage", reference: task.id });
     }
     for (const [post, postMatches] of matchesByPost) {
-      const found = at(pathsByPost, post) ?? 0;
+      const found = (at(pathsByPost, post) ?? 0) + forgotten;
       for (const match of postMatches) {
         const observation = match.observation;
         M.set(profiles, profileKey(observation.profile), observation.profile);
@@ -1106,11 +1171,11 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
         }
       }
     }
+    // A listed file of the post counts even when its report is gone from the library.
     if (
-      categoryCounts.pipe(
-        M.values,
-        A.fromIterable,
-        A.some((count) => count.found < count.expected)
+      A.some(
+        A.fromIterable(categoryCounts),
+        ([post, { expected, found }]) => Math.max(found, at(pathsByPost, post) ?? 0) + forgotten < expected
       )
     ) {
       issues.push({ kind: "coverage", reference: task.id });

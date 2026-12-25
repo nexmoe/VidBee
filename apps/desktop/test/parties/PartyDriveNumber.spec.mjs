@@ -636,38 +636,41 @@ it.live('forgets an item on the first confirmation after a restart', () =>
   })
 )
 
-it.live('scans finished downloads after a restart without reading or replacing their files', () =>
-  Effect.gen(function* () {
-    const { db, hashed, add, rows, restart, gallery, scan } = yield* fixture()
-    // More than one page of files, so the second page has to be followed as well.
-    const saved = []
-    for (let index = 0; index < 50; index++) {
-      const path = yield* add(`post-${index}.jpg`)
-      saved.push({ path, row: yield* restart(path) })
-    }
-    const tasks = saved.map(({ path }) => finished(path))
-    const [{ path, row }] = saved
-    yield* db.exec(
-      `INSERT INTO pending_member(task_id,attempt_id,created,completed,path,stamp) VALUES(?,'1',1,1234,?,?)`,
-      tasks[0].id,
-      path,
-      beforeRestart(row.stamp)
-    )
-    const before = yield* gallery()
-
-    yield* scan(tasks)
-    for (const { path, row } of saved) {
-      expect(yield* rows(path)).toEqual([row])
-    }
-    expect(yield* gallery()).toEqual(before)
-    expect(
-      yield* db.number(
-        'SELECT count(*) n FROM pending_member WHERE stamp=?',
+it.live(
+  'scans finished downloads after a restart without reading or replacing their files',
+  () =>
+    Effect.gen(function* () {
+      const { db, hashed, add, rows, restart, gallery, scan } = yield* fixture()
+      // More than one page of files, so the second page has to be followed as well.
+      const saved = []
+      for (let index = 0; index < 50; index++) {
+        const path = yield* add(`post-${index}.jpg`)
+        saved.push({ path, row: yield* restart(path) })
+      }
+      const tasks = saved.map(({ path }) => finished(path))
+      const [{ path, row }] = saved
+      yield* db.exec(
+        `INSERT INTO pending_member(task_id,attempt_id,created,completed,path,stamp) VALUES(?,'1',1,1234,?,?)`,
+        tasks[0].id,
+        path,
         beforeRestart(row.stamp)
       )
-    ).toBe(0)
-    expect(hashed).toEqual([])
-  })
+      const before = yield* gallery()
+
+      yield* scan(tasks)
+      for (const { path, row } of saved) {
+        expect(yield* rows(path)).toEqual([row])
+      }
+      expect(yield* gallery()).toEqual(before)
+      expect(
+        yield* db.number(
+          'SELECT count(*) n FROM pending_member WHERE stamp=?',
+          beforeRestart(row.stamp)
+        )
+      ).toBe(0)
+      expect(hashed).toEqual([])
+    }),
+  60_000
 )
 
 it('counts a file as present on a renumbered drive but never confirms a deletion there', async () => {

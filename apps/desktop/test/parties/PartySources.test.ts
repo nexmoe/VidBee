@@ -371,7 +371,7 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
 
   it.effect("limits Instagram carousel evidence to an exact output and successful member reports", () =>
     Effect.gen(function* () {
-      const { userData, media, json } = yield* fixture();
+      const { files, userData, media, json } = yield* fixture();
       const post = "https://www.instagram.com/p/Recap/";
       yield* json("instagram-profiles", "atlas.json", instagram(post));
       const a = yield* media("2026-12-16_101.jpg");
@@ -396,6 +396,15 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
         { path: a, member: "101" },
         { path: b, member: "102" },
       ]);
+
+      // Forget removes the report of an image. The queue still names it, so it is not missing.
+      if (input.output === null) return expect.unreachable("fixture task has no output");
+      input.output.memberPaths = [a, b];
+      const forgotten = yield* scanPartySources({ userData, tasks: [input], ...callbacks });
+      expect(forgotten.partial).toBe(false);
+      expect(A.map(forgotten.files, ({ path }) => path)).toEqual([a]);
+      yield* files.remove(b);
+      expect((yield* scanPartySources({ userData, tasks: [input], ...callbacks })).partial).toBe(true);
       const category = task("category", "https://instagram.com/atlas/tagged/", a, "instagram-profile-category");
       category.input.options = {
         sourceContext: { version: 1, site: "instagram", account: "atlas", listing: "tagged" },
@@ -545,6 +554,71 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       });
       expect(scan.issues).toContainEqual({ kind: "output", reference: "deleted" });
       expect(scan.files).toMatchObject([{ path: kept, member: "twitter:123:1:image" }]);
+    })
+  );
+
+  it.effect("leaves a listed file that the queue does not name to the download that saved it", () =>
+    Effect.gen(function* () {
+      const { userData, paths, json, media } = yield* fixture();
+      const manifest = paths.join(userData, "social.sqlite");
+      const image = yield* media("image.jpg");
+      const video = yield* media("video.mp4");
+      yield* writeManifest(manifest, [
+        ["twitter:123:1:image", image],
+        ["twitter:123:2:video", video],
+      ]);
+      const url = "https://x.com/atlas/status/123";
+      yield* json("social-profiles", "atlas.json", social("x", "https://x.com/atlas", url));
+      const index = yield* loadPartySourceIndex({ userData });
+      const input = task("images", url, image);
+      if (input.output === null) return expect.unreachable("fixture task has no output");
+      input.output.collectionSummary = { ...summary(manifest), images: 1, downloaded: 1 };
+      input.output.memberPaths = [image];
+      const scan = yield* matchPartySourceTasks(index, { ...callbacks, tasks: [input] });
+      expect(scan.issues).toEqual([]);
+      expect(A.map(scan.files, ({ path }) => path)).toEqual([image]);
+    })
+  );
+
+  it.effect("counts the present place of a forgotten file only when the queue names it for this post", () =>
+    Effect.gen(function* () {
+      const { files, userData, paths, json, media } = yield* fixture();
+      const manifest = paths.join(userData, "social.sqlite");
+      const old = (name: string) => paths.join(userData, "before", name);
+      yield* writeManifest(manifest, [
+        ["twitter:123:1:image", old("1.jpg")],
+        ["twitter:123:2:image", old("2.jpg")],
+      ]);
+      const url = "https://x.com/atlas/status/123";
+      yield* json("social-profiles", "atlas.json", social("x", "https://x.com/atlas", url, "atlas", 2));
+      const index = yield* loadPartySourceIndex({ userData });
+      const kept = yield* media("moved-1.jpg");
+      const forgotten = yield* media("moved-2.jpg");
+      const input = task("forgotten", url, kept);
+      if (input.output === null) return expect.unreachable("fixture task has no output");
+      input.output.collectionSummary = summary(manifest);
+      const located = [{ path: kept, post: "123", member: "twitter:123:1:image" }];
+      const scan = matchPartySourceTasks(index, { ...callbacks, tasks: [input], located: () => located });
+      const missing = { kind: "output", reference: "forgotten" };
+      expect((yield* scan).issues).toContainEqual(missing);
+
+      input.output.memberPaths = [kept, forgotten];
+      const followed = yield* scan;
+      expect(followed.issues).toEqual([]);
+      expect(A.map(followed.files, ({ path, reason }) => [path, reason])).toEqual([
+        [kept, "listing-discovery:post-manifest"],
+        [forgotten, "listing-discovery:post-manifest"],
+      ]);
+
+      // A thread also has files of other posts, and nothing tells which post this one belongs to.
+      input.output.collectionSummary = { ...summary(manifest), posts: 2 };
+      const thread = yield* scan;
+      expect(thread.issues).toContainEqual(missing);
+      expect(A.map(thread.files, ({ path }) => path)).toEqual([kept]);
+
+      input.output.collectionSummary = summary(manifest);
+      yield* files.remove(forgotten);
+      expect((yield* scan).issues).toContainEqual(missing);
     })
   );
 
@@ -772,6 +846,54 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
           path: a,
         },
       ]);
+    })
+  );
+
+  it.effect("follows a browser image to another folder or name that its manifest does not know", () =>
+    Effect.gen(function* () {
+      const { files, userData, paths, media, json } = yield* fixture();
+      const fansly = "https://fansly.com/atlas";
+      yield* json("fansly-profiles", "atlas.json", browser(fansly));
+      const index = yield* loadPartySourceIndex({ userData });
+      const old = paths.join(userData, "a.jpg");
+      const manifest = (...listed: readonly string[]) =>
+        json(".", "a.jpg.manifest.json", { files: listed, posts: 1, images: 1, videos: 0 });
+      const moved = yield* media("moved.jpg");
+      const input = task("moved", `${fansly}/posts`, moved);
+      input.input.options = { onlyFansProfile: fansly, onlyFansMediaId: "42" };
+      if (input.output === null) return expect.unreachable("fixture task has no output");
+      input.output.collectionSummary = summary(`${old}.manifest.json`);
+      const scan = (path?: string) =>
+        matchPartySourceTasks(index, {
+          ...callbacks,
+          tasks: [input],
+          located: () => (path === undefined ? [] : [{ path, post: "123", member: "42" }]),
+        });
+      const followed = { path: moved, member: "42", reason: "browser-media-id:browser-manifest" };
+      const unproven = { kind: "manifest", reference: "moved" };
+
+      yield* manifest(old);
+      const renamed = yield* scan();
+      expect(renamed.issues).toEqual([]);
+      expect(renamed.files).toMatchObject([followed]);
+
+      // Another download took the first name, so only the library can tell the two apart.
+      yield* media("a.jpg");
+      expect((yield* scan()).issues).toEqual([unproven]);
+      expect((yield* scan(old)).issues).toEqual([unproven]);
+      const known = yield* scan(moved);
+      expect(known.issues).toEqual([]);
+      expect(known.files).toMatchObject([followed]);
+
+      // The manifest has to name the file that it was written for.
+      yield* manifest(moved);
+      expect((yield* scan(moved)).issues).toEqual([unproven]);
+      yield* manifest(old);
+      yield* files.remove(old);
+      yield* files.remove(moved);
+      const deleted = yield* scan();
+      expect(deleted.issues).toContainEqual({ kind: "output", reference: "moved" });
+      expect(deleted.files).toEqual([]);
     })
   );
 
