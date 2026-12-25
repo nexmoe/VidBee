@@ -628,13 +628,13 @@ export const accountFiles = (db: Store, accountId: string, among = current) =>
 
 const Handle = S.Struct({ site: S.String, handle: S.String })
 /** SQL: whether an account that is not joined with `a` has the name of `a` too. */
-export const commonName = `EXISTS(SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
+export const commonName = `EXISTS(SELECT 1 FROM account b WHERE b.standing='live' AND b.site=a.site AND b.handle=a.handle
   AND coalesce(b.canonical,b.id)<>coalesce(a.canonical,a.id))`
 /**
  * SQL: whether the name of `a` decides where its account saves. The present name does. The name of a joined
  * account does only while no other account has it, because its downloads can then belong to that account.
  */
-export const ownName = `(a.canonical IS NULL OR NOT ${commonName})`
+export const ownName = `a.standing='live' AND (a.canonical IS NULL OR NOT ${commonName})`
 /**
  * The route keys of an account linked to the party. A route knows only the site and the name. If an account of
  * another party has the same present name, a change would also be a change for that party, so it is refused.
@@ -656,7 +656,7 @@ export const accountKeys = Effect.fnUntraced(function* (
   }
   const [holder] = yield* db.rows(
     PartyLabel,
-    `SELECT p.id,p.name,p.kind FROM account a JOIN account b ON b.site=a.site AND b.handle=a.handle
+    `SELECT p.id,p.name,p.kind FROM account a JOIN account b ON b.standing='live' AND b.site=a.site AND b.handle=a.handle
       JOIN claim c ON c.account_id=b.id JOIN party p ON p.id=c.party_id
       WHERE a.id=? AND p.id<>? ORDER BY p.id LIMIT 1`,
     accountId,

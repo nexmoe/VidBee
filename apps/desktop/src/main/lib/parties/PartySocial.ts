@@ -53,9 +53,9 @@ const projectTags = `INSERT OR IGNORE INTO observation(id,occurrence_id,observed
     CASE WHEN t.scope='file' THEN 'structured-tag-file' ELSE 'structured-tag-post' END,'supported'
     FROM social_member m JOIN social_post p ON p.id=m.post_id
     JOIN social_tag t ON t.post_id=m.post_id AND (t.member_id=m.id OR t.member_id IS NULL)
-    JOIN social_actor x ON x.id=t.actor_id JOIN account a ON a.id=x.account_id
+    JOIN social_actor x ON x.id=t.actor_id JOIN account a ON a.id=x.account_id AND a.standing='live'
     WHERE m.post_id=? AND t.scope<>'coauthor' AND t.superseded=0
-    AND NOT EXISTS(SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle
+    AND NOT EXISTS(SELECT 1 FROM account b WHERE b.standing='live' AND b.site=a.site AND b.handle=a.handle
       AND coalesce(b.canonical,b.id)<>coalesce(a.canonical,a.id))`;
 
 /**
@@ -122,8 +122,20 @@ export const makeSocial = (db: Store) => {
       if (profile !== null) {
         // A structured tag may introduce an unclaimed profile, but can never
         // assign an owner or merge a second native ID into a reused handle.
-        const rows = yield* db.rows(TextId, "SELECT id FROM account WHERE site=? AND handle=? LIMIT 2", site, handle);
-        if (rows.length === 0) {
+        const rows = yield* db.rows(
+          TextId,
+          "SELECT id FROM account WHERE standing='live' AND site=? AND handle=? LIMIT 2",
+          site,
+          handle
+        );
+        if (
+          rows.length === 0 &&
+          (yield* db.number(
+            "SELECT EXISTS(SELECT 1 FROM account WHERE site=? AND handle=? AND standing='historical') n",
+            site,
+            handle
+          )) === 0
+        ) {
           accountId = key();
           yield* db.exec(
             "INSERT INTO account(id,site,handle,url) VALUES(?,?,?,?)",
@@ -234,10 +246,10 @@ export const makeSocial = (db: Store) => {
       ReportedListing,
       `SELECT s.id,s.task_id task,a.id account,a.handle,a.url,o.saved
       FROM observation s JOIN account a ON a.id=s.observed_id JOIN occurrence o ON o.id=s.occurrence_id
-      WHERE s.occurrence_id=? AND a.site=? AND s.listing='tagged' AND s.post IN (?,?)
+      WHERE s.occurrence_id=? AND a.site=? AND a.standing='live' AND s.listing='tagged' AND s.post IN (?,?)
       AND s.version=1 AND s.state='supported' AND s.account_id=coalesce(a.canonical,a.id)
       AND s.reason NOT IN ('structured-tag-file','structured-tag-post')
-      AND NOT EXISTS(SELECT 1 FROM account b WHERE b.site=a.site AND b.handle=a.handle AND b.id<>a.id)`,
+      AND NOT EXISTS(SELECT 1 FROM account b WHERE b.standing='live' AND b.site=a.site AND b.handle=a.handle AND b.id<>a.id)`,
       occurrence,
       site,
       member.post,

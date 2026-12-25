@@ -118,7 +118,8 @@ const workspace = (id, check) =>
         'Parties.Status': async () => ({ revision: 1, pending: 0 }),
         'Parties.Get': async () => owner,
         'Parties.Find': async () => page([guest]),
-        'Parties.Profiles': async () => page([{ accountId: 'one', owner, ...source, url }]),
+        'Parties.Profiles': async () =>
+          page([{ accountId: 'one', owner, ...source, url, standing: 'live' }]),
         'Parties.Library': vi.fn(async (query) => page(query.confirmed ? [] : photos)),
         'Parties.Appearances': async (query) =>
           page(!query.verdict || query.verdict === 'unjudged' ? photos : [], 2),
@@ -1590,6 +1591,32 @@ it.live('changes nothing after a cancelled folder dialog and explains a folder i
       )
     )
     expect(folderSummary().textContent).toContain(copy.general)
+  })
+)
+
+it.live('labels a former account without mapping or folder controls', () =>
+  workspace('former', async ({ client, render }) => {
+    const owner = await client['Parties.Get']()
+    client['Parties.Profiles'] = async () =>
+      page([
+        {
+          ...source,
+          owner,
+          accountId: 'one',
+          standing: 'historical',
+          url: 'https://www.instagram.com/publisher/'
+        }
+      ])
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() =>
+      expect(find('[role="dialog"]')?.textContent).toContain(en.partyAccounts.former)
+    )
+    expect(button(en.profileMapBatch.mapLinked).disabled).toBe(true)
+    expect(button(en.partyAccounts.restore)).toBeTruthy()
+    expect(button(en.partyAccounts.openProfile)).toBeUndefined()
+    expect(find('[role="dialog"] .party-folder')).toBeNull()
   })
 )
 

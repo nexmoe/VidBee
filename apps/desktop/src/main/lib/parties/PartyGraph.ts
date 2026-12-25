@@ -30,6 +30,7 @@ export const graphContext: string = `{
   "vb": "https://vidbee.org/ns/parties#",
   "name": "foaf:name",
   "handle": "foaf:accountName",
+  "standing": "vb:standing",
   "accounts": {"@id": "foaf:account", "@type": "@id", "@container": "@set"},
   "page": {"@id": "foaf:page", "@type": "@id"},
   "canonicalAccount": {"@id": "vb:canonicalAccount", "@type": "@id"},
@@ -269,7 +270,7 @@ export const graphSchema: ReadonlyArray<string> = [
     FROM party p
     UNION ALL
     SELECT json_object('id',${identity("account", "a.id")},'type','foaf:OnlineAccount',
-      'site',a.site,'handle',a.handle,'page',a.source_page,'canonicalAccount',${identity("account", "a.canonical")})
+      'site',a.site,'handle',a.handle,'standing',a.standing,'page',a.source_page,'canonicalAccount',${identity("account", "a.canonical")})
     FROM live_account a
     UNION ALL
     SELECT json_object('id',${identity("actor", "a.id")},'type','foaf:OnlineAccount',

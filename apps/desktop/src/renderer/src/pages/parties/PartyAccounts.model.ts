@@ -1,6 +1,13 @@
 import * as A from 'effect/Array'
 import * as HashSet from 'effect/HashSet'
-import type { AccountDraft, AccountPreview, Association } from '../../../../shared/Parties.model'
+import type {
+  AccountDraft,
+  AccountPreview,
+  Association,
+  Profile
+} from '../../../../shared/Parties.model'
+
+export const isLiveProfile = (profile: Profile) => profile.standing === 'live'
 
 export const partyAccountBatchLimit = 100
 

@@ -68,7 +68,7 @@ const libraryHints: FailureHints = {
 }
 const accountHints: FailureHints = {
   invalid:
-    'The fields do not fit the action: link needs urls or accountId, unlink and transfer need accountId, join needs accountId and targetId, split needs accountId and observationIds, undo needs undoId.',
+    'The fields do not fit the action: link needs exactly one of urls, footprints or accountId, retire, restore, unlink and transfer need accountId, join needs accountId and targetId, split needs accountId and observationIds, undo needs undoId.',
   conflict:
     'The accounts are not in the state this action needs. For transfer, partyId is the receiving party and must not own the account already. Read list_party_profiles without partyId to see the owner.'
 }
@@ -124,6 +124,11 @@ async function mapAccount(
   signal: AbortSignal
 ) {
   const profile = await linkedProfile(input.partyId, input.accountId, signal)
+  if (profile?.standing === 'historical') {
+    throw new Error(
+      'Party historical: restore this account with preview_party_accounts before mapping.'
+    )
+  }
   if (!profile) {
     throw new Error(
       'Party missing: the account is not linked to this party. Read list_party_profiles.'
@@ -281,26 +286,26 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'list_party_profiles',
       'Profiles',
-      `List account profiles with their claim state: claimed (owner names the party), unclaimed, ambiguous, duplicate or invalid. With partyId, only the accounts linked to that party. search matches the handle, site and address, also of joined accounts. accountId is what the other party tools take. ${paging}`,
+      `List profiles with standing (live or historical for a former handle) and claim state: claimed (owner names the party), unclaimed, ambiguous, duplicate or invalid. With partyId, only the accounts linked to that party. search matches the handle, site and address, also of joined accounts. accountId is what the other party tools take. ${paging}`,
       read
     ),
     procedure(
       'resolve_party_accounts',
       'ResolveAccounts',
-      "Check up to 100 profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links.",
+      "Check up to 100 live profile addresses and report the site, the account and its current owner for each, without changing anything. It takes no post or media links: for a post, pass the address of the author's profile, or download it into a party with add_party_links.",
       read
     ),
     procedure(
       'preview_party_accounts',
       'PreviewAccounts',
-      'Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link adds profile addresses in urls, or one unclaimed accountId. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked: one row blocks the whole call, or every account belongs to this party already. Read state and owner of each row. unclaimed would be linked. claimed with this party as owner and duplicate change nothing and block nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party block all rows of the call. Leave the blocking addresses out and preview the others again. For an account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.',
+      'Preview a change of the accounts of a party; nothing changes until apply_party_accounts. action=link takes exactly one of urls (live profiles), one unclaimed accountId, or footprints (1–100 objects with site and handle for former names, without @ or a URL). Historical accounts are never mapped or downloaded. action=retire marks a linked accountId historical and keeps its claim and files. action=restore makes it live again. unlink removes accountId from partyId. transfer moves accountId from its present owner to partyId, so partyId is the receiving party. join merges accountId into targetId when both are the same account under two names. split makes a new account from the sources in observationIds. undo reverts the change undoId from get_party. Returns the accounts in rows and how many files are gained and lost. token is null only for link, when nothing can be linked: one row blocks the whole call, or every account belongs to this party already. Read state and owner of each row. unclaimed would be linked. claimed with this party as owner and duplicate change nothing and block nothing. invalid (not a profile address), ambiguous (several saved accounts fit) and claimed by another party block all rows of the call. Leave the blocking addresses out and preview the others again. For a live account of another party use action=transfer with its accountId, and for an ambiguous one find the right accountId with list_party_profiles search. A token is valid for two minutes and only while the library does not change.',
       { readOnlyHint: true },
       accountHints
     ),
     procedure(
       'apply_party_accounts',
       'ApplyAccounts',
-      'Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read recentMaintenance in get_party_status before you preview again. Map newly linked accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.'
+      'Apply the account change that preview_party_accounts returned a token for. The token ends after two minutes and with any library change; then preview again. If the call times out, read recentMaintenance in get_party_status before you preview again. Map newly linked live accounts next with control_map_queue. A running file check pauses; continue it with scan_party_health action=resume.'
     ),
     defineMcpSchemaTool(
       'map_party_account',

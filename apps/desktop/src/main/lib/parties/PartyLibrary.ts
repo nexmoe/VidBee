@@ -53,7 +53,7 @@ const PartyDetail = S.Struct({
   excluded: S.BooleanFromBit,
 });
 const CopyRow = S.Struct({ id: S.String, path: S.String, available: S.BooleanFromBit });
-const mappedPosts = `SELECT m.id,a.site,a.handle account,m.listing,m.post,m.url,a.url profileUrl,m.author,m.expected,
+const mappedPosts = `SELECT m.id,a.standing,a.site,a.handle account,m.listing,m.post,m.url,a.url profileUrl,m.author,m.expected,
   p.saved,CASE WHEN p.coverage='missing' AND ?=1 THEN 'unknown' ELSE p.coverage END coverage
   FROM mapped_page p CROSS JOIN mapped_post m ON m.id=p.mapped_id CROSS JOIN account a ON a.id=m.observed_id`;
 const ItemVersion = S.Struct({

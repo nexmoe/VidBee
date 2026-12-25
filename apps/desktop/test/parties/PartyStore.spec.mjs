@@ -15,6 +15,8 @@ import Database from 'better-sqlite3'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import { candidates } from '../../src/main/lib/parties/PartyDownloadCandidates.js'
+import { fifteenthSchema } from '../../src/main/lib/parties/PartySchema.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
 import * as M from '../../src/shared/Parties.model.js'
 
@@ -1417,5 +1419,158 @@ it.effect('T11 a withdrawn member stops counting once the listing names its memb
     // A member the listing names again counts again.
     yield* list(['A', 'B', 'D'])
     expect(yield* stage()).toEqual({ saved: 4, expected: 3, coverage: 'saved', missing: false })
+  })
+)
+
+it.effect(
+  'upgrades v14 accounts as live and publishes standing in the graph',
+  Effect.fnUntraced(function* () {
+    const {
+      app: { db }
+    } = yield* fixture()
+    expect(fifteenthSchema.at(-1)).toBe('PRAGMA user_version=15')
+    yield* db.exec('DROP VIEW party_graph')
+    yield* db.exec('ALTER TABLE account DROP COLUMN standing')
+    yield* db.exec('PRAGMA user_version=14')
+    yield* db.initialize(false)
+    expect(yield* db.number("SELECT count(*) n FROM account WHERE standing='live'")).toBe(2)
+    expect(
+      yield* db.number(
+        "SELECT count(*) n FROM party_graph WHERE json_extract(node,'$.standing')='live'"
+      )
+    ).toBe(2)
+  })
+)
+
+it.effect(
+  'links former names as a batch, deduplicates and undoes only the added claims',
+  Effect.fnUntraced(function* () {
+    const { app, rei, sol } = yield* fixture()
+    const { directory } = app
+    const former = { site: 'instagram', handle: 'Old_Rei' }
+    const url = 'https://www.instagram.com/old_rei/'
+    const snap = { site: 'snapchat', handle: 'reiold' }
+    const draft = { partyId: rei, action: 'link', footprints: [former] }
+    yield* change(app, draft)
+    for (const search of ['old_rei', 'instagram', url]) {
+      const page = yield* directory.profiles(1, { partyId: rei, search })
+      expect(page.rows).toMatchObject([
+        { standing: 'historical', state: 'claimed', account: 'old_rei', url, owner: { id: rei } }
+      ])
+    }
+    expect(
+      yield* directory.resolve([url, 'https://snapchat.com/reiold', 'https://twitch.tv/rei'])
+    ).toMatchObject([
+      { standing: 'live', state: 'unclaimed', accountId: null },
+      { state: 'invalid' },
+      { state: 'invalid' }
+    ])
+    expect(yield* directory.preview(1, draft)).toMatchObject({
+      token: null,
+      rows: [{ state: 'duplicate' }]
+    })
+    const mixed = { ...draft, footprints: [former, snap, snap, { site: 'x', handle: 'old_rei' }] }
+    expect(yield* directory.preview(1, mixed)).toMatchObject({
+      changes: 2,
+      rows: [
+        { state: 'duplicate' },
+        { url: 'https://www.snapchat.com/@reiold' },
+        { state: 'duplicate' },
+        { state: 'unclaimed' }
+      ]
+    })
+    yield* change(app, mixed)
+    const { undoId } = yield* directory.get(rei)
+    yield* change(app, { partyId: rei, action: 'undo', undoId })
+    expect((yield* directory.profiles(1, { partyId: rei })).rows).toMatchObject([{ url }])
+    expect((yield* directory.profiles(1, { search: 'snapchat' })).rows).toMatchObject([
+      { state: 'unclaimed', standing: 'historical' }
+    ])
+    const before = yield* app.db.metadata
+    for (const blocked of [
+      former,
+      { site: 'twitch.tv', handle: 'rei' },
+      { site: 'instagram', handle: '@no' }
+    ]) {
+      expect(
+        yield* directory.preview(1, { ...draft, partyId: sol, footprints: [snap, blocked] })
+      ).toMatchObject({ token: null, changes: 0 })
+    }
+    expect(yield* app.db.metadata).toEqual(before)
+    yield* checkFailure(directory.preview(1, { ...draft, urls: [url] }), 'invalid')
+    yield* change(app, { partyId: sol, action: 'link', urls: [url] })
+    expect(yield* directory.resolve([url])).toMatchObject([
+      { standing: 'live', owner: { id: sol } }
+    ])
+  })
+)
+
+it.effect(
+  'keeps the current owner and its files isolated from a former Instagram name',
+  Effect.fnUntraced(function* () {
+    const { app, rei, band, igId } = yield* fixture()
+    const { directory } = app
+    const draft = {
+      partyId: rei,
+      action: 'link',
+      footprints: [{ site: 'instagram', handle: instagram.account }]
+    }
+    const before = yield* directory.get(band)
+    expect((yield* directory.preview(1, draft)).rows).toMatchObject([
+      { accountId: null, state: 'unclaimed', files: 0 }
+    ])
+    yield* change(app, draft)
+    expect(yield* directory.resolve([instagram.url])).toMatchObject([
+      { accountId: igId, owner: { id: band }, standing: 'live' }
+    ])
+    expect(yield* directory.get(rei)).toMatchObject({ items: 0 })
+    expect(yield* directory.get(band)).toEqual(before)
+    expect(yield* directory.canMap(rei, instagram.url)).toBe(false)
+    expect(yield* directory.canMap(band, instagram.url)).toBe(true)
+    const [row] = (yield* directory.profiles(1, { partyId: rei })).rows
+    yield* checkFailure(
+      directory.preview(1, { partyId: rei, action: 'restore', accountId: row.accountId }),
+      'conflict'
+    )
+  })
+)
+
+it.effect(
+  'retire and restore keep files and toggle eligibility, including undo',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, posts, observations } = yield* fixture()
+    const { directory } = app
+    const draft = { partyId: band, accountId: igId }
+    const scope = {
+      partyIds: [band],
+      accountIds: [igId],
+      listings: [],
+      media: 'all',
+      policy: 'all'
+    }
+    const initial = yield* candidates(app, scope)
+    expect(initial.length).toBeGreaterThan(0)
+    const before = yield* directory.get(band)
+    for (const action of ['retire', 'undo', 'retire', 'restore', 'undo']) {
+      const { undoId } = yield* directory.get(band)
+      if (action === 'undo') {
+        yield* change(app, { partyId: band, action, undoId })
+      } else {
+        yield* change(app, { ...draft, action })
+      }
+      yield* app.evidence.importInventory([instagram], posts)
+      yield* app.evidence.ingest(observations)
+      const current = (yield* directory.profiles(1, { partyId: band, search: 'instagram' })).rows[0]
+      const live = current.standing === 'live'
+      expect(current.accountId).toBe(igId)
+      expect((yield* directory.get(band)).items).toBe(before.items)
+      expect(yield* directory.canMap(band, instagram.url)).toBe(live)
+      expect(yield* directory.canMap(null, instagram.url)).toBe(live)
+      expect(yield* candidates(app, scope)).toEqual(live ? initial : [])
+      if (action !== 'undo') {
+        expect(live).toBe(action === 'restore')
+      }
+    }
+    expect(yield* directory.canMap(band, instagram.url)).toBe(false)
   })
 )

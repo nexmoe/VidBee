@@ -40,6 +40,8 @@ it.effect(
     yield* db.exec(
       "INSERT INTO mapped_post(id,observed_id,listing,post,url) VALUES('m','a','posts','1','url')"
     )
+    yield* db.exec('DROP VIEW party_graph')
+    yield* db.exec('ALTER TABLE account DROP COLUMN standing')
     yield* db.exec('DROP TABLE download_item')
     yield* db.exec('DROP TABLE download_batch')
     yield* db.exec('ALTER TABLE mapped_post DROP COLUMN media')
@@ -49,7 +51,7 @@ it.effect(
     yield* db.exec('DROP TABLE party_link')
     yield* db.exec('PRAGMA user_version=9')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(14)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(15)
     expect(
       yield* db.number("SELECT count(*) n FROM mapped_post WHERE id='m' AND media IS NULL")
     ).toBe(1)
@@ -65,6 +67,7 @@ it.effect(
     const graph =
       "SELECT count(*) n FROM sqlite_master WHERE name='party_graph' AND sql LIKE '%www.youtube.com%'"
     yield* db.exec('DROP VIEW party_graph')
+    yield* db.exec('ALTER TABLE account DROP COLUMN standing')
     yield* db.exec('CREATE VIEW party_graph(node) AS SELECT NULL WHERE 0')
     yield* db.exec('DROP TABLE account_picture')
     yield* db.exec('DROP TABLE party_portrait_removed')
@@ -73,7 +76,7 @@ it.effect(
     yield* db.exec('PRAGMA user_version=10')
     expect(yield* db.number(graph)).toBe(0)
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(14)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(15)
     expect(yield* db.number(graph)).toBe(1)
     yield* db.validate()
   })
@@ -87,11 +90,12 @@ it.effect(
       "SELECT count(*) n FROM sqlite_master WHERE name='party_graph' AND sql LIKE '%vk.com%'"
     yield* db.exec("INSERT INTO party_link VALUES('p','task',1,NULL)")
     yield* db.exec('DROP VIEW party_graph')
+    yield* db.exec('ALTER TABLE account DROP COLUMN standing')
     yield* db.exec('CREATE VIEW party_graph(node) AS SELECT NULL WHERE 0')
     yield* db.exec('PRAGMA user_version=13')
     expect(yield* db.number(graph)).toBe(0)
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(14)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(15)
     expect(yield* db.number(graph)).toBe(1)
     expect(yield* db.number("SELECT count(*) n FROM party_link WHERE task_id='task'")).toBe(1)
     yield* db.validate()
