@@ -2700,9 +2700,10 @@
   "partyMedia": {
     "link": "Tautkan media ke entitas…",
     "linkTitle": "Tautkan ke entitas",
-    "linkHelp": "File masuk ke pustaka setiap entitas yang Anda pilih. Siapa yang tampil di dalamnya tetap dijawab terpisah. Unduhan: {{count}}.",
+    "linkHelp": "File masuk ke pustaka setiap entitas yang Anda pilih. Ini tidak menyatakan siapa yang tampil di dalamnya. Unduhan: {{count}}.",
     "confirm": "Tautkan",
     "selected": "Dipilih: {{count}}",
+    "limit": "Batas entitas tercapai: {{count}}. Batalkan satu pilihan untuk memilih yang lain.",
     "newParty": "Entitas baru",
     "linked": "Ditautkan ke {{names}}. Unduhan: {{count}}.",
     "waiting": "Unduhan yang belum selesai akan muncul setelah selesai.",
@@ -2710,13 +2711,15 @@
     "noFiles": "Unduhan ini tidak memiliki file tersimpan untuk ditautkan.",
     "undo": "Urungkan",
     "undone": "Tautan dihapus.",
-    "started": "Mengunduh untuk {{name}}. Tautan: {{count}}.",
+    "started": "Mengunduh untuk {{name}}. Unduhan: {{count}}.",
     "existing": "Sudah diunduh. Ditautkan ke {{name}}.",
     "collection": "Tautan ini adalah profil, kanal, atau playlist. Unduh di Beranda, lalu tautkan file yang Anda inginkan.",
+    "notLinked": "Tidak ditautkan ke {{name}}. Unduhan dapat ditemukan di Beranda.",
     "failed": "Tautan ini tidak dapat dimulai.",
     "linkedByYou": "Ditautkan oleh Anda",
     "unlink": "Lepaskan dari entitas",
-    "unlinked": "Tautan dihapus. File tetap ada di disk.",
+    "unlinkHelp": "Ini hanya menghapus tautan Anda. File tetap ada di disk.",
+    "unlinked": "Tautan dihapus. File tetap ada di disk. Untuk menautkannya lagi, gunakan unduhannya di Beranda atau tempel tautan aslinya di sini.",
     "pasteHint": "Tempel tautan media di sini untuk mengunduhnya bagi entitas ini."
   },
   "partyDownloads": {
@@ -2920,7 +2923,7 @@
   "partyAccounts": {
     "nav": "Entitas",
     "openParty": "Buka {{name}} · {{site}} / {{account}}",
-    "linkToParty": "Tautkan ke entitas · {{site}} / {{account}}",
+    "linkToParty": "Tautkan akun ke entitas · {{site}} / {{account}}",
     "historyNotice": "Saat riwayat dibersihkan, akun tertaut dan jawaban tentang kemunculan tetap tersimpan di Entitas. Berkas yang dihapus dari disk mungkin tidak lagi tersedia.",
     "title": "Kelola akun",
     "description": "Tautkan profil dan periksa berkas milik tiap akun.",

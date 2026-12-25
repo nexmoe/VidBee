@@ -3,13 +3,20 @@ import { Plus, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import type { FailureCode, LinkResult } from '../../../../shared/Parties.model'
+import type { FailureCode } from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { CreateParty } from './CreateParty'
 import { PartyDialog } from './PartyMaintenance'
-import { hasNewLinks, LINK_PARTY_LIMIT, linkMedia, undoLink } from './PartyMediaLinks.model'
+import {
+  hasNewLinks,
+  LINK_PARTY_LIMIT,
+  type LinkOutcome,
+  linkMedia,
+  UNDO_DURATION,
+  undoLink
+} from './PartyMediaLinks.model'
 import { failureCode, usePartyPages } from './PartyQueries'
 import { EmptyPartyView, PartyCover, PartyError, PartyPageFooter } from './PartyUI'
 import './parties.css'
@@ -30,6 +37,8 @@ export function PartyLinkDialog({
   const [created, setCreated] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<FailureCode>()
+  // After a failed request a retry sends only the downloads that are not linked yet.
+  const [remaining, setRemaining] = useState(taskIds)
   const parties = usePartyPages(query, created, async (cursor) =>
     (await partyClient())['Parties.Find']({
       search: query,
@@ -38,9 +47,10 @@ export function PartyLinkDialog({
     })
   )
   const count = HashMap.size(chosen)
-  const undo = async (partyIds: readonly string[], already: LinkResult['already']) => {
+  const full = count >= LINK_PARTY_LIMIT
+  const undo = async (partyIds: readonly string[], outcome: LinkOutcome) => {
     try {
-      await undoLink(partyIds, taskIds, already)
+      await undoLink(partyIds, outcome)
       toast.success(t('partyMedia.undone'))
     } catch (reason) {
       toast.error(t(`parties.error_${failureCode(reason)}`))
@@ -53,39 +63,42 @@ export function PartyLinkDialog({
     setBusy(true)
     setError(undefined)
     const partyIds = Array.from(HashMap.keys(chosen))
-    try {
-      const result = await linkMedia(partyIds, taskIds, true)
-      const total = result.linked + result.waiting
-      if (total === 0) {
-        toast.error(t('partyMedia.noFiles'))
-      } else {
-        toast.success(
-          t('partyMedia.linked', {
-            count: total,
-            names: Array.from(HashMap.values(chosen)).join(', ')
-          }),
-          {
-            description:
-              [
-                result.waiting > 0 && t('partyMedia.waiting'),
-                result.missing > 0 && t('partyMedia.missing', { count: result.missing })
-              ]
-                .filter(Boolean)
-                .join(' ') || undefined,
-            action: hasNewLinks(partyIds, result)
-              ? {
-                  label: t('partyMedia.undo'),
-                  onClick: () => void undo(partyIds, result.already)
-                }
-              : undefined
-          }
-        )
-      }
-      close()
-    } catch (reason) {
-      setError(failureCode(reason))
-      setBusy(false)
+    const outcome = await linkMedia(partyIds, remaining, true)
+    const total = outcome.linked + outcome.waiting
+    if (total > 0) {
+      toast.success(
+        t('partyMedia.linked', {
+          count: total,
+          names: Array.from(HashMap.values(chosen)).join(', ')
+        }),
+        {
+          duration: UNDO_DURATION,
+          description:
+            [
+              outcome.waiting > 0 && t('partyMedia.waiting'),
+              outcome.missing > 0 && t('partyMedia.missing', { count: outcome.missing })
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined,
+          action: hasNewLinks(partyIds, outcome)
+            ? {
+                label: t('partyMedia.undo'),
+                onClick: () => void undo(partyIds, outcome)
+              }
+            : undefined
+        }
+      )
     }
+    if (outcome.failure) {
+      setRemaining(remaining.slice(outcome.taskIds.length))
+      setError(failureCode(outcome.failure.reason))
+      setBusy(false)
+      return
+    }
+    if (total === 0) {
+      toast.error(t('partyMedia.noFiles'))
+    }
+    close()
   }
 
   if (creating) {
@@ -94,6 +107,7 @@ export function PartyLinkDialog({
         close={() => setCreating(false)}
         created={(party) => {
           setChosen((previous) => HashMap.set(previous, party.id, party.name))
+          setRemaining(taskIds)
           setSearch('')
           setCreated((previous) => previous + 1)
           setCreating(false)
@@ -109,7 +123,7 @@ export function PartyLinkDialog({
           close()
         }
       }}
-      description={t('partyMedia.linkHelp', { count: taskIds.length })}
+      description={t('partyMedia.linkHelp', { count: remaining.length })}
       title={t('partyMedia.linkTitle')}
     >
       <label className="party-search">
@@ -135,9 +149,10 @@ export function PartyLinkDialog({
               <label className="party-link-option">
                 <input
                   checked={checked}
-                  disabled={busy || !(checked || count < LINK_PARTY_LIMIT)}
+                  disabled={busy || (full && !checked)}
                   onChange={(event) => {
                     const add = event.target.checked
+                    setRemaining(taskIds)
                     setChosen((previous) =>
                       add
                         ? HashMap.set(previous, party.id, party.name)
@@ -158,7 +173,7 @@ export function PartyLinkDialog({
       <div className="party-actions">
         <Button
           className="party-link-new"
-          disabled={busy}
+          disabled={busy || full}
           onClick={() => setCreating(true)}
           variant="ghost"
         >
@@ -166,7 +181,9 @@ export function PartyLinkDialog({
           {t('partyMedia.newParty')}
         </Button>
         <span className="party-muted" role="status">
-          {count > 0 && t('partyMedia.selected', { count })}
+          {full
+            ? t('partyMedia.limit', { count })
+            : count > 0 && t('partyMedia.selected', { count })}
         </span>
         <Button disabled={busy || count === 0} onClick={() => void link()}>
           {t('partyMedia.confirm')}

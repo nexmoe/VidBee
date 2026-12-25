@@ -2700,9 +2700,10 @@
   "partyMedia": {
     "link": "Collega contenuto a un soggetto…",
     "linkTitle": "Collega ai soggetti",
-    "linkHelp": "I file entrano nella libreria di ogni soggetto selezionato. Chi vi appare resta una risposta separata. Download: {{count}}.",
+    "linkHelp": "I file entrano nella libreria di ogni soggetto selezionato. Questo non indica chi vi appare. Download: {{count}}.",
     "confirm": "Collega",
     "selected": "Selezionati: {{count}}",
+    "limit": "Limite di soggetti raggiunto: {{count}}. Deselezionane uno per sceglierne un altro.",
     "newParty": "Nuovo soggetto",
     "linked": "Collegato a {{names}}. Download: {{count}}.",
     "waiting": "I download non terminati compariranno al completamento.",
@@ -2710,13 +2711,15 @@
     "noFiles": "Questi download non hanno file salvati da collegare.",
     "undo": "Annulla",
     "undone": "Collegamenti rimossi.",
-    "started": "Download per {{name}}. Link: {{count}}.",
+    "started": "Download in corso per {{name}}. Download: {{count}}.",
     "existing": "Già scaricato. Collegato a {{name}}.",
     "collection": "Questo link è un profilo, un canale o una playlist. Scaricalo dalla Home, poi collega i file che vuoi.",
+    "notLinked": "Nessun collegamento a {{name}}. I download si trovano nella Home.",
     "failed": "Impossibile avviare questo link.",
     "linkedByYou": "Collegato da te",
     "unlink": "Scollega dal soggetto",
-    "unlinked": "Collegamento rimosso. Il file resta sul disco.",
+    "unlinkHelp": "Viene rimosso solo il tuo collegamento. Il file resta sul disco.",
+    "unlinked": "Collegamento rimosso. Il file resta sul disco. Per collegarlo di nuovo, usa il suo download nella Home o incolla qui il link originale.",
     "pasteHint": "Incolla qui il link di un contenuto per scaricarlo per questo soggetto."
   },
   "partyDownloads": {
@@ -2920,7 +2923,7 @@
   "partyAccounts": {
     "nav": "Soggetti",
     "openParty": "Apri {{name}} · {{site}} / {{account}}",
-    "linkToParty": "Collega a un soggetto · {{site}} / {{account}}",
+    "linkToParty": "Collega account a un soggetto · {{site}} / {{account}}",
     "historyNotice": "Se cancelli la cronologia, gli account collegati e le risposte sulle presenze restano in Soggetti. Se elimini i file dal disco, potrebbero non essere più disponibili.",
     "title": "Gestisci account",
     "description": "Collega i profili e verifica quali file appartengono a ciascun account.",

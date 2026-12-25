@@ -128,13 +128,14 @@ export const makeMedia = ({
     const digest = yield* files.verify(file.path, file.stamp, priority);
     if ((yield* files.inspect(file.path)) !== file.stamp) return yield* fail("changed");
     const itemId = yield* evidence.publish(file, digest);
-    if (itemId !== null && file.sha === null) session.rememberVerified(file.itemId, file.version, itemId);
+    if (itemId !== null && file.sha === null)
+      session.rememberVerified(file.itemId, file.version, { itemId, path: file.path });
     return itemId;
   });
   // A selected provisional tile can become a different item between the
   // page read and the viewer request. Only a successful hash creates this alias.
   const resolved = Effect.fnUntraced(function* (input: Identity) {
-    const itemId = session.resolved(input.itemId, input.version);
+    const itemId = session.resolved(input.itemId, input.version)?.itemId;
     if (itemId === undefined) return input;
     const tile = yield* library.tile(input.partyId, itemId);
     return { partyId: input.partyId, itemId, version: tile.version };

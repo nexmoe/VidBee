@@ -2700,9 +2700,10 @@
   "partyMedia": {
     "link": "Vincular mídia a uma entidade…",
     "linkTitle": "Vincular a entidades",
-    "linkHelp": "Os arquivos entram na biblioteca de cada entidade selecionada. Quem aparece neles continua sendo uma resposta separada. Downloads: {{count}}.",
+    "linkHelp": "Os arquivos entram na biblioteca de cada entidade selecionada. Isso não indica quem aparece neles. Downloads: {{count}}.",
     "confirm": "Vincular",
     "selected": "Selecionadas: {{count}}",
+    "limit": "Limite de entidades atingido: {{count}}. Desmarque uma para escolher outra.",
     "newParty": "Nova entidade",
     "linked": "Vinculado a {{names}}. Downloads: {{count}}.",
     "waiting": "Downloads em andamento aparecem quando terminarem.",
@@ -2710,13 +2711,15 @@
     "noFiles": "Estes downloads não têm arquivo salvo para vincular.",
     "undo": "Desfazer",
     "undone": "Vínculos removidos.",
-    "started": "Baixando para {{name}}. Links: {{count}}.",
+    "started": "Baixando para {{name}}. Downloads: {{count}}.",
     "existing": "Já baixado. Vinculado a {{name}}.",
     "collection": "Este link é um perfil, canal ou playlist. Baixe-o na página inicial e depois vincule os arquivos que quiser.",
+    "notLinked": "Sem vínculo com {{name}}. Os downloads estão na página inicial.",
     "failed": "Não foi possível iniciar este link.",
     "linkedByYou": "Vinculado por você",
     "unlink": "Desvincular da entidade",
-    "unlinked": "Vínculo removido. O arquivo continua no disco.",
+    "unlinkHelp": "Isto remove apenas o seu vínculo. O arquivo continua no disco.",
+    "unlinked": "Vínculo removido. O arquivo continua no disco. Para vinculá-lo de novo, use o download dele em Início ou cole aqui o link original.",
     "pasteHint": "Cole aqui um link de mídia para baixá-lo para esta entidade."
   },
   "partyDownloads": {
@@ -2920,7 +2923,7 @@
   "partyAccounts": {
     "nav": "Entidades",
     "openParty": "Abrir {{name}} · {{site}} / {{account}}",
-    "linkToParty": "Vincular a uma entidade · {{site}} / {{account}}",
+    "linkToParty": "Vincular conta a uma entidade · {{site}} / {{account}}",
     "historyNotice": "Ao limpar o histórico, as contas vinculadas e as respostas sobre aparições permanecem em Entidades. Excluir arquivos do disco pode torná-los indisponíveis.",
     "title": "Gerenciar contas",
     "description": "Vincule perfis e confira quais arquivos pertencem a cada conta.",

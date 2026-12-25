@@ -25,6 +25,8 @@ type Preview = {
     | { readonly kind: "forget"; readonly draft: Request<"PreviewForget"> };
   result?: Delta;
 };
+/** The record a first read gave the file at this path. */
+type Verified = { readonly itemId: string; readonly path: string };
 const encodeJson = S.encodeEffect(S.fromJsonString(S.Unknown));
 const encode = (value: unknown) =>
   encodeJson(value).pipe(Effect.mapError(() => PartyFailure.make({ code: "invalid" })));
@@ -54,8 +56,8 @@ const cache = <T>(limit: number) => {
  * ```ts
  * import { makeSession } from "./PartySession.js"
  * const session = makeSession()
- * session.rememberVerified("provisional", 1, "verified")
- * export const target = session.resolved("provisional", 1)
+ * session.rememberVerified("provisional", 1, { itemId: "verified", path: "/media/clip.mp4" })
+ * export const target = session.resolved("provisional", 1)?.itemId
  * ```
  *
  * @category services
@@ -65,7 +67,7 @@ export const makeSession = () => {
   const ignores = cache<{ readonly client: number; readonly sha: string; readonly revision: number }>(2048);
   const previews = cache<Preview>(128);
   const cursors = cache<Bookmark>(2048);
-  const verified = cache<{ readonly version: number; readonly itemId: string }>(2048);
+  const verified = cache<{ readonly version: number; readonly file: Verified }>(2048);
   const forgotten = cache<{ readonly client: number; readonly expires: number; readonly delta: Delta }>(128);
   const preview = Effect.fnUntraced(function* (client: number, revision: number, change: Preview["change"]) {
     return previews.put({ client, revision, change, expires: (yield* Clock.currentTimeMillis) + 120_000 });
@@ -136,10 +138,10 @@ export const makeSession = () => {
     page,
     rememberIgnore,
     ignoreDigest,
-    rememberVerified: (id: string, version: number, itemId: string) => verified.put({ version, itemId }, id),
+    rememberVerified: (id: string, version: number, file: Verified) => verified.put({ version, file }, id),
     resolved: (id: string, version: number) => {
       const item = verified.get(id);
-      return item?.version === version ? item.itemId : undefined;
+      return item?.version === version ? item.file : undefined;
     },
     rememberForget: (token: string, client: number, expires: number, delta: Delta) =>
       forgotten.put({ client, expires, delta }, token),
