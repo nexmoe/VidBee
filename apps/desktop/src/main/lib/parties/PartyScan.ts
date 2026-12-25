@@ -14,7 +14,7 @@ import type { ObservationInput } from "./PartyEvidence.js";
 import type { PartyFiles } from "./PartyMedia.js";
 import type { PartyServices } from "./PartyServices.js";
 import type { Publication } from "./PartySocial.js";
-import type { PartySourceIndex } from "./PartySources.driver.js";
+import type { LocatedFile, PartySourceIndex } from "./PartySources.driver.js";
 
 /**
  * A bounded page of completed tasks with a continuation provided by the desktop queue.
@@ -162,6 +162,7 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
     const page: TaskPage = queue.list(cursor);
     const members = M.empty<string, readonly string[]>();
     const publications = M.empty<string, readonly Publication[]>();
+    const located = M.empty<string, readonly LocatedFile[]>();
     const priorStamps = M.empty<string, string>();
     const tasks = M.empty<string, Task>();
     for (const task of page.tasks) {
@@ -195,11 +196,22 @@ const matchCompleted = Effect.fnUntraced(function* (input: ScanInputs, queue: Pa
         M.set(publications, task.id, receipts);
       }
       if (proven.length > 0) M.set(members, task.id, proven);
+      // The downloader's own list does not follow a file to another folder or name. The library does.
+      if (task.output?.collectionSummary?.manifestPath !== undefined) {
+        const found: LocatedFile[] = [];
+        for (const { member, path, post, stamp } of yield* evidence.located(task.id)) {
+          if ((yield* files.inspect(path)) !== stamp) continue;
+          M.set(priorStamps, `${task.id}\0${path}`, stamp);
+          found.push({ path, post, ...(member === "" ? {} : { member }) });
+        }
+        if (found.length > 0) M.set(located, task.id, found);
+      }
     }
     const batch = yield* matchPartySourceTasks(index, {
       tasks: page.tasks,
       members: (id) => O.getOrElse(M.get(members, id), () => []),
       publications: (id) => O.getOrElse(M.get(publications, id), () => []),
+      located: (id) => O.getOrElse(M.get(located, id), () => []),
       subscription: queue.subscription,
     });
     partial = partial || batch.partial;

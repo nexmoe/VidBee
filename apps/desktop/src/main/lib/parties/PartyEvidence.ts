@@ -155,6 +155,7 @@ const mediaKind = (path: string) =>
       : "video";
 const Item = S.Struct({ id: S.String, sha: S.NullOr(S.String), version: S.Int });
 const Pending = S.Struct({ path: S.String, stamp: S.NullOr(S.String) });
+const Located = S.Struct({ path: S.String, stamp: S.String, post: S.String, member: S.String });
 const MappedMember = S.Struct({ member: S.String, listed: S.Int });
 const encodeStaged = S.encodeOption(S.fromJsonString(S.Unknown));
 const locator = (handle: string) => Str.toLowerCase(Str.trim(handle));
@@ -785,6 +786,13 @@ export const makeEvidence = (db: Store) => {
       created,
       completed
     );
+  const located = (taskId: string) =>
+    db.rows(
+      Located,
+      `SELECT DISTINCT o.path,o.stamp,b.post,b.member FROM observation b JOIN occurrence o ON o.id=b.occurrence_id
+      WHERE b.task_id=? AND o.current=1 AND o.available=1 ORDER BY b.member,o.path LIMIT 1024`,
+      taskId
+    );
   const missingTasks = (input: { readonly partyId: string; readonly mappedId: string; readonly accountId?: string }) =>
     db.rows(
       S.Struct({ id: S.String, saved: S.Int }),
@@ -894,6 +902,7 @@ export const makeEvidence = (db: Store) => {
     stage,
     pending,
     promoted,
+    located,
     missingTasks,
     probeState,
     reconciliationPaths,

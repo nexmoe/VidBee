@@ -22,7 +22,12 @@ import * as Stream from 'effect/Stream'
 import { build } from 'esbuild'
 import { vi } from 'vitest'
 import { partyHandlers } from '../../src/main/ipc/PartyRpc.layer.js'
+import {
+  makeFileMover,
+  makeMediaDestinations
+} from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import { exportPartyGraph } from '../../src/main/lib/legacy/PartyExport.driver.js'
+import { makePartyFolders } from '../../src/main/lib/legacy/PartyFolders.driver.js'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makePartyFilesWithWorker } from '../../src/main/lib/parties/PartyFiles.driver.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
@@ -834,6 +839,114 @@ it.effect('keeps the newest account picture when maps, scans and the first open 
         await scanned
         await settled(call)
         expect((await call('Get', { partyId: later })).portrait).toBe(picture(cdn('live')))
+      })
+    })
+  )
+)
+
+it.effect('keeps new posts available after a party moved its files to its own folder', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const downloads = {
+        prepare: () =>
+          Effect.succeed({
+            state: 'eligible',
+            target: { path: '/fixture', volume: 'test', free: 10_000_000 }
+          }),
+        admit: () => Effect.die(new Error('Nothing is started here')),
+        status: () => 'unavailable'
+      }
+      const f = yield* fixture(undefined, undefined, undefined, undefined, downloads)
+      const names = ['first.jpg', 'second.jpg']
+      const files = names.map((name) => f.media(name))
+      const manifestPath = join(f.root, 'social.sqlite')
+      const db = new Database(manifestPath)
+      try {
+        db.exec('CREATE TABLE assets (id TEXT PRIMARY KEY, path TEXT)')
+        const insert = db.prepare('INSERT INTO assets VALUES (?, ?)')
+        for (const [index, path] of files.entries()) {
+          insert.run(`twitter:123:${index + 1}:image`, path)
+        }
+      } finally {
+        db.close()
+      }
+      const post = (id, url, images) => ({ id, url, author: 'northline', images, videos: 0 })
+      f.json('social-profiles', {
+        platform: 'x',
+        profileUrl: x,
+        owner: 'northline',
+        updatedAt: 1,
+        categories: {
+          media: { state: 'complete', items: [post('123', recap, 2), post('456', soundcheck, 1)] }
+        }
+      })
+      f.complete(
+        completed('recap', recap, files[0], {
+          output: {
+            fileCount: 2,
+            collectionSummary: {
+              posts: 1,
+              images: 2,
+              videos: 0,
+              downloaded: 2,
+              existing: 0,
+              failed: 0,
+              totalSize: 2,
+              reason: 'exhausted',
+              manifestPath,
+              startedAt: 1
+            }
+          }
+        })
+      )
+      const relocate = async (from, to) => {
+        for (const { output } of f.tasks.values()) {
+          output.filePath = output.filePath === from ? to : output.filePath
+        }
+      }
+      const task = (id) => f.tasks.get(id)
+      const directory = join(f.root, 'northline')
+      mkdirSync(directory)
+      const ports = {
+        destinations: makeMediaDestinations(f.root, async () => undefined, task, relocate),
+        folders: makePartyFolders({
+          root: f.root,
+          route: { general: () => f.root },
+          choose: async () => directory,
+          mover: makeFileMover(task, relocate)
+        })
+      }
+      f.boot(ports)
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        await link(call, partyId, [x])
+        const check = async (saved) => {
+          expect(await refresh(call)).toMatchObject({ partial: false })
+          expect(paths(await call('Library', { partyId }))).toEqual(saved)
+          const scope = {
+            partyIds: [partyId],
+            accountIds: [],
+            listings: [],
+            policy: 'new',
+            media: 'all'
+          }
+          expect(await call('PreviewDownloads', scope)).toMatchObject({ eligible: 1 })
+        }
+        await check([...files].sort())
+        await call('SetFolder', { partyId, action: 'choose', moveExisting: true })
+        const moved = paths(await call('Library', { partyId }))
+        expect(moved).toHaveLength(2)
+        expect(moved.every((path) => path.startsWith(directory))).toBe(true)
+        await check(moved)
+        // Another start has only the library to tell where the files are.
+        await stopPartyHost()
+        f.boot(ports)
+        await check(moved)
+        // A file that is really gone still leaves the library incomplete.
+        rmSync(moved[1])
+        expect(await refresh(call)).toMatchObject({ partial: true })
       })
     })
   )

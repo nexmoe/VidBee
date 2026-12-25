@@ -471,6 +471,122 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
     })
   );
 
+  it.effect("follows a post's files to another folder or name that the download list does not know", () =>
+    Effect.gen(function* () {
+      const { files, userData, paths, json, media } = yield* fixture();
+      const manifest = paths.join(userData, "social.sqlite");
+      const old = (name: string) => paths.join(userData, "before", name);
+      yield* writeManifest(manifest, [
+        ["twitter:123:1:image", old("1.jpg")],
+        ["twitter:123:2:image", old("2.jpg")],
+        ["twitter:123:3:image", old("2.jpg")],
+      ]);
+      const url = "https://x.com/atlas/status/123";
+      yield* json("social-profiles", "atlas.json", social("x", "https://x.com/atlas", url, "atlas", 2));
+      const index = yield* loadPartySourceIndex({ userData });
+      const first = yield* media("moved-1.jpg");
+      const second = yield* media("moved-2.jpg");
+      const other = yield* media("other.jpg");
+      const input = task("moved", url, first);
+      if (input.output === null) return expect.unreachable("fixture task has no output");
+      input.output.collectionSummary = summary(manifest);
+      input.output.fileCount = 2;
+      const saved = [
+        { path: first, post: "123", member: "twitter:123:1:image" },
+        { path: second, post: "123", member: "twitter:123:2:image" },
+      ];
+      const scan = (batch: Partial<Parameters<typeof matchPartySourceTasks>[1]>) =>
+        matchPartySourceTasks(index, { ...callbacks, tasks: [input], ...batch });
+
+      const byMember = yield* scan({ located: () => saved });
+      expect(byMember.issues).toEqual([]);
+      expect(A.map(byMember.files, ({ path, member, reason }) => [path, member, reason])).toEqual([
+        [first, "twitter:123:1:image", "listing-discovery:post-manifest"],
+        [second, "twitter:123:2:image", "listing-discovery:post-manifest"],
+      ]);
+      // A download reports its files under its own member IDs.
+      const byNumber = yield* scan({ members: () => [second] });
+      expect(byNumber.partial).toBe(false);
+      expect(A.map(byNumber.files, ({ path }) => path)).toEqual([first, second]);
+
+      // Another post's file never stands in for a missing one.
+      for (const located of [[], [{ path: other, post: "124", member: "twitter:124:1:image" }]]) {
+        const missing = yield* scan({ located: () => located });
+        expect(missing.issues).toContainEqual({ kind: "output", reference: "moved" });
+        expect(A.map(missing.files, ({ path }) => path)).toEqual([first]);
+      }
+      yield* files.remove(second);
+      const deleted = yield* scan({ located: () => saved });
+      expect(deleted.issues).toContainEqual({ kind: "output", reference: "moved" });
+      expect(A.map(deleted.files, ({ path }) => path)).toEqual([first]);
+    })
+  );
+
+  it.effect("does not count a listed file as the new place of another one", () =>
+    Effect.gen(function* () {
+      const { userData, paths, json, media } = yield* fixture();
+      const manifest = paths.join(userData, "social.sqlite");
+      const kept = yield* media("kept.jpg");
+      yield* writeManifest(manifest, [
+        ["twitter:123:1:image", kept],
+        ["twitter:123:2:image", paths.join(userData, "deleted.jpg")],
+      ]);
+      const url = "https://x.com/atlas/status/123";
+      yield* json("social-profiles", "atlas.json", social("x", "https://x.com/atlas", url, "atlas", 2));
+      const index = yield* loadPartySourceIndex({ userData });
+      const input = task("deleted", url, kept);
+      if (input.output === null) return expect.unreachable("fixture task has no output");
+      input.output.collectionSummary = summary(manifest);
+      const scan = yield* matchPartySourceTasks(index, {
+        ...callbacks,
+        tasks: [input],
+        members: () => [kept],
+        located: () => [{ path: kept, post: "123", member: "twitter:123:1:image" }],
+      });
+      expect(scan.issues).toContainEqual({ kind: "output", reference: "deleted" });
+      expect(scan.files).toMatchObject([{ path: kept, member: "twitter:123:1:image" }]);
+    })
+  );
+
+  it.effect("follows the moved files of a thread to their own posts", () =>
+    Effect.gen(function* () {
+      const { userData, paths, json, media } = yield* fixture();
+      const manifest = paths.join(userData, "thread.sqlite");
+      const old = (name: string) => paths.join(userData, "before", name);
+      yield* writeManifest(manifest, [
+        ["twitter:123:1:image", old("root.jpg")],
+        ["twitter:124:1:video", old("reply.mp4")],
+      ]);
+      const rootUrl = "https://x.com/atlas/status/123";
+      const replyUrl = "https://x.com/river/status/124";
+      yield* json("social-profiles", "root.json", social("x", "https://x.com/atlas", rootUrl));
+      yield* json("social-profiles", "reply.json", social("x", "https://x.com/river", replyUrl, "river"));
+      const index = yield* loadPartySourceIndex({ userData });
+      const root = yield* media("root.jpg");
+      const reply = yield* media("reply.mp4");
+      const input = task("thread", rootUrl, root);
+      if (input.output === null) return expect.unreachable("fixture task has no output");
+      input.output.collectionSummary = { ...summary(manifest), posts: 2 };
+      input.output.fileCount = 2;
+      const batch = { ...callbacks, tasks: [input], members: () => [reply] };
+      const scan = yield* matchPartySourceTasks(index, {
+        ...batch,
+        located: () => [
+          { path: root, post: "123", member: "twitter:123:1:image" },
+          { path: reply, post: "124", member: "twitter:124:1:video" },
+        ],
+      });
+      expect(scan.issues).toEqual([]);
+      expect(A.map(scan.files, ({ post, path, member }) => [post, path, member])).toEqual([
+        ["123", root, "twitter:123:1:image"],
+        ["124", reply, "twitter:124:1:video"],
+      ]);
+      const unknown = yield* matchPartySourceTasks(index, batch);
+      expect(unknown.partial).toBe(true);
+      expect(unknown.files).toEqual([]);
+    })
+  );
+
   it.effect("withholds unscoped thread paths when the manifest is missing or unreadable", () =>
     Effect.gen(function* () {
       const { userData, paths, json, media } = yield* fixture();

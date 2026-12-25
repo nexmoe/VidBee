@@ -62,6 +62,17 @@ type ProfileInputs = {
   readonly knownProfiles?: readonly SourceProfile[];
 };
 /**
+ * A file that an earlier scan saved for a task, at the path where it is now.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface LocatedFile {
+  readonly member?: string;
+  readonly path: string;
+  readonly post: string;
+}
+/**
  * A page of completed tasks plus optional profile hints and lookup functions for reported members and subscriptions.
  *
  * @category models
@@ -70,6 +81,7 @@ type ProfileInputs = {
 export type PartyTaskBatch = ProfileInputs & {
   readonly tasks: readonly Task[];
   readonly members: (taskId: string) => readonly string[];
+  readonly located?: (taskId: string) => readonly LocatedFile[];
   readonly publications?: (taskId: string) => readonly Publication[];
   readonly subscription: (taskId: string, subscriptionId?: string) => SourceProfile | null;
 };
@@ -515,16 +527,57 @@ interface CandidatePath {
   readonly reason: string;
 }
 
-const completedPaths = Effect.fnUntraced(function* (
-  task: Task,
-  output: NonNullable<Task["output"]>,
-  prefix: string | null,
-  browser: boolean,
-  multiPost: boolean,
-  reports: readonly string[],
-  publications: Lookup<Publication>,
-  issues: SourceIssue[]
-) {
+// The downloader's own list of a post's files keeps the path of each file from the time of its
+// download. Follow a file that got another folder or name since then: by the member ID that an
+// earlier scan saved, or else by number among the post's files that the list does not name.
+const followMoved = (gone: Lookup<readonly string[]>, known: readonly LocatedFile[]) => {
+  const left = H.fromIterable(A.map(known, ({ path }) => path));
+  const found: CandidatePath[] = [];
+  let unmatched = 0;
+  for (const ids of M.values(gone)) {
+    const file = A.findFirst(
+      known,
+      ({ member, path }) => member !== undefined && A.contains(ids, member) && H.has(left, path)
+    );
+    if (O.isNone(file)) {
+      unmatched += 1;
+      continue;
+    }
+    H.remove(left, file.value.path);
+    found.push({ ...file.value, reason: "post-manifest" });
+  }
+  const complete = unmatched <= H.size(left);
+  if (unmatched > 0) {
+    for (const file of known) if (H.has(left, file.path)) found.push({ ...file, reason: "post-manifest" });
+  }
+  return { complete, found };
+};
+
+interface CompletedOutput {
+  readonly browser: boolean;
+  readonly issues: SourceIssue[];
+  readonly located: readonly LocatedFile[];
+  readonly multiPost: boolean;
+  readonly output: NonNullable<Task["output"]>;
+  readonly post: string;
+  readonly prefix: string | null;
+  readonly publications: Lookup<Publication>;
+  readonly reports: readonly string[];
+  readonly task: Task;
+}
+
+const completedPaths = Effect.fnUntraced(function* ({
+  browser,
+  issues,
+  located,
+  multiPost,
+  output,
+  post: ownPost,
+  prefix,
+  publications,
+  reports,
+  task,
+}: CompletedOutput) {
   const files = yield* FileSystem;
   const paths = yield* Path;
   const candidates = M.empty<string, CandidatePath>();
@@ -554,6 +607,8 @@ const completedPaths = Effect.fnUntraced(function* (
     if ((!multiPost && raw.success.length === 0) || raw.success.length > maxManifestMembers) {
       issues.push({ kind: "manifest", reference: task.id });
     }
+    const gone = M.empty<string, string[]>();
+    const named = H.empty<string>();
     for (const item of A.take(raw.success, maxManifestMembers)) {
       const row = yield* Effect.result(S.decodeUnknownEffect(ManifestRow)(item));
       if (
@@ -565,7 +620,25 @@ const completedPaths = Effect.fnUntraced(function* (
         issues.push({ kind: "manifest", reference: task.id });
         continue;
       }
-      yield* register({ path: row.success.path, member: row.success.id, reason: "post-manifest" });
+      if (yield* pathProbe(files, paths, row.success.path)) {
+        H.add(named, row.success.path);
+        yield* register({ path: row.success.path, member: row.success.id, reason: "post-manifest" });
+      } else add(gone, row.success.path, row.success.id);
+    }
+    if (M.size(gone) > 0) {
+      const known: LocatedFile[] = [];
+      for (const path of M.keys(candidates)) {
+        if (!multiPost || at(publications, path)?.post === ownPost) known.push({ path, post: ownPost });
+      }
+      for (const file of located) {
+        if (file.post === ownPost && (yield* pathProbe(files, paths, file.path))) known.push(file);
+      }
+      const moved = followMoved(
+        gone,
+        A.filter(known, ({ path }) => !H.has(named, path))
+      );
+      if (!moved.complete) issues.push({ kind: "output", reference: task.id });
+      for (const candidate of moved.found) yield* register(candidate);
     }
     if (multiPost && Str.startsWith("twitter:")(prefix) && reported.length > 0) {
       // The shared manifest can retain aliases for earlier downloads. Only a
@@ -591,8 +664,15 @@ const completedPaths = Effect.fnUntraced(function* (
           });
         }
         for (const path of reported) {
-          const matches = at(byPath, path) ?? [];
+          const matches: readonly CandidatePath[] =
+            at(byPath, path) ??
+            A.map(
+              A.filter(located, (file) => file.path === path),
+              (file) => ({ ...file, reason: "post-manifest" })
+            );
           const [first] = matches;
+          // A moved file is no longer in the list, but its own report still names the post.
+          if (first === undefined && M.has(publications, path)) continue;
           if (first === undefined || A.some(matches, (match) => match.post !== first.post)) {
             issues.push({ kind: "coverage", reference: task.id });
             continue;
@@ -911,16 +991,18 @@ export const matchPartySourceTasks = Effect.fnUntraced(function* (index: PartySo
 
     const reported = yield* Effect.result(settle(() => (isBrowser ? [] : input.members(task.id))));
     if (Result.isFailure(reported)) issues.push({ kind: "callback", reference: task.id });
-    const paths = yield* completedPaths(
-      task,
-      output,
-      prefix,
-      isBrowser,
+    const paths = yield* completedPaths({
+      browser: isBrowser,
+      issues,
+      located: input.located?.(task.id) ?? [],
       multiPost,
-      Result.isSuccess(reported) ? reported.success : [],
+      output,
+      post: key ?? "",
+      prefix,
       publications,
-      issues
-    );
+      reports: Result.isSuccess(reported) ? reported.success : [],
+      task,
+    });
     const pathsByPost = M.empty<string, number>();
     const matchesByPost = M.empty<string, readonly Match[]>();
     M.set(matchesByPost, key ?? "", eligible);
