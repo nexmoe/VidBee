@@ -35,9 +35,20 @@ const harness = () => {
   const requests: Deferred<unknown>[] = []
   const inspections: unknown[] = []
   const errors: unknown[] = []
+  const followed: unknown[] = []
   const scope = {
     profileRequestId: { current: 1 },
     profileUrlRef: { current: 'https://instagram.com/fixture/' },
+    profileDownloadPathRef: { current: '/media/fixture' },
+    downloadInstagramWhenMapped: (
+      request: Promise<unknown>,
+      category: string,
+      customDownloadPath?: string
+    ) => {
+      followed.push([category, customDownloadPath])
+      // The real one follows the request on its own, so a failure is handled there too.
+      request.catch(() => undefined)
+    },
     ipcServices: {
       download: {
         inspectInstagramProfile: () => {
@@ -62,7 +73,7 @@ const harness = () => {
   const queue = new Function(...names, code)(
     ...names.map((name) => scope[name as keyof typeof scope])
   ) as (url: string, category: string) => Promise<void>
-  return { scope, requests, inspections, errors, queue }
+  return { scope, requests, inspections, errors, followed, queue }
 }
 
 const inspection = { categories: [{ category: 'posts', items: [] }] }
@@ -81,7 +92,7 @@ it('a category result from before the dialog reopened is dropped', async () => {
 })
 
 it('a category result in the same session updates the dialog', async () => {
-  const { requests, inspections, errors, queue } = harness()
+  const { requests, inspections, errors, followed, queue } = harness()
   const succeeded = queue('https://instagram.com/fixture/', 'posts')
   const failed = queue('https://instagram.com/fixture/', 'reels')
   requests[0]?.resolve(inspection)
@@ -89,4 +100,8 @@ it('a category result in the same session updates the dialog', async () => {
   await Promise.all([succeeded, failed])
   assert.deepEqual(inspections, [inspection])
   assert.deepEqual(errors, ['current failure'])
+  assert.deepEqual(followed, [
+    ['posts', '/media/fixture'],
+    ['reels', '/media/fixture']
+  ])
 })

@@ -16,10 +16,10 @@ Map every command, query, configuration change and event the Desktop window offe
 
 ## Non-goals
 
-- No new product behavior. A tool exposes what the window already does; an agent gains no permission a person lacks.
+- No new product behavior, except what Benjamin decides in this goal. A tool exposes what the window already does; an agent gains no permission a person lacks. The [party folder](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-layout.md) and the [shared mapping queue](../../explorations/mcp-agent-parity/decisions/2026-12-24-shared-mapping-queue.md) are such decisions and arrive in the window and in the tools together.
 - Presentation-only actions stay in the window: window chrome, focus, zoom, theme previews, drag and drop and clipboard copies.
 - No credential input. Sign-ins keep using the window or the dedicated browser, as the existing social tools do.
-- No change to the frozen legacy IPC signatures or the renderer RPC payloads.
+- No change to the frozen legacy IPC signatures or to existing renderer RPC payloads. New procedures may be added.
 
 ## Constraints
 
@@ -36,6 +36,9 @@ Map every command, query, configuration change and event the Desktop window offe
 - [x] **Parties parity.** `bunx --bun vitest run apps/desktop/test/mcp-parties.spec.ts` reaches every `PartyRpcs` procedure through a tool and asserts the procedure list equals the request schema list. A new procedure fails the test until it has a tool.
 - [x] **Parties safeguards.** The same spec rejects invalid and unknown input before any call and returns actionable failure codes. It also proves that destinations replace dialogs and that account mapping uses the window's mapper choice.
 - [x] **Parties live proof.** An isolated packaged or dev instance answers `tools/list` with the Party tools. It also completes create party, then preview and apply an account link, map that account, and read the mapped posts. The run happens in a disposable profile and is recorded in the [live rehearsal](history/2026-12-16-live.md).
+- [x] **Party folder.** `bunx --bun vitest run apps/desktop/test/parties/PartyDestinations.spec.mjs` proves that a party folder keeps platform subfolders, that an account folder wins, that a folder chosen outside the general download folder stays, and that linking, unlinking and transferring an account changes later downloads. The window and the tools read, set and clear the folder.
+- [x] **Shared mapping queue.** The window and the tools show and control one run. It continues without a window and returns paused after a restart. A change that names another run is refused. `apps/desktop/test/parties/ProfileMapQueue.spec.ts` proves it.
+- [x] **Party actions outside the Parties RPC.** Each action in the step 16 census has a tool, or the [ledger](history/2026-12-24-party-actions.md) records why it stays in the window or stays open.
 - [ ] **Remaining domains mapped.** Each remaining census row has a ledger like the [Parties map](history/2026-12-16-parties.md) and either tools or recorded window-only reasons.
 - [ ] **Event replay.** Planned proof with `bunx --bun vitest run apps/desktop/test/mcp-event-replay.spec.ts` covers cursor continuity, independent readers and gap recovery. Keep the existing stateless HTTP transport. An agent can retrieve a transient event between polls and resume from its cursor without duplicates. Independent readers do not consume each other’s events. A stale cursor after eviction or restart reports a gap explicitly. Document which state queries can resynchronize a client and which lost events cannot be reconstructed.
 - [ ] **Parity guard for all domains.** A test fails when any renderer RPC procedure or legacy IPC method lacks a tool or a recorded exclusion.

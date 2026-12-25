@@ -14,7 +14,19 @@
                   "state": "partial",
                   "updatedAt": 1735689600000,
                   "pages": 3,
-                  "total": 3
+                  "total": 3,
+                  "sources": [
+                    {
+                      "key": "posts",
+                      "url": "https://fansly.com/synthetic_creator/posts",
+                      "category": "posts"
+                    },
+                    {
+                      "key": "media",
+                      "url": "https://fansly.com/synthetic_creator/media",
+                      "category": "media"
+                    }
+                  ]
                 }
               ],
               "total": 1,
@@ -33,7 +45,19 @@
             "state": "partial",
             "updatedAt": 1735689600000,
             "pages": 3,
-            "total": 3
+            "total": 3,
+            "sources": [
+              {
+                "key": "posts",
+                "url": "https://fansly.com/synthetic_creator/posts",
+                "category": "posts"
+              },
+              {
+                "key": "media",
+                "url": "https://fansly.com/synthetic_creator/media",
+                "category": "media"
+              }
+            ]
           }
         ],
         "total": 1,

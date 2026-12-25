@@ -247,6 +247,11 @@
     "src/shared/Parties.model.ts",
     "src/shared/Parties.rpc.ts",
     "src/shared/PartySourceUrls.model.ts",
+    "src/shared/DownloadFileDeletion.model.ts",
+    "src/shared/PartyCurationRules.model.ts",
+    "src/shared/PartyMaintenance.model.ts",
+    "src/shared/PartyMapQueue.model.ts",
+    "src/shared/PartyFolders.model.ts",
     "src/shared/PartySources.model.ts"
   ],
   "include": [],

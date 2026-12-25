@@ -3,6 +3,9 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
 import { CurationRequest, PreviewRequest } from "./PartyCuration.model.js";
+import { FolderChange } from "./PartyFolders.model.js";
+import { Maintenance, MaintenanceOutcome } from "./PartyMaintenance.model.js";
+import { MapQueueChange } from "./PartyMapQueue.model.js";
 
 const $I = $DesktopId.create("shared/Parties.model");
 const Count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
@@ -30,6 +33,9 @@ const entity = { ...party, itemId: Id };
 const version = { ...entity, version: Count };
 const kinds = LiteralKit(["image", "video", "audio"]).pipe(
   $I.annoteSchema("kinds", { description: "The media types available in a local library." })
+);
+const batchPhase = LiteralKit(["running", "paused", "complete", "cancelled"]).pipe(
+  $I.annoteSchema("batchPhase", { description: "Whether a download batch runs, is paused or has ended." })
 );
 const verdicts = LiteralKit(["appears", "absent", "unjudged"]).pipe(
   $I.annoteSchema("verdicts", {
@@ -159,6 +165,7 @@ export const FailureCode = LiteralKit([
   "recovery",
   "oversize",
   "cancelled",
+  "folder",
 ]).pipe(
   $I.annoteSchema("FailureCode", {
     description: "Recoverable conditions that a Parties view can handle without exposing database details.",
@@ -259,6 +266,7 @@ export type Summary = typeof Summary.Type;
  * export const progress = Effect.gen(function* () {
  *   const status = yield* S.decodeEffect(Status)({
  *     revision: 8,
+ *     folders: 1,
  *     scanning: true,
  *     partial: true,
  *     pending: 2,
@@ -277,6 +285,8 @@ export type Summary = typeof Summary.Type;
  */
 export const Status = S.Struct({
   revision: Count,
+  /** Rises when a download folder changes while the app runs. The revision does not, because no media changed. */
+  folders: Count,
   scanning: S.Boolean,
   partial: S.Boolean,
   pending: Count,
@@ -285,6 +295,9 @@ export const Status = S.Struct({
   cleanup: S.Boolean,
   lastRefresh: S.NullOr(Count),
   backup: S.Boolean,
+  maintenance: S.optionalKey(Maintenance),
+  recentMaintenance: MaintenanceOutcome.pipe(S.Array, S.optionalKey),
+  error: S.optionalKey(FailureCode),
 }).pipe(
   $I.annoteSchema("Status", {
     description: "Local scan progress, coverage and recovery state at a committed revision.",
@@ -394,7 +407,7 @@ export const Party = S.Struct({
  */
 export type Party = typeof Party.Type;
 /**
- * Proposed account or identity change to preview. Supply the fields for the requested action, such as URLs for linking or an account and target for transfer.
+ * Proposed account or identity change to preview. Supply the fields for the requested action, such as URLs for linking or an account for a transfer to the named party. Only a join takes a target party.
  *
  * **Example** (Prepare an account link for preview)
  *
@@ -949,6 +962,7 @@ export const page = <A extends S.Top>(row: A) =>
     next: S.NullOr(Id),
     revision: Count,
     partial: S.Boolean,
+    changed: S.optionalKey(S.Boolean),
   });
 /**
  * Decoded page with the total matching rows, the snapshot's revision and coverage, and a nullable continuation cursor. See {@link page} for an example.
@@ -962,6 +976,8 @@ export type Page<A> = {
   readonly next: string | null;
   readonly revision: number;
   readonly partial: boolean;
+  /** The library changed since the previous page. Only callers that may continue over a change see it. */
+  readonly changed?: boolean;
 };
 /**
  * Affected relationships and library-wide totals before explicit forgetting. The confirmation token belongs to this preview.
@@ -1505,7 +1521,41 @@ export const DownloadPreview = S.Struct({
 export type DownloadPreview = typeof DownloadPreview.Type;
 
 /**
- * Durable acquisition progress for a confirmed scope.
+ * One unfinished or failed post of a batch with the queue task that downloads it. `inQueue` is false when the task was
+ * never added or was removed, so nothing can be read about it.
+ *
+ * **Example** (Collect the tasks that need a look)
+ * ```ts
+ * import type { DownloadBatchItem } from "./Parties.model.js"
+ * export const failed = (item: DownloadBatchItem) => item.state === "failed"
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadBatchItem = S.Struct({
+  taskId: Id,
+  state: LiteralKit(["active", "failed"]),
+  ...party,
+  accountId: Id,
+  mappedId: Id,
+  site: S.String,
+  url: S.String,
+  inQueue: S.Boolean,
+}).pipe(
+  $I.annoteSchema("DownloadBatchItem", {
+    description: "One active or failed post of a batch, its queue task and whether the queue holds that task.",
+  })
+);
+/**
+ * One unfinished or failed post of a batch. See {@link DownloadBatchItem} for the codec.
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadBatchItem = typeof DownloadBatchItem.Type;
+
+/**
+ * Durable acquisition progress for a confirmed scope. `items` accompanies a single requested batch, and `changed`
+ * a control request.
  *
  * **Example** (Check a download value)
  * ```ts
@@ -1520,7 +1570,7 @@ export const DownloadBatch = S.Struct({
   id: Id,
   scope: DownloadScope,
   createdAt: Count,
-  phase: LiteralKit(["running", "paused", "complete", "cancelled"]),
+  phase: batchPhase,
   reason: S.NullOr(S.String),
   total: Count,
   pending: Count,
@@ -1528,6 +1578,8 @@ export const DownloadBatch = S.Struct({
   completed: Count,
   failed: Count,
   skipped: Count,
+  changed: S.optionalKey(S.Boolean),
+  items: DownloadBatchItem.pipe(S.Array, S.optionalKey),
 }).pipe($I.annoteSchema("DownloadBatch", { description: "Durable acquisition progress for a confirmed scope." }));
 /**
  * Durable acquisition progress for a confirmed scope.
@@ -1570,6 +1622,76 @@ export const LinkResult = S.Struct({
 export type LinkResult = typeof LinkResult.Type;
 
 /**
+ * Address of a post or media file to download into a party. It may be much longer than an account address, because file
+ * servers put a signature into it. The window sorts out longer addresses with this codec before it sends the rest.
+ *
+ * **Example** (Keep the addresses that one request accepts)
+ *
+ * ```ts
+ * import * as Arr from "effect/Array"
+ * import * as S from "effect/Schema"
+ * import { MediaAddress } from "./Parties.model.js"
+ * export const accepted = (urls: ReadonlyArray<string>) => Arr.filter(urls, S.is(MediaAddress))
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const MediaAddress = S.String.check(S.isMaxLength(8192)).pipe(
+  $I.annoteSchema("MediaAddress", { description: "The full http or https address of a post or media file." })
+);
+/**
+ * Decoded address of a post or media file. See {@link MediaAddress} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type MediaAddress = typeof MediaAddress.Type;
+
+/**
+ * Outcome of adding post and media links to a party. `started` downloads are new, `existing` ones were already saved or
+ * under way. `unlinked` names the downloads that the library refused to link and why; the links after them were not
+ * tried. A skipped profile link carries its resolved address, because linking that account is a separate step.
+ *
+ * **Example** (Find the profile links that still need an account link)
+ *
+ * ```ts
+ * import * as Arr from "effect/Array"
+ * import type { AddLinksResult } from "./Parties.model.js"
+ * export const profiles = (result: AddLinksResult) =>
+ *   Arr.filter(result.skipped, (row) => row.reason === "profile")
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const AddLinksResult = S.Struct({
+  started: S.Array(Id),
+  existing: S.Array(Id),
+  link: LinkResult,
+  unlinked: S.optionalKey(S.Struct({ code: FailureCode, taskIds: S.Array(Id) })),
+  skipped: S.Array(
+    S.Struct({
+      url: S.String,
+      reason: LiteralKit(["profile", "collection", "failed"]),
+      message: S.NullOr(S.String),
+    })
+  ),
+}).pipe(
+  $I.annoteSchema("AddLinksResult", {
+    description:
+      "Downloads started or found for the links, their party links or refusal, and the links that were not downloaded.",
+  })
+);
+/**
+ * Decoded outcome of adding links to a party. See {@link AddLinksResult} for the codec.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type AddLinksResult = typeof AddLinksResult.Type;
+
+/**
  * Payload codecs for the Parties procedures, keyed by their short method names. Each codec validates the shape used by its RPC.
  *
  * **Example** (Validate directory creation and versioned source review payloads)
@@ -1610,7 +1732,12 @@ export const requests = {
   ApplyRecovery: ActionToken,
   PreviewDownloads: DownloadScope,
   StartDownloads: ActionToken,
-  DownloadBatches: S.Struct(optionalParty),
+  DownloadBatches: S.Struct({
+    ...optionalParty,
+    id: S.optionalKey(Id),
+    phase: S.optionalKey(batchPhase),
+    limit: paging.limit,
+  }),
   ControlDownloads: S.Struct({ id: Id, action: LiteralKit(["pause", "resume", "cancel", "retry"]) }),
   RecoverPost: S.Struct({ ...party, mappedId: Id, accountId: S.optionalKey(Id) }),
   MoveMedia: S.Struct({
@@ -1640,7 +1767,12 @@ export const requests = {
     ...party,
     ...paging,
     accountId: S.optionalKey(Id),
-    state: S.optionalKey(Association.fields.state),
+    state: S.optionalKey(
+      Association.fields.state.annotate({
+        description:
+          "supported: the app knows the account from the download. uncertain: it needs an answer. attached and dismissed: a person or agent answered. Default uncertain.",
+      })
+    ),
   }),
   Details: S.Struct({ ...entity, ...paging, section: Detail.fields.section }),
   OpenMedia: S.Struct(version),
@@ -1685,6 +1817,11 @@ export const requests = {
   Curate: CurationRequest,
   PreviewCrop: PreviewRequest,
   ExportGraph: S.Struct({}),
+  Folders: S.Struct(party),
+  SetFolder: FolderChange,
+  AddLinks: S.Struct({ ...party, urls: S.Array(MediaAddress).check(S.isMinLength(1), S.isMaxLength(50)) }),
+  MapQueue: S.Struct({}),
+  ControlMapQueue: MapQueueChange,
 };
 /**
  * Decoded input for one Parties method, selected by its key in {@link requests}.

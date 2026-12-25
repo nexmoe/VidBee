@@ -1249,6 +1249,24 @@ div:has(> .party-page) {
 .party-curation small {
   user-select: text;
 }
+.party-folder summary {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  color: var(--party-dim);
+  font-size: 0.8125rem;
+  line-height: 1.5rem;
+  padding-block: 0.625rem;
+  overflow-wrap: anywhere;
+}
+.party-folder fieldset {
+  display: grid;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  padding-block-end: 0.75rem;
+}
+.party-folder .party-notice {
+  margin: 0;
+}
 .party-social-disclosure summary {
   cursor: pointer;
   font-weight: 600;

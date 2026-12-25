@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import Database from 'better-sqlite3'
 import * as S from 'effect/Schema'
+import { PartyFailure } from '../../../shared/Parties.model'
 import { graphContext } from '../parties/PartyGraph'
 
 const state = S.decodeUnknownSync(S.Struct({ revision: S.Int, generation: S.Int, cleanup: S.Int }))
@@ -29,7 +30,7 @@ export async function exportPartyGraph(userData: string, target: string, signal?
       )
     const before = readState()
     if (before.cleanup) {
-      throw new Error('Recovery pending')
+      throw PartyFailure.make({ code: 'cleanup' })
     }
     const file = await open(staging, 'wx', 0o600)
     created = true
@@ -58,7 +59,7 @@ export async function exportPartyGraph(userData: string, target: string, signal?
       before.generation !== after.generation ||
       after.cleanup
     ) {
-      throw new Error('Library changed during export')
+      throw PartyFailure.make({ code: 'changed' })
     }
     // A file created after the save dialog must never be overwritten.
     linkSync(staging, target)

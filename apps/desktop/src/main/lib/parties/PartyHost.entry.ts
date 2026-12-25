@@ -8,16 +8,29 @@ import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
+import { PartyChosenPath } from "./PartyChosenPath.js";
 import { curate, curationSource, previewCuration } from "./PartyCuration.js";
 import { makeDownloadBatches } from "./PartyDownloadBatches.js";
 import { readHealth } from "./PartyHealth.js";
 import { makeHealthRecovery } from "./PartyHealthRecovery.js";
 import { healthScan } from "./PartyHealthScan.js";
+import { makeMaintenanceLog } from "./PartyMaintenanceLog.js";
 import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
-import { fail } from "./PartyStore.js";
+import { isAgent } from "./PartySession.js";
+import { fail, TextId } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
-import type { PartyFailure, Portrait, Request, Status } from "../../../shared/Parties.model.js";
+import type {
+  AddLinksResult,
+  LinkResult,
+  PartyFailure,
+  Portrait,
+  Request,
+  Status,
+} from "../../../shared/Parties.model.js";
+import type { FolderResult, PartyFolders } from "../../../shared/PartyFolders.model.js";
+import type { MaintenanceKind } from "../../../shared/PartyMaintenance.model.js";
+import type { MapQueueResult, MapQueueStatus } from "../../../shared/PartyMapQueue.model.js";
 import type { AccountPicture } from "./AccountPictures.js";
 import type { MemberReport } from "./GalleryReports.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
@@ -28,6 +41,14 @@ import type { PartyFiles } from "./PartyMedia.js";
 import type { StorageOwner } from "./PartyRecovery.js";
 import type { PartyQueue } from "./PartyScan.js";
 import type { PartyServices } from "./PartyServices.js";
+
+/** Both operations take their folder from PartyChosenPath. Without one they open the dialog themselves. */
+interface FolderPort<I> {
+  /** Refuse what cannot start. The library asks this before it opens the dialog. */
+  readonly check: (db: PartyServices["db"], input: I) => Effect.Effect<void, PartyFailure>;
+  /** Open the native folder dialog. It gives nothing when the user closes it. */
+  readonly choose: Effect.Effect<string | undefined, PartyFailure>;
+}
 
 /**
  * Desktop adapters borrowed by the library. Queue ownership and the download database remain with the existing application.
@@ -45,7 +66,7 @@ export interface PartyDesktop {
     readonly layer: Layer.Layer<CurationDraft | CurationReview | TrainingExport>;
     readonly reconcile: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
-  readonly destinations?: {
+  readonly destinations?: FolderPort<Request<"MoveMedia">> & {
     readonly move: (
       db: PartyServices["db"],
       input: Request<"MoveMedia">
@@ -54,6 +75,31 @@ export interface PartyDesktop {
   };
   readonly downloads?: DownloadPort;
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
+  readonly folders?: FolderPort<Request<"SetFolder">> & {
+    readonly read: (db: PartyServices["db"], input: Request<"Folders">) => Effect.Effect<PartyFolders, PartyFailure>;
+    readonly change: (
+      db: PartyServices["db"],
+      input: Request<"SetFolder">
+    ) => Effect.Effect<FolderResult, PartyFailure>;
+    /** Save which accounts follow a party folder, so that a dispatch needs no open library. */
+    readonly refresh: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
+  };
+  readonly links?: {
+    /** Start or find the downloads of post links. Each one is linked before the next address is read. */
+    readonly add: (
+      input: Request<"AddLinks">,
+      link: (taskIds: ReadonlyArray<string>) => Effect.Effect<LinkResult, PartyFailure>
+    ) => Effect.Effect<AddLinksResult, PartyFailure>;
+  };
+  /** The shared mapping queue works without an open library, except for reading a party's accounts at a start. */
+  readonly mapQueue?: {
+    readonly status: Effect.Effect<MapQueueStatus, PartyFailure>;
+    readonly control: (input: Request<"ControlMapQueue">) => Effect.Effect<MapQueueResult, PartyFailure>;
+    /** Leave a paused run behind. Quitting waits for this, so it must end within a short time. */
+    readonly stop: Effect.Effect<void>;
+  };
+  /** Call the listener when any mapper has saved and released a profile, whoever started it. */
+  readonly observeMaps?: (listener: () => void) => () => void;
   readonly observeReports: (listener: (report: MemberReport) => void) => () => void;
   readonly pictures?: {
     readonly observe: (listener: (picture: AccountPicture) => void) => () => void;
@@ -109,6 +155,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   let requested = false;
   let reconciliation: Fiber.Fiber<void> | undefined;
   let maintaining = false;
+  const maintenance = makeMaintenanceLog();
   let incomplete = false;
   let reader: Fiber.Fiber<boolean, PartyFailure> | undefined;
   let runningId: string | undefined;
@@ -117,6 +164,14 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   const gate = Semaphore.makeUnsafe(64);
   const exclusive = gate.withPermits(64);
   const events = Semaphore.makeUnsafe(1);
+  const dialogs = Semaphore.makeUnsafe(1);
+  // The download folders are not part of the graph, so an open editor must not see them as a new revision.
+  let folderChanges = 0;
+  // A stale projection sends new downloads to a former folder. It must not close the library.
+  const refreshFolders = (db: PartyServices["db"]) =>
+    (desktop.folders?.refresh(db) ?? Effect.void).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("Party folders could not be refreshed", cause))
+    );
   const acquire = opening.withPermit(
     Effect.gen(function* () {
       if (stopped) return yield* fail("cancelled");
@@ -138,6 +193,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       // Draft recovery must not prevent browsing the graph. Resume independently
       // rejects a draft from a different database or cleanup generation.
       if (desktop.curation !== undefined) yield* desktop.curation.reconcile(db).pipe(Effect.ignore);
+      // Also covers a restored backup and a transfer that was interrupted before its refresh.
+      yield* refreshFolders(db);
       services = instance;
       return instance;
     })
@@ -329,8 +386,9 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     const total = yield* db.number("SELECT count(*) n FROM content");
     const unverified = yield* db.number("SELECT count(*) n FROM content WHERE sha IS NULL");
     const withheld = yield* db.number("SELECT EXISTS(SELECT 1 FROM ignored) OR EXISTS(SELECT 1 FROM quarantine) n");
-    return {
+    return maintenance.remember({
       revision: meta.revision,
+      folders: folderChanges,
       scanning: scan !== undefined,
       partial: meta.partial === 1 || incomplete,
       pending,
@@ -339,28 +397,148 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       cleanup: meta.cleanup === 1,
       lastRefresh: meta.last_refresh,
       backup: storage.backupExists(),
-    };
+    });
   });
-  const maintain = <A>(body: Effect.Effect<A, PartyFailure>) =>
-    exclusive(
-      Effect.gen(function* () {
-        if (stopped) return yield* fail("cancelled");
-        maintaining = true;
-        return yield* cancelScan.pipe(
-          Effect.andThen(pauseHealth),
-          Effect.andThen(body),
-          Effect.ensuring(
-            Effect.sync(() => {
-              maintaining = false;
-              schedule();
-              if (enqueued) pump();
-            })
+  // The window waits for the library as before. An agent would run into its own time limit, so it gets the last
+  // known counts together with the operation that holds the library.
+  // An operation stops the scan and starts it again at its end, so a scan is owed for as long as it runs.
+  const lastStatus = () =>
+    maintenance.snapshot({
+      folders: folderChanges,
+      scanning: scan !== undefined || maintaining,
+      backup: storage.backupExists(),
+    });
+  const currentStatus = (client: number) =>
+    Effect.suspend(() =>
+      isAgent(client) && maintenance.busy()
+        ? Effect.sync(lastStatus)
+        : read(status).pipe(
+            Effect.map(maintenance.annotate),
+            // After a failed restore the library cannot be read, yet the result of the restore has to stay readable.
+            Effect.catch((failure) =>
+              isAgent(client) && !stopped && maintenance.hasResults()
+                ? Effect.succeed({ ...lastStatus(), error: failure.code })
+                : Effect.fail(failure)
+            )
           )
-        );
-      }).pipe(Effect.uninterruptible)
     );
+  const maintain = <A>(
+    kind: MaintenanceKind,
+    body: Effect.Effect<A, PartyFailure>,
+    subject: { readonly partyId?: string; readonly accountId?: string } = {}
+  ) =>
+    maintenance.track<A>(kind, subject, (observe) =>
+      exclusive(
+        Effect.gen(function* () {
+          if (stopped) return yield* fail("cancelled");
+          maintaining = true;
+          return yield* cancelScan.pipe(
+            Effect.andThen(pauseHealth),
+            Effect.andThen(
+              // Later answers come from this count, so it is read after all earlier work. Work on the store file
+              // itself must not open the library first.
+              Effect.suspend(() =>
+                services === undefined && (kind === "backup" || kind === "restore" || kind === "retry")
+                  ? Effect.void
+                  : Effect.flatMap(acquire, status).pipe(Effect.ignore)
+              )
+            ),
+            Effect.andThen(body),
+            Effect.ensuring(
+              Effect.sync(() => {
+                maintaining = false;
+                schedule();
+                if (enqueued) pump();
+              })
+            ),
+            observe
+          );
+        }).pipe(Effect.uninterruptible)
+      )
+    );
+  /** Announce a folder change. A folder can be saved before moving its files fails, so a failure counts too. */
+  const announceFolder = <A extends { readonly cancelled: boolean }>(job: Effect.Effect<A, PartyFailure>) =>
+    Effect.onExit(job, (exit) =>
+      Effect.sync(() => {
+        if (Exit.isFailure(exit) || !exit.value.cancelled) folderChanges += 1;
+      })
+    );
+  /**
+   * Ask for the folder before the job takes the library, so that agents can work while the dialog is open.
+   * An agent has already chosen one. `prepare` refuses what cannot start and gives the answer for a closed dialog.
+   *
+   * The dialog stays open when its window goes away, and what the user then chooses is still done. Only a job
+   * that has begun holds up the end of the request: quitting must wait for moving files, but not for a dialog.
+   */
+  const withFolder = Effect.fnUntraced(function* <A>(
+    choose: Effect.Effect<string | undefined, PartyFailure>,
+    prepare: (app: PartyServices) => Effect.Effect<A, PartyFailure>,
+    job: Effect.Effect<A, PartyFailure>
+  ): Effect.fn.Return<A, PartyFailure> {
+    const chosen = yield* PartyChosenPath;
+    if (Option.isSome(chosen)) return yield* job;
+    return yield* Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        yield* restore(dialogs.take(1));
+        const cancelled = yield* restore(read(prepare)).pipe(Effect.onError(() => dialogs.release(1)));
+        let begun = false;
+        const dialog = yield* choose.pipe(
+          Effect.flatMap((path) => {
+            if (path === undefined) return Effect.succeed(cancelled);
+            begun = true;
+            return Effect.provideService(job, PartyChosenPath, Option.some(path));
+          }),
+          Effect.ensuring(dialogs.release(1)),
+          Effect.forkDetach
+        );
+        return yield* restore(Fiber.join(dialog)).pipe(
+          Effect.onInterrupt(() => (begun ? Fiber.await(dialog) : Effect.void))
+        );
+      })
+    );
+  });
+  const moveMedia = (input: Request<"MoveMedia">) => {
+    const port = desktop.destinations;
+    if (port === undefined) return fail("unavailable");
+    const account = "accountId" in input.scope ? { accountId: input.scope.accountId } : undefined;
+    return withFolder(
+      port.choose,
+      (app) => Effect.as(port.check(app.db, input), { moved: 0, cancelled: true }),
+      maintain(
+        "moveMedia",
+        Effect.flatMap(acquire, (app) => {
+          const move = port.move(app.db, input);
+          // The account keeps the folder even if no file had to move. Selected files change no folder.
+          return account === undefined ? move : announceFolder(Effect.tap(move, () => refreshFolders(app.db)));
+        }),
+        { partyId: input.partyId, ...account }
+      )
+    );
+  };
+  const setFolder = (input: Request<"SetFolder">) => {
+    const port = desktop.folders;
+    if (port === undefined) return fail("unavailable");
+    const change = (app: PartyServices) => announceFolder(port.change(app.db, input));
+    if (input.action === "clear") return read(change);
+    return withFolder(
+      port.choose,
+      Effect.fnUntraced(function* (app) {
+        yield* port.check(app.db, input);
+        const folders = yield* port.read(app.db, { partyId: input.partyId });
+        return { folders, moved: 0, cancelled: true };
+      }),
+      // Only moving files needs the library for itself. The claims behind the projection cannot change under a permit.
+      input.moveExisting
+        ? maintain("setFolder", Effect.flatMap(acquire, change), {
+            partyId: input.partyId,
+            ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
+          })
+        : read(change)
+    );
+  };
   const recovery = (action: Request<"Recovery">["action"]) =>
     maintain(
+      action,
       Effect.gen(function* () {
         if (action === "restore") {
           yield* stopReader;
@@ -388,6 +566,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     );
   const forget = (client: number, token: string) =>
     maintain(
+      "forget",
       Effect.flatMap(acquire, (app) =>
         app.recovery.forget(client, token).pipe(
           Effect.tap(() =>
@@ -404,9 +583,11 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     read((app) => app.directory.preview(client, input, desktop.changes?.prepare));
   const applyAccounts = (client: number, token: string) =>
     maintain(
+      "applyAccounts",
       Effect.gen(function* () {
         const app = yield* acquire;
         const result = yield* app.directory.apply(client, token, desktop.changes?.commit);
+        yield* refreshFolders(app.db);
         const id = runningId;
         if (
           id !== undefined &&
@@ -420,6 +601,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     );
   const clearIgnore = (client: number, input: Request<"ClearIgnore">) =>
     maintain(
+      "clearIgnore",
       Effect.flatMap(acquire, (app) =>
         app.recovery.clear(client, input).pipe(Effect.tap(() => desktop.curation?.reconcile(app.db) ?? Effect.void))
       )
@@ -500,6 +682,21 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       )
     );
   });
+  // Mapped posts reach the library only through a scan. An unopened library reads them with its first one.
+  let mapped: Fiber.Fiber<void> | undefined;
+  const detachMaps = desktop.observeMaps?.(() => {
+    if (stopped || mapped !== undefined || !(services !== undefined || storage.initialized())) return;
+    // Maps of one account often end close together, so one scan reads them all.
+    mapped = Effect.sleep("3 seconds").pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          mapped = undefined;
+          schedule();
+        })
+      ),
+      Effect.runFork
+    );
+  });
   const reconciliationPaths = (task: Readonly<Task>) =>
     gate.withPermit(
       Effect.suspend(() =>
@@ -562,7 +759,10 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     stopped = true;
     detach();
     detachPictures?.();
+    detachMaps?.();
+    if (mapped !== undefined) yield* Fiber.interrupt(mapped);
     unsubscribe?.();
+    if (desktop.mapQueue !== undefined) yield* desktop.mapQueue.stop;
     if (downloadWorker !== undefined) yield* Fiber.interrupt(downloadWorker);
     if (reconciliation !== undefined) yield* Fiber.interrupt(reconciliation);
     yield* cancelScan;
@@ -597,6 +797,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     reconciliationPaths,
     schedule,
     status,
+    currentStatus,
     recovery,
     recoverPost: (input: Request<"RecoverPost">) =>
       read((app) =>
@@ -621,9 +822,19 @@ export const makePartyHost = (desktop: PartyDesktop) => {
           return count;
         })
       ),
-    moveMedia: (input: Request<"MoveMedia">) =>
-      maintain(Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable"))),
+    moveMedia,
     linkMedia,
+    folders: (input: Request<"Folders">) => read((app) => desktop.folders?.read(app.db, input) ?? fail("unavailable")),
+    setFolder,
+    addLinks: Effect.fn("PartyHost.addLinks")(function* (input: Request<"AddLinks">) {
+      yield* read((app) => app.db.one(TextId, "SELECT id FROM party WHERE id=?", input.partyId));
+      // Reading an address can take minutes. Library maintenance must not wait for it.
+      return yield* desktop.links?.add(input, (taskIds) =>
+        linkMedia({ partyIds: [input.partyId], taskIds, linked: true })
+      ) ?? fail("unavailable");
+    }),
+    mapQueue: Effect.suspend(() => desktop.mapQueue?.status ?? fail("unavailable")),
+    controlMapQueue: (input: Request<"ControlMapQueue">) => desktop.mapQueue?.control(input) ?? fail("unavailable"),
     previewAccounts,
     applyAccounts,
     forget,

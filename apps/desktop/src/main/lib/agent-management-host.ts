@@ -20,8 +20,9 @@ import { settingsManager } from '../settings.compatibility'
 import { isOutsideDownloadPath } from './agent-tool-approval'
 import { enqueueAsrModelDownload } from './asr-model-task'
 import { getDatabaseConnection } from './database'
-import { prepareDownloadTaskInput } from './download-facade'
+import { downloadEngine, downloadGroupKey, prepareDownloadTaskInput } from './download-facade'
 import { historyManager } from './history-manager'
+import { endedStart } from './legacy/StartOutcomes.driver'
 import { getDesktopSubscriptions, removeDesktopSubscription } from './subscriptions-host'
 import { getDesktopTaskQueue } from './task-queue-host'
 import { startTranscriptionForDownload } from './transcript-host'
@@ -82,8 +83,23 @@ export async function listAgentTasks(input: {
   return { tasks: page.tasks.map(taskSummary), nextCursor: page.nextCursor }
 }
 
+/** A start that reads its page is not in the queue yet, and one that failed there never gets in. */
+function startSummary(id: string): Record<string, unknown> | undefined {
+  if (downloadEngine.getPendingStart(id)) {
+    return { id, status: 'starting' }
+  }
+  const reason = endedStart(id)
+  return reason === undefined
+    ? undefined
+    : { id, status: 'failed', error: { message: sanitizeOutput(reason) } }
+}
+
 /** Include persisted failure logs and explicit automatic retry state for diagnosis. */
 export async function getAgentTask(id: string): Promise<Record<string, unknown>> {
+  const start = getDesktopTaskQueue().get(id) ? undefined : startSummary(id)
+  if (start) {
+    return start
+  }
   const task = requireTask(id)
   const children = getDesktopTaskQueue().list({ parentId: id, limit: 20 })
   const log = await getDesktopTaskQueue().getTaskLog(id)
@@ -137,7 +153,9 @@ export async function createAgentTask(
   if (!(['video', 'audio'].includes(kind) && input.url)) {
     throw new Error('Media tasks require a URL and video/audio kind')
   }
-  const url = webUrl(input.url)
+  // Share-sheet links hide which post they name, so a duplicate shows only after expansion.
+  const url = await downloadEngine.resolveUrl(webUrl(input.url))
+  signal?.throwIfAborted()
   const settings = settingsManager.getAll()
   const id = randomUUID()
   const options = {
@@ -159,7 +177,8 @@ export async function createAgentTask(
   signal?.throwIfAborted()
   const added = await queue.add({
     id,
-    input: { ...prepared, options: { ...prepared.options, ...creation } }
+    input: { ...prepared, options: { ...prepared.options, ...creation } },
+    groupKey: downloadGroupKey(options)
   })
   return { created: added.id === id, task: taskSummary(requireTask(added.id)) }
 }
@@ -345,6 +364,43 @@ export async function testAgentSubscription(
   }
 }
 
+/**
+ * Match the followed parts of a profile with the source they are for. The store keeps the known
+ * names of a list and drops the others without a word, so a wrong name has to fail here. A
+ * subscription that moves to another site follows every part of it unless the caller chose some.
+ */
+async function followedCategories(
+  categories: SubscriptionUpdateInput['categories'],
+  probed: ReturnType<ReturnType<typeof getDesktopSubscriptions>['resolve']> | undefined,
+  id: string
+): Promise<SubscriptionUpdateInput['categories']> {
+  if (!(categories || (probed && id))) {
+    return categories
+  }
+  const api = getDesktopSubscriptions()
+  const saved = id ? await api.get({ id }) : undefined
+  const source = probed ?? api.resolve({ rawUrl: saved?.sourceUrl ?? '' })
+  if (!categories) {
+    const moved = saved?.platform !== source.platform
+    return moved && (saved?.categories?.length || source.availableCategories.length)
+      ? source.availableCategories
+      : undefined
+  }
+  const allowed = source.availableCategories
+  if (!allowed.length) {
+    throw new Error(
+      'categories only applies to a followed profile, and this subscription is a feed. Leave categories out.'
+    )
+  }
+  const unknown = categories.filter((entry) => !allowed.includes(entry))
+  if (unknown.length) {
+    throw new Error(
+      `Unknown categories for ${source.platform}: ${unknown.join(', ')}. Use ${allowed.join(', ')}.`
+    )
+  }
+  return categories
+}
+
 /** Manage saved feeds only after validating URL changes; preserve omitted configuration fields. */
 export async function manageAgentSubscription(
   input: {
@@ -362,6 +418,8 @@ export async function manageAgentSubscription(
     downloadType?: SubscriptionUpdateInput['downloadType']
     downloadQuality?: SubscriptionUpdateInput['downloadQuality']
     downloadContainer?: SubscriptionUpdateInput['downloadContainer']
+    categories?: SubscriptionUpdateInput['categories']
+    checkIntervalMs?: SubscriptionUpdateInput['checkIntervalMs']
     keywords?: string[]
     tags?: string[]
     offset?: number
@@ -419,6 +477,8 @@ export async function manageAgentSubscription(
     'downloadType',
     'downloadQuality',
     'downloadContainer',
+    'categories',
+    'checkIntervalMs',
     'keywords',
     'tags'
   ] as const) {
@@ -428,6 +488,10 @@ export async function manageAgentSubscription(
   }
   const probe = input.url ? await probeSubscription(input.url, signal) : null
   signal?.throwIfAborted()
+  const categories = await followedCategories(patch.categories, probe?.resolved, id)
+  if (categories) {
+    patch.categories = categories
+  }
   if (probe) {
     Object.assign(patch, probe.resolved)
   }

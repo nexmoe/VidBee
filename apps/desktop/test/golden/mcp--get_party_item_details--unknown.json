@@ -4,7 +4,7 @@
     "content": [
       {
         "type": "text",
-        "text": "Party missing: The party, account or item no longer exists."
+        "text": "Party missing: The party, account, item or file no longer exists; read find_parties or list_party_library for current ids."
       }
     ],
     "isError": true

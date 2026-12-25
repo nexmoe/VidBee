@@ -56,6 +56,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/mcp/instagram-admission.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/McpFiles.entry.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
@@ -75,6 +81,18 @@
     },
     {
       "file": "apps/desktop/test/mcp-downloads.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-tasks.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-subscriptions.spec.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
       "environments": ["test"]
@@ -110,7 +128,7 @@
       "environments": ["web"]
     },
     {
-      "file": "apps/desktop/src/renderer/src/lib/profile-map-queue.ts",
+      "file": "apps/desktop/src/renderer/src/lib/map-queue-client.ts",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["web"]
@@ -122,7 +140,7 @@
       "environments": ["web"]
     },
     {
-      "file": "apps/desktop/src/renderer/src/lib/batch-profile-mapping.ts",
+      "file": "apps/desktop/src/renderer/src/lib/party-site.ts",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["web"]
@@ -146,6 +164,36 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/legacy/DispatchFolders.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/PartyFolders.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/StartOutcomes.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/PartyRoutes.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/PartyLinks.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/DownloadReconciliation.entry.ts",
       "partition": "legacy",
       "capability": "parties",
@@ -159,6 +207,18 @@
     },
     {
       "file": "apps/desktop/src/shared/PartyCuration.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyFolders.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "web", "test"]
@@ -7358,13 +7418,97 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/parties/PartyMaintenanceLog.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/MappingEnds.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyMapQueue.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyMapQueue.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/mcp/party-tools.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/mcp/party-tool-runtime.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-curation-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-curation-quality.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-health-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-id-roles.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-folder-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/party-mapping-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/test/mcp-parties.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-server-texts.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/party-curation-rules.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-party-fixtures.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
       "environments": ["test"]
@@ -7377,6 +7521,18 @@
     },
     {
       "file": "apps/desktop/src/main/lib/legacy/PartyDesktop.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/PartyMapQueue.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/MappingEnds.driver.ts",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["node"]
@@ -7634,6 +7790,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/pages/parties/PartyFolder.tsx",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/parties/PartyShortcuts.model.ts",
       "partition": "legacy",
       "capability": "parties",
@@ -7677,6 +7839,24 @@
     },
     {
       "file": "apps/desktop/src/shared/PartySourceUrls.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/DownloadFileDeletion.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyCurationRules.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyMaintenance.model.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "web", "test"]
@@ -7755,6 +7935,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/legacy/PartyCollection.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/PartyPathFailure.ts",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["node"]

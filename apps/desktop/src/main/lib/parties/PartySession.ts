@@ -49,6 +49,22 @@ const cache = <T>(limit: number) => {
 };
 
 /**
+ * Whether a caller is an agent on the MCP server. Its client number is negative, a window's is positive. An agent
+ * pages over minutes, so it continues over library changes where a window starts again.
+ *
+ * **Example** (Tell the two callers apart)
+ *
+ * ```ts
+ * import { isAgent } from "./PartySession.js"
+ * export const callers = [isAgent(-1), isAgent(7)]
+ * ```
+ *
+ * @category predicates
+ * @since 0.0.0
+ */
+export const isAgent = (client: number): boolean => client < 0;
+
+/**
  * Keep document tokens, preview receipts and provisional-to-verified aliases in bounded memory. Store revisions invalidate stale requests.
  *
  * **Example** (Follow a selection after verification collapses two copies)
@@ -101,11 +117,11 @@ export const makeSession = () => {
     const { cursor, limit = 48, ...filters } = input;
     const view = yield* encode([name, filters]);
     const mark = cursor === undefined ? undefined : cursors.get(cursor);
-    if (
-      cursor !== undefined &&
-      (mark === undefined || mark.view !== view || mark.client !== client || mark.revision !== meta.revision)
-    )
+    if (cursor !== undefined && (mark === undefined || mark.view !== view || mark.client !== client))
       return yield* fail("staleCursor");
+    const changed = mark !== undefined && mark.revision !== meta.revision;
+    // Every list seeks behind the values of the last row, which stay meaningful after a change.
+    if (changed && !isAgent(client)) return yield* fail("staleCursor");
     const candidates = yield* load(mark?.anchor, limit + 1);
     const rows: Row[] = [];
     let remaining = 252 * 1024;
@@ -125,7 +141,14 @@ export const makeSession = () => {
       last !== undefined && candidates.length > rows.length
         ? cursors.put({ view, client, revision: meta.revision, anchor: anchor(last) })
         : null;
-    return { rows, total, next, revision: meta.revision, partial: meta.partial === 1 };
+    return {
+      rows,
+      total,
+      next,
+      revision: meta.revision,
+      partial: meta.partial === 1,
+      ...(changed ? { changed } : {}),
+    };
   });
   const rememberIgnore = (client: number, sha: string, revision: number) => ignores.put({ client, sha, revision });
   const ignoreDigest = (client: number, id: string, revision: number) => {

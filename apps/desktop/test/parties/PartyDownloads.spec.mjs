@@ -5,6 +5,14 @@ import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { vi } from 'vitest'
+import {
+  accountKey,
+  memberKey,
+  partyKey,
+  routePartyTask,
+  saveRoutes,
+  withPartyFolder
+} from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import { makePartyDownloads } from '../../src/main/lib/legacy/PartyDownloads.driver.js'
 import { setDesktopTaskQueueRef } from '../../src/main/lib/queue-ref.js'
 
@@ -20,6 +28,7 @@ vi.mock('../../src/main/lib/legacy/DownloadReconciliation.entry.js', () => ({
 
 const run = Effect.runPromise
 const row = {
+  partyId: 'p',
   site: 'x',
   profile: 'https://x.com/atlas',
   url: 'https://x.com/river/status/123',
@@ -92,6 +101,43 @@ const fixture = async (check) => {
   }
 }
 
+/** The folder that the queue uses when it starts the task now. */
+const folderOf = (root, task) =>
+  routePartyTask(root, { taskId: 'task', input: task.input }, { general: () => host.root }).input
+    .options.customDownloadPath
+const instagram = (profile) => ({
+  inspectionId: 'atlas',
+  expiresAt: 1,
+  complete: true,
+  profile: { username: 'atlas', profileUrl: profile },
+  categories: [
+    {
+      category: 'tagged',
+      state: 'ready',
+      sourceCount: 1,
+      assetCount: 2,
+      items: [
+        {
+          id: 'native',
+          url: 'https://www.instagram.com/p/Demo123/',
+          assetCount: 2,
+          assetIds: ['1', '2']
+        }
+      ]
+    }
+  ],
+  totalSourceCount: 1,
+  totalAssetCount: 2
+})
+const tagged = {
+  ...row,
+  site: 'instagram',
+  profile: 'https://www.instagram.com/atlas/',
+  listing: 'tagged',
+  url: 'https://www.instagram.com/p/Demo123/',
+  post: 'Demo123'
+}
+
 it('indexes saved social posts once and checks volume, space, exact queue ID and retry', () =>
   fixture(async ({ root, map, queue, port, tasks, prepare, admit }) => {
     map('social', social)
@@ -139,31 +185,8 @@ it('routes an Instagram gallery to its saved folder and refuses a removed destin
       .update(JSON.stringify(['instagram', 'atlas']))
       .digest('hex')
     writeFileSync(join(root, 'party-destinations.json'), JSON.stringify({ [key]: directory }))
-    const candidate = {
-      ...row,
-      site: 'instagram',
-      profile: 'https://www.instagram.com/atlas/',
-      listing: 'tagged',
-      url: 'https://www.instagram.com/p/Demo123/',
-      post: 'Demo123'
-    }
-    map('instagram', {
-      inspectionId: 'atlas',
-      expiresAt: 1,
-      complete: true,
-      profile: { username: 'atlas', profileUrl: candidate.profile },
-      categories: [
-        {
-          category: 'tagged',
-          state: 'ready',
-          sourceCount: 1,
-          assetCount: 2,
-          items: [{ id: 'native', url: candidate.url, assetCount: 2, assetIds: ['1', '2'] }]
-        }
-      ],
-      totalSourceCount: 1,
-      totalAssetCount: 2
-    })
+    const candidate = tagged
+    map('instagram', instagram(candidate.profile))
     const { target } = await prepare(candidate)
     expect(target.path).toBe(directory)
     rmSync(directory, { recursive: true })
@@ -176,11 +199,177 @@ it('routes an Instagram gallery to its saved folder and refuses a removed destin
         kind: 'instagram-profile-category',
         options: {
           expectedAssetCount: 2,
-          galleryDlDirectoryTemplate: directory,
           sourceContext: { listing: 'tagged', post: 'native' }
         }
       }
     })
+    const { options } = routePartyTask(root, {
+      taskId: 'task',
+      input: tasks.get('task').input
+    }).input
+    expect(options).toMatchObject({
+      customDownloadPath: directory,
+      galleryDlDirectoryTemplate: directory
+    })
+  }))
+
+it.each([false, true])(
+  'previews and starts a mapped post in the folder of its party, account folder: %s',
+  (own) =>
+    fixture(async ({ root, map, tasks, prepare, admit }) => {
+      const band = join(root, 'band')
+      const account = join(root, 'account')
+      mkdirSync(band)
+      mkdirSync(account)
+      const saved = {
+        [partyKey('p')]: band,
+        [memberKey('x', 'atlas')]: 'p',
+        ...(own ? { [accountKey('x', 'atlas')]: account } : {})
+      }
+      writeFileSync(join(root, 'party-destinations.json'), JSON.stringify(saved))
+      map('social', social)
+      const { state, target } = await prepare(row)
+      expect(state).toBe('eligible')
+      expect(target.path).toBe(own ? account : band)
+      expect(target.free).toBeGreaterThan(0)
+      expect(await admit(row, target)).toBe('queued')
+      expect(folderOf(root, tasks.get('task'))).toBe(target.path)
+      // A subfolder of the party folder can be created later. The folder itself must be there.
+      rmSync(target.path, { recursive: true })
+      expect(await admit(row, target, 'next')).not.toBe('queued')
+    })
+)
+
+const x = { candidate: row, map: ['social', social], usual: '' }
+const gallery = {
+  candidate: tagged,
+  map: ['instagram', instagram(tagged.profile)],
+  usual: 'Instagram/atlas/Tagged'
+}
+const photos = {
+  candidate: {
+    ...row,
+    site: 'onlyfans',
+    profile: 'https://onlyfans.com/atlas',
+    listing: 'photos',
+    url: 'https://onlyfans.com/123/atlas'
+  },
+  map: ['onlyfans', browser('onlyfans')],
+  usual: ''
+}
+for (const [first, next] of [
+  ['one', 'two'],
+  ['parties/one', 'parties'],
+  ['parties', 'parties/one']
+]) {
+  it.each([
+    ['X', x],
+    ['Instagram', gallery],
+    ['OnlyFans', photos]
+  ])(`lets a waiting %s download of a batch follow its party from ${first} to ${next}`, (_, post) =>
+    fixture(async ({ root, map, tasks, prepare, admit }) => {
+      map(...post.map)
+      const { site } = post.candidate
+      const party = async (folder) => {
+        if (folder) {
+          mkdirSync(folder, { recursive: true })
+        }
+        await run(
+          saveRoutes(root, (saved) => ({
+            ...withPartyFolder(saved, 'p', folder),
+            [memberKey(site, 'atlas')]: 'p'
+          }))
+        )
+      }
+      const at = (folder) => join(folder, post.usual)
+      const [before, after] = [join(root, first), join(root, next)]
+      await party(before)
+      const { target } = await prepare(post.candidate)
+      expect(target.path).toBe(at(before))
+      expect(await admit(post.candidate, target)).toBe('queued')
+      const task = tasks.get('task')
+      expect(folderOf(root, task)).toBe(at(before))
+      await party(after)
+      expect(folderOf(root, task)).toBe(at(after))
+      // The reviewed folder can be gone. The rest of the batch and a retry use the present one.
+      if (!after.startsWith(before)) {
+        rmSync(before, { recursive: true })
+      }
+      task.status = 'failed'
+      expect(await admit(post.candidate, target, 'task', true)).toBe('queued')
+      tasks.clear()
+      expect(await admit(post.candidate, target, 'later')).toBe('queued')
+      expect(folderOf(root, tasks.get('later'))).toBe(at(after))
+      await party(null)
+      expect(folderOf(root, task)).toBe(at(root))
+      tasks.clear()
+      expect(await admit(post.candidate, target, 'last')).toBe('queued')
+      expect(folderOf(root, tasks.get('last'))).toBe(at(root))
+      // A folder that the party gets while the download waits counts as well.
+      await party(before)
+      expect(folderOf(root, tasks.get('last'))).toBe(at(before))
+      // A changed general folder does not hold a waiting download back from its party.
+      host.root = join(root, 'general')
+      expect(folderOf(root, tasks.get('last'))).toBe(at(before))
+    })
+  )
+}
+
+it('stops a batch when only the general folder changed since its preview', () =>
+  fixture(async ({ root, map, prepare, admit }) => {
+    map('social', social)
+    const { target } = await prepare(row)
+    host.root = join(root, 'general')
+    mkdirSync(host.root)
+    expect(await admit(row, target)).toBe('storage')
+  }))
+
+it('sends the rest of a batch to the own folder that its account got after the preview', () =>
+  fixture(async ({ root, map, tasks, prepare, admit }) => {
+    map('social', social)
+    const { target } = await prepare(row)
+    const own = join(root, 'own')
+    mkdirSync(own)
+    await run(saveRoutes(root, (saved) => ({ ...saved, [accountKey('x', 'atlas')]: own })))
+    expect(await admit(row, target)).toBe('queued')
+    expect(folderOf(root, tasks.get('task'))).toBe(own)
+  }))
+
+it('recovers a file of a former party folder into the present one', () =>
+  fixture(async ({ root, tasks, prepare, admit }) => {
+    const candidate = { ...row, kind: 'missing', receipt: 'original', saved: 4 }
+    const [before, after] = ['before', 'after'].map((name) => join(root, name))
+    mkdirSync(after)
+    const party = (folder) => run(saveRoutes(root, (saved) => withPartyFolder(saved, 'p', folder)))
+    await party(before)
+    await party(after)
+    // This task was saved without the account that it belongs to.
+    tasks.set('original', {
+      id: 'original',
+      status: 'completed',
+      kind: 'video',
+      enteredStatusAt: 4,
+      createdAt: 1,
+      updatedAt: 4,
+      input: {
+        kind: 'video',
+        url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        options: {
+          settings: { downloadPath: before },
+          customDownloadPath: join(before, 'YouTube')
+        }
+      }
+    })
+    host.inspect.mockResolvedValue('eligible')
+    const { state, target } = await prepare(candidate)
+    expect({ state, path: target.path }).toEqual({
+      state: 'eligible',
+      path: join(after, 'YouTube')
+    })
+    expect(await admit(candidate, target)).toBe('queued')
+    expect(folderOf(root, tasks.get('task'))).toBe(join(after, 'YouTube'))
+    await party(null)
+    expect(folderOf(root, tasks.get('task'))).toBe(join(root, 'YouTube'))
   }))
 
 it.each(['fansly', 'onlyfans'])(

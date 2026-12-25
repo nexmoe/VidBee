@@ -2485,7 +2485,7 @@ it('legacy Downloads channels execute without native RPC instrumentation', async
     '../legacy/Downloads.entry': binder
   }).DownloadService)()
   expect(service.constructor.groupName).toBe('download')
-  expect(channels.size).toBe(32)
+  expect(channels.size).toBe(34)
   await Effect.runPromise(
     Effect.promise(async () => {
       for (const [channel, handler] of channels) {

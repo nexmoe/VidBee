@@ -7064,6 +7064,30 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/parties/PartyMaintenanceLog.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/MappingEnds.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyMapQueue.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyMapQueue.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/ipc/PartyRpc.layer.ts",
       "partition": "strict",
       "capability": "parties",
@@ -7329,6 +7353,36 @@
     },
     {
       "file": "apps/desktop/src/shared/PartySourceUrls.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/DownloadFileDeletion.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyCurationRules.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyMaintenance.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyMapQueue.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyFolders.model.ts",
       "partition": "strict",
       "capability": "parties",
       "environments": ["node", "web", "test"]

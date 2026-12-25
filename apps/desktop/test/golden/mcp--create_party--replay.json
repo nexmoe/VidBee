@@ -13,14 +13,14 @@
               "accounts": 0,
               "items": 0,
               "cover": null,
-              "portrait": null,
               "confirmed": 0,
               "mapped": 0,
               "uncertain": 0,
               "excluded": 0,
               "unavailable": 0,
               "references": 0,
-              "undoId": null
+              "undoId": null,
+              "hasPortrait": false
             }
           }
         }
@@ -34,14 +34,14 @@
         "accounts": 0,
         "items": 0,
         "cover": null,
-        "portrait": null,
         "confirmed": 0,
         "mapped": 0,
         "uncertain": 0,
         "excluded": 0,
         "unavailable": 0,
         "references": 0,
-        "undoId": null
+        "undoId": null,
+        "hasPortrait": false
       }
     }
   }

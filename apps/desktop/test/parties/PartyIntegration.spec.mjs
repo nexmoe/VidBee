@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -22,7 +23,12 @@ import * as Stream from 'effect/Stream'
 import { build } from 'esbuild'
 import { vi } from 'vitest'
 import { partyHandlers } from '../../src/main/ipc/PartyRpc.layer.js'
+import {
+  makeFileMover,
+  makeMediaDestinations
+} from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import { exportPartyGraph } from '../../src/main/lib/legacy/PartyExport.driver.js'
+import { makePartyFolders } from '../../src/main/lib/legacy/PartyFolders.driver.js'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makePartyFilesWithWorker } from '../../src/main/lib/parties/PartyFiles.driver.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
@@ -136,9 +142,10 @@ const fixture = Effect.fnUntraced(
     let queueListener
     let reportListener
 
-    const boot = () => {
+    const boot = (ports = {}) => {
       const files = makePartyFilesWithWorker(() => new Worker(workerSource, { eval: true }))
       startPartyHost({
+        ...ports,
         userData: root,
         storage: makePartyStorage(root),
         portraits,
@@ -202,14 +209,20 @@ const fixture = Effect.fnUntraced(
         queueListener?.removed(id)
       }
     }
-    const report = (task, paths, attemptId = `${task.id}-dispatch-${task.attempt}`) =>
+    const report = (
+      task,
+      paths,
+      attemptId = `${task.id}-dispatch-${task.attempt}`,
+      metadata = () => undefined
+    ) =>
       reportListener({
         taskId: task.id,
         createdAt: task.createdAt,
         attemptId,
-        members: paths.map((path) => ({
+        members: paths.map((path, index) => ({
           path,
-          stamp: physicalStamp(lstatSync(path, { bigint: true }))
+          stamp: physicalStamp(lstatSync(path, { bigint: true })),
+          metadata: metadata(index)
         }))
       })
 
@@ -272,16 +285,15 @@ const mount = Effect.fnUntraced(function* (role = 'visible', options = mounts) {
   return { transport, release }
 })
 
-// A busy machine can need more than the default second for a scan.
+// A busy disk can hold one commit of the library for longer than the default second.
+const eventually = (check) => vi.waitFor(check, { timeout: 15_000 })
+
 const settled = (call) =>
-  vi.waitFor(
-    async () => {
-      const status = await call('Status', {})
-      expect(status).toMatchObject({ scanning: false, lastRefresh: expect.any(Number) })
-      return status
-    },
-    { timeout: 15_000 }
-  )
+  eventually(async () => {
+    const status = await call('Status', {})
+    expect(status).toMatchObject({ scanning: false, lastRefresh: expect.any(Number) })
+    return status
+  })
 
 const refresh = async (call) => {
   await call('Refresh', {})
@@ -580,7 +592,7 @@ it.effect('stores a library photo or picked file as a party profile picture acro
         const { id: other } = await create(call, 'Other', 'person')
         f.complete(task)
         f.report(task, [a, b])
-        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]), { timeout: 5000 })
+        await eventually(() => expect(pendingPaths(f)).toEqual([a, b]))
         await refresh(call)
         await link(call, partyId, [instagram])
         const photos = await call('Library', { partyId, kind: 'image' })
@@ -666,7 +678,7 @@ it.effect('shows the first linked account picture until the owner chooses or rem
         const call = await client()
         const { id: partyId } = await create(call)
         const portrait = async () => (await call('Get', { partyId })).portrait
-        const shows = (value) => vi.waitFor(async () => expect(await portrait()).toBe(value))
+        const shows = (value) => eventually(async () => expect(await portrait()).toBe(value))
         const mapped = (profileUrl, pictureUrl) => announce({ profileUrl, pictureUrl })
 
         // An empty party adopts the first linked account that has a picture.
@@ -681,7 +693,7 @@ it.effect('shows the first linked account picture until the owner chooses or rem
         // Mapping the same picture again publishes nothing. A new one replaces the default.
         const { revision } = await call('Status')
         mapped(instagram, 'north')
-        await vi.waitFor(() => expect(reads.filter(([url]) => url === 'north')).toHaveLength(2))
+        await eventually(() => expect(reads.filter(([url]) => url === 'north')).toHaveLength(2))
         await settled(call)
         expect((await call('Status')).revision).toBe(revision)
         mapped(instagram, 'north-new')
@@ -690,7 +702,7 @@ it.effect('shows the first linked account picture until the owner chooses or rem
         // A chosen picture wins over later maps, and a removal survives them.
         await call('SetPortrait', { partyId, action: 'file' })
         mapped(instagram, 'north-later')
-        await vi.waitFor(() =>
+        await eventually(() =>
           expect(f.inspectStore('SELECT picture FROM account_picture')).toContainEqual({
             picture: picture('north-later')
           })
@@ -700,7 +712,7 @@ it.effect('shows the first linked account picture until the owner chooses or rem
         expect(await call('SetPortrait', { partyId, action: 'remove' })).toEqual(removed)
         expect(await portrait()).toBeNull()
         mapped(instagram, 'north-last')
-        await vi.waitFor(() =>
+        await eventually(() =>
           expect(f.inspectStore('SELECT picture FROM account_picture')).toContainEqual({
             picture: picture('north-last')
           })
@@ -791,14 +803,14 @@ it.effect('keeps the newest account picture when maps, scans and the first open 
       yield* fromPromise(async () => {
         // A map made before the library was ever opened fills the cache without creating the store.
         announce({ profileUrl: instagram, pictureUrl: cdn('early') })
-        await vi.waitFor(() => expect(cached.get(cdn('early'))).toBe(picture(cdn('early'))))
+        await eventually(() => expect(cached.get(cdn('early'))).toBe(picture(cdn('early'))))
         expect(readdirSync(f.root)).not.toContain('parties.db')
         saveMap('northline', instagram, cdn('early'))
         const call = await client()
         const { id: partyId } = await create(call)
         const portrait = async () => (await call('Get', { partyId })).portrait
         const stored = (text) =>
-          vi.waitFor(() =>
+          eventually(() =>
             expect(f.inspectStore('SELECT picture FROM account_picture')).toContainEqual({
               picture: picture(text)
             })
@@ -813,7 +825,7 @@ it.effect('keeps the newest account picture when maps, scans and the first open 
         announce({ profileUrl: instagram, pictureUrl: cdn('fast') })
         await stored(cdn('fast'))
         releaseSlow()
-        await vi.waitFor(() => expect(cached.has(cdn('slow'))).toBe(true))
+        await eventually(() => expect(cached.has(cdn('slow'))).toBe(true))
         announce({ profileUrl: second, pictureUrl: cdn('south') })
         await stored(cdn('south'))
         expect(await portrait()).toBe(picture(cdn('fast')))
@@ -826,7 +838,7 @@ it.effect('keeps the newest account picture when maps, scans and the first open 
         saveMap('eastline', third, cdn('stale'))
         const releaseStale = hold(cdn('stale'))
         const scanned = refresh(call)
-        await vi.waitFor(() => expect(reads).toContain(cdn('stale')))
+        await eventually(() => expect(reads).toContain(cdn('stale')))
         announce({ profileUrl: third, pictureUrl: cdn('live') })
         await stored(cdn('live'))
         releaseStale()
@@ -836,6 +848,773 @@ it.effect('keeps the newest account picture when maps, scans and the first open 
       })
     })
   )
+)
+
+/** The list that the social downloader keeps of its files. It never learns that a file was moved. */
+const socialManifest = (f, rows) => {
+  const manifestPath = join(f.root, 'social.sqlite')
+  const db = new Database(manifestPath)
+  try {
+    db.exec('CREATE TABLE assets (id TEXT PRIMARY KEY, path TEXT)')
+    const insert = db.prepare('INSERT INTO assets VALUES (?, ?)')
+    for (const row of rows) {
+      insert.run(...row)
+    }
+  } finally {
+    db.close()
+  }
+  return manifestPath
+}
+const collection = (manifestPath, images) => ({
+  posts: 1,
+  images,
+  videos: 0,
+  downloaded: images,
+  existing: 0,
+  failed: 0,
+  totalSize: images,
+  reason: 'exhausted',
+  manifestPath,
+  startedAt: 1
+})
+const mapPosts = (f, platform, profileUrl, posts) => {
+  const items = posts.map(([id, url, images]) => ({
+    id,
+    url,
+    author: 'northline',
+    images,
+    videos: 0
+  }))
+  f.json('social-profiles', {
+    platform,
+    profileUrl,
+    owner: 'northline',
+    updatedAt: 1,
+    categories: {
+      media: { state: 'complete', items }
+    }
+  })
+}
+/** Map the X account with one post that was never downloaded, and with one that has these images. */
+const mapX = (f, images) =>
+  mapPosts(f, 'x', x, [...(images > 0 ? [['123', recap, images]] : []), ['456', soundcheck, 1]])
+/** A mapped X post whose images are listed by the downloader and by the queue. */
+const xGallery = (f, names) => {
+  const files = names.map((name) => f.media(name))
+  const manifestPath = socialManifest(
+    f,
+    files.map((path, index) => [`twitter:123:${index + 1}:image`, path])
+  )
+  mapX(f, files.length)
+  f.complete(
+    completed('recap', recap, files[0], {
+      output: {
+        fileCount: files.length,
+        memberPaths: files,
+        collectionSummary: collection(manifestPath, files.length)
+      }
+    })
+  )
+  return files
+}
+const previewOnly = {
+  prepare: () =>
+    Effect.succeed({
+      state: 'eligible',
+      target: { path: '/fixture', volume: 'test', free: 10_000_000 }
+    }),
+  admit: () => Effect.die(new Error('Nothing is started here')),
+  status: () => 'unavailable'
+}
+/** Move and rename files as the desktop does. The queue follows each file. */
+const movingPorts = (f) => {
+  const directory = join(f.root, 'northline')
+  mkdirSync(directory)
+  const task = (id) => f.tasks.get(id)
+  const relocate = async (from, to) => {
+    const follow = (path) => (path === from ? to : path)
+    for (const { output } of f.tasks.values()) {
+      output.filePath = follow(output.filePath)
+      if (output.memberPaths) {
+        output.memberPaths = output.memberPaths.map(follow)
+      }
+    }
+  }
+  const ports = {
+    destinations: makeMediaDestinations(f.root, async () => undefined, task, relocate),
+    folders: makePartyFolders({
+      root: f.root,
+      route: { general: () => f.root },
+      choose: async () => directory,
+      mover: makeFileMover(task, relocate)
+    })
+  }
+  return { directory, ports }
+}
+/** A complete library offers the one post that was never downloaded. */
+const complete = async (call, partyId, saved, eligible = 1) => {
+  expect(await refresh(call)).toMatchObject({ partial: false })
+  expect(paths(await call('Library', { partyId }))).toEqual([...saved].sort())
+  const scope = { partyIds: [partyId], accountIds: [], listings: [], policy: 'new', media: 'all' }
+  expect(await call('PreviewDownloads', scope)).toMatchObject({ eligible })
+}
+const forget = async (call, partyId, path) => {
+  const page = await call('Library', { partyId })
+  const { token } = await call('PreviewForget', request(partyId, byPath(page, path)))
+  await call('Forget', { token })
+  await settled(call)
+}
+const moveAll = async (call, partyId, directory) => {
+  await call('SetFolder', { partyId, action: 'choose', moveExisting: true })
+  const moved = paths(await call('Library', { partyId }))
+  expect(moved.every((path) => path.startsWith(directory))).toBe(true)
+  return moved
+}
+
+it.effect('keeps new posts available after a party moved its files to its own folder', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+      const files = xGallery(f, ['first.jpg', 'second.jpg'])
+      // An older download has no list of its files in the queue.
+      f.tasks.get('recap').output.memberPaths = undefined
+      const { directory, ports } = movingPorts(f)
+      f.boot(ports)
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        await link(call, partyId, [x])
+        await complete(call, partyId, files)
+        const moved = await moveAll(call, partyId, directory)
+        expect(moved).toHaveLength(2)
+        await complete(call, partyId, moved)
+        // Another start has only the library to tell where the files are.
+        await stopPartyHost()
+        f.boot(ports)
+        await complete(call, partyId, moved)
+        // A file that is really gone still leaves the library incomplete.
+        rmSync(moved[1])
+        expect(await refresh(call)).toMatchObject({ partial: true })
+      })
+    })
+  )
+)
+
+it.live(
+  'keeps new posts available after a browser image was renamed and moved',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+      const creator = 'https://onlyfans.com/northline'
+      mapX(f, 0)
+      f.json('onlyfans-profiles', {
+        profileUrl: creator,
+        username: 'northline',
+        state: 'complete',
+        updatedAt: 1,
+        pages: 1,
+        items: [{ id: '42', postId: '123', category: 'photos', state: 'available' }]
+      })
+      const { directory, ports } = movingPorts(f)
+      // Only images that were created after the start get another name.
+      yield* Effect.sleep(40)
+      const captured = f.media('capture-42.jpg')
+      const manifestPath = `${captured}.manifest.json`
+      const summary = collection(manifestPath, 1)
+      writeFileSync(manifestPath, JSON.stringify({ files: [captured], ...summary }))
+      const task = {
+        ...completed('capture', `${creator}#media=42`, captured, {
+          options: { onlyFansProfile: creator, onlyFansMediaId: '42' },
+          output: { fileCount: 1, collectionSummary: summary }
+        }),
+        enteredStatusAt: Date.now()
+      }
+      f.complete(task)
+      f.boot(ports)
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        await link(call, partyId, [x, creator])
+        const saved = async () => {
+          await complete(call, partyId, [task.output.filePath])
+          expect(f.inspectStore('SELECT task_id task,post,member,reason FROM observation')).toEqual(
+            [
+              {
+                task: 'capture',
+                post: '123',
+                member: '42',
+                reason: 'browser-media-id:browser-manifest'
+              }
+            ]
+          )
+        }
+        const renamed = task.output.filePath
+        expect(renamed).not.toBe(captured)
+        await saved()
+        // Another download can take the first name. The library still knows this one.
+        f.media('capture-42.jpg', 'another image')
+        await saved()
+        expect(await moveAll(call, partyId, directory)).toEqual([task.output.filePath])
+        expect(task.output.filePath).not.toBe(renamed)
+        await saved()
+        rmSync(captured)
+        await stopPartyHost()
+        f.boot(ports)
+        await saved()
+        // A file that is really gone still leaves the library incomplete.
+        rmSync(task.output.filePath)
+        expect(await refresh(call)).toMatchObject({ partial: true })
+        expect(await refresh(call)).toMatchObject({ partial: true })
+      })
+    }),
+  60_000
+)
+
+it.live(
+  'keeps the library complete when one image of a moved post is forgotten',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+      xGallery(f, ['first.jpg', 'second.jpg', 'third.jpg'])
+      const { directory, ports } = movingPorts(f)
+      f.boot(ports)
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        await link(call, partyId, [x])
+        const moved = await moveAll(call, partyId, directory)
+        const [kept, forgotten, other] = f.tasks.get('recap').output.memberPaths
+        expect(moved).toEqual([kept, forgotten, other].sort())
+        await complete(call, partyId, moved)
+        await forget(call, partyId, forgotten)
+        await complete(call, partyId, [kept, other])
+        await stopPartyHost()
+        f.boot(ports)
+        await complete(call, partyId, [kept, other])
+        expect(await call('ListIgnores')).toMatchObject({ total: 1 })
+        expect(readFileSync(forgotten, 'utf8')).toBe('second.jpg')
+        // A forgotten image that is really gone is a missing file again.
+        rmSync(forgotten)
+        expect(await refresh(call)).toMatchObject({ partial: true })
+      })
+    }),
+  60_000
+)
+
+it.live('keeps one source for each moved image after its file attributes changed', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+    xGallery(f, ['first.jpg', 'second.jpg', 'third.jpg'])
+    const { directory, ports } = movingPorts(f)
+    f.boot(ports)
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: partyId } = await create(call)
+      await link(call, partyId, [x])
+      const moved = await moveAll(call, partyId, directory)
+      await complete(call, partyId, moved)
+      const sources = () =>
+        f.inspectStore(`SELECT o.path,b.member,b.reason FROM observation b
+          JOIN occurrence o ON o.id=b.occurrence_id WHERE o.current=1 ORDER BY b.member`)
+      const before = sources()
+      expect(before).toHaveLength(3)
+      for (const path of moved) {
+        chmodSync(path, 0o600)
+      }
+      await complete(call, partyId, moved)
+      await complete(call, partyId, moved)
+      expect(sources()).toEqual(before)
+    })
+  })
+)
+
+it.live(
+  'keeps a second party that was linked by hand when a moved image was edited',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+      xGallery(f, ['first.jpg', 'second.jpg', 'third.jpg'])
+      const { directory, ports } = movingPorts(f)
+      f.boot(ports)
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const { id: guest } = await create(call, 'Rei', 'person')
+        await link(call, partyId, [x])
+        await settled(call)
+        await call('LinkMedia', { partyIds: [guest], taskIds: ['recap'], linked: true })
+        const moved = await moveAll(call, partyId, directory)
+        const shared = async () => paths(await call('Library', { partyId: guest }))
+        expect(await shared()).toEqual(moved)
+        for (const path of f.tasks.get('recap').output.memberPaths) {
+          writeFileSync(path, `edited ${path}`)
+          await complete(call, partyId, moved)
+          await complete(call, partyId, moved)
+          expect(await shared()).toEqual(moved)
+        }
+      })
+    }),
+  60_000
+)
+
+it.live(
+  'keeps hand links and one source for an image that was missing for a while',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+      const files = xGallery(f, ['first.jpg', 'second.jpg', 'third.jpg'])
+      const { directory, ports } = movingPorts(f)
+      f.boot(ports)
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const { id: guest } = await create(call, 'Rei', 'person')
+        await link(call, partyId, [x])
+        await settled(call)
+        await call('LinkMedia', { partyIds: [guest], taskIds: ['recap'], linked: true })
+        // The files are linked shortly after the answer. One that is already gone by then gets no link.
+        await complete(call, partyId, files)
+        expect(paths(await call('Library', { partyId: guest }))).toEqual([...files].sort())
+        const returns = async (saved) => {
+          const sources = () =>
+            f.inspectStore(`SELECT o.path,b.member,b.reason FROM observation b
+            JOIN occurrence o ON o.id=b.occurrence_id WHERE o.current=1 ORDER BY b.member`)
+          const before = sources()
+          expect(before).toHaveLength(3)
+          for (const path of f.tasks.get('recap').output.memberPaths) {
+            for (const bytes of [readFileSync(path, 'utf8'), `edited ${path}`]) {
+              rmSync(path)
+              expect(await refresh(call)).toMatchObject({ partial: true })
+              writeFileSync(path, bytes)
+              await complete(call, partyId, saved)
+              expect(paths(await call('Library', { partyId: guest }))).toEqual([...saved].sort())
+              expect(sources()).toEqual(before)
+            }
+          }
+        }
+        await returns(files)
+        await returns(await moveAll(call, partyId, directory))
+      })
+    }),
+  60_000
+)
+
+/** An Instagram post. Only the report of the download names its second image. */
+const instagramGallery = (f) => {
+  const { a, b, task } = instagramFixture(f)
+  task.output.memberPaths = [a, b]
+  return { profile: instagram, files: [a, b], task }
+}
+/** What a download tells about each image of one post. */
+const postFacts = (site, page, post, expected) => (index) =>
+  JSON.stringify({
+    site,
+    page,
+    post,
+    nativePost: null,
+    member: String(index + 1),
+    ordinal: index + 1,
+    expected,
+    publishedAt: 1,
+    author: { handle: 'northline', native: null },
+    caption: '',
+    commentCount: null,
+    hashtags: [],
+    coauthors: [],
+    fileTags: [],
+    postTags: [],
+    embedding: 'sidecar'
+  })
+/** A TikTok photo post. Its report numbers the images differently than the download list. */
+const tiktokGallery = (f) => {
+  const profile = 'https://www.tiktok.com/@northline'
+  const photo = (id) => `${profile}/photo/${id}`
+  const files = ['one.jpg', 'two.jpg', 'three.jpg'].map((name) => f.media(name))
+  const manifestPath = socialManifest(
+    f,
+    files.map((path, index) => [`tiktok:7123:${index + 1}:image`, path])
+  )
+  mapPosts(f, 'tiktok', profile, [
+    ['7123', photo('7123'), 3],
+    ['7456', photo('7456'), 1]
+  ])
+  const task = completed('photos', photo('7123'), files[0], {
+    output: {
+      fileCount: 3,
+      memberPaths: files,
+      collectionSummary: collection(manifestPath, 3)
+    }
+  })
+  const metadata = postFacts('tiktok', photo('7123'), '7123', files.length)
+  return { profile, files, task, metadata }
+}
+/** An X post with one reply. Only the report of the download names the image of the reply. */
+const xThread = (f) => {
+  const files = [f.media('root.jpg'), f.media('reply.jpg')]
+  const manifestPath = socialManifest(f, [
+    ['twitter:123:1:image', files[0]],
+    ['twitter:124:1:image', files[1]]
+  ])
+  mapPosts(f, 'x', x, [
+    ['123', recap, 1],
+    ['124', `${x}/status/124`, 1],
+    ['456', soundcheck, 1]
+  ])
+  const task = completed('thread', recap, files[0], {
+    output: {
+      fileCount: 2,
+      memberPaths: files,
+      collectionSummary: { ...collection(manifestPath, 2), posts: 2 }
+    }
+  })
+  // The reply has one image. When that is forgotten, its post is offered again.
+  return { profile: x, files, task, offered: 2 }
+}
+
+/** An X post. The download list names all its images. */
+const xPost = (f) => {
+  const files = xGallery(f, ['first.jpg', 'second.jpg', 'third.jpg'])
+  return { profile: x, files, task: f.tasks.get('recap') }
+}
+
+for (const [name, gallery] of Object.entries({
+  'an X post': xPost,
+  'an Instagram post': instagramGallery,
+  'a TikTok photo post': tiktokGallery,
+  'an X thread': xThread
+})) {
+  it.live(
+    `keeps ${name} complete when images are missing for a while, edited or forgotten`,
+    () =>
+      Effect.gen(function* () {
+        const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+        const { profile, files, task, metadata, offered } = gallery(f)
+        f.complete(task)
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const { id: partyId } = await create(call)
+          const { id: guest } = await create(call, 'Rei', 'person')
+          await refresh(call)
+          f.report(task, files, undefined, metadata)
+          await link(call, partyId, [profile])
+          await linkMedia(call, [guest], [task.id])
+          const shared = async () => paths(await libraryOf(call, guest))
+          await eventually(async () => expect(await shared()).toEqual([...files].sort()))
+          await complete(call, partyId, files)
+          const sources = () =>
+            f.inspectStore(`SELECT o.path,b.post,b.member,b.reason,
+            (SELECT count(*) FROM social_member m WHERE m.occurrence_id=o.id) facts FROM observation b
+            JOIN occurrence o ON o.id=b.occurrence_id WHERE o.current=1 ORDER BY o.path,b.reason,b.member`)
+          const before = sources()
+          expect(new Set(before.map(({ path }) => path)).size).toBe(files.length)
+          for (const path of files) {
+            const bytes = readFileSync(path)
+            rmSync(path)
+            expect(await refresh(call)).toMatchObject({ partial: true })
+            for (const content of [bytes, `edited ${path}`]) {
+              writeFileSync(path, content)
+              await refresh(call)
+              await complete(call, partyId, files)
+              await complete(call, partyId, files)
+              expect(await shared()).toEqual([...files].sort())
+              expect(sources()).toEqual(before)
+            }
+          }
+          const forgotten = files.at(-1)
+          await forget(call, partyId, forgotten)
+          const kept = files.slice(0, -1)
+          await complete(call, partyId, kept, offered)
+          await complete(call, partyId, kept, offered)
+          expect(await call('ListIgnores')).toMatchObject({ total: 1 })
+          // A forgotten image that is really gone is a missing file again.
+          rmSync(forgotten)
+          expect(await refresh(call)).toMatchObject({ partial: true })
+        })
+      }),
+    60_000
+  )
+
+  it.live(
+    `keeps ${name} complete when its older download has no list of its files in the queue`,
+    () =>
+      Effect.gen(function* () {
+        const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+        const { profile, files, task, metadata } = gallery(f)
+        task.output.memberPaths = undefined
+        f.complete(task)
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const { id: partyId } = await create(call)
+          const { id: guest } = await create(call, 'Rei', 'person')
+          await refresh(call)
+          f.report(task, files, undefined, metadata)
+          await link(call, partyId, [profile])
+          await linkMedia(call, [guest], [task.id])
+          const shared = async () => paths(await libraryOf(call, guest))
+          await eventually(async () => expect(await shared()).toEqual([...files].sort()))
+          for (const path of files) {
+            writeFileSync(path, `edited ${path}`)
+            await refresh(call)
+            await complete(call, partyId, files)
+            expect(await shared()).toEqual([...files].sort())
+          }
+        })
+      }),
+    60_000
+  )
+}
+
+for (const [name, gallery] of Object.entries({
+  'an Instagram post': instagramGallery,
+  'an X thread': xThread
+})) {
+  it.live(
+    `counts an image of ${name} as missing while the library has no report of it`,
+    () =>
+      Effect.gen(function* () {
+        const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+        const { profile, files, task } = gallery(f)
+        f.complete(task)
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const { id: partyId } = await create(call)
+          await link(call, partyId, [profile])
+          // The queue names both images and both are on the disk, but only one is in the library.
+          for (let round = 0; round < 2; round += 1) {
+            expect(await refresh(call)).toMatchObject({ partial: true })
+            expect(paths(await libraryOf(call, partyId))).toEqual(files.slice(0, 1))
+          }
+          f.report(task, files)
+          await eventually(async () =>
+            expect(paths(await libraryOf(call, partyId))).toEqual([...files].sort())
+          )
+          await complete(call, partyId, files)
+        })
+      }),
+    60_000
+  )
+}
+
+it.live(
+  'leaves a hand link with its own download when another one saved the same bytes',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+      const files = ['first.jpg', 'second.jpg'].map((name) => f.media(name, 'the same picture'))
+      mapX(f, 1)
+      f.complete(completed('recap', recap, files[0]))
+      f.complete(completed('soundcheck', soundcheck, files[1]))
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const { id: guest } = await create(call, 'Rei', 'person')
+        await link(call, partyId, [x])
+        await linkMedia(call, [guest], ['soundcheck'])
+        const shared = async () => paths(await libraryOf(call, guest))
+        await eventually(async () => expect(await shared()).toHaveLength(1))
+        for (const path of files) {
+          writeFileSync(path, `edited ${path}`)
+          for (let round = 0; round < 2; round += 1) {
+            await refresh(call)
+            expect(await shared()).toEqual([files[1]])
+          }
+        }
+        await complete(call, partyId, files, 0)
+      })
+    }),
+  60_000
+)
+
+for (const gone of [false, true]) {
+  it.live(
+    `keeps the hand link of an edited image while an equal one ${gone ? 'is missing' : 'stays'}`,
+    () =>
+      Effect.gen(function* () {
+        const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+        // Only the first image is reported to the library. The queue names both.
+        const { files, task } = instagramGallery(f)
+        const [first, second] = files
+        writeFileSync(second, readFileSync(first))
+        f.complete(task)
+        f.boot()
+        yield* mount()
+        yield* fromPromise(async () => {
+          const call = await client()
+          const { id: guest } = await create(call, 'Rei', 'person')
+          await linkMedia(call, [guest], [task.id])
+          const shared = async () => paths(await libraryOf(call, guest))
+          await eventually(async () => expect(await shared()).toHaveLength(1))
+          await refresh(call)
+          if (gone) {
+            rmSync(first)
+            await refresh(call)
+          }
+          writeFileSync(second, 'an edited picture')
+          for (let round = 0; round < 2; round += 1) {
+            await refresh(call)
+            expect(await shared()).toEqual(gone ? [second] : files)
+          }
+        })
+      }),
+    60_000
+  )
+}
+
+it.live(
+  'keeps the hand link of an edited image that is known by the tag of its post',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+      const { files, task } = instagramGallery(f)
+      const [first, second] = files
+      writeFileSync(second, readFileSync(first))
+      f.complete(task)
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const { id: guest } = await create(call, 'Rei', 'person')
+        const facts = postFacts('instagram', stage, 'StageSet', files.length)
+        f.report(task, files, undefined, (index) => (index === 0 ? facts(index) : undefined))
+        await link(call, partyId, [instagram])
+        await linkMedia(call, [guest], [task.id])
+        const shared = async () => paths(await libraryOf(call, guest))
+        await eventually(async () => expect(await shared()).toHaveLength(1))
+        await refresh(call)
+        writeFileSync(first, 'an edited picture')
+        for (let round = 0; round < 2; round += 1) {
+          await refresh(call)
+          expect(await shared()).toEqual(files)
+        }
+      })
+    }),
+  60_000
+)
+
+it.live(
+  'keeps a hand link when the file is edited before its account is linked',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+      const file = f.media('first.jpg')
+      f.complete(completed('recap', recap, file))
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const { id: guest } = await create(call, 'Rei', 'person')
+        await linkMedia(call, [guest], ['recap'])
+        const shared = async () => paths(await libraryOf(call, guest))
+        await eventually(async () => expect(await shared()).toEqual([file]))
+        await refresh(call)
+        writeFileSync(file, 'an edited picture')
+        mapX(f, 1)
+        await link(call, partyId, [x])
+        for (let round = 0; round < 2; round += 1) {
+          await refresh(call)
+          expect(await shared()).toEqual([file])
+          expect(paths(await libraryOf(call, partyId))).toEqual([file])
+        }
+      })
+    }),
+  60_000
+)
+
+it.live(
+  'gives nothing to another file at the former path of a moved image',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+      const files = xGallery(f, ['first.jpg', 'second.jpg'])
+      const { directory, ports } = movingPorts(f)
+      f.boot(ports)
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        const { id: guest } = await create(call, 'Rei', 'person')
+        await link(call, partyId, [x])
+        await linkMedia(call, [guest], ['recap'])
+        await eventually(async () => {
+          expect(paths(await libraryOf(call, guest))).toEqual(files)
+        })
+        const moved = await moveAll(call, partyId, directory)
+        await complete(call, partyId, moved)
+        const sources = () =>
+          f.inspectStore(`SELECT o.path,b.member,b.reason FROM observation b
+          JOIN occurrence o ON o.id=b.occurrence_id ORDER BY o.path,b.member,b.reason`)
+        const before = sources()
+        for (const path of files) {
+          writeFileSync(path, 'another picture')
+          await complete(call, partyId, moved)
+          await complete(call, partyId, moved)
+          expect(paths(await libraryOf(call, guest))).toEqual(moved)
+          expect(sources()).toEqual(before)
+        }
+        // The other file never stands in for an image that is really gone.
+        rmSync(moved[1])
+        expect(await refresh(call)).toMatchObject({ partial: true })
+        expect(await refresh(call)).toMatchObject({ partial: true })
+      })
+    }),
+  60_000
+)
+
+it.live('gives edited images to an account that is linked before the next scan', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture(undefined, undefined, undefined, undefined, previewOnly)
+    xGallery(f, ['first.jpg', 'second.jpg', 'third.jpg'])
+    const other = 'https://x.com/southline'
+    const profiles = join(f.root, 'social-profiles')
+    const listed = JSON.parse(readFileSync(join(profiles, 'northline.json'), 'utf8'))
+    listed.categories.media.items.pop()
+    writeFileSync(
+      join(profiles, 'southline.json'),
+      JSON.stringify({ ...listed, profileUrl: other, owner: 'southline' })
+    )
+    const { directory, ports } = movingPorts(f)
+    f.boot(ports)
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: partyId } = await create(call)
+      const { id: second } = await create(call, 'Southline')
+      await link(call, partyId, [x])
+      const moved = await moveAll(call, partyId, directory)
+      await settled(call)
+      for (const path of moved) {
+        writeFileSync(path, `edited ${path}`)
+      }
+      await link(call, second, [other])
+      for (const id of [partyId, second]) {
+        expect(paths(await call('Library', { partyId: id }))).toEqual(moved)
+      }
+      const scope = {
+        partyIds: [second],
+        accountIds: [],
+        listings: [],
+        policy: 'new',
+        media: 'all'
+      }
+      expect(await call('PreviewDownloads', scope)).toMatchObject({ eligible: 0 })
+    })
+  })
 )
 
 it.effect(
@@ -858,7 +1637,7 @@ it.effect(
             f.complete(entry)
           }
           f.report(task, [a, b, b])
-          await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]))
+          await eventually(() => expect(pendingPaths(f)).toEqual([a, b]))
           expect(await refresh(call)).toMatchObject({ verified: 0, pending: 0 })
           expect(f.hashes).toEqual([])
           expect((await call('Library', { partyId: party.id })).total).toBe(0)
@@ -983,7 +1762,7 @@ for (const mode of ['no report', 'online removal', 'offline removal']) {
           f.complete(task)
           if (mode !== 'no report') {
             f.report(task, [a, b])
-            await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]))
+            await eventually(() => expect(pendingPaths(f)).toEqual([a, b]))
             if (mode === 'offline removal') {
               await stopPartyHost()
             }
@@ -1197,7 +1976,7 @@ it.effect('P1 keeps one observation per member when replaying a promoted gallery
         const { id: partyId } = await create(call)
         f.complete(task)
         f.report(task, [a, b, b])
-        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]))
+        await eventually(() => expect(pendingPaths(f)).toEqual([a, b]))
         await refresh(call)
         await link(call, partyId, [instagram])
         const sourcePaths = async () =>
@@ -1305,7 +2084,7 @@ it.effect('P3 a managed restore keeps only reports owned by live completions in 
           f.complete(entry)
           f.report(entry, entry === task ? [a, b] : [z])
         }
-        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b, z, z]))
+        await eventually(() => expect(pendingPaths(f)).toEqual([a, b, z, z]))
         // Neither removal delivers an event. The restore must consult live queue state.
         f.tasks.set(stale.id, { ...stale, enteredStatusAt: 9, updatedAt: 9 })
         f.tasks.delete(removed.id)
@@ -1336,7 +2115,7 @@ it.effect('P3 an unlinked report cannot attribute a same-size replacement to its
         const { id: partyId } = await create(call)
         f.complete(task)
         f.report(task, [a, b])
-        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]))
+        await eventually(() => expect(pendingPaths(f)).toEqual([a, b]))
         await refresh(call)
         expect(f.hashes).toEqual([])
         writeFileSync(`${b}.tmp`, 'stage X')
@@ -1348,7 +2127,7 @@ it.effect('P3 an unlinked report cannot attribute a same-size replacement to its
         expect(f.hashes.map(({ path }) => path)).toEqual([a])
         expect((await call('Status')).partial).toBe(true)
         f.clear()
-        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([]))
+        await eventually(() => expect(pendingPaths(f)).toEqual([]))
         expect(readFileSync(b, 'utf8')).toBe('stage X')
       })
     })
@@ -1397,7 +2176,7 @@ it.effect(
           expect(started).toEqual([])
           await call('Collect', selected)
           await call('Collect', selected)
-          await vi.waitFor(() => expect(started).toEqual(['posts']))
+          await eventually(() => expect(started).toEqual(['posts']))
           const rows = await history()
           expect(rows).toHaveLength(2)
           const pending = rows.find((row) => row.listing === 'posts')
@@ -1407,7 +2186,7 @@ it.effect(
             call('CancelCollection', { partyId: 'other', id: pending.id })
           ).rejects.toMatchObject(failure('changed'))
           await call('CancelCollection', { partyId, id: pending.id })
-          await vi.waitFor(async () => {
+          await eventually(async () => {
             expect((await history()).find((row) => row.listing === 'followers')).toMatchObject({
               count: 1,
               status: 'observed'
@@ -1433,7 +2212,7 @@ it.effect(
             requestId: 'selection-2',
             listings: ['posts', 'following']
           })
-          await vi.waitFor(() => expect(started).toEqual(['posts', 'followers', 'posts']))
+          await eventually(() => expect(started).toEqual(['posts', 'followers', 'posts']))
           await f.restart()
           await settled(call)
           expect(finalized).toBe(2)
@@ -1469,7 +2248,7 @@ it.effect(
             requestId: 'restricted',
             listings: ['comments', 'posts', 'highlights']
           })
-          await vi.waitFor(async () => {
+          await eventually(async () => {
             const { rows } = await call('Collections', { partyId })
             expect(rows).toHaveLength(3)
             for (const row of rows) {
@@ -1496,7 +2275,7 @@ it.effect('recovers a deleted saved post only for its owning party without mappi
         const { id: other } = await create(call, 'Other', 'person')
         f.complete(task)
         f.report(task, [a, b])
-        await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]), { timeout: 5000 })
+        await eventually(() => expect(pendingPaths(f)).toEqual([a, b]))
         await refresh(call)
         await link(call, partyId, [instagram])
         const mapped = await call('Mapped', { partyId })
@@ -1534,7 +2313,7 @@ it.effect(
           const { id: partyId } = await create(call)
           f.complete(task)
           f.report(task, [a, b])
-          await vi.waitFor(() => expect(pendingPaths(f)).toEqual([a, b]), { timeout: 5000 })
+          await eventually(() => expect(pendingPaths(f)).toEqual([a, b]))
           await refresh(call)
           await link(call, partyId, [instagram])
           rmSync(b)
@@ -1620,14 +2399,11 @@ it.live(
         expect(tasks.size).toBe(0)
         expect(await call('PreviewDownloads', scope)).toMatchObject({ eligible: 0, duplicates: 2 })
         await call('ControlDownloads', { id, action: 'resume' })
-        await vi.waitFor(
-          async () => {
-            expect(await call('DownloadBatches', {})).toMatchObject([
-              { id, phase: 'complete', completed: 2 }
-            ])
-          },
-          { timeout: 7000 }
-        )
+        await eventually(async () => {
+          expect(await call('DownloadBatches', {})).toMatchObject([
+            { id, phase: 'complete', completed: 2 }
+          ])
+        })
         expect(tasks.size).toBe(2)
         expect(new Set(tasks.values()).size).toBe(2)
       })
@@ -1639,6 +2415,73 @@ const youtube = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 const linkMedia = (call, partyIds, taskIds, linked = true) =>
   call('LinkMedia', { partyIds, taskIds, linked })
 const libraryOf = (call, partyId) => call('Library', { partyId })
+
+it.live('links each download of a pasted address before the next address is read', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const seen = []
+    const store = () => f.inspectStore('SELECT party_id party,task_id task FROM party_link')
+    f.boot({
+      links: {
+        add: Effect.fnUntraced(function* ({ urls }, link) {
+          const results = []
+          for (const id of urls) {
+            f.starting.add(id)
+            results.push(yield* link([id]))
+            seen.push(store().map(({ task }) => task))
+          }
+          return { started: urls, existing: [], link: results.at(-1), skipped: [] }
+        })
+      }
+    })
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: band } = await create(call)
+      const added = await call('AddLinks', { partyId: band, urls: ['one', 'two'] })
+      expect(added.link).toEqual({ linked: 0, waiting: 1, missing: 0, already: [], restored: [] })
+      expect(seen).toEqual([['one'], ['one', 'two']])
+      expect(store()).toEqual([
+        { party: band, task: 'one' },
+        { party: band, task: 'two' }
+      ])
+      await expect(call('AddLinks', { partyId: 'gone', urls: ['three'] })).rejects.toMatchObject(
+        failure('missing')
+      )
+      expect(seen).toHaveLength(2)
+    })
+  })
+)
+
+it.live('tells an open window about a folder that someone else changed', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const folders = { partyId: 'one', general: '/general', directory: null, accounts: [] }
+    f.boot({
+      folders: {
+        read: () => Effect.succeed(folders),
+        refresh: () => Effect.void,
+        check: () => Effect.void,
+        choose: Effect.sync(() => undefined),
+        change: () => Effect.succeed({ folders, moved: 0, cancelled: false })
+      }
+    })
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: partyId } = await create(call)
+      // The first scan of the library advances the revision. A folder does not, as no media changed.
+      const { revision, folders: before } = await settled(call)
+      await call('SetFolder', { partyId, action: 'clear' })
+      const changed = { revision, folders: before + 1 }
+      expect(await settled(call)).toMatchObject(changed)
+      // Closing the folder dialog changes nothing.
+      const closed = await call('SetFolder', { partyId, action: 'choose', moveExisting: false })
+      expect(closed).toMatchObject({ cancelled: true })
+      expect(await settled(call)).toMatchObject(changed)
+    })
+  })
+)
 
 it.live('links downloads to parties by hand without claiming accounts or appearances', () =>
   Effect.gen(function* () {
@@ -1669,7 +2512,7 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
         already: [],
         restored: []
       })
-      await vi.waitFor(async () => {
+      await eventually(async () => {
         for (const id of [band, label]) {
           expect(paths(await libraryOf(call, id))).toEqual([first, second, video].sort())
         }
@@ -1682,7 +2525,7 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
       // A waiting download joins when it finishes.
       const late = f.media('late.jpg')
       f.complete({ ...completed('queued', recap, late), enteredStatusAt: 9 })
-      await vi.waitFor(async () => {
+      await eventually(async () => {
         expect(paths(await libraryOf(call, band))).toContain(late)
       })
 
@@ -1698,7 +2541,7 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
       f.starting.delete('pasted')
       const pasted = f.media('pasted.mp4')
       f.complete(completed('pasted', youtube, pasted, { kind: 'video' }))
-      await vi.waitFor(async () => {
+      await eventually(async () => {
         expect(paths(await libraryOf(call, band))).toContain(pasted)
       })
 
@@ -1746,13 +2589,13 @@ it.live('keeps the first party when an edited download is linked to a second one
       await link(call, claimed, [instagram])
       await refresh(call)
       await linkMedia(call, [hand], [task.id])
-      await vi.waitFor(async () => {
+      await eventually(async () => {
         expect(paths(await libraryOf(call, hand))).toEqual([a, b])
       })
       await settled(call)
       writeFileSync(b, 'edited after the last scan')
       await linkMedia(call, [later], [task.id])
-      await vi.waitFor(async () => {
+      await eventually(async () => {
         expect(paths(await libraryOf(call, later))).toEqual([a, b])
       })
       await refresh(call)
@@ -1762,7 +2605,7 @@ it.live('keeps the first party when an edited download is linked to a second one
 
       // Media linked by hand does not leave with the account.
       await linkMedia(call, [claimed], [task.id])
-      await vi.waitFor(async () => {
+      await eventually(async () => {
         expect((await libraryOf(call, claimed)).rows.every(({ linked }) => linked)).toBe(true)
       })
       const { accountId } = (await call('Profiles', { partyId: claimed })).rows[0]
@@ -1793,7 +2636,7 @@ it.live('links every reported file of an older gallery and reports links it alre
       const { id } = await create(call)
       const { id: other } = await create(call, 'Southline')
       f.report(task, all)
-      await vi.waitFor(() => expect(pendingPaths(f)).toEqual(all))
+      await eventually(() => expect(pendingPaths(f)).toEqual(all))
       expect(await linkMedia(call, [id], ['old', 'manifest'])).toEqual({
         linked: 1,
         waiting: 0,
@@ -1801,7 +2644,7 @@ it.live('links every reported file of an older gallery and reports links it alre
         already: [],
         restored: []
       })
-      await vi.waitFor(async () => {
+      await eventually(async () => {
         expect(paths(await libraryOf(call, id))).toEqual(all)
       })
       expect((await linkMedia(call, [id, other], ['old'])).already).toEqual([
@@ -1816,12 +2659,9 @@ it.live('links every reported file of an older gallery and reports links it alre
       const { id: third } = await create(call, 'Eastline')
       await linkMedia(call, [third], ['copy0', 'copy1'])
       // The copies are two items until a scan has hashed both files.
-      await vi.waitFor(
-        async () => {
-          expect((await libraryOf(call, third)).rows).toHaveLength(1)
-        },
-        { timeout: 15_000 }
-      )
+      await eventually(async () => {
+        expect((await libraryOf(call, third)).rows).toHaveLength(1)
+      })
       await settled(call)
       const again = await linkMedia(call, [third], ['copy0', 'copy1'])
       expect(again.already).toEqual([{ partyId: third, taskIds: ['copy0', 'copy1'] }])
@@ -1853,7 +2693,7 @@ it.live(
         await refresh(call)
         await linkMedia(call, [id], ['one'])
         await linkMedia(call, [other], ['two'])
-        await vi.waitFor(async () => {
+        await eventually(async () => {
           expect((await libraryOf(call, id)).rows).toHaveLength(1)
           expect((await libraryOf(call, other)).rows).toHaveLength(1)
         })
@@ -1896,7 +2736,7 @@ it.live('ends a finished link when its only file is forgotten', () =>
       const { id } = await create(call)
       await refresh(call)
       await linkMedia(call, [id], ['single', 'gallery', 'queued'])
-      await vi.waitFor(async () => {
+      await eventually(async () => {
         expect(paths(await libraryOf(call, id))).toEqual([gone, kept, only].sort())
       })
       await refresh(call)
@@ -1951,7 +2791,7 @@ const partial = async (call, files) => {
   const { id } = await create(call)
   await refresh(call)
   await linkFromScreen([id], ['post'], true)
-  await vi.waitFor(async () =>
+  await eventually(async () =>
     expect(paths(await libraryOf(call, id))).toEqual([files.first, files.second])
   )
   await settled(call)
@@ -1971,7 +2811,7 @@ it.live('offers Undo when a relink only restores an unlinked file', () =>
       const call = await client()
       const id = await partial(call, files)
       const result = await linkFromScreen([id], ['post'], true)
-      await vi.waitFor(async () =>
+      await eventually(async () =>
         expect(paths(await libraryOf(call, id))).toEqual([files.first, files.second])
       )
       expect(hasNewLinks([id], result)).toBe(true)
@@ -1992,7 +2832,7 @@ it.live('undoes the restored file next to a new download', () =>
       const id = await partial(call, files)
       const chosen = ['post', 'talk']
       const result = await linkFromScreen([id], chosen, true)
-      await vi.waitFor(async () =>
+      await eventually(async () =>
         expect(paths(await libraryOf(call, id))).toEqual([files.first, files.second, talk])
       )
       await settled(call)
@@ -2012,7 +2852,7 @@ const relinkUnread = async (f, call, id, path, bytes) => {
   const release = f.holdReads()
   writeFileSync(path, bytes)
   await call('Refresh', {})
-  await vi.waitFor(() =>
+  await eventually(() =>
     expect(f.inspectStore('SELECT count(*) n FROM content WHERE sha IS NULL')).toEqual([{ n: 1 }])
   )
   const result = await linkFromScreen([id], ['post'], true)

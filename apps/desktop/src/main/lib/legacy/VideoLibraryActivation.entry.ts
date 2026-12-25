@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as Path from 'effect/Path'
 import * as S from 'effect/Schema'
+import { app } from 'electron'
 import { settingsManager } from '../../settings.compatibility'
 import { scopedLoggers } from '../../utils/logger'
 import { getDatabaseConnection } from '../database'
@@ -16,6 +17,7 @@ import { resolveLegacySocialMediaFile } from '../social-media-file'
 import { videoLibraryLayer } from '../VideoLibrary.layer'
 import { VideoLegacyResultRow } from '../VideoLibraryResults.model'
 import { parseNativeVideoManifest } from './JsonSyntaxHost.entry'
+import { partyFolders } from './PartyDestinations.driver'
 import { makeLegacyVideoLibraryHost } from './VideoLibraryHost.entry'
 
 const observe = <A>(read: () => A) =>
@@ -82,6 +84,7 @@ export const makeVideoLibraryActivation = () => {
             }
       },
       root: () => settingsManager.get('downloadPath'),
+      folders: () => partyFolders(app.getPath('userData')),
       realpath: fs.realpathSync,
       database: () => {
         const { sqlite } = getDatabaseConnection()

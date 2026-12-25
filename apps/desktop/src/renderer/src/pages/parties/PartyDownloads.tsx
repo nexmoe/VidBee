@@ -112,13 +112,16 @@ function Planner({ partyId, name }: Props) {
     (await partyClient())['Parties.DownloadBatches'](filter)
   )
   const { data, loading, retry } = batches
+  const failed = batches.error !== undefined
   useEffect(() => {
-    if (loading || busy || !data?.some((row) => row.phase === 'running' || row.active > 0)) {
+    if (loading || busy || failed) {
       return
     }
-    const timer = window.setTimeout(retry, 1500)
+    // An agent can start or resume a batch while this dialog is open.
+    const active = data?.some((row) => row.phase === 'running' || row.active > 0)
+    const timer = window.setTimeout(retry, active ? 1500 : 5000)
     return () => window.clearTimeout(timer)
-  }, [busy, data, loading, retry])
+  }, [busy, data, failed, loading, retry])
 
   function change(next: DownloadScope) {
     setScope(next)

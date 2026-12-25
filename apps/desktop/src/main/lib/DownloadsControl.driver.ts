@@ -8,6 +8,7 @@ import * as HashSet from "effect/HashSet";
 import * as P from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Str from "effect/String";
+import { parsePartyProfile } from "../../shared/PartySourceUrls.model.js";
 import { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import { carry, tryHost } from "./MediaFiles.driver.js";
 import type { resolveDownloadTaskKind } from "@vidbee/downloader-core";
@@ -1127,7 +1128,8 @@ const startPlaylistDownloadTaskWith = Effect.fnUntraced(function* <E, F extends 
   yield* fromSync(operation, host.restore);
   yield* adopt(operation, () => host.start());
   const fetch = yield* fromSync(operation, acquireFetch);
-  const fetching = yield* fromSync(operation, () => fetch(options.url));
+  const url = yield* fromSync(operation, () => options.url);
+  const fetching = yield* fromSync(operation, () => fetch(url));
   const playlist = yield* fetching;
   const groupId = yield* fromSync(
     operation,
@@ -1173,6 +1175,8 @@ const startPlaylistDownloadTaskWith = Effect.fnUntraced(function* <E, F extends 
       )
     );
   }
+  // The entries of a channel carry no author. Its address decides whose folder they go to.
+  const channel = parsePartyProfile(url);
   const entries: PlaylistDownloadResult["entries"] = [];
   const ordered = yield* fromSync(operation, () => planPlaylistDownloadOrder(selected));
   for (const entry of ordered) {
@@ -1199,6 +1203,7 @@ const startPlaylistDownloadTaskWith = Effect.fnUntraced(function* <E, F extends 
             playlistSize: selected.length,
             mediaKind: entry.mediaKind,
             origin: "manual",
+            ...(channel === null ? {} : { playlistUrl: channel.url }),
           },
         },
         priority: host.priority,

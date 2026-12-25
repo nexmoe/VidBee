@@ -1654,7 +1654,7 @@ exports[`unknown persisted enum text and preference values reach policy and enqu
 }
 `;
 
-exports[`update validates categories against OLD platform and leaves source kind/owner untouched 1`] = `
+exports[`update validates categories against the platform of the patch and leaves source kind/owner untouched 1`] = `
 [
   [
     "get",
@@ -1665,7 +1665,7 @@ exports[`update validates categories against OLD platform and leaves source kind
     "sub",
     {
       "categories": [
-        "posts",
+        "media",
       ],
       "checkIntervalMs": undefined,
       "nextCheckAt": undefined,

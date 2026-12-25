@@ -1,12 +1,14 @@
 import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import type { Task } from '@vidbee/task-queue-legacy'
+import { app } from 'electron'
 import { type AgentThread, selectedAgentMessages } from '../../shared/agent-chat'
 import type { AiPromptRunSnapshot } from '../../shared/ai-types'
 import { settingsManager } from '../settings.compatibility'
 import { scopedLoggers } from '../utils/logger'
 import { getDatabaseConnection } from './database'
 import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
+import { partyFolders } from './legacy/PartyDestinations.driver'
 import { markdownWithEmbeddedImages } from './markdown-export'
 import { peekDesktopTaskQueueRef } from './queue-ref'
 import { resolveTaskSourceFile } from './source-file'
@@ -35,6 +37,23 @@ function schedule(downloadId: string, action: () => Promise<void>): Promise<void
   return work
 }
 
+/** Whether a folder holds a file, under whichever name they are reached. */
+function holds(folder: string, file: string): boolean {
+  const relative = path.relative(realpathSync(folder), realpathSync(file))
+  return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative)
+}
+
+/** Party folders take the place of the general one. A folder that is not there holds nothing. */
+function inPartyFolder(file: string): boolean {
+  return partyFolders(app.getPath('userData')).some((folder) => {
+    try {
+      return holds(folder, file)
+    } catch {
+      return false
+    }
+  })
+}
+
 /** Resolve owned library videos and keep imported/external media in their original locations. */
 function ownedVideo(task: Readonly<Task>): string | null {
   if (task.kind !== 'video' || task.status !== 'completed') {
@@ -45,11 +64,17 @@ function ownedVideo(task: Readonly<Task>): string | null {
     return null
   }
   const root = settingsManager.get('downloadPath')
-  if (typeof root !== 'string' || !root) {
-    return null
+  try {
+    if (typeof root === 'string' && root && holds(root, source)) {
+      return source
+    }
+  } catch (error) {
+    if (!inPartyFolder(source)) {
+      throw error
+    }
+    return source
   }
-  const relative = path.relative(realpathSync(root), realpathSync(source))
-  return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? source : null
+  return inPartyFolder(source) ? source : null
 }
 
 /** Move companions with rollback-safe queue and transcript references, then write final answers. */

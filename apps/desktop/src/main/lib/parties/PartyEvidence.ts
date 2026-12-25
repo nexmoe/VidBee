@@ -155,6 +155,7 @@ const mediaKind = (path: string) =>
       : "video";
 const Item = S.Struct({ id: S.String, sha: S.NullOr(S.String), version: S.Int });
 const Pending = S.Struct({ path: S.String, stamp: S.NullOr(S.String) });
+const Located = S.Struct({ path: S.String, stamp: S.String, post: S.String, member: S.String });
 const MappedMember = S.Struct({ member: S.String, listed: S.Int });
 const encodeStaged = S.encodeOption(S.fromJsonString(S.Unknown));
 const locator = (handle: string) => Str.toLowerCase(Str.trim(handle));
@@ -363,6 +364,56 @@ export const makeEvidence = (db: Store) => {
       kind: mediaKind(path),
     };
   });
+  const carryLinks = (from: string, to: string) =>
+    db.exec(
+      "INSERT OR IGNORE INTO party_item(party_id,item_id,task_id) SELECT party_id,?,task_id FROM party_item WHERE item_id=?",
+      to,
+      from
+    );
+  // Give one record the post evidence of another record of the same file. When both hold the same
+  // post member, its tags and collection runs move to the member that stays.
+  const carryPosts = Effect.fnUntraced(function* (from: string, to: string) {
+    yield* db.exec("UPDATE OR IGNORE social_member SET occurrence_id=? WHERE occurrence_id=?", to, from);
+    for (const table of ["social_source", "social_tag"])
+      yield* db.exec(
+        `UPDATE OR IGNORE ${table} AS evidence SET member_id=kept.id FROM social_member old JOIN social_member kept
+        ON kept.post_id=old.post_id AND kept.member=old.member
+        WHERE evidence.member_id=old.id AND old.occurrence_id=? AND kept.occurrence_id=?`,
+        from,
+        to
+      );
+  });
+  // An edit creates a new file version. Carry acquisition evidence but never a judgment or cover.
+  // The receipts move, because they name the one version that now stands for the completed download.
+  const carryVersion = Effect.fnUntraced(function* (from: Location, to: Location) {
+    if (from.id === to.id) return;
+    // Another download can have saved the same bytes. A link that was made for that one stays with its file,
+    // but only when the edited file is known to come from a different download. A post tag and the publisher
+    // of a collection are no downloads.
+    yield* db.exec(
+      `INSERT OR IGNORE INTO party_item(party_id,item_id,task_id) SELECT l.party_id,?,l.task_id FROM party_item l
+      WHERE l.item_id=? AND (
+        EXISTS(SELECT 1 FROM observation WHERE occurrence_id=? AND task_id=l.task_id)
+        OR NOT EXISTS(SELECT 1 FROM observation WHERE occurrence_id=? AND task_id<>''
+          AND task_id NOT GLOB 'publisher:*' AND task_id NOT GLOB 'tag:*')
+        OR NOT EXISTS(SELECT 1 FROM occurrence o JOIN observation b ON b.occurrence_id=o.id
+          WHERE o.item_id=l.item_id AND o.id<>? AND o.current=1 AND b.task_id=l.task_id))`,
+      to.itemId,
+      from.itemId,
+      from.id,
+      from.id,
+      from.id
+    );
+    yield* db.exec(
+      `INSERT OR IGNORE INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
+      SELECT lower(hex(randomblob(16))),?,observed_id,account_id,listing,post,member,task_id,reason,state
+      FROM observation WHERE occurrence_id=?`,
+      to.id,
+      from.id
+    );
+    yield* db.exec("UPDATE OR IGNORE promoted_member SET occurrence_id=? WHERE occurrence_id=?", to.id, from.id);
+    yield* carryPosts(from.id, to.id);
+  });
   const record = Effect.fnUntraced(function* ({ source, stamp, digest, social: supplied }: ObservationInput) {
     const { account, ambiguous } = yield* ensure(source.profile);
     // A recycled locator can still be routed to source review after its original
@@ -408,7 +459,24 @@ export const makeEvidence = (db: Store) => {
       const existing = yield* location(source.path);
       if (existing?.stamp !== stamp || existing.sha === null) return;
     }
+    const before = yield* location(source.path);
     const file = yield* newOccurrence(source.path, stamp, source.savedAt, digest);
+    // The task saved the known version of this file too, or a hand link names it for that task, so the
+    // new bytes are an edit of it. Another drive number alone is no edit: both records stay as they are
+    // until they are joined.
+    if (
+      before !== undefined &&
+      fileVersion(before.stamp) !== fileVersion(stamp) &&
+      (yield* db.number(
+        `SELECT EXISTS(SELECT 1 FROM observation WHERE occurrence_id=? AND task_id=?)
+        OR EXISTS(SELECT 1 FROM party_item WHERE item_id=? AND task_id=?) n`,
+        before.id,
+        source.taskId,
+        before.itemId,
+        source.taskId
+      )) === 1
+    )
+      yield* carryVersion(before, file);
     const data = supplied?.metadata ?? (yield* social.staged(source.taskId, source.path, stamp, source.savedAt));
     const tagged =
       data === undefined
@@ -506,25 +574,6 @@ export const makeEvidence = (db: Store) => {
           file.stamp,
           file.path
         );
-  const carryLinks = (from: string, to: string) =>
-    db.exec(
-      "INSERT OR IGNORE INTO party_item(party_id,item_id,task_id) SELECT party_id,?,task_id FROM party_item WHERE item_id=?",
-      to,
-      from
-    );
-  // Give one record the post evidence of another record of the same file. When both hold the same
-  // post member, its tags and collection runs move to the member that stays.
-  const carryPosts = Effect.fnUntraced(function* (from: string, to: string) {
-    yield* db.exec("UPDATE OR IGNORE social_member SET occurrence_id=? WHERE occurrence_id=?", to, from);
-    for (const table of ["social_source", "social_tag"])
-      yield* db.exec(
-        `UPDATE OR IGNORE ${table} AS evidence SET member_id=kept.id FROM social_member old JOIN social_member kept
-        ON kept.post_id=old.post_id AND kept.member=old.member
-        WHERE evidence.member_id=old.id AND old.occurrence_id=? AND kept.occurrence_id=?`,
-        from,
-        to
-      );
-  });
   // Bring the decisions on two records of one file together before one of the rows is dropped.
   // The version cannot tell them apart: a copied decision starts again at version 1, and joining
   // two accounts raises the version without any decision.
@@ -611,7 +660,6 @@ export const makeEvidence = (db: Store) => {
       })
     );
   });
-  // An edit creates a new file version. Carry acquisition evidence but never a judgment or cover.
   const replace = (old: Location, stamp: string | null, digest?: string, changedBytes = false) =>
     db.write(
       Effect.gen(function* () {
@@ -638,14 +686,7 @@ export const makeEvidence = (db: Store) => {
         }
         const next = yield* newOccurrence(row.path, stamp, row.saved, digest);
         yield* probeState(next, "changed");
-        yield* carryLinks(row.itemId, next.itemId);
-        yield* db.exec(
-          `INSERT OR IGNORE INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state)
-      SELECT lower(hex(randomblob(16))),?,observed_id,account_id,listing,post,member,task_id,reason,state
-      FROM observation WHERE occurrence_id=?`,
-          next.id,
-          row.id
-        );
+        yield* carryVersion(row, next);
         yield* db.advance();
       })
     );
@@ -785,6 +826,13 @@ export const makeEvidence = (db: Store) => {
       created,
       completed
     );
+  const located = (taskId: string) =>
+    db.rows(
+      Located,
+      `SELECT DISTINCT o.path,o.stamp,b.post,b.member FROM observation b JOIN occurrence o ON o.id=b.occurrence_id
+      WHERE b.task_id=? AND o.current=1 ORDER BY b.member,o.path LIMIT 1024`,
+      taskId
+    );
   const missingTasks = (input: { readonly partyId: string; readonly mappedId: string; readonly accountId?: string }) =>
     db.rows(
       S.Struct({ id: S.String, saved: S.Int }),
@@ -894,6 +942,7 @@ export const makeEvidence = (db: Store) => {
     stage,
     pending,
     promoted,
+    located,
     missingTasks,
     probeState,
     reconciliationPaths,

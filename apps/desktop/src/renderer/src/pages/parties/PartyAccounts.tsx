@@ -17,6 +17,7 @@ import type {
   CorrectionResult,
   Profile
 } from '../../../../shared/Parties.model'
+import type { PartyFolders } from '../../../../shared/PartyFolders.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import {
   accountDraftUrls,
@@ -25,6 +26,7 @@ import {
   partyAccountBatchLimit
 } from './PartyAccounts.model'
 import { PartyAccountsSources } from './PartyAccountsSources'
+import { PartyFolder } from './PartyFolder'
 import { openPartyProfile } from './PartyLauncher'
 import { PartyMapAccounts } from './PartyMapAccounts'
 import { failureCode, usePartyPages, usePartyQuery } from './PartyQueries'
@@ -32,6 +34,10 @@ import { partyProfileLink } from './PartyShortcuts.model'
 import { PartyDialogContent, partySite } from './PartyUI'
 
 interface PartyAccountsProps {
+  /** Absent until the folders of the party are read. */
+  folders?: PartyFolders
+  /** Told whether files were moved too. */
+  onFolderChanged: (moved: boolean) => void
   name?: string
   partyId: string
   open: boolean
@@ -81,6 +87,8 @@ function AccountDialog({
   onOpenChange,
   initialUrl,
   onChanged,
+  folders,
+  onFolderChanged,
   revision
 }: PartyAccountsProps) {
   const { t } = useTranslation()
@@ -473,6 +481,21 @@ function AccountDialog({
                             </>
                           )}
                         </div>
+                        {id && folders && (
+                          <PartyFolder
+                            account={{
+                              id,
+                              label: t('partyAccounts.accountLabel', {
+                                site: partySite(profile.site),
+                                account: profile.account
+                              })
+                            }}
+                            disabled={busy}
+                            folders={folders}
+                            onChanged={onFolderChanged}
+                            partyId={partyId}
+                          />
+                        )}
                       </li>
                     )
                   })}

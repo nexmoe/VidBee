@@ -41,6 +41,7 @@ import { CreateParty } from './parties/CreateParty'
 import { PartyAccounts } from './parties/PartyAccounts'
 import { PartyCuration } from './parties/PartyCuration'
 import { PartyDownloads } from './parties/PartyDownloads'
+import { PartyFolder, usePartyFolders } from './parties/PartyFolder'
 import { PartyHealth } from './parties/PartyHealth'
 import {
   ForgetPartyItem,
@@ -712,11 +713,20 @@ function PartyDetail({
       void navigate({ to: '/parties/$partyId', params: { partyId }, search: {}, replace: true })
     }
   }
+  const folders = usePartyFolders(partyId, index.revision, index.status?.folders ?? 0)
   const refreshParty = () => {
     party.retry()
     profiles.retry()
     media.retry()
     counts.retry()
+    folders.retry()
+  }
+  const changedFolder = (moved: boolean) => {
+    if (moved) {
+      refreshParty()
+    } else {
+      folders.retry()
+    }
   }
   const moveFiles = async (account: boolean, trigger: HTMLButtonElement) => {
     if (moving) {
@@ -884,6 +894,10 @@ function PartyDetail({
               )}
             </PartyTools>
           </header>
+          <PartyError code={folders.error} retry={folders.retry} />
+          {folders.data && view !== 'appearances' && (
+            <PartyFolder folders={folders.data} onChanged={changedFolder} partyId={partyId} />
+          )}
           <nav aria-label={t('parties.views')} className="party-tabs">
             {views.map((value) => (
               <button
@@ -1219,9 +1233,11 @@ function PartyDetail({
             </Button>
           </div>
           <PartyAccounts
+            folders={folders.data}
             initialUrl={link}
             name={data.name}
             onChanged={refreshParty}
+            onFolderChanged={changedFolder}
             onOpenChange={handleAccountsOpen}
             open={accountsOpen}
             partyId={partyId}

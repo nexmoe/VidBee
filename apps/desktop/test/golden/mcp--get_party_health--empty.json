@@ -25,7 +25,10 @@
                 "total": 0,
                 "updatedAt": 0,
                 "scope": {}
-              }
+              },
+              "sourcesTotal": 0,
+              "nextSourcesOffset": null,
+              "nextOffset": null
             }
           }
         }
@@ -51,7 +54,10 @@
           "total": 0,
           "updatedAt": 0,
           "scope": {}
-        }
+        },
+        "sourcesTotal": 0,
+        "nextSourcesOffset": null,
+        "nextOffset": null
       }
     }
   }

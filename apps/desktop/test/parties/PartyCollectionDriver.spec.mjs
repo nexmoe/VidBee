@@ -22,6 +22,7 @@ import {
   readCollection
 } from '../../src/main/lib/legacy/PartyCollection.driver'
 import { exportPartyGraph } from '../../src/main/lib/legacy/PartyExport.driver'
+import { pathFailure } from '../../src/main/lib/legacy/PartyPathFailure'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver'
 
 const job = {
@@ -354,8 +355,12 @@ it('exports only a stable private snapshot, never overwriting an existing target
       const file = join(root, 'export.jsonld')
       const pending = exportPartyGraph(root, file)
       writable.exec('UPDATE library SET revision=revision+1')
-      await expect(pending).rejects.toThrow('Library changed')
+      await expect(pending).rejects.toMatchObject({ code: 'changed' })
       expect(existsSync(file)).toBe(false)
+      const absent = await exportPartyGraph(root, join(root, 'absent', 'export.jsonld')).catch(
+        pathFailure
+      )
+      expect(absent).toMatchObject({ code: 'folder' })
       const controller = new AbortController()
       controller.abort()
       await expect(exportPartyGraph(root, file, controller.signal)).rejects.toThrow()
