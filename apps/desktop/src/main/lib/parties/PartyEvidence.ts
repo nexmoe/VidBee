@@ -662,6 +662,14 @@ export const makeEvidence = (db: Store) => {
       id
     );
     yield* social.beforeForget(id);
+    // A finished link ends with its last file, as it does after Unlink.
+    yield* db.exec(
+      `DELETE FROM party_link AS l WHERE completed IS NOT NULL
+      AND EXISTS(SELECT 1 FROM party_item WHERE party_id=l.party_id AND task_id=l.task_id AND item_id=?)
+      AND NOT EXISTS(SELECT 1 FROM party_item WHERE party_id=l.party_id AND task_id=l.task_id AND item_id<>?)`,
+      id,
+      id
+    );
     yield* db.exec("DELETE FROM content WHERE id=?", id);
     yield* social.afterForget();
   });

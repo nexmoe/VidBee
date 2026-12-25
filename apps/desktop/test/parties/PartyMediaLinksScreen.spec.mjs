@@ -10,7 +10,12 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, expect, vi } from 'vitest'
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
-import { linkMedia, undoLink } from '../../src/renderer/src/pages/parties/PartyMediaLinks.model.js'
+import {
+  LINK_PARTY_LIMIT,
+  linkMedia,
+  UNDO_DURATION,
+  undoLink
+} from '../../src/renderer/src/pages/parties/PartyMediaLinks.model.js'
 import { usePartyPaste } from '../../src/renderer/src/pages/parties/usePartyPaste.js'
 import { downloadRecordsAtom } from '../../src/renderer/src/store/downloads.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
@@ -32,7 +37,7 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   partyClient: async () => fixture.client
 }))
 vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
-  ipcServices: { download: fixture.download },
+  ipcServices: { download: fixture.download, fs: { fileExists: async () => true } },
   ipcEvents: { on: vi.fn(), removeListener: vi.fn() }
 }))
 globalThis.ResizeObserver ??= class {
@@ -59,7 +64,7 @@ afterEach(() => {
 const added = (started, extra) => ({
   started,
   existing: [],
-  link: { linked: 0, waiting: started.length, missing: 0, already: [] },
+  link: { linked: 0, waiting: started.length, missing: 0, already: [], restored: [] },
   skipped: [],
   ...extra
 })
@@ -76,7 +81,8 @@ const screen = (element, check) =>
         linked: linked ? taskIds.length : 0,
         waiting: 0,
         missing: 0,
-        already: []
+        already: [],
+        restored: []
       }))
       fixture.client['Parties.Find'] = vi.fn(async () => ({
         rows: parties,
@@ -132,8 +138,8 @@ it.live('downloads pasted links in the main process and links them to the open p
       urls: [talk, post]
     })
     const [message, { action, duration }] = fixture.toast.success.mock.calls[0]
-    expect(message).toBe('Downloading for Northline. Links: 2.')
-    expect(duration).toBe(10_000)
+    expect(message).toBe('Downloading for Northline. Downloads: 2.')
+    expect(duration).toBe(UNDO_DURATION)
     action.onClick()
     await wait(() => expect(fixture.download.cancelDownload).toHaveBeenCalledTimes(2))
     expect(fixture.client['Parties.LinkMedia']).toHaveBeenCalledExactlyOnceWith({
@@ -150,7 +156,7 @@ it.live('undo removes the link of a saved copy and keeps its download', () =>
     fixture.client['Parties.AddLinks'].mockResolvedValue(
       added([], {
         existing: ['old'],
-        link: { linked: 1, waiting: 0, missing: 0, already: [] }
+        link: { linked: 1, waiting: 0, missing: 0, already: [], restored: [] }
       })
     )
     paste(post)
@@ -175,7 +181,8 @@ it.live('offers no undo for a link that the party already had', () =>
           linked: 1,
           waiting: 0,
           missing: 0,
-          already: [{ partyId: 'band', taskIds: ['video'] }]
+          already: [{ partyId: 'band', taskIds: ['video'] }],
+          restored: []
         }
       })
     )
@@ -185,12 +192,37 @@ it.live('offers no undo for a link that the party already had', () =>
   })
 )
 
+it.live('undo takes back a file that the link brought back', () =>
+  screen(createElement(Page), async () => {
+    const file = { partyId: 'band', itemId: 'photo', version: 2 }
+    fixture.client['Parties.UnlinkMedia'] = vi.fn(async () => 1)
+    fixture.client['Parties.AddLinks'].mockResolvedValue(
+      added([], {
+        existing: ['photo'],
+        link: {
+          linked: 1,
+          waiting: 0,
+          missing: 0,
+          already: [{ partyId: 'band', taskIds: ['photo'] }],
+          restored: [file]
+        }
+      })
+    )
+    paste(post)
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    fixture.toast.success.mock.calls[0][1].action.onClick()
+    await wait(() => expect(fixture.toast.success).toHaveBeenLastCalledWith(m.undone))
+    expect(fixture.client['Parties.UnlinkMedia'].mock.calls).toEqual([[file]])
+    expect(fixture.client['Parties.LinkMedia']).not.toHaveBeenCalled()
+  })
+)
+
 it.live('says so when a pasted link added nothing', () =>
   screen(createElement(Page), async () => {
     fixture.client['Parties.AddLinks'].mockResolvedValue(
       added([], {
         existing: ['gone'],
-        link: { linked: 0, waiting: 0, missing: 1, already: [] }
+        link: { linked: 0, waiting: 0, missing: 1, already: [], restored: [] }
       })
     )
     paste(post)
@@ -234,14 +266,49 @@ it.live('sends many pasted links in bounded requests and keeps what a failure le
     ).toEqual([50, 1])
     expect(fixture.toast.error.mock.calls).toEqual([
       [m.failed, { description: long }],
-      [en.parties.error_folder]
+      [en.parties.error_folder, undefined]
     ])
+  })
+)
+
+it.live('after a refused link, cancel stops only what the party does not have', () =>
+  screen(createElement(Page), async () => {
+    const urls = Array.from({ length: 51 }, (_, index) => `https://example.test/${index}.mp4`)
+    fixture.client['Parties.AddLinks'].mockResolvedValue(
+      added(['one', 'two'], {
+        existing: ['old'],
+        link: { linked: 0, waiting: 1, missing: 0, already: [], restored: [] },
+        unlinked: { code: 'cleanup', taskIds: ['two', 'old'] }
+      })
+    )
+    paste(urls.join('\n'))
+    await wait(() => expect(fixture.toast.error).toHaveBeenCalledTimes(2))
+    // The second request would only meet the same refusal.
+    expect(fixture.client['Parties.AddLinks']).toHaveBeenCalledOnce()
+    expect(fixture.toast.error.mock.calls[0]).toEqual([m.failed, { description: urls[50] }])
+    const [message, { action, description }] = fixture.toast.error.mock.calls[1]
+    expect(message).toBe(en.parties.error_cleanup)
+    expect(description).toBe(m.notLinked.replace('{{name}}', 'Northline'))
+    action.onClick()
+    await wait(() => expect(fixture.toast.success).toHaveBeenLastCalledWith(en.download.cancelled))
+    expect(fixture.download.cancelDownload.mock.calls).toEqual([['two']])
+    fixture.toast.success.mock.calls[0][1].action.onClick()
+    await wait(() => expect(fixture.toast.success).toHaveBeenLastCalledWith(m.undone))
+    expect(fixture.client['Parties.LinkMedia'].mock.calls[0][0].taskIds).toEqual(['one'])
+    expect(fixture.download.cancelDownload.mock.calls).toEqual([['two'], ['one']])
   })
 )
 
 it.live('undoes only the links that the action added', () =>
   screen(null, async () => {
-    await undoLink(['band', 'rei'], ['a', 'b'], [{ partyId: 'band', taskIds: ['a'] }])
+    const file = { partyId: 'band', itemId: 'photo', version: 2 }
+    fixture.client['Parties.UnlinkMedia'] = vi.fn(async () => 1)
+    await undoLink(['band', 'rei'], {
+      taskIds: ['a', 'b'],
+      already: [{ partyId: 'band', taskIds: ['a'] }],
+      restored: [file]
+    })
+    expect(fixture.client['Parties.UnlinkMedia'].mock.calls).toEqual([[file]])
     expect(fixture.client['Parties.LinkMedia'].mock.calls).toEqual([
       [{ partyIds: ['band'], taskIds: ['b'], linked: false }],
       [{ partyIds: ['rei'], taskIds: ['a', 'b'], linked: false }]
@@ -300,7 +367,9 @@ it.live('links many downloads to several chosen parties and can undo it', () =>
     const { calls } = fixture.client['Parties.LinkMedia'].mock
     expect(calls).toEqual([[{ ...request, linked: true }]])
     expect([...calls[0][0].partyIds].sort()).toEqual(['band', 'rei'])
-    fixture.toast.success.mock.calls[0][1].action.onClick()
+    const [, { action, duration }] = fixture.toast.success.mock.calls[0]
+    expect(duration).toBe(UNDO_DURATION)
+    action.onClick()
     await wait(() => expect(calls).toHaveLength(2))
     expect(calls[1]).toEqual([{ ...calls[0][0], linked: false }])
   })
@@ -319,6 +388,31 @@ it.live('keeps the choice and explains a failed link', () =>
   })
 )
 
+it.live('keeps saved links undoable when a later request fails and retries only the rest', () => {
+  const ids = Array.from({ length: 501 }, (_, index) => `task-${index}`)
+  return screen(createElement(PartyLinkDialog, { close, taskIds: ids }), async () => {
+    await wait(() => expect(document.querySelectorAll('.party-link-option')).toHaveLength(2))
+    const answer = fixture.client['Parties.LinkMedia'].getMockImplementation()
+    const { calls } = fixture.client['Parties.LinkMedia'].mock
+    fixture.client['Parties.LinkMedia'].mockImplementationOnce(answer)
+    fixture.client['Parties.LinkMedia'].mockRejectedValueOnce({ code: 'cleanup' })
+    document.querySelector('.party-link-option input').click()
+    await wait(() => expect(button(m.confirm).disabled).toBe(false))
+    button(m.confirm).click()
+    await wait(() => expect(document.body.textContent).toContain(en.parties.error_cleanup))
+    expect(close).not.toHaveBeenCalled()
+    expect(document.body.textContent).toContain(m.linkHelp.replace('{{count}}', '1'))
+    const [message, { action }] = fixture.toast.success.mock.calls[0]
+    expect(message).toBe('Linked to Northline. Downloads: 500.')
+    button(m.confirm).click()
+    await wait(() => expect(close).toHaveBeenCalledTimes(1))
+    expect(calls[2][0].taskIds).toEqual(ids.slice(500))
+    action.onClick()
+    await wait(() => expect(calls).toHaveLength(4))
+    expect(calls[3][0]).toMatchObject({ taskIds: ids.slice(0, 500), linked: false })
+  })
+})
+
 it.live('sends large selections in bounded requests', () =>
   screen(null, async () => {
     const ids = Array.from({ length: 1101 }, (_, index) => `task-${index}`)
@@ -326,11 +420,50 @@ it.live('sends large selections in bounded requests', () =>
       linked: 1101,
       waiting: 0,
       missing: 0,
-      already: []
+      already: [],
+      restored: [],
+      taskIds: ids
     })
     const sizes = fixture.client['Parties.LinkMedia'].mock.calls.map(
       ([{ taskIds }]) => taskIds.length
     )
     expect(sizes).toEqual([500, 500, 101])
+  })
+)
+
+it.live('stops at the party limit for new parties too and says why', () =>
+  screen(createElement(PartyLinkDialog, { close, taskIds: ['a'] }), async () => {
+    const many = Array.from({ length: LINK_PARTY_LIMIT + 1 }, (_, index) => ({
+      id: `party-${index}`,
+      name: `Party ${index}`,
+      kind: 'person'
+    }))
+    fixture.client['Parties.Find'].mockResolvedValue({
+      rows: many,
+      total: many.length,
+      next: null,
+      partial: false,
+      revision: 1
+    })
+    const search = document.querySelector('input[type="search"]')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, 'party')
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await wait(() => expect(document.querySelectorAll('.party-link-option')).toHaveLength(21))
+    const boxes = [...document.querySelectorAll('.party-link-option input')]
+    for (const box of boxes.slice(0, LINK_PARTY_LIMIT)) {
+      box.click()
+    }
+    const status = () => document.querySelector('.party-actions [role="status"]').textContent
+    await wait(() => expect(status()).toBe(m.limit.replace('{{count}}', '20')))
+    expect(boxes[LINK_PARTY_LIMIT].disabled).toBe(true)
+    expect(button(m.newParty).disabled).toBe(true)
+    boxes[0].click()
+    await wait(() => expect(status()).toBe(m.selected.replace('{{count}}', '19')))
+    expect(button(m.newParty).disabled).toBe(false)
+    boxes[LINK_PARTY_LIMIT].click()
+    await wait(() => expect(status()).toBe(m.limit.replace('{{count}}', '20')))
+    button(m.confirm).click()
+    await wait(() => expect(close).toHaveBeenCalledTimes(1))
+    expect(fixture.client['Parties.LinkMedia'].mock.calls[0][0].partyIds).toHaveLength(20)
   })
 )

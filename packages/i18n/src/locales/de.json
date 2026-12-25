@@ -2760,9 +2760,10 @@
   "partyMedia": {
     "link": "Medien mit Akteur verknüpfen…",
     "linkTitle": "Mit Akteuren verknüpfen",
-    "linkHelp": "Die Dateien kommen in die Bibliothek jedes ausgewählten Akteurs. Wer darin zu sehen ist, bleibt eine eigene Antwort. Downloads: {{count}}.",
+    "linkHelp": "Die Dateien kommen in die Bibliothek jedes ausgewählten Akteurs. Das sagt nichts darüber aus, wer darin zu sehen ist. Downloads: {{count}}.",
     "confirm": "Verknüpfen",
     "selected": "Ausgewählt: {{count}}",
+    "limit": "Höchstzahl an Akteuren erreicht: {{count}}. Wähle einen ab, um einen anderen auszuwählen.",
     "newParty": "Neuer Akteur",
     "linked": "Mit {{names}} verknüpft. Downloads: {{count}}.",
     "waiting": "Laufende Downloads erscheinen, sobald sie fertig sind.",
@@ -2770,13 +2771,15 @@
     "noFiles": "Diese Downloads haben keine gespeicherte Datei zum Verknüpfen.",
     "undo": "Rückgängig",
     "undone": "Verknüpfungen entfernt.",
-    "started": "Download für {{name}} läuft. Links: {{count}}.",
+    "started": "Download für {{name}} läuft. Downloads: {{count}}.",
     "existing": "Bereits heruntergeladen. Mit {{name}} verknüpft.",
     "collection": "Dieser Link ist ein Profil, ein Kanal oder eine Playlist. Lade ihn auf der Startseite herunter und verknüpfe dann die gewünschten Dateien.",
+    "notLinked": "Nicht mit {{name}} verknüpft. Downloads findest du auf der Startseite.",
     "failed": "Dieser Link konnte nicht gestartet werden.",
     "linkedByYou": "Von dir verknüpft",
     "unlink": "Verknüpfung lösen",
-    "unlinked": "Verknüpfung entfernt. Die Datei bleibt auf dem Datenträger.",
+    "unlinkHelp": "Dadurch wird nur deine Verknüpfung entfernt. Die Datei bleibt auf dem Datenträger.",
+    "unlinked": "Verknüpfung entfernt. Die Datei bleibt auf dem Datenträger. Um sie wieder zu verknüpfen, nutze ihren Download auf der Startseite oder füge hier den ursprünglichen Link ein.",
     "pasteHint": "Füge hier einen Medienlink ein, um ihn für diesen Akteur herunterzuladen."
   },
   "partyFolders": {
@@ -2995,7 +2998,7 @@
   "partyAccounts": {
     "nav": "Akteure",
     "openParty": "{{name}} öffnen · {{site}} / {{account}}",
-    "linkToParty": "Mit Akteur verknüpfen · {{site}} / {{account}}",
+    "linkToParty": "Konto mit Akteur verknüpfen · {{site}} / {{account}}",
     "historyNotice": "Wenn du den Verlauf löschst, bleiben verknüpfte Konten und Antworten zu Sichtungen unter „Akteure“ erhalten. Dateien, die du vom Datenträger löschst, sind möglicherweise nicht mehr verfügbar.",
     "title": "Konten verwalten",
     "description": "Verknüpfe Profile und prüfe, welche Dateien zu welchem Konto gehören.",

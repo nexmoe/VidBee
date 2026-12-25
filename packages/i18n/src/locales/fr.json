@@ -2760,9 +2760,10 @@
   "partyMedia": {
     "link": "Associer le média à une entité…",
     "linkTitle": "Associer à des entités",
-    "linkHelp": "Les fichiers rejoignent la bibliothèque de chaque entité sélectionnée. Les personnes qui y apparaissent restent une réponse distincte. Téléchargements : {{count}}.",
+    "linkHelp": "Les fichiers rejoignent la bibliothèque de chaque entité sélectionnée. Cela n’indique pas qui y apparaît. Téléchargements : {{count}}.",
     "confirm": "Associer",
     "selected": "Sélection : {{count}}",
+    "limit": "Nombre maximal d’entités atteint : {{count}}. Désélectionnez-en une pour en choisir une autre.",
     "newParty": "Nouvelle entité",
     "linked": "Associé à {{names}}. Téléchargements : {{count}}.",
     "waiting": "Les téléchargements en cours apparaîtront une fois terminés.",
@@ -2770,13 +2771,15 @@
     "noFiles": "Ces téléchargements n’ont aucun fichier enregistré à associer.",
     "undo": "Annuler",
     "undone": "Associations supprimées.",
-    "started": "Téléchargement pour {{name}}. Liens : {{count}}.",
+    "started": "Téléchargement pour {{name}}. Téléchargements : {{count}}.",
     "existing": "Déjà téléchargé. Associé à {{name}}.",
     "collection": "Ce lien est un profil, une chaîne ou une playlist. Téléchargez-le depuis l’accueil, puis associez les fichiers voulus.",
+    "notLinked": "Non associé à {{name}}. Les téléchargements se trouvent sur l’accueil.",
     "failed": "Impossible de lancer ce lien.",
     "linkedByYou": "Associé par vous",
     "unlink": "Dissocier de l’entité",
-    "unlinked": "Association supprimée. Le fichier reste sur le disque.",
+    "unlinkHelp": "Cela supprime uniquement votre association. Le fichier reste sur le disque.",
+    "unlinked": "Association supprimée. Le fichier reste sur le disque. Pour l’associer de nouveau, utilisez son téléchargement sur la page Accueil ou collez ici son lien d’origine.",
     "pasteHint": "Collez ici un lien vers un média pour le télécharger pour cette entité."
   },
   "partyFolders": {
@@ -2995,7 +2998,7 @@
   "partyAccounts": {
     "nav": "Entités",
     "openParty": "Ouvrir {{name}} · {{site}} / {{account}}",
-    "linkToParty": "Associer à une entité · {{site}} / {{account}}",
+    "linkToParty": "Associer le compte à une entité · {{site}} / {{account}}",
     "historyNotice": "Si vous effacez l’historique, les comptes associés et les réponses sur les apparitions restent dans « Entités ». Les fichiers supprimés du disque risquent de devenir indisponibles.",
     "title": "Gérer les comptes",
     "description": "Associez des profils et vérifiez quels fichiers appartiennent à chaque compte.",

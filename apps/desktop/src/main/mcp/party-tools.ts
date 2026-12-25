@@ -423,7 +423,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'link_party_media',
       'LinkMedia',
-      'Link up to 500 downloads, also those started by add_party_links, to up to 20 parties by hand, or remove those links with linked=false. This acts at once, without a preview. It claims no account and answers no appearance. linked counts finished downloads, waiting counts unfinished ones whose files join after they finish, and missing counts ids that no longer exist. already lists, per party, the downloads that were linked before this call. To undo a link, call again with linked=false for each party with only the ids that are not in its already list. Linking again restores files that were unlinked before.'
+      'Link up to 500 downloads, also those started by add_party_links, to up to 20 parties by hand, or remove those links with linked=false. This acts at once, without a preview. It claims no account and answers no appearance. linked counts finished downloads, waiting counts unfinished ones whose files join after they finish, and missing counts ids that no longer exist. already lists, per party, the downloads that were linked before this call, and restored lists files that were unlinked before and are back. To undo a link, call again with linked=false for each party with only the ids that are not in its already list, then call unlink_party_item for each row of restored.'
     ),
     procedure(
       'unlink_party_item',

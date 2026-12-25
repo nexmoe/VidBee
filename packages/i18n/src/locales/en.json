@@ -2760,9 +2760,10 @@
   "partyMedia": {
     "link": "Link media to party…",
     "linkTitle": "Link to parties",
-    "linkHelp": "The files join the library of each party you select. Who appears in them stays a separate answer. Downloads: {{count}}.",
+    "linkHelp": "The files join the library of each party you select. This does not say who appears in them. Downloads: {{count}}.",
     "confirm": "Link",
     "selected": "Selected: {{count}}",
+    "limit": "Party limit reached: {{count}}. Clear one to choose another.",
     "newParty": "New party",
     "linked": "Linked to {{names}}. Downloads: {{count}}.",
     "waiting": "Unfinished downloads appear when they finish.",
@@ -2770,13 +2771,15 @@
     "noFiles": "These downloads have no saved file to link.",
     "undo": "Undo",
     "undone": "Links removed.",
-    "started": "Downloading for {{name}}. Links: {{count}}.",
+    "started": "Downloading for {{name}}. Downloads: {{count}}.",
     "existing": "Already downloaded. Linked to {{name}}.",
     "collection": "This link is a profile, channel or playlist. Download it on Home, then link the files you want.",
+    "notLinked": "Not linked to {{name}}. You can find downloads on Home.",
     "failed": "Could not start this link.",
     "linkedByYou": "Linked by you",
     "unlink": "Unlink from party",
-    "unlinked": "Link removed. The file stays on disk.",
+    "unlinkHelp": "This removes only your link. The file stays on disk.",
+    "unlinked": "Link removed. The file stays on disk. To link it again, use its download on Home or paste its original link here.",
     "pasteHint": "Paste a media link here to download it for this party."
   },
   "partyFolders": {
@@ -2995,7 +2998,7 @@
   "partyAccounts": {
     "nav": "Parties",
     "openParty": "Open {{name}} · {{site}} / {{account}}",
-    "linkToParty": "Link to party · {{site}} / {{account}}",
+    "linkToParty": "Link account to party · {{site}} / {{account}}",
     "historyNotice": "Clearing history keeps linked accounts and appearance answers in Parties. Deleting files from disk can make them unavailable.",
     "title": "Manage accounts",
     "description": "Link profiles and check which files belong to each account.",

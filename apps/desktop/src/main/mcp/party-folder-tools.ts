@@ -72,9 +72,10 @@ export function createMcpPartyFolderTools(): DesktopMcpTool[] {
       [
         "Download up to 50 post or media links into a party (partyId from find_parties), as pasting them on the party's page does: one-click settings, the party's folder, and each file linked to the party when its download has finished. Give full http or https addresses.",
         'started lists the ids of new downloads and existing the ones that were already saved or under way. Follow them with get_task: status=starting means that the page is still being read, and the id appears in list_tasks after that; status=failed says why it never got that far. "Task not found" means that the download was removed, or that VidBeep restarted before it began; add the link again.',
-        'link counts the downloads that are linked now (linked), that are linked when they finish (waiting) and that no longer exist (missing). link.already lists the ones that this party had before.',
-        'A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post. reason=failed could not be started or linked; message says why when the app knows.',
-        'To undo, stop the started ids with cancel_download and unlink started and existing ids with link_party_media linked=false, except those in link.already. If the call is interrupted, downloads that had begun stay linked; the same links then return them as existing.'
+        'link counts the downloads that are linked now (linked), that are linked when they finish (waiting) and that no longer exist (missing). link.already lists the ones that this party had before, and link.restored the files that were unlinked before and are back.',
+        'unlinked appears only when the library refused a link: its code says why and its taskIds are downloads that the party does not have, although started or existing names them. Nothing after them was started. Link them with link_party_media, or stop the started ones with cancel_download.',
+        'A skipped row with reason=profile is an account address: link it with preview_party_accounts. reason=collection is a playlist or gallery page without a single post. reason=failed could not be started; message says why when the app knows.',
+        'To undo, stop the started ids with cancel_download and unlink started and existing ids with link_party_media linked=false, except those in link.already, then call unlink_party_item for each row of link.restored. If the call is interrupted, downloads that had begun stay linked; the same links then return them as existing.'
       ].join(' '),
       { openWorldHint: true }
     )

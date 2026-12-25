@@ -8,7 +8,7 @@ and pending links came first. The screenshots compare the original renderer at
 The redesign covers the renderer, translated copy, tests and local Linux package.
 It leaves storage, service contracts, file operations and the installed application unchanged.
 
-For the current result, start with [the checks before the third review](#checks-before-the-third-review).
+For the current result, start with [the third review](#the-third-review).
 The [task guide](#finding-your-way), [keyboard paths](#focus-and-transitions)
 and [before and after measurements](#measurements) cover the interface.
 [Evidence boundaries](#evidence-boundaries) separates the desktop, renderer
@@ -763,3 +763,34 @@ that `main` gained on 16 December in `a05373b3`.
 The other eight packaged journeys, the large-library timing and the sweep of
 14 languages were not repeated on this version. Their latest results are in
 the sections above.
+
+## The third review
+
+The third and last review ran on 24 December 2026 against `4d36a060`, after
+the media links and the drive-number fix had merged. These checks used the
+package installed that day. Its `app.asar` SHA-256 is
+`64faf3fb4b8514925c64a9fc06d15dccde9faa2e9c159c8293eb26ab6494ab50`.
+
+| Check | Result |
+| --- | --- |
+| Packaged journeys, with restarts | All 11 passed |
+| Library of 100,000 files | 240 visits, paint p95 62.6 ms against a limit of 250 ms |
+| Layouts in 14 languages | 1,092 measured, none flagged |
+| English screens, light and dark | 312 rendered, no problems |
+| axe | 104 scenarios, no violations |
+| Keyboard, dialogs and return of focus | No problems |
+
+Three reviewers read the same revision. All repairs from the second round
+held up. They raised 14 required findings, two about use and 12 about
+behavior.
+
+- Eleven are fixed: Undo after linking and pasting, repeated downloads of a
+  saved post, links to Shorts and Live videos, forgetting a linked file,
+  the party limit and the explanation next to **Unlink from party**.
+- One needs no change. Training drafts saved by an older build would be
+  reset, but none existed when the new build was installed.
+- Two stay as [known limits](../../../explorations/party-media-links/README.md#known-limits)
+  of media links.
+
+The packaged journeys, the timing and the sweeps above ran before these
+fixes. The pull request with the fixes holds the results of its own gate.

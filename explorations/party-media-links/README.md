@@ -4,7 +4,7 @@ title: Linking media to parties without a profile
 description: How should a separate video or post join a party that has no matching linked account?
 status: active
 stage: shape
-next: Nothing open. Build and review the pull request.
+next: Nothing open. Benjamin tried the installed build on 24 December 2026.
 ---
 
 # Linking media to parties without a profile
@@ -41,6 +41,13 @@ These follow existing behavior and Benjamin has not ruled on them.
 - If content was forgotten and one file of a download cannot be read, a file of
   that download which was unlinked can return on the next scan.
 - A download of more than 256 files links at most 256.
+- If one file of a download cannot be read when the download is linked, it does
+  not join later by itself. Link the download again once the file is back.
+- If two identical files are linked to different parties and one of them is then
+  edited, both files keep both parties. **Unlink from party** removes the extra one.
+- A pasted post that is already saved is linked as it was saved. If only its
+  images were saved, the paste does not fetch its videos.
+- A YouTube video that was saved in another format is downloaded again.
 
 ## Shape
 
@@ -50,6 +57,8 @@ available to agents as `link_party_media` and `unlink_party_item`.
 
 ## Trail
 
+- 2026-12-24 — The [third review](../../docs/plans/party-library/14-interface-verification.md#the-third-review)
+  led to fixes for Undo, pasting and forgetting, and added four known limits.
 - 2026-12-24 — Benjamin confirmed multi-file links, Undo and the playlist refusal as built.
 - 2026-12-24 — Benjamin settled the meaning of a link, pasting and the picker.
 - 2026-12-24 — Built the links with [store](../../apps/desktop/test/parties/PartyIntegration.spec.mjs)

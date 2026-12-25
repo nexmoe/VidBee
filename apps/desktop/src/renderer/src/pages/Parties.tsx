@@ -1215,6 +1215,9 @@ function PartyDetail({
                     (view === 'appearances' && counts.data?.partial)
                   }
                 />
+                {view === 'library' && !hasFilters && !!tiles?.length && (
+                  <p className="party-muted">{t('partyMedia.pasteHint')}</p>
+                )}
               </PartyGallery>
             </section>
           )}

@@ -6,7 +6,11 @@ import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
 import { vi } from 'vitest'
-import { classifyPastedLink, makePartyLinks } from '../../src/main/lib/legacy/PartyLinks.driver.js'
+import {
+  classifyPastedLink,
+  makePartyLinks,
+  sameMediaLink
+} from '../../src/main/lib/legacy/PartyLinks.driver.js'
 import { endedStart, watchStarts } from '../../src/main/lib/legacy/StartOutcomes.driver.js'
 
 const mocks = vi.hoisted(() => ({ generalFolder: Symbol('general folder'), error: vi.fn() }))
@@ -24,7 +28,13 @@ const settings = {
   oneClickQuality: 'best'
 }
 
-const waiting = (count) => ({ linked: 0, waiting: count, missing: 0, already: [] })
+const waiting = (count) => ({
+  linked: 0,
+  waiting: count,
+  missing: 0,
+  already: [],
+  restored: []
+})
 
 const fixture = async (check, saved) => {
   const root = mkdtempSync(join(tmpdir(), 'party-links-'))
@@ -33,15 +43,14 @@ const fixture = async (check, saved) => {
   }
   const engine = {
     resolveUrl: vi.fn(async (url) => url),
+    downloads: vi.fn(() => []),
     startDownload: vi.fn(() => true),
     findExistingDownload: vi.fn(),
     startPlaylistDownload: vi.fn(),
     endedStart: vi.fn(),
     group: vi.fn()
   }
-  const link = vi.fn((ids) =>
-    Effect.succeed({ linked: 0, waiting: ids.length, missing: 0, already: [] })
-  )
+  const link = vi.fn((ids) => Effect.succeed(waiting(ids.length)))
   const links = makePartyLinks(root, () => settings, engine)
   try {
     await check({
@@ -74,6 +83,18 @@ it('separates single media from profiles and collections', () => {
   for (const [url, kind] of Object.entries(kinds)) {
     expect(classifyPastedLink(url).kind, url).toBe(kind)
   }
+  const list = 'list=PL123&index=2&start_radio=1'
+  for (const path of ['watch?v=dQw4w9WgXcQ&', 'shorts/dQw4w9WgXcQ?', 'live/dQw4w9WgXcQ?']) {
+    const url = `https://www.youtube.com/${path}${list}`
+    const pasted = classifyPastedLink(url)
+    expect(pasted.kind, url).toBe('media')
+    expect(new URL(pasted.url).searchParams.has('list'), url).toBe(false)
+    expect(sameMediaLink(url, talk), url).toBe(true)
+  }
+  // "videoseries" has as many characters as a video ID, but it names a playlist.
+  expect(classifyPastedLink(`https://www.youtube.com/embed/videoseries?${list}`).kind).toBe(
+    'collection'
+  )
   expect(classifyPastedLink(`${talk}&list=RDx&index=2&start_radio=1`)).toEqual({
     kind: 'media',
     url: talk
@@ -82,6 +103,11 @@ it('separates single media from profiles and collections', () => {
     kind: 'media',
     url: 'https://www.facebook.com/photo/?fbid=123'
   })
+  expect(sameMediaLink(`${talk}&list=RDx`, talk)).toBe(true)
+  expect(sameMediaLink(`${post}?igsh=abc`, post)).toBe(true)
+  expect(sameMediaLink('https://m.vk.com/photo1_2', 'https://vk.ru/photo1_2')).toBe(true)
+  expect(sameMediaLink(undefined, post)).toBe(false)
+  expect(sameMediaLink('https://www.instagram.com/p/Other/', post)).toBe(false)
 })
 
 it('starts each link with the one-click settings in the folder of its party', () =>
@@ -138,6 +164,15 @@ it('returns the download that already holds a link', () =>
     expect((await add(post)).skipped).toEqual([
       { url: post, reason: 'failed', message: 'No media was found at this link.' }
     ])
+  }))
+
+it('names the unlinked files that the links brought back', () =>
+  fixture(async ({ add, link }) => {
+    const files = ['first', 'second'].map((itemId) => ({ partyId: 'band', itemId, version: 2 }))
+    for (const file of files) {
+      link.mockReturnValueOnce(Effect.succeed({ ...waiting(0), linked: 1, restored: [file] }))
+    }
+    expect((await add(talk, post)).link).toEqual({ ...waiting(0), linked: 2, restored: files })
   }))
 
 it('separates new files of one post from files that were already under way', () =>
@@ -264,15 +299,13 @@ it('still returns the ids of downloads that could not be linked, and starts no o
     const other = 'https://x.com/northline/status/123'
     link
       .mockReturnValueOnce(Effect.succeed(waiting(1)))
-      .mockReturnValueOnce(Effect.fail(new Error('closed')))
+      .mockReturnValueOnce(Effect.fail({ code: 'cleanup' }))
     const result = await add(talk, post, other)
     expect(result.started).toEqual(engine.startDownload.mock.calls.map(([id]) => id))
     expect(result.started).toHaveLength(2)
     expect(result.link).toEqual(waiting(1))
-    expect(result.skipped.map(({ url, reason }) => [url, reason])).toEqual([
-      [post, 'failed'],
-      [other, 'failed']
-    ])
+    expect(result.unlinked).toEqual({ code: 'cleanup', taskIds: [result.started[1]] })
+    expect(result.skipped.map(({ url, reason }) => [url, reason])).toEqual([[other, 'failed']])
   }))
 
 it('counts a download once when two addresses lead to it', () =>

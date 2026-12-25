@@ -1603,10 +1603,11 @@ export const LinkResult = S.Struct({
   waiting: Count,
   missing: Count,
   already: S.Array(S.Struct({ partyId: Id, taskIds: S.Array(Id) })),
+  restored: S.Array(S.Struct({ partyId: Id, itemId: Id, version: Count })),
 }).pipe(
   $I.annoteSchema("LinkResult", {
     description:
-      "Downloads that have finished, still have to finish or no longer exist, and the links each party already had.",
+      "Downloads that have finished, still have to finish or no longer exist, the links each party already had, and the unlinked files that those links bring back.",
   })
 );
 /**
@@ -1619,7 +1620,8 @@ export type LinkResult = typeof LinkResult.Type;
 
 /**
  * Outcome of adding post and media links to a party. `started` downloads are new, `existing` ones were already saved or
- * under way. A skipped profile link carries its resolved address, because linking that account is a separate step.
+ * under way. `unlinked` names the downloads that the library refused to link and why; the links after them were not
+ * tried. A skipped profile link carries its resolved address, because linking that account is a separate step.
  *
  * **Example** (Find the profile links that still need an account link)
  *
@@ -1637,6 +1639,7 @@ export const AddLinksResult = S.Struct({
   started: S.Array(Id),
   existing: S.Array(Id),
   link: LinkResult,
+  unlinked: S.optionalKey(S.Struct({ code: FailureCode, taskIds: S.Array(Id) })),
   skipped: S.Array(
     S.Struct({
       url: S.String,
@@ -1646,7 +1649,8 @@ export const AddLinksResult = S.Struct({
   ),
 }).pipe(
   $I.annoteSchema("AddLinksResult", {
-    description: "Downloads started or found for the links, their party links, and the links that were not downloaded.",
+    description:
+      "Downloads started or found for the links, their party links or refusal, and the links that were not downloaded.",
   })
 );
 /**

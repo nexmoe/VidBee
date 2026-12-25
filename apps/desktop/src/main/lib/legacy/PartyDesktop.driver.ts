@@ -105,6 +105,7 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
     },
     links: makePartyLinks(userData, () => settingsManager.getAll(), {
       resolveUrl: (url) => downloadEngine.resolveUrl(url),
+      downloads: () => [...downloadEngine.getActiveDownloads(), ...historyManager.getHistory()],
       startDownload: (id, options) => downloadEngine.startDownload(id, options),
       findExistingDownload: (options) => downloadEngine.findExistingDownload(options),
       startPlaylistDownload: (options) => downloadEngine.startPlaylistDownload(options),

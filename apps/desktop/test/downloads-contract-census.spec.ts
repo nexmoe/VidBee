@@ -1292,7 +1292,7 @@ const mappingQueueRendererSites = [
   { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 567, "invoke") },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.
-  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 44, "invoke") },
+  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 39, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,
