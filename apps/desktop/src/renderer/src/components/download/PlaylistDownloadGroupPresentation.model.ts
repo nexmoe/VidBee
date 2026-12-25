@@ -1,6 +1,7 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import { dual } from "effect/Function";
+import { isPausedRecord } from "../../lib/DownloadNotices.model.js";
 
 type DownloadRecordShape = {
   readonly id: string;
@@ -102,6 +103,23 @@ export const playlistGroupRecordIsActive = (status: string | undefined): boolean
   status !== undefined && Arr.some(playlistGroupActiveStatuses, (active) => active === status);
 
 /**
+ * The status a group header counts for a row. The queue reports a paused download as pending, so the header has to
+ * tell the two apart.
+ *
+ * **Example** (A paused row)
+ *
+ * ```ts
+ * import { playlistGroupRecordStatus } from "./PlaylistDownloadGroupPresentation.model.js"
+ * playlistGroupRecordStatus({ status: "pending", internalStatus: "paused" }) // => "paused"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const playlistGroupRecordStatus = (record: Parameters<typeof isPausedRecord>[0]): string =>
+  isPausedRecord(record) ? "paused" : record.status;
+
+/**
  * Per-status counts for a group header. The buckets always add up to `total`:
  * statuses the header has no word for land in `other`, and members the group
  * expects but has not listed yet (a playlist still being expanded) land in
@@ -121,6 +139,7 @@ export type PlaylistGroupSummary = {
   readonly total: number;
   readonly completed: number;
   readonly active: number;
+  readonly paused: number;
   readonly failed: number;
   readonly cancelled: number;
   readonly other: number;
@@ -135,7 +154,7 @@ export type PlaylistGroupSummary = {
  * ```ts
  * import { summarizePlaylistGroup } from "./PlaylistDownloadGroupPresentation.model.js"
  * summarizePlaylistGroup({ statuses: ["completed", "error", "cancelled", "pending"], totalCount: 4 })
- * // => { total: 4, completed: 1, active: 1, failed: 1, cancelled: 1, other: 0, notStarted: 0 }
+ * // => { total: 4, completed: 1, active: 1, paused: 0, failed: 1, cancelled: 1, other: 0, notStarted: 0 }
  * ```
  *
  * @category utilities
@@ -147,7 +166,7 @@ export const summarizePlaylistGroup = (input: {
 }): PlaylistGroupSummary => {
   const counts = Arr.reduce(
     input.statuses,
-    { active: 0, cancelled: 0, completed: 0, failed: 0, other: 0 },
+    { active: 0, cancelled: 0, completed: 0, failed: 0, other: 0, paused: 0 },
     (sum, status) => {
       if (status === "completed") {
         return { ...sum, completed: sum.completed + 1 };
@@ -157,6 +176,9 @@ export const summarizePlaylistGroup = (input: {
       }
       if (status === "cancelled") {
         return { ...sum, cancelled: sum.cancelled + 1 };
+      }
+      if (status === "paused") {
+        return { ...sum, paused: sum.paused + 1 };
       }
       if (playlistGroupRecordIsActive(status)) {
         return { ...sum, active: sum.active + 1 };

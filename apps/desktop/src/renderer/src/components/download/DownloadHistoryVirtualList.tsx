@@ -37,6 +37,7 @@ import {
   downloadHistoryVirtualOverscan,
   estimateDownloadHistoryRowSize
 } from './DownloadHistoryVirtualListPresentation.model'
+import { DownloadNotices } from './DownloadNotices'
 import { DownloadTaskTree } from './DownloadTaskTree'
 import { PlaylistDownloadGroup } from './PlaylistDownloadGroup'
 import { PostDownloadGroup } from './PostDownloadGroup'
@@ -453,22 +454,25 @@ export function DownloadHistoryVirtualList({
                 )
               )
             ) : row.kind === 'playlist' ? (
-              withGroupSelection({ groupId: row.groupId, title: row.title }, (onToggle) => (
-                <PlaylistDownloadGroup
-                  expanded={isPlaylistExpanded(row.groupId)}
-                  groupId={row.groupId}
-                  isPlaylist={row.isPlaylist}
-                  onDeletePlaylist={row.isPlaylist ? onDeletePlaylist : undefined}
-                  onRetryFailed={onRetryGroupFailed}
-                  onToggle={onToggle}
-                  partyShortcut={partyShortcut}
-                  platformDomain={row.platformDomain}
-                  platformLabel={row.platformLabel}
-                  records={row.records}
-                  title={row.title}
-                  totalCount={row.totalCount}
-                />
-              ))
+              <>
+                {withGroupSelection({ groupId: row.groupId, title: row.title }, (onToggle) => (
+                  <PlaylistDownloadGroup
+                    expanded={isPlaylistExpanded(row.groupId)}
+                    groupId={row.groupId}
+                    isPlaylist={row.isPlaylist}
+                    onDeletePlaylist={row.isPlaylist ? onDeletePlaylist : undefined}
+                    onRetryFailed={onRetryGroupFailed}
+                    onToggle={onToggle}
+                    partyShortcut={partyShortcut}
+                    platformDomain={row.platformDomain}
+                    platformLabel={row.platformLabel}
+                    records={row.records}
+                    title={row.title}
+                    totalCount={row.totalCount}
+                  />
+                ))}
+                <DownloadNotices records={row.records} />
+              </>
             ) : (
               <DownloadTaskTree
                 contextIds={contextIds}

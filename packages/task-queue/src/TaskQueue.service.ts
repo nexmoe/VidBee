@@ -45,7 +45,7 @@ export interface TaskQueueShape {
   readonly relocateFileReferences: (from: string, to: string) => Effect.Effect<void, QueueError>;
   readonly removeFromHistory: (id: string) => Effect.Effect<void, QueueError>;
   readonly rename: (id: string, title: string) => Effect.Effect<void, QueueError>;
-  readonly resume: (id: string) => Effect.Effect<void, QueueError>;
+  readonly resume: (id: string, options?: T.TaskInput["options"]) => Effect.Effect<void, QueueError>;
   readonly retryManual: (id: string, options?: T.TaskInput["options"]) => Effect.Effect<void, QueueError>;
   readonly setMaxConcurrency: (n: number) => Effect.Effect<void, QueueError>;
   readonly setMaxConcurrentDownloads: (n: number) => Effect.Effect<void, QueueError>;

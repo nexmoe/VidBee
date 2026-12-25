@@ -21,6 +21,8 @@ interface AppSidebarItem {
   active?: boolean
   disabled?: boolean
   indicator?: boolean
+  /** What the dot means, for people who do not see it. */
+  indicatorLabel?: string
   showLabel?: boolean
   showTooltip?: boolean
   onClick?: () => void
@@ -64,7 +66,7 @@ function SidebarNavItem({ item, index, hovered, registerItem }: SidebarNavItemPr
 
   const button = (
     <Button
-      aria-label={item.label}
+      aria-label={item.indicatorLabel ? `${item.label}. ${item.indicatorLabel}` : item.label}
       className={cn(
         'relative z-10 h-12 w-12 rounded-2xl hover:bg-transparent hover:text-inherit',
         isActive && 'text-primary'

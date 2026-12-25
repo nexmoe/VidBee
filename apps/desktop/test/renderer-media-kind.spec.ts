@@ -5,7 +5,10 @@ import {
   downloadHistoryPostRowEstimatePx,
   estimateDownloadHistoryRowSize,
 } from "../src/renderer/src/components/download/DownloadHistoryVirtualListPresentation.model.js";
-import { summarizePlaylistGroup } from "../src/renderer/src/components/download/PlaylistDownloadGroupPresentation.model.js";
+import {
+  playlistGroupRecordStatus,
+  summarizePlaylistGroup,
+} from "../src/renderer/src/components/download/PlaylistDownloadGroupPresentation.model.js";
 import {
   buildDownloadListModelOrdered,
   parentGroupIdOf,
@@ -266,7 +269,13 @@ describe("ImageViewer", () => {
 
 describe("summarizePlaylistGroup", () => {
   const sum = (summary: ReturnType<typeof summarizePlaylistGroup>) =>
-    summary.completed + summary.active + summary.failed + summary.cancelled + summary.other + summary.notStarted;
+    summary.completed +
+    summary.active +
+    summary.paused +
+    summary.failed +
+    summary.cancelled +
+    summary.other +
+    summary.notStarted;
 
   it("puts every member in exactly one bucket", () => {
     const summary = summarizePlaylistGroup({
@@ -283,8 +292,26 @@ describe("summarizePlaylistGroup", () => {
       ],
       totalCount: 9,
     });
-    assert.deepEqual(summary, { total: 9, completed: 2, active: 3, failed: 1, cancelled: 1, other: 2, notStarted: 0 });
+    assert.deepEqual(summary, {
+      total: 9,
+      completed: 2,
+      active: 3,
+      paused: 1,
+      failed: 1,
+      cancelled: 1,
+      other: 1,
+      notStarted: 0,
+    });
     assert.equal(sum(summary), summary.total);
+  });
+
+  it("counts a paused download as paused, although the queue calls it pending", () => {
+    const statuses = [
+      { status: "pending", internalStatus: "paused" },
+      { status: "pending", internalStatus: "queued", subStatus: "paused" },
+      { status: "error", subStatus: "paused" },
+    ].map(playlistGroupRecordStatus);
+    assert.deepEqual(statuses, ["paused", "pending", "error"]);
   });
 
   it("counts members the group expects but has not listed", () => {

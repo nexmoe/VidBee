@@ -28,7 +28,7 @@ const carried = (value: unknown): unknown => {
 const idOf = (value: unknown): string => text(value);
 
 /**
- * Ports the download-event hook uses to reach today's IPC, toasts and Jotai writes.
+ * Ports the download-event hook uses to reach today's IPC and Jotai writes.
  *
  * @category models
  * @since 0.0.0
@@ -37,7 +37,6 @@ export interface DownloadEventPorts {
   readonly addDownload: (item: { readonly [key: string]: unknown }) => void;
   readonly addHistory: (item: { readonly [key: string]: unknown }) => void;
   readonly appendLog: (current: string, chunk: string) => string;
-  readonly cookieFailureKind: (error: string) => string | null;
   readonly filePaths: (
     downloadPath: string,
     title: string,
@@ -45,9 +44,7 @@ export interface DownloadEventPorts {
     savedFileName: unknown,
     filePath: unknown
   ) => readonly string[];
-  readonly guidance: (error: string) => string | undefined;
   readonly hasActive: (id: string) => boolean;
-  readonly hasConfiguredCookies: (browser: unknown, cookiesPath: unknown) => boolean;
   readonly invoke: (channel: string, ...args: readonly unknown[]) => Promise<unknown>;
   readonly liveLog: (id: string) => string;
   readonly logError: (message: string, error: unknown) => void;
@@ -55,18 +52,13 @@ export interface DownloadEventPorts {
   readonly now: () => number;
   readonly off: (channel: string, subscription: unknown) => void;
   readonly on: (channel: string, callback: (payload: unknown) => void) => unknown;
-  readonly readAutoPrompted: () => boolean;
-  readonly readSettings: () => { readonly browserForCookies: unknown; readonly cookiesPath: unknown };
   readonly removeDownload: (id: string) => void;
   readonly removeHistory: (id: string) => void;
-  readonly toastError: (message: string, action?: { readonly label: string; readonly onClick: () => void }) => void;
   readonly translate: (key: string) => string;
   readonly updateDownload: (update: {
     readonly id: string;
     readonly changes: { readonly [key: string]: unknown };
   }) => void;
-  readonly writeAutoPrompted: (value: boolean) => void;
-  readonly writeCookieRequest: (request: { readonly downloadId: string; readonly failureKind: string }) => void;
 }
 
 const historyFields = (value: unknown): { readonly [key: string]: unknown } | undefined => fieldsOf(value);
@@ -201,25 +193,6 @@ export const useDownloadEvents = (ports: DownloadEventPorts): void => {
       if (id === "") return;
       const errorMessage = text(data?.error);
       ports.updateDownload({ id, changes: { status: "error", error: errorMessage } });
-      const cookieFailureKind = ports.cookieFailureKind(errorMessage);
-      const guidance = ports.guidance(errorMessage) ?? ports.translate("notifications.downloadFailed");
-      if (cookieFailureKind !== null) {
-        ports.toastError(guidance, {
-          label: ports.translate("download.cookiesSetupAction"),
-          onClick: () => {
-            ports.writeCookieRequest({ downloadId: id, failureKind: cookieFailureKind });
-          },
-        });
-        const settings = ports.readSettings();
-        if (
-          !(ports.readAutoPrompted() || ports.hasConfiguredCookies(settings.browserForCookies, settings.cookiesPath))
-        ) {
-          ports.writeAutoPrompted(true);
-          ports.writeCookieRequest({ downloadId: id, failureKind: cookieFailureKind });
-        }
-      } else {
-        ports.toastError(guidance);
-      }
       void syncHistoryItem(id);
     };
 

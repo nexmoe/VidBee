@@ -68,6 +68,7 @@ import { flyCoverToPlaylistButton } from '../../lib/transcript-playlist-fly'
 import { partyLinkRequestAtom } from '../../pages/parties/PartyLinkItem'
 import { PartyHistoryNotice } from '../../pages/parties/PartyShortcuts'
 import { canLinkToParty } from '../../pages/parties/PartyShortcuts.model'
+import { failureIndexAtom, markFailuresSeenAtom } from '../../store/download-notices'
 import type { DownloadRecord } from '../../store/downloads'
 import {
   addDownloadAtom,
@@ -83,6 +84,7 @@ import { ScrollArea } from '../ui/scroll-area'
 import { DownloadDialog } from './DownloadDialog'
 import { isEditableKeyboardTarget } from './DownloadEditableTarget.web.model'
 import { DownloadHistoryVirtualList } from './DownloadHistoryVirtualList'
+import { StartFailureNotices } from './DownloadNotices'
 import {
   type DownloadHistoryConfirmAction,
   downloadHistorySourceFilterOptions,
@@ -200,6 +202,11 @@ export function UnifiedDownloadHistory({
   }, [])
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const prefixRef = useRef<HTMLDivElement>(null)
+  const { latestSingle } = useAtomValue(failureIndexAtom)
+  const markFailuresSeen = useSetAtom(markFailuresSeenAtom)
+
+  useEffect(() => markFailuresSeen(latestSingle), [latestSingle, markFailuresSeen])
+
   const mappingJobs = useMappingJobs()
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
@@ -767,6 +774,7 @@ export function UnifiedDownloadHistory({
         >
           <div data-download-list-prefix="" ref={prefixRef}>
             {topContent}
+            <StartFailureNotices />
             <MappingQueuePanel
               className="mx-6 mt-4"
               jobs={mappingJobs}

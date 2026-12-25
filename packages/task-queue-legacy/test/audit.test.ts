@@ -361,6 +361,28 @@ test('manual retry persists replacement options while preserving task identity',
   })
 })
 
+test('resume persists replacement options, or keeps the stored ones', async (t) => {
+  const persist = new MemoryPersistAdapter()
+  const input = {
+    kind: 'video' as const,
+    url: 'https://example.com/video',
+    options: { settings: { cookiesPath: '/old-cookies' }, batchId: 'batch' }
+  }
+  for (const id of ['replaced', 'kept']) {
+    await persist.insertTask(task(id, { status: 'paused', statusReason: 'user', input }))
+  }
+  const queue = new TaskQueueAPI({ persist, ...fakeTimers() })
+  await queue.start()
+  t.after(() => queue.stop())
+  await queue.resume('replaced', { ...input.options, settings: { cookiesPath: '/current-cookies' } })
+  await queue.resume('kept')
+  const stored = await persist.loadAllTasks()
+  const optionsOf = (id: string) => stored.find((x) => x.id === id)?.input.options
+  assert.deepEqual(optionsOf('replaced')?.settings, { cookiesPath: '/current-cookies' })
+  assert.equal(optionsOf('replaced')?.batchId, 'batch')
+  assert.deepEqual(optionsOf('kept')?.settings, { cookiesPath: '/old-cookies' })
+})
+
 test('failed retry persistence restores the terminal task and its options', async (t) => {
   const persist = new MemoryPersistAdapter()
   const original = task('failed-retry', {

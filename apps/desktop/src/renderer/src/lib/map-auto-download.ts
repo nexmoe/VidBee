@@ -7,8 +7,8 @@ import {
   instagramAutoDownload,
   socialAutoDownloadIds
 } from '@vidbee/ui/lib/map-auto-download'
-import { toast } from 'sonner'
 import i18n from '../i18n'
+import { clearStartFailure, reportStartFailure } from '../store/download-notices'
 import { ipcServices } from './ipc'
 import { knownMapAutoDownload, readMapAutoDownload } from './map-queue-client'
 
@@ -25,12 +25,12 @@ const GIVE_UP_MS = 12 * 60 * 60 * 1000
 
 const following = new Set<string>()
 
-const started = (owner: string): void => {
-  toast.success(i18n.t('mapAutoDownload.started', { owner }))
-}
-
-const failed = (error: unknown): void => {
-  toast.error(error instanceof Error ? error.message : i18n.t('notifications.downloadFailed'))
+/** The new group in the download list shows a start. Home shows a notice when there is none. */
+const failed = (owner: string, error: unknown): void => {
+  reportStartFailure({
+    message: error instanceof Error ? error.message : i18n.t('notifications.downloadFailed'),
+    owner
+  })
 }
 
 const wait = (ms: number): Promise<void> =>
@@ -41,6 +41,7 @@ const wait = (ms: number): Promise<void> =>
 /** Runs `settle` once per key after `pending` reports the map has ended. */
 const follow = (
   key: string,
+  owner: string,
   pending: () => Promise<boolean>,
   settle: () => Promise<void>
 ): void => {
@@ -60,9 +61,10 @@ const follow = (
       // The choice is read again here: turning it off mid-map cancels the download.
       if (await readMapAutoDownload()) {
         await settle()
+        clearStartFailure(owner)
       }
     } catch (error) {
-      failed(error)
+      failed(owner, error)
     } finally {
       following.delete(key)
     }
@@ -93,17 +95,16 @@ export const downloadInstagramWhenMapped = (
     if (!(input && (await readMapAutoDownload()))) {
       return
     }
+    const owner = `@${inspection.profile.username}`
     try {
-      const result = await ipcServices.download.startInstagramProfileDownload({
+      await ipcServices.download.startInstagramProfileDownload({
         ...input,
         newOnly: true,
         customDownloadPath
       })
-      if (result.tasks.length > 0) {
-        started(`@${inspection.profile.username}`)
-      }
+      clearStartFailure(owner)
     } catch (error) {
-      failed(error)
+      failed(owner, error)
     }
   })()
 }
@@ -143,6 +144,7 @@ export const downloadSocialWhenMapped = (
   let ran = false
   follow(
     `social:${mapped.platform}:${owner}:${category}`,
+    `@${mapped.owner}`,
     async () => {
       const jobs = await ipcServices.download.listMappingJobs()
       const job = jobs.find(
@@ -161,17 +163,8 @@ export const downloadSocialWhenMapped = (
       }
       const profile = await ipcServices.download.getSocialProfile(url)
       const ids = socialAutoDownloadIds(profile, category, await knownDownloadUrls())
-      if (ids.length === 0) {
-        return
-      }
-      const result = await ipcServices.download.downloadSocialProfileItems(
-        url,
-        category,
-        ids,
-        destination
-      )
-      if (result.count > 0) {
-        started(`@${profile.owner}`)
+      if (ids.length > 0) {
+        await ipcServices.download.downloadSocialProfileItems(url, category, ids, destination)
       }
     }
   )
@@ -180,6 +173,12 @@ export const downloadSocialWhenMapped = (
 /** A map marks itself complete a moment before it lets go of the profile. */
 const RELEASE_TRIES = 20
 const STILL_MAPPING = /mapping before downloading/
+
+/** The name in a profile link, or the link itself when it holds none. */
+const profileName = (url: string): string => {
+  const name = URL.canParse(url) ? new URL(url).pathname.split('/')[1] : undefined
+  return name ? `@${name}` : url
+}
 
 /** Follows a browser-profile (OnlyFans, Fansly) map by its saved state. */
 export const downloadBrowserProfileWhenMapped = (
@@ -194,10 +193,11 @@ export const downloadBrowserProfileWhenMapped = (
   }) => Promise<{ count: number }>
 ): void => {
   let latest: OnlyFansProfile | undefined
-  const send = async (itemIds: string[]): Promise<number> => {
+  const send = async (itemIds: string[]): Promise<void> => {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return (await download({ url, itemIds, customDownloadPath, newOnly: true })).count
+        await download({ url, itemIds, customDownloadPath, newOnly: true })
+        return
       } catch (error) {
         const releasing = error instanceof Error && STILL_MAPPING.test(error.message)
         if (!releasing || attempt >= RELEASE_TRIES) {
@@ -209,17 +209,14 @@ export const downloadBrowserProfileWhenMapped = (
   }
   follow(
     `browser:${url}`,
+    profileName(url),
     async () => {
       latest = await command({ url, action: 'get' })
       return latest.state === 'mapping'
     },
     async () => {
-      let count = 0
       for (const itemIds of downloadBatches(latest ? browserAutoDownloadIds(latest) : [])) {
-        count += await send(itemIds)
-      }
-      if (count > 0) {
-        started(`@${latest?.creatorUsername ?? latest?.username ?? ''}`)
+        await send(itemIds)
       }
     }
   )

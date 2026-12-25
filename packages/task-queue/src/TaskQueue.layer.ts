@@ -729,10 +729,18 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
       }
     }
   });
-  const resume = Effect.fnUntraced(function* (id: string): Effect.fn.Return<void, QueueError> {
+  const resume = Effect.fnUntraced(function* (
+    id: string,
+    opts?: T.TaskInput["options"]
+  ): Effect.fn.Return<void, QueueError> {
     const task = yield* store.get(id);
     if (task?.status !== "paused") return;
-    yield* applyTransition(id, "queued", { trigger: "resume", reason: "resume" });
+    yield* applyTransition(
+      id,
+      "queued",
+      { trigger: "resume", reason: "resume" },
+      opts === undefined ? undefined : { ...task.input, options: opts }
+    );
     yield* scheduler.enqueue(id, task.priority);
   });
   const reconcileQueue = Effect.gen(function* () {

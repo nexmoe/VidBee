@@ -118,7 +118,6 @@ it('keeps a single combined prefix trace and detached work through remount', asy
       ['read', 'x'],
       ['completed', 'completed'],
       ['transcript', ['x']],
-      ['toast', 'notifications.downloadFailed'],
       ['read', 'y'],
       ['error', 'error']
     ])
@@ -132,10 +131,10 @@ it('keeps a single combined prefix trace and detached work through remount', asy
     await act(() => first.resolve(row('x', 'Clip')))
     assert.equal(historyTitle(mount.store, 'x'), 'Clip')
     assert.equal(mount.store.get(downloadRecordsAtom).has('active:x'), false)
-    assert.deepEqual(trace.slice(7), [
+    assert.deepEqual(trace.slice(6), [
       ['notify', 'Clip', 'notifications.downloadCompleted', ['/downloads/clip.MKV'], '/downloads']
     ])
-    assert.equal(observed.toast.mock.calls.length, 1)
+    assert.equal(observed.toast.mock.calls.length, 0)
     notification.resolve(true)
   } finally {
     release()

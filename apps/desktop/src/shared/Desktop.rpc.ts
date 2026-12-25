@@ -3,6 +3,7 @@ import { AgentEventsRpc } from "../renderer/src/transport/census/Ai.rpc.js";
 import { CreditsUpdatedRpc } from "../renderer/src/transport/census/Integration.rpc.js";
 import { AppRpcs } from "./App.rpc.js";
 import { BrowserCookiesRpcs } from "./BrowserCookies.rpc.js";
+import { DownloadGroupsRpcs } from "./DownloadGroups.rpc.js";
 import { DownloadsRpcs } from "./Downloads.rpc.js";
 import { FilesRpcs } from "./Files.rpc.js";
 import { HistoryRpcs } from "./History.rpc.js";
@@ -71,7 +72,7 @@ export const TranscriptCapabilityRpcs = TranscriptRpcs.merge(RpcGroup.make(Agent
  */
 export const DesktopTranscriptRpcs = DesktopSubscriptionsRpcs.merge(TranscriptCapabilityRpcs);
 
-/** Complete production RPC group including the Parties library.
+/** Complete production RPC group including the Parties library and the commands for groups of downloads.
  *
  * **Example** (Inspect the mounted Parties status procedure)
  * ```ts
@@ -81,4 +82,4 @@ export const DesktopTranscriptRpcs = DesktopSubscriptionsRpcs.merge(TranscriptCa
  * @category rpc
  * @since 0.0.0
  */
-export const DesktopPartiesRpcs = DesktopTranscriptRpcs.merge(PartyRpcs);
+export const DesktopPartiesRpcs = DesktopTranscriptRpcs.merge(PartyRpcs, DownloadGroupsRpcs);

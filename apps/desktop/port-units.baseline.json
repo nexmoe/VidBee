@@ -7088,6 +7088,96 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/shared/DownloadGroups.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/DownloadGroups.rpc.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/DownloadGroupsRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/DownloadGroupsClient.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/retry-options.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/FailurePause.driver.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/download-pause-alert.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/failure-pause-driver.test.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/DownloadNotices.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test", "node"]
+    },
+    {
+      "file": "apps/desktop/test/download-notices.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadNoticePresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test", "node"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/download-notices.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-download-notices.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadNotices.tsx",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-notices.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/src/main/ipc/PartyRpc.layer.ts",
       "partition": "strict",
       "capability": "parties",

@@ -116,6 +116,8 @@
     "../../apps/desktop/src/shared/History.rpc.ts",
     "../../apps/desktop/src/shared/Parties.model.ts",
     "../../apps/desktop/src/shared/Parties.rpc.ts",
+    "../../apps/desktop/src/shared/DownloadGroups.rpc.ts",
+    "../../apps/desktop/src/shared/DownloadGroups.model.ts",
     "../../apps/desktop/src/shared/PartySourceUrls.model.ts",
     "../../apps/desktop/src/shared/DownloadFileDeletion.model.ts",
     "../../apps/desktop/src/shared/PartyCurationRules.model.ts",
