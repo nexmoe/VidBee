@@ -42,6 +42,16 @@ const routesFile = (root: string) => join(root, 'party-destinations.json')
 const digest = (key: string) => createHash('sha256').update(key).digest('hex')
 export const accountKey = (site: string, handle: string) =>
   digest(JSON.stringify([site, handle.toLowerCase()]))
+/**
+ * The folder that a name of a joined account takes from its other names. It is worked out again with the
+ * members, so it ends when the accounts are separated.
+ */
+export const sharedKey = (key: string) => `shared:${key}`
+/** The own folder of an account, also when it was saved under another of its names. */
+export const accountFolder = (saved: Routes, site: string, handle: string): string | undefined => {
+  const key = accountKey(site, handle)
+  return saved[key] ?? saved[sharedKey(key)]
+}
 export const assetKey = (input: Context['input']) =>
   digest(JSON.stringify([input.url, input.options?.onlyFansMediaId]))
 /**
@@ -139,7 +149,7 @@ export const partyFolders = (root: string): readonly string[] =>
 /** The own folder of one account. Its files are saved there directly. */
 export function profileDestination(root: string, url: string) {
   const profile = parsePartyProfile(url)
-  return profile ? routes(root)[accountKey(profile.site, profile.account)] : undefined
+  return profile ? accountFolder(routes(root), profile.site, profile.account) : undefined
 }
 
 /** The folder of the party that an account is linked to. It takes the place of the general folder. */
@@ -283,7 +293,7 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
   const members: string[] = []
   if (!flat) {
     for (const { site, account } of taskAccounts(context, host)) {
-      flat = saved[accountKey(site, account)]
+      flat = accountFolder(saved, site, account)
       const member = saved[memberKey(site, account)]
       if (member) {
         members.push(member)

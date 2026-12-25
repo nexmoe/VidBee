@@ -1144,6 +1144,63 @@ describe('party folders', () => {
       expect(route(renamed).customDownloadPath).toBe(folder)
     }))
 
+  it('takes a shared account folder back when the join of two accounts is undone', () =>
+    setup(async ({ root, db, folder, folders, change, set, route }) => {
+      const own = join(root, 'own')
+      await run(
+        db.exec(
+          "INSERT INTO account(id,site,handle,url) VALUES ('n','instagram','northline.new','https://www.instagram.com/northline.new/')"
+        )
+      )
+      await run(db.exec("INSERT INTO claim VALUES ('n','p')"))
+      await set(own, { accountId: 'a' })
+      const renamed = {
+        sourceContext: { site: 'instagram', account: 'northline.new', version: 1 }
+      }
+      const profile = 'https://www.instagram.com/northline.new/'
+      const custom = (options) => route(options).customDownloadPath
+      const owners = async () => (await run(folders.read(db, { partyId: 'p' }))).accounts
+      const merge = async (source, target) => {
+        await run(db.exec('DELETE FROM claim WHERE account_id=?', source))
+        await run(db.exec('UPDATE account SET canonical=? WHERE id=?', target, source))
+        await run(folders.refresh(db))
+      }
+      const undo = async (source) => {
+        await run(db.exec('UPDATE account SET canonical=NULL WHERE id=?', source))
+        await run(db.exec("INSERT INTO claim VALUES (?,'p')", source))
+        await run(folders.refresh(db))
+      }
+      await set(folder)
+      const apart = readFileSync(join(root, 'party-destinations.json'), 'utf8')
+      expect([custom({}), custom(renamed)]).toEqual([own, folder])
+      // The folder belongs to the account that is joined, or to the one that it is joined to.
+      for (const [source, target] of [
+        ['a', 'n'],
+        ['n', 'a']
+      ]) {
+        await merge(source, target)
+        expect([custom({}), custom(renamed)]).toEqual([own, own])
+        expect(profileDestination(root, profile)).toBe(own)
+        expect(await owners()).toEqual([{ accountId: target, directory: own }])
+        // A second refresh does not turn the shared folder into an own one.
+        await run(folders.refresh(db))
+        await undo(source)
+        expect([custom({}), custom(renamed)]).toEqual([own, folder])
+        expect(profileDestination(root, profile)).toBeUndefined()
+        expect(await owners()).toEqual([{ accountId: 'a', directory: own }])
+        expect(JSON.parse(readFileSync(join(root, 'party-destinations.json'), 'utf8'))).toEqual(
+          JSON.parse(apart)
+        )
+      }
+      // Clearing the folder of the joined account clears it for both names, also after the undo.
+      await merge('a', 'n')
+      await change({ action: 'clear', accountId: 'n' })
+      expect([custom({}), custom(renamed)]).toEqual([folder, folder])
+      await undo('a')
+      expect([custom({}), custom(renamed)]).toEqual([folder, folder])
+      expect(await owners()).toEqual([])
+    }))
+
   it('reads folders saved by an older version and keeps party folders over a restart', () =>
     setup(async ({ root, db, folder, folders, set, route }) => {
       const own = join(root, 'own')

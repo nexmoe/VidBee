@@ -11,6 +11,7 @@ import type { PartyDesktop } from '../parties/PartyHost.entry'
 import { type Store, TextId } from '../parties/PartyStore'
 import {
   accountFiles,
+  accountFolder,
   accountKey,
   accountKeys,
   assetKey,
@@ -32,6 +33,7 @@ import {
   routes,
   routeTask,
   saveRoutes,
+  sharedKey,
   withPartyFolder
 } from './PartyDestinations.driver'
 
@@ -72,8 +74,9 @@ const shareFolders = (saved: Routes, names: readonly (typeof Linked.Type)[]): Ro
     const own = names.flatMap((name) =>
       name.id === id ? (saved[accountKey(name.site, name.handle)] ?? []) : []
     )
-    if (HashSet.size(HashSet.fromIterable(own)) === 1) {
-      next[accountKey(site, handle)] = own[0]
+    const key = accountKey(site, handle)
+    if (saved[key] === undefined && HashSet.size(HashSet.fromIterable(own)) === 1) {
+      next[sharedKey(key)] = own[0]
     }
   }
   return next
@@ -112,6 +115,7 @@ export const refreshMembers = Effect.fnUntraced(function* (
       change(saved),
       (key) =>
         key.startsWith('member:') ||
+        key.startsWith(sharedKey('')) ||
         (key.startsWith('party:') && !parties.some(({ id }) => partyKey(id) === key)) ||
         (key.startsWith('former:') && !parties.some(({ id }) => key.startsWith(formerPrefix(id))))
     )
@@ -148,7 +152,7 @@ export function makePartyFolders(host: {
     )
     const accounts: PartyFolders['accounts'][number][] = []
     for (const { id, site, handle } of names) {
-      const directory = saved[accountKey(site, handle)]
+      const directory = accountFolder(saved, site, handle)
       if (directory && accounts.at(-1)?.accountId !== id) {
         accounts.push({ accountId: id, directory })
       }
@@ -171,8 +175,9 @@ export function makePartyFolders(host: {
     moveExisting: boolean
   ) {
     const keys = yield* accountKeys(db, partyId, accountId)
+    const held = keys.flatMap((key) => [key, sharedKey(key)])
     const before = yield* readRoutes(root)
-    const former = keys.flatMap((key) => before[key] ?? [])
+    const former = held.flatMap((key) => before[key] ?? [])
     // Moved files keep an exact route for their next download. It must not outlive the account's former folder.
     const files = former.length || moveExisting ? yield* accountFiles(db, accountId) : []
     const followed = former.length ? yield* mover.downloads(db, files) : []
@@ -180,7 +185,7 @@ export function makePartyFolders(host: {
       const stale = HashSet.fromIterable(followed.map(({ input }) => assetKey(input)))
       const rest = without(
         saved,
-        (key, folder) => keys.includes(key) || (HashSet.has(stale, key) && former.includes(folder))
+        (key, folder) => held.includes(key) || (HashSet.has(stale, key) && former.includes(folder))
       )
       return directory
         ? { ...rest, ...Object.fromEntries(keys.map((key) => [key, directory])) }
