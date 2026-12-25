@@ -15,7 +15,7 @@ import { projectTaskToLegacy } from '@vidbee/task-queue-legacy/projection'
 import * as Effect from 'effect/Effect'
 import { createInstance } from 'i18next'
 import { createStore, Provider } from 'jotai'
-import { createElement } from 'react'
+import { createElement, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, expect, vi } from 'vitest'
@@ -80,6 +80,12 @@ afterEach(async () => {
   vi.clearAllMocks()
   document.body.replaceChildren()
 })
+
+/** Rendered after the page, so its effect runs once the page listens. */
+const Ready = ({ resolve }) => {
+  useEffect(() => resolve(), [resolve])
+  return null
+}
 
 const Page = () => {
   usePartyPaste({ id: 'band', name: 'Northline' })
@@ -171,14 +177,20 @@ const run = (check, wire = () => ({})) =>
       yield* fromPromise(async () => {
         const i18n = createInstance()
         await i18n.init({ lng: 'en', resources: { en: { translation: en } } })
-        root.render(
-          createElement(
-            Provider,
-            { store: createStore() },
-            createElement(I18nextProvider, { i18n }, createElement(Page))
+        await new Promise((resolve) => {
+          root.render(
+            createElement(
+              Provider,
+              { store: createStore() },
+              createElement(
+                I18nextProvider,
+                { i18n },
+                createElement(Page),
+                createElement(Ready, { resolve })
+              )
+            )
           )
-        )
-        await new Promise((resolve) => setTimeout(resolve, 20))
+        })
         await queue.start()
         await check({ queue, engine })
       })

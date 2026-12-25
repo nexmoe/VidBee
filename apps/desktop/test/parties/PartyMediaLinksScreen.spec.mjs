@@ -4,7 +4,7 @@ import { it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { createInstance } from 'i18next'
 import { createStore, Provider } from 'jotai'
-import { createElement } from 'react'
+import { createElement, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, expect, vi } from 'vitest'
@@ -69,6 +69,12 @@ const added = (started, extra) => ({
   ...extra
 })
 
+/** Rendered after the tested element, so its effect runs once the element listens. */
+function Ready({ resolve }) {
+  useEffect(() => resolve(), [resolve])
+  return null
+}
+
 const screen = (element, check) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -96,10 +102,15 @@ const screen = (element, check) =>
       yield* fromPromise(async () => {
         const i18n = createInstance()
         await i18n.init({ lng: 'en', resources: { en: { translation: en } } })
-        root.render(
-          createElement(Provider, { store }, createElement(I18nextProvider, { i18n }, element))
-        )
-        await new Promise((resolve) => setTimeout(resolve, 20))
+        await new Promise((resolve) => {
+          root.render(
+            createElement(
+              Provider,
+              { store },
+              createElement(I18nextProvider, { i18n }, element, createElement(Ready, { resolve }))
+            )
+          )
+        })
         await check(store)
       })
     })

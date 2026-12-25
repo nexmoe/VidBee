@@ -1,8 +1,11 @@
 import { strict as assert } from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { transform } from 'esbuild'
+
+// A fresh clone has no cache folder, and other tests may create it only later.
+mkdirSync(new URL('../../../.cache/', import.meta.url), { recursive: true })
 
 const load = async (base) => {
   const path = 'apps/desktop/src/main/lib/command-utils.ts'
