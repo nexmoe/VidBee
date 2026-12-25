@@ -464,6 +464,14 @@ it.effect(
         skipped: [],
         conflicted: []
       })
+      // Without a state only the open question is listed. The answered ones need their own state.
+      const listed = Effect.fnUntraced(function* (input) {
+        const { rows } = yield* app.library.sources(1, { partyId: band, ...input })
+        return rows.map(({ id }) => id)
+      })
+      expect(yield* listed({})).toEqual([stories.id])
+      expect(yield* listed({ state: 'attached' })).toEqual([tagged.id])
+      expect(yield* listed({ state: 'dismissed' })).toEqual([reels.id])
       const beforeReplay = yield* app.db.metadata
       for (const order of [[...weak].reverse(), weak]) {
         yield* app.evidence.importInventory([instagram], [...listings].reverse())

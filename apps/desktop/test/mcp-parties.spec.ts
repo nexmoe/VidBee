@@ -17,8 +17,14 @@ vi.mock('../src/main/lib/download-facade', () => ({ downloadEngine: mocks.engine
 vi.mock('../src/main/lib/parties/PartyOperations', async () => {
   const { requests } = await import('../src/shared/Parties.model')
   const { succeed } = await import('effect/Effect')
+  const { emptyDashboard, emptyHealth } = await import('./mcp-party-fixtures')
+  const answers: Record<string, unknown> = {
+    Curate: emptyDashboard,
+    Health: emptyHealth,
+    PreviewCrop: { image: '', rendered: { width: 0, height: 0, light: 0, detail: 0 } }
+  }
   for (const method of Object.keys(requests)) {
-    mocks.operations[method] = vi.fn(() => succeed({ rows: [], next: null }))
+    mocks.operations[method] = vi.fn(() => succeed(answers[method] ?? { rows: [], next: null }))
   }
   return { partyOperations: mocks.operations }
 })
@@ -26,17 +32,27 @@ vi.mock('../src/main/lib/parties/PartyOperations', async () => {
 import { PartyChosenPath } from '../src/main/lib/parties/PartyChosenPath'
 import { MCP_PARTY_CLIENT } from '../src/main/mcp/party-tool-runtime'
 import { createMcpPartyTools } from '../src/main/mcp/party-tools'
+import { mcpToolResult } from '../src/main/mcp/tool'
 import { PartyFailure, requests } from '../src/shared/Parties.model'
 import { PartyRpcs } from '../src/shared/Parties.rpc'
+import { emptyDashboard, emptyHealth, measured, training } from './mcp-party-fixtures'
 
 const tools = createMcpPartyTools()
-const invoke = (name: string, input: unknown) => {
+const toolNamed = (name: string) => {
   const tool = tools.find((entry) => entry.definition.name === name)
   if (!tool) {
     throw new Error(`Missing tool ${name}`)
   }
-  return tool.execute(input, new AbortController().signal)
+  return tool
 }
+const invoke = (name: string, input: unknown, signal = new AbortController().signal) =>
+  toolNamed(name).execute(input, signal)
+/** The JSON object an agent reads. */
+const answer = async (name: string, input: unknown) =>
+  mcpToolResult(await invoke(name, input)).structuredContent?.result as Record<string, unknown>
+const fails = (method: string, code: PartyFailure['code']) =>
+  mocks.operations[method].mockReturnValueOnce(Effect.fail(PartyFailure.make({ code })))
+const picture = (text: string) => `data:image/jpeg;base64,${text}`
 const downloadScope = {
   partyIds: ['p'],
   accountIds: ['a'],
@@ -277,7 +293,12 @@ describe('Party MCP parity', () => {
   })
 
   it('routes curation actions and replaces save dialogs with the destination', async () => {
-    mocks.operations.Curate.mockImplementation(() => Effect.map(PartyChosenPath, Option.getOrNull))
+    const chosen = Effect.map(PartyChosenPath, (path) => ({
+      ...emptyDashboard,
+      history: [{ at: 1, location: Option.getOrElse(path, () => ''), count: 2, warning: true }]
+    }))
+    mocks.operations.Curate.mockReturnValueOnce(Effect.succeed(emptyDashboard))
+    mocks.operations.Curate.mockReturnValueOnce(chosen)
     mocks.operations.ExportGraph.mockImplementation(() =>
       Effect.map(PartyChosenPath, Option.getOrNull)
     )
@@ -292,7 +313,7 @@ describe('Party MCP parity', () => {
         confirm: true,
         destination: '/tmp/stills'
       })
-    ).toBe('/tmp/stills')
+    ).toMatchObject({ published: { location: '/tmp/stills', count: 2 } })
     expect(mocks.operations.Curate.mock.calls[1][0]).toMatchObject({ action: 'publish' })
     expect(mocks.operations.Curate.mock.calls[1][0]).not.toHaveProperty('destination')
     expect(await invoke('export_party_graph', { destination: '/tmp/a.jsonld' })).toBe(
@@ -416,6 +437,392 @@ describe('Party MCP parity', () => {
     await expect(invoke('find_parties', { cursor: 'old' })).rejects.toThrow(
       /Party staleCursor: .*restart paging/
     )
+  })
+
+  it('returns pictures as image content and never inside the JSON', async () => {
+    const party = { id: 'p', name: 'Rei', kind: 'person', portrait: picture('UG9ydHJhaXQ=') }
+    mocks.operations.Get.mockReturnValue(Effect.succeed(party))
+    mocks.operations.Find.mockReturnValueOnce(
+      Effect.succeed({ rows: [party, { ...party, id: 'q', portrait: null }], next: null })
+    )
+    mocks.operations.Create.mockReturnValueOnce(Effect.succeed(party))
+    expect(await answer('find_parties', {})).toMatchObject({
+      rows: [
+        { id: 'p', hasPortrait: true },
+        { id: 'q', hasPortrait: false }
+      ]
+    })
+    for (const [name, input] of [
+      ['get_party', { partyId: 'p' }],
+      ['create_party', { name: 'Rei', kind: 'person' }]
+    ] as const) {
+      const result = await answer(name, input)
+      expect(result).toMatchObject({ id: 'p', hasPortrait: true })
+      expect(result).not.toHaveProperty('portrait')
+    }
+    const shown = mcpToolResult(await invoke('get_party_picture', { partyId: 'p' }))
+    expect(shown.content).toEqual([
+      { type: 'text', text: JSON.stringify(shown.structuredContent) },
+      { type: 'image', mimeType: 'image/jpeg', data: 'UG9ydHJhaXQ=' }
+    ])
+    mocks.operations.Get.mockReturnValue(Effect.succeed({ ...party, portrait: null }))
+    const without = mcpToolResult(await invoke('get_party_picture', { partyId: 'p' }))
+    expect(without.content).toHaveLength(1)
+    expect(without.structuredContent).toEqual({
+      result: { partyId: 'p', name: 'Rei', hasPortrait: false }
+    })
+
+    const rendered = measured({ width: 300, light: 10 })
+    mocks.operations.PreviewCrop.mockReturnValueOnce(
+      Effect.succeed({ image: picture('Q3JvcA=='), rendered })
+    )
+    const crops = mcpToolResult(
+      await invoke('preview_party_crop', { ...snapshot, itemId: 'i', crop })
+    )
+    expect(crops.structuredContent).toEqual({ result: { rendered, warnings: ['small', 'dim'] } })
+    expect(crops.content[1]).toEqual({ type: 'image', mimeType: 'image/jpeg', data: 'Q3JvcA==' })
+    expect(JSON.stringify(crops.structuredContent)).not.toContain('Q3JvcA==')
+  })
+
+  it('pages and filters the image review and names the items behind each issue', async () => {
+    const rows = [
+      training('good'),
+      training('leaking', {}, { reserved: true }),
+      training('wordless', { krea: 'no trigger here' }),
+      training('draft', { decision: 'review', angle: 'profile' }),
+      { ...training('untouched'), assessment: null }
+    ]
+    mocks.operations.Curate.mockReturnValue(
+      Effect.succeed({
+        ...emptyDashboard,
+        trigger: 'vbx7',
+        rows,
+        issues: ['leak', 'caption', 'use']
+      })
+    )
+    const first = await answer('get_party_curation', { partyId: 'p', limit: 2 })
+    expect(first).toMatchObject({
+      revision: emptyDashboard.revision,
+      draftVersion: emptyDashboard.draftVersion,
+      digest: emptyDashboard.digest,
+      canPublish: false,
+      total: 5,
+      nextOffset: 2,
+      rows: [
+        { itemId: 'good', decision: 'train' },
+        { itemId: 'leaking', reserved: true }
+      ],
+      issues: [
+        { code: 'leak', itemIds: ['leaking'], itemTotal: 1 },
+        { code: 'caption', itemIds: ['wordless'], itemTotal: 1 },
+        { code: 'use', itemIds: [], itemTotal: 0 }
+      ],
+      summary: {
+        images: 5,
+        decisions: { train: 3, evaluate: 0, review: 1, skip: 0, unreviewed: 1 },
+        missingAngles: [
+          { angle: 'quarter', draftItemIds: [] },
+          { angle: 'profile', draftItemIds: ['draft'] }
+        ]
+      }
+    })
+    expect(first.summary).toMatchObject({
+      captionProblems: expect.arrayContaining([
+        expect.objectContaining({ itemId: 'wordless', profile: 'krea', issue: 'triggerCount' })
+      ])
+    })
+    const ids = async (filter: object) => {
+      const page = await answer('get_party_curation', { partyId: 'p', ...filter })
+      return (page.rows as { itemId: string }[]).map((row) => row.itemId)
+    }
+    expect(await ids({ limit: 2, offset: 4 })).toEqual(['untouched'])
+    expect(await ids({ decision: 'unreviewed' })).toEqual(['untouched'])
+    expect(await ids({ issue: 'leak' })).toEqual(['leaking'])
+    expect(await ids({ itemId: 'draft' })).toEqual(['draft'])
+
+    const { edit } = training('draft', { decision: 'review' }).assessment
+    const saved = await answer('save_party_curation', {
+      ...snapshot,
+      draftVersion: 1,
+      edit,
+      previewDigest: digest,
+      trigger: 'vbx7',
+      use: 'portrait'
+    })
+    expect(saved).toMatchObject({
+      row: { itemId: 'draft', decision: 'review' },
+      draftVersion: emptyDashboard.draftVersion,
+      issues: [{ code: 'leak' }, { code: 'caption' }, { code: 'use' }]
+    })
+    expect(saved).not.toHaveProperty('rows')
+    mocks.operations.Curate.mockReturnValue(Effect.succeed(emptyDashboard))
+  })
+
+  it('checks image quality in bounded calls and stops when asked', async () => {
+    const ids = ['a', 'b', 'c', 'd']
+    mocks.operations.Curate.mockReturnValue(
+      Effect.succeed({ ...emptyDashboard, rows: ids.map((id) => training(id)) })
+    )
+    const looks: Record<string, ReturnType<typeof measured>> = {
+      a: measured({ hash: '0'.repeat(64) }),
+      b: measured({ hash: '1'.repeat(64), width: 100 }),
+      d: measured({ hash: `${'0'.repeat(63)}1` })
+    }
+    mocks.operations.PreviewCrop.mockImplementation(({ itemId }: { itemId: string }) =>
+      looks[itemId]
+        ? Effect.succeed({ image: picture('U3RpbGw='), rendered: looks[itemId] })
+        : Effect.fail(PartyFailure.make({ code: 'unavailable' }))
+    )
+    const first = await answer('check_party_curation_quality', { partyId: 'p', limit: 2 })
+    expect(first).toMatchObject({
+      progress: { done: 2, total: 4, flagged: 1, failed: 0 },
+      images: [
+        { itemId: 'a', warnings: [], similarTo: [] },
+        { itemId: 'b', warnings: ['small'], similarTo: [] }
+      ]
+    })
+    expect(JSON.stringify(first)).not.toContain('U3RpbGw=')
+    const resume = { partyId: 'p', limit: 2, cursor: first.next }
+    const last = await answer('check_party_curation_quality', resume)
+    expect(last).toMatchObject({
+      progress: { done: 4, total: 4, flagged: 2, failed: 1 },
+      images: [{ itemId: 'd', similarTo: ['a'] }],
+      failed: [{ itemId: 'c' }],
+      next: null
+    })
+    expect(mocks.operations.Curate).toHaveBeenCalledTimes(1)
+    await expect(
+      invoke('check_party_curation_quality', { ...resume, partyId: 'q' })
+    ).rejects.toThrow(/staleCursor/)
+
+    // The same code with the same library versions is a file that differs from the verified one.
+    fails('PreviewCrop', 'changed')
+    expect(await answer('check_party_curation_quality', { partyId: 'p' })).toMatchObject({
+      changed: false,
+      progress: { done: 4, total: 4, failed: 2 },
+      images: [{ itemId: 'b' }, { itemId: 'd' }],
+      failed: [
+        { itemId: 'a', reason: expect.stringMatching(/list_party_unavailable/) },
+        { itemId: 'c' }
+      ],
+      next: null
+    })
+    fails('PreviewCrop', 'cleanup')
+    await expect(invoke('check_party_curation_quality', { partyId: 'p' })).rejects.toThrow(
+      /run_party_recovery with action=retry/
+    )
+    const stop = new AbortController()
+    mocks.operations.PreviewCrop.mockClear()
+    mocks.operations.PreviewCrop.mockImplementation(() =>
+      Effect.sync(() => {
+        stop.abort()
+        return { image: '', rendered: looks.a }
+      })
+    )
+    await expect(
+      invoke('check_party_curation_quality', { partyId: 'p' }, stop.signal)
+    ).rejects.toThrow()
+    expect(mocks.operations.PreviewCrop).toHaveBeenCalledTimes(1)
+    mocks.operations.Curate.mockReturnValue(Effect.succeed(emptyDashboard))
+  })
+
+  it('goes on with a quality check when the library changes between two images', async () => {
+    const still = (id: string, sha = 'a') => {
+      const row = training(id)
+      return { ...row, source: { ...row.source, sha: sha.repeat(64) } }
+    }
+    const review = (revision: number, ...rows: ReturnType<typeof still>[]) =>
+      mocks.operations.Curate.mockReturnValue(Effect.succeed({ ...emptyDashboard, revision, rows }))
+    review(2, still('a'), still('b'), still('c'))
+    mocks.operations.PreviewCrop.mockImplementation(({ itemId }: { itemId: string }) =>
+      Effect.succeed({
+        image: '',
+        rendered: measured({ hash: itemId === 'a' ? '0'.repeat(64) : '1'.repeat(64) })
+      })
+    )
+    const first = await answer('check_party_curation_quality', { partyId: 'p', limit: 2 })
+    expect(first).toMatchObject({ changed: false, revision: 2, progress: { done: 2, total: 3 } })
+
+    // b has other content now, c is gone and d is new. Only a keeps its result.
+    review(5, still('a'), still('b', 'c'), still('d'))
+    mocks.operations.PreviewCrop.mockClear()
+    fails('PreviewCrop', 'changed')
+    expect(
+      await answer('check_party_curation_quality', { partyId: 'p', cursor: first.next })
+    ).toMatchObject({
+      changed: true,
+      revision: 5,
+      progress: { done: 3, total: 3, failed: 0 },
+      images: [{ itemId: 'b' }, { itemId: 'd', similarTo: ['b'] }],
+      next: null
+    })
+    expect(mocks.operations.PreviewCrop.mock.calls.slice(1)).toMatchObject([
+      [{ itemId: 'b', revision: 5 }, MCP_PARTY_CLIENT],
+      [{ itemId: 'd', revision: 5 }, MCP_PARTY_CLIENT]
+    ])
+
+    // A library that never rests ends the call with a cursor instead of an error.
+    let revision = 10
+    mocks.operations.Curate.mockImplementation(() =>
+      Effect.sync(() => ({ ...emptyDashboard, revision: revision++, rows: [still('a')] }))
+    )
+    mocks.operations.PreviewCrop.mockReturnValue(
+      Effect.fail(PartyFailure.make({ code: 'changed' }))
+    )
+    expect(await answer('check_party_curation_quality', { partyId: 'p' })).toMatchObject({
+      changed: true,
+      progress: { done: 0, total: 1 },
+      next: expect.any(String)
+    })
+    mocks.operations.Curate.mockReturnValue(Effect.succeed(emptyDashboard))
+  })
+
+  it('restores the library only after an explicit confirmation', async () => {
+    for (const input of [{ action: 'restore' }, { action: 'restore', confirm: false }]) {
+      await expect(invoke('run_party_recovery', input)).rejects.toThrow(/confirm=true/)
+    }
+    expect(mocks.operations.Recovery).not.toHaveBeenCalled()
+    await invoke('run_party_recovery', { action: 'restore', confirm: true })
+    await invoke('run_party_recovery', { action: 'backup' })
+    expect(mocks.operations.Recovery.mock.calls.map(([input]) => input)).toEqual([
+      { action: 'restore' },
+      { action: 'backup' }
+    ])
+  })
+
+  it('bounds the health report and says what it left out', async () => {
+    const members = Array.from({ length: 30 }, (_, index) => ({ path: `/m/${index}` }))
+    const sources = Array.from({ length: 120 }, (_, index) => ({ accountId: `a${index}` }))
+    mocks.operations.Health.mockReturnValue(
+      Effect.succeed({ ...emptyHealth, sources, rows: [{ mappedId: 'm', members }], total: 3 })
+    )
+    const report = await answer('get_party_health', { partyId: 'p', offset: 1 })
+    expect(report).toMatchObject({
+      sourcesTotal: 120,
+      nextSourcesOffset: 100,
+      rows: [{ mappedId: 'm', memberTotal: 30 }],
+      nextOffset: 2
+    })
+    const listed = (value: Record<string, unknown>) =>
+      (value.rows as { members: unknown[] }[])[0].members.length
+    expect(listed(report)).toBe(20)
+    expect(listed(await answer('get_party_health', { mappedId: 'm' }))).toBe(30)
+    const rest = await answer('get_party_health', { sourcesOffset: 100 })
+    expect(rest.sources).toHaveLength(20)
+    expect(rest.nextSourcesOffset).toBeNull()
+    expect(await answer('get_party_health', { includeSources: false })).toMatchObject({
+      sources: [],
+      sourcesTotal: 120
+    })
+    // The MCP-only fields never reach the shared operation.
+    expect(mocks.operations.Health).toHaveBeenLastCalledWith({}, MCP_PARTY_CLIENT)
+    mocks.operations.Health.mockReturnValue(Effect.succeed(emptyHealth))
+  })
+
+  it('shares one answer between sources and rows without skipping any of them', async () => {
+    const bulk = 'x'.repeat(3000)
+    const sources = Array.from({ length: 100 }, (_, index) => ({ accountId: `a${index}`, bulk }))
+    const rows = Array.from({ length: 100 }, (_, index) => ({
+      mappedId: `m${index}`,
+      bulk,
+      members: []
+    }))
+    mocks.operations.Health.mockImplementation(({ offset = 0 }: { offset?: number }) =>
+      Effect.succeed({ ...emptyHealth, sources, rows: rows.slice(offset), total: rows.length })
+    )
+    const seen = { sources: 0, rows: 0 }
+    let input: Record<string, unknown> | undefined = {}
+    while (input) {
+      const page: Record<string, unknown> = await answer('get_party_health', input)
+      expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(256 * 1024)
+      expect((page.rows as unknown[]).length).toBeGreaterThan(0)
+      seen.sources += (page.sources as unknown[]).length
+      const next: number | null = page.nextSourcesOffset as number | null
+      input = next === null ? undefined : { sourcesOffset: next }
+    }
+    let offset: number | null = 0
+    while (offset !== null) {
+      const page: Record<string, unknown> = await answer('get_party_health', {
+        includeSources: false,
+        offset
+      })
+      seen.rows += (page.rows as unknown[]).length
+      offset = page.nextOffset as number | null
+    }
+    expect(seen).toEqual({ sources: 100, rows: 100 })
+    mocks.operations.Health.mockReset()
+    mocks.operations.Health.mockReturnValue(Effect.succeed(emptyHealth))
+  })
+
+  it('explains counts that could not be read after a failed restore', async () => {
+    mocks.operations.Status.mockReturnValueOnce(
+      Effect.succeed({ revision: 0, partial: true, error: 'unavailable' })
+    )
+    expect(await answer('get_party_status', {})).toMatchObject({
+      error: 'unavailable',
+      note: expect.stringMatching(/run_party_recovery/)
+    })
+    mocks.operations.Status.mockReturnValueOnce(Effect.succeed({ revision: 4 }))
+    expect(await answer('get_party_status', {})).not.toHaveProperty('note')
+  })
+
+  it('says when a batch action changed nothing', async () => {
+    const batch = { id: 'b', phase: 'complete', failed: 0 }
+    mocks.operations.ControlDownloads.mockReturnValueOnce(
+      Effect.succeed({ ...batch, changed: false })
+    )
+    expect(await answer('control_party_downloads', { id: 'b', action: 'pause' })).toMatchObject({
+      changed: false,
+      note: expect.stringMatching(/Nothing was changed/)
+    })
+    mocks.operations.ControlDownloads.mockReturnValueOnce(
+      Effect.succeed({ ...batch, changed: true })
+    )
+    expect(
+      await answer('control_party_downloads', { id: 'b', action: 'retry' })
+    ).not.toHaveProperty('note')
+  })
+
+  it('names the next call for failures that mean something else in one tool', async () => {
+    fails('ClearIgnore', 'stalePreview')
+    await expect(invoke('clear_party_ignore', { id: 'x', revision: 1 })).rejects.toThrow(
+      /list_party_ignores again/
+    )
+    fails('Judge', 'pending')
+    await expect(invoke('judge_party_appearance', calls.Judge[1])).rejects.toThrow(
+      /verify_party_item/
+    )
+    fails('CancelCollection', 'changed')
+    await expect(invoke(...calls.CancelCollection)).rejects.toThrow(/list_party_collections/)
+    fails('Find', 'cleanup')
+    await expect(invoke('find_parties', {})).rejects.toThrow(/run_party_recovery with action=retry/)
+    fails('ExportGraph', 'folder')
+    await expect(invoke(...calls.ExportGraph)).rejects.toThrow(/existing folder/)
+  })
+
+  it('says where every party id comes from without changing what is accepted', async () => {
+    const field = (name: string, key: string) => {
+      const { properties } = toolNamed(name).definition.inputSchema
+      return (properties as Record<string, Record<string, unknown>>)[key]
+    }
+    expect(field('list_party_library', 'partyId')).toMatchObject({
+      type: 'string',
+      maxLength: expect.any(Number),
+      description: expect.stringContaining('find_parties')
+    })
+    expect(field('preview_party_accounts', 'partyId').description).toMatch(/receives/)
+    expect(field('list_party_sources', 'state').description).toMatch(/Default uncertain/)
+    expect(field('judge_party_appearance', 'expectedVersion').description).toMatch(
+      /section=parties/
+    )
+    for (const { definition } of tools) {
+      const properties = (definition.inputSchema.properties ?? {}) as Record<string, object>
+      for (const [key, schema] of Object.entries(properties)) {
+        expect(JSON.stringify(schema), `${definition.name}.${key}`).not.toMatch(
+          /"#\/\$defs\/vidbee~1shared~1Part[^"]*~1(?:Id|id)"/
+        )
+      }
+    }
   })
 
   it('maps a linked account with the mapper the Desktop controls use', async () => {

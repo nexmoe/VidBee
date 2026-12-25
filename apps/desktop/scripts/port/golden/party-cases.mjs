@@ -24,7 +24,9 @@ export const PARTY_READ_TOOLS = [
   'list_party_collections',
   'list_party_social_evidence',
   'get_party_curation',
-  'preview_party_crop'
+  'preview_party_crop',
+  'get_party_picture',
+  'check_party_curation_quality'
 ]
 
 const account = 'https://www.instagram.com/golden.party/'
@@ -87,6 +89,7 @@ export async function runPartyCases({ mcp, call }) {
   }
   await call('default', 'get_party', { partyId })
   await call('unknown', 'get_party', { partyId: 'golden-unknown' })
+  await call('default', 'get_party_picture', { partyId })
   await call('search', 'find_parties', { search: 'Golden' })
 
   await call('default', 'resolve_party_accounts', { urls: [account, 'file:///private'] })
@@ -121,6 +124,7 @@ export async function runPartyCases({ mcp, call }) {
   await call('default', 'list_party_social_evidence', { ...scoped, section: 'posts' })
   await call('default', 'list_party_ignores')
   const curation = await call('default', 'get_party_curation', scoped)
+  await call('default', 'check_party_curation_quality', scoped)
 
   const item = { partyId, itemId: 'golden-unknown' }
   await call('unknown', 'get_party_item_details', { ...item, section: 'sources' })

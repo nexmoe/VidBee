@@ -34,6 +34,7 @@ import {
 } from './PartyDestinations.driver'
 import { makePartyDownloads } from './PartyDownloads.driver'
 import { exportPartyGraph } from './PartyExport.driver'
+import { pathFailure } from './PartyPathFailure'
 import { makeAccountPictures, makePartyPortraits } from './PartyPortrait.driver'
 import { makePartyStorage } from './PartyStorage.driver'
 
@@ -135,7 +136,7 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
             signal.throwIfAborted()
             return exportPartyGraph(userData, target, signal)
           },
-          catch: () => PartyFailure.make({ code: 'unavailable' })
+          catch: (error) => pathFailure(error)
         })
       )
     },

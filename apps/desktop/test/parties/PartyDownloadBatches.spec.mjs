@@ -291,3 +291,44 @@ it.effect(
     expect(yield* api.list(app, {})).toMatchObject([{ pending: 96, active: 4 }])
   })
 )
+
+it.effect(
+  'finds one batch with the tasks behind it and says whether an action changed anything',
+  Effect.fnUntraced(function* () {
+    const { app, api, calls, statuses, start } = yield* fixture([
+      ...group('a', 4),
+      ...group('c', 1)
+    ])
+    const { id } = yield* start(['a'])
+    const other = yield* start(['c'])
+    yield* api.step(app)
+    statuses[calls[0].task] = 'failed'
+    yield* api.step(app)
+    const [batch] = yield* api.list(app, { id })
+    const active = calls.filter(({ key }) => key.startsWith('a')).slice(1)
+    expect(batch.items).toMatchObject([
+      {
+        taskId: calls[0].task,
+        state: 'failed',
+        partyId: 'p',
+        accountId: 'a',
+        mappedId: 'a0',
+        inQueue: true
+      },
+      ...active.map(({ task }) => ({ taskId: task, state: 'active', inQueue: true }))
+    ])
+    // Items refused before the queue, or cleared from it since, have no task to read.
+    statuses[calls[0].task] = 'unavailable'
+    const [cleared] = yield* api.list(app, { id })
+    expect(cleared.items[0]).toMatchObject({ taskId: calls[0].task, inQueue: false })
+    const listed = yield* api.list(app, {})
+    expect(listed.map((entry) => entry.id)).toEqual([other.id, id])
+    expect(listed[0]).not.toHaveProperty('items')
+    expect(yield* api.list(app, { limit: 1 })).toMatchObject([{ id: other.id }])
+
+    const pause = { id, action: 'pause' }
+    expect(yield* api.control(app, pause)).toMatchObject({ phase: 'paused', changed: true })
+    expect(yield* api.list(app, { phase: 'paused' })).toMatchObject([{ id }])
+    expect(yield* api.control(app, pause)).toMatchObject({ phase: 'paused', changed: false })
+  })
+)

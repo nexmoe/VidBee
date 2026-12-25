@@ -47,15 +47,51 @@ const summary = `SELECT b.id,b.scope,b.created createdAt,b.phase,b.reason,count(
   count(*) FILTER(WHERE state='skipped') skipped
   FROM download_batch b LEFT JOIN download_item i ON b.id=i.batch WHERE b.phase<>'preview'`;
 const read = (db: Store, id: string) => db.one(Batch, `${summary} AND b.id=? GROUP BY b.id`, id);
-const list = (app: PartyServices, input: M.Request<"DownloadBatches">) =>
-  app.db.rows(
+const itemLimit = 200;
+const { inQueue: _inQueue, ...storedItem } = M.DownloadBatchItem.fields;
+const Unsettled = S.Struct(storedItem);
+const unsettled = (db: Store, id: string) =>
+  db.rows(
+    Unsettled,
+    `SELECT task taskId,state,candidate->>'$.partyId' partyId,candidate->>'$.accountId' accountId,
+    candidate->>'$.mappedId' mappedId,candidate->>'$.site' site,candidate->>'$.url' url
+    FROM download_item WHERE batch=? AND state IN ('failed','active') ORDER BY state DESC,round,rowid LIMIT ?`,
+    id,
+    itemLimit
+  );
+const list = Effect.fnUntraced(function* (
+  { db }: PartyServices,
+  input: M.Request<"DownloadBatches">,
+  port: DownloadPort
+) {
+  const batches: ReadonlyArray<M.DownloadBatch> = yield* db.rows(
     Batch,
     `${summary} AND (? IS NULL OR EXISTS(
     SELECT 1 FROM download_item x WHERE x.batch=b.id AND x.party=?))
-    GROUP BY b.id ORDER BY b.created DESC,b.rowid DESC`,
+    AND (? IS NULL OR b.id=?) AND (? IS NULL OR b.phase=?)
+    GROUP BY b.id ORDER BY b.created DESC,b.rowid DESC LIMIT ?`,
     input.partyId ?? null,
-    input.partyId ?? null
+    input.partyId ?? null,
+    input.id ?? null,
+    input.id ?? null,
+    input.phase ?? null,
+    input.phase ?? null,
+    input.limit ?? -1
   );
+  if (input.id === undefined) return batches;
+  return yield* Effect.forEach(
+    batches,
+    (batch) =>
+      Effect.map(
+        unsettled(db, batch.id),
+        (items): M.DownloadBatch => ({
+          ...batch,
+          items: A.map(items, (item) => ({ ...item, inQueue: port.status(item.taskId) !== "unavailable" })),
+        })
+      ),
+    { concurrency: 1 }
+  );
+});
 
 const finish = (db: Store, id: string) =>
   db.exec(
@@ -188,6 +224,7 @@ const confirm = Effect.fnUntraced(function* (db: Store, id: string, client: numb
 
 const change = Effect.fnUntraced(function* (db: Store, { id, action }: M.Request<"ControlDownloads">) {
   const batch = yield* read(db, id);
+  let changed = true;
   if (action === "cancel" && (batch.phase === "paused" || batch.phase === "running")) {
     yield* db.exec("UPDATE download_batch SET phase='cancelled',reason=NULL WHERE id=?", id);
     yield* db.exec("UPDATE download_item SET state='skipped' WHERE batch=? AND state='pending'", id);
@@ -205,8 +242,9 @@ const change = Effect.fnUntraced(function* (db: Store, { id, action }: M.Request
       );
     yield* db.exec(`UPDATE download_batch SET phase='running',reason=NULL,turn=${nextTurn} WHERE id=?`, id);
     yield* finish(db, id);
-  }
-  return yield* read(db, id);
+  } else changed = false;
+  const result: M.DownloadBatch = { ...(yield* read(db, id)), changed };
+  return result;
 });
 
 const settle = Effect.fnUntraced(function* (
@@ -309,5 +347,13 @@ export const makeDownloadBatches = (port: DownloadPort) => {
       if (outcome !== "queued") yield* db.write(settle(db, item, outcome, false));
     }
   });
-  return { preview, start, list, control, step, interrupt, clear };
+  return {
+    preview,
+    start,
+    list: (app: PartyServices, input: M.Request<"DownloadBatches">) => list(app, input, port),
+    control,
+    step,
+    interrupt,
+    clear,
+  };
 };

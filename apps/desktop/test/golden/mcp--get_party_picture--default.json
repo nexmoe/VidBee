@@ -1,0 +1,26 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "partyId": "<id:1>",
+              "name": "Golden Party",
+              "hasPortrait": false
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "partyId": "<id:1>",
+        "name": "Golden Party",
+        "hasPortrait": false
+      }
+    }
+  }
+}

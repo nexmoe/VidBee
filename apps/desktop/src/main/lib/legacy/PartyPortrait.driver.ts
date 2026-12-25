@@ -12,6 +12,7 @@ import { observeAccountPictures } from '../parties/AccountPictures'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { namedStamp, openPhysicalFile, physicalStamp } from '../parties/PartyFilesNode'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
+import { pathFailure } from './PartyPathFailure'
 
 const maxSourceBytes = 20n * 1024n * 1024n
 const portraitSize = 192
@@ -198,20 +199,8 @@ const read = (resolveFfmpeg: () => Promise<string>, path: string, expectedStamp?
         await file.close()
       }
     },
-    catch: (error) => {
-      if (error instanceof PartyFailure) {
-        return error
-      }
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 'ENOENT'
-      ) {
-        return PartyFailure.make({ code: expectedStamp === undefined ? 'missing' : 'changed' })
-      }
-      return PartyFailure.make({ code: 'unavailable' })
-    }
+    catch: (error) =>
+      pathFailure(error, { ENOENT: expectedStamp === undefined ? 'missing' : 'changed' })
   })
 
 export const makePartyPortraits = (resolveFfmpeg: () => Promise<string>) => ({

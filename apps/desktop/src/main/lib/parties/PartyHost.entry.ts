@@ -14,12 +14,15 @@ import { makeDownloadBatches } from "./PartyDownloadBatches.js";
 import { readHealth } from "./PartyHealth.js";
 import { makeHealthRecovery } from "./PartyHealthRecovery.js";
 import { healthScan } from "./PartyHealthScan.js";
+import { makeMaintenanceLog } from "./PartyMaintenanceLog.js";
 import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
+import { isAgent } from "./PartySession.js";
 import { fail } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { AddLinksResult, PartyFailure, Portrait, Request, Status } from "../../../shared/Parties.model.js";
 import type { FolderResult, PartyFolders } from "../../../shared/PartyFolders.model.js";
+import type { MaintenanceKind } from "../../../shared/PartyMaintenance.model.js";
 import type { MapQueueResult, MapQueueStatus } from "../../../shared/PartyMapQueue.model.js";
 import type { AccountPicture } from "./AccountPictures.js";
 import type { MemberReport } from "./GalleryReports.js";
@@ -131,6 +134,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   let requested = false;
   let reconciliation: Fiber.Fiber<void> | undefined;
   let maintaining = false;
+  const maintenance = makeMaintenanceLog();
   let incomplete = false;
   let reader: Fiber.Fiber<boolean, PartyFailure> | undefined;
   let runningId: string | undefined;
@@ -351,7 +355,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     const total = yield* db.number("SELECT count(*) n FROM content");
     const unverified = yield* db.number("SELECT count(*) n FROM content WHERE sha IS NULL");
     const withheld = yield* db.number("SELECT EXISTS(SELECT 1 FROM ignored) OR EXISTS(SELECT 1 FROM quarantine) n");
-    return {
+    return maintenance.remember({
       revision: meta.revision,
       scanning: scan !== undefined,
       partial: meta.partial === 1 || incomplete,
@@ -361,28 +365,61 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       cleanup: meta.cleanup === 1,
       lastRefresh: meta.last_refresh,
       backup: storage.backupExists(),
-    };
+    });
   });
-  const maintain = <A>(body: Effect.Effect<A, PartyFailure>) =>
-    exclusive(
-      Effect.gen(function* () {
-        if (stopped) return yield* fail("cancelled");
-        maintaining = true;
-        return yield* cancelScan.pipe(
-          Effect.andThen(pauseHealth),
-          Effect.andThen(body),
-          Effect.ensuring(
-            Effect.sync(() => {
-              maintaining = false;
-              schedule();
-              if (enqueued) pump();
-            })
+  // The window waits for the library as before. An agent would run into its own time limit, so it gets the last
+  // known counts together with the operation that holds the library.
+  const currentStatus = (client: number) =>
+    Effect.suspend(() =>
+      isAgent(client) && maintenance.busy()
+        ? Effect.sync(() => maintenance.snapshot(storage.backupExists()))
+        : read(status).pipe(
+            Effect.map(maintenance.annotate),
+            // After a failed restore the library cannot be read, yet the result of the restore has to stay readable.
+            Effect.catch((failure) =>
+              isAgent(client) && !stopped && maintenance.hasResults()
+                ? Effect.succeed({ ...maintenance.snapshot(storage.backupExists()), error: failure.code })
+                : Effect.fail(failure)
+            )
           )
-        );
-      }).pipe(Effect.uninterruptible)
+    );
+  const maintain = <A>(
+    kind: MaintenanceKind,
+    body: Effect.Effect<A, PartyFailure>,
+    subject: { readonly partyId?: string; readonly accountId?: string } = {}
+  ) =>
+    maintenance.track<A>(kind, subject, (observe) =>
+      exclusive(
+        Effect.gen(function* () {
+          if (stopped) return yield* fail("cancelled");
+          maintaining = true;
+          return yield* cancelScan.pipe(
+            Effect.andThen(pauseHealth),
+            Effect.andThen(
+              // Later answers come from this count, so it is read after all earlier work. Work on the store file
+              // itself must not open the library first.
+              Effect.suspend(() =>
+                services === undefined && (kind === "backup" || kind === "restore" || kind === "retry")
+                  ? Effect.void
+                  : Effect.flatMap(acquire, status).pipe(Effect.ignore)
+              )
+            ),
+            Effect.andThen(body),
+            Effect.ensuring(
+              Effect.sync(() => {
+                maintaining = false;
+                schedule();
+                if (enqueued) pump();
+              })
+            ),
+            observe
+          );
+        }).pipe(Effect.uninterruptible)
+      )
     );
   const recovery = (action: Request<"Recovery">["action"]) =>
     maintain(
+      action,
       Effect.gen(function* () {
         if (action === "restore") {
           yield* stopReader;
@@ -410,6 +447,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     );
   const forget = (client: number, token: string) =>
     maintain(
+      "forget",
       Effect.flatMap(acquire, (app) =>
         app.recovery.forget(client, token).pipe(
           Effect.tap(() =>
@@ -426,6 +464,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     read((app) => app.directory.preview(client, input, desktop.changes?.prepare));
   const applyAccounts = (client: number, token: string) =>
     maintain(
+      "applyAccounts",
       Effect.gen(function* () {
         const app = yield* acquire;
         const result = yield* app.directory.apply(client, token, desktop.changes?.commit);
@@ -442,6 +481,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     );
   const clearIgnore = (client: number, input: Request<"ClearIgnore">) =>
     maintain(
+      "clearIgnore",
       Effect.flatMap(acquire, (app) =>
         app.recovery.clear(client, input).pipe(Effect.tap(() => desktop.curation?.reconcile(app.db) ?? Effect.void))
       )
@@ -619,6 +659,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     reconciliationPaths,
     schedule,
     status,
+    currentStatus,
     recovery,
     recoverPost: (input: Request<"RecoverPost">) =>
       read((app) =>
@@ -644,11 +685,22 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         })
       ),
     moveMedia: (input: Request<"MoveMedia">) =>
-      maintain(Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable"))),
+      maintain(
+        "moveMedia",
+        Effect.flatMap(acquire, (app) => desktop.destinations?.move(app.db, input) ?? fail("unavailable")),
+        {
+          partyId: input.partyId,
+          ...("accountId" in input.scope ? { accountId: input.scope.accountId } : {}),
+        }
+      ),
     linkMedia,
     folders: (input: Request<"Folders">) => read((app) => desktop.folders?.read(app.db, input) ?? fail("unavailable")),
     setFolder: (input: Request<"SetFolder">) =>
-      maintain(Effect.flatMap(acquire, (app) => desktop.folders?.change(app.db, input) ?? fail("unavailable"))),
+      maintain(
+        "setFolder",
+        Effect.flatMap(acquire, (app) => desktop.folders?.change(app.db, input) ?? fail("unavailable")),
+        { partyId: input.partyId, ...(input.accountId === undefined ? {} : { accountId: input.accountId }) }
+      ),
     addLinks: Effect.fn("PartyHost.addLinks")(function* (input: Request<"AddLinks">) {
       const added = yield* read((app) => desktop.links?.add(app.db, input) ?? fail("unavailable"));
       const taskIds = Arr.dedupe([...added.started, ...added.existing]);

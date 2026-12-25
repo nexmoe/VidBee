@@ -23,7 +23,9 @@
               "active": 0,
               "completed": 0,
               "failed": 0,
-              "skipped": 0
+              "skipped": 0,
+              "changed": false,
+              "note": "Nothing was changed: pause does not apply to a batch with phase=complete and 0 failed downloads."
             }
           }
         }
@@ -47,7 +49,9 @@
         "active": 0,
         "completed": 0,
         "failed": 0,
-        "skipped": 0
+        "skipped": 0,
+        "changed": false,
+        "note": "Nothing was changed: pause does not apply to a batch with phase=complete and 0 failed downloads."
       }
     }
   }

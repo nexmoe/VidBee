@@ -15,7 +15,31 @@
               "withheld": false,
               "cleanup": false,
               "lastRefresh": "<timestamp>",
-              "backup": false
+              "backup": false,
+              "recentMaintenance": [
+                {
+                  "kind": "applyAccounts",
+                  "requestedAt": "<timestamp>",
+                  "startedAt": "<timestamp>",
+                  "finishedAt": "<timestamp>",
+                  "result": "failed",
+                  "error": "stalePreview"
+                },
+                {
+                  "kind": "applyAccounts",
+                  "requestedAt": "<timestamp>",
+                  "startedAt": "<timestamp>",
+                  "finishedAt": "<timestamp>",
+                  "result": "done"
+                },
+                {
+                  "kind": "applyAccounts",
+                  "requestedAt": "<timestamp>",
+                  "startedAt": "<timestamp>",
+                  "finishedAt": "<timestamp>",
+                  "result": "done"
+                }
+              ]
             }
           }
         }
@@ -31,7 +55,31 @@
         "withheld": false,
         "cleanup": false,
         "lastRefresh": "<timestamp>",
-        "backup": false
+        "backup": false,
+        "recentMaintenance": [
+          {
+            "kind": "applyAccounts",
+            "requestedAt": "<timestamp>",
+            "startedAt": "<timestamp>",
+            "finishedAt": "<timestamp>",
+            "result": "failed",
+            "error": "stalePreview"
+          },
+          {
+            "kind": "applyAccounts",
+            "requestedAt": "<timestamp>",
+            "startedAt": "<timestamp>",
+            "finishedAt": "<timestamp>",
+            "result": "done"
+          },
+          {
+            "kind": "applyAccounts",
+            "requestedAt": "<timestamp>",
+            "startedAt": "<timestamp>",
+            "finishedAt": "<timestamp>",
+            "result": "done"
+          }
+        ]
       }
     }
   }
