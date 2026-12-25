@@ -7,7 +7,7 @@ import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-
 import type { SocialMappedProfile } from '@vidbee/downloader-core-legacy/social-media-service'
 import { sanitizeOutput } from '@vidbee/task-queue-legacy'
 import { resolveProfileMappingSources } from '@vidbee/ui/lib/download-workflow'
-import { BROWSER_DOWNLOAD_BATCH } from '@vidbee/ui/lib/map-auto-download'
+import { downloadBatches } from '@vidbee/ui/lib/map-auto-download'
 import * as S from 'effect/Schema'
 import { z } from 'zod'
 import { downloadEngine } from '../lib/download-facade'
@@ -86,14 +86,16 @@ function browserSources(
     : [{ key: 'profile', url: creator.profileUrl, category: 'media' as const }]
 }
 
-/** Unlocked items of a saved map that are not saved yet, up to what one request accepts. */
+/** Unlocked items of a saved map that are not saved yet. */
 async function newBrowserItems(platform: z.output<typeof browserPlatform>, url: string) {
   const profile = await browserCommand(platform, { url, action: 'get', category: 'media' })
   return (profile?.items ?? [])
     .filter((item) => item.state === 'available' && !item.downloaded)
     .map((item) => item.id)
-    .slice(0, BROWSER_DOWNLOAD_BATCH)
 }
+
+const mapsOnly = (download: string) =>
+  `This tool downloads nothing, whatever autoDownload in get_map_queue says: when the map has ended, queue what it found with ${download}. For a map that also downloads what is new while autoDownload is on, call control_map_queue with action start and url; it maps every category of the profile.`
 
 function instagramPage(profile: InstagramProfileInspection, offset: number, limit: number) {
   return {
@@ -152,7 +154,7 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'map_social_profile',
-      'Start a saved profile category map for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube or VK. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. Mapping reuses existing site authentication, except for LinkedIn and VK, which are always mapped anonymously; stop_social_profile cancels traversal and preserves mapped items.',
+      `Start a saved profile category map for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest, Snapchat, LinkedIn, YouTube or VK. Read get_social_profile for available categories first. Returns admission; poll get_social_profile until terminal. ${mapsOnly('download_social_profile_items')} Mapping reuses existing site authentication, except for LinkedIn and VK, which are always mapped anonymously; stop_social_profile cancels traversal and preserves mapped items.`,
       z.object({ url: mcpWebUrl, category }),
       ({ url, category: key }) => profileSummary(downloadEngine.mapSocialProfile(url, key)),
       { openWorldHint: true }
@@ -226,7 +228,7 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'inspect_instagram_profile',
-      'Map selected Instagram categories (posts, reels, stories, highlights, tagged), or omit categories to read the saved inspection without scanning. Starting a map returns at once with the inspection as it stands: mapping names the category that is queued or running. Call again without categories until mapping is absent, then read the state and errorCode of each category. stop_instagram_profile ends a map and keeps what was collected. wait=true instead holds the call until the map ends, which can take many minutes; if the client gives up on that call, the map is cancelled. Returns a bounded item page per category and the inspectionId for download_instagram_profile. For an account linked to a party use map_party_account.',
+      `Map selected Instagram categories (posts, reels, stories, highlights, tagged), or omit categories to read the saved inspection without scanning. Starting a map returns at once with the inspection as it stands: mapping names the category that is queued or running. Call again without categories until mapping is absent, then read the state and errorCode of each category. stop_instagram_profile ends a map and keeps what was collected. wait=true instead holds the call until the map ends, which can take many minutes; if the client gives up on that call, the map is cancelled. Returns a bounded item page per category and the inspectionId. ${mapsOnly('download_instagram_profile with that inspectionId')} For an account linked to a party use map_party_account.`,
       z.object({
         url: mcpWebUrl,
         categories: z.array(instagramCategory).min(1).max(5).optional(),
@@ -294,7 +296,7 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'browser_profile_command',
-      'Get, open browser login, start mapping, or stop an OnlyFans/Fansly profile. sources lists what can be mapped for it as key, url and category: for OnlyFans the profile, its chat (messages, photos, videos) once a map has found it, and the purchased tabs of a purchased URL. Repeat action map with the url and category of each source you want. OnlyFans profiles accept the categories media (default), photos, videos and posts; Fansly has only media (default) and posts. Reuses the dedicated Desktop browser session; user login and existing access are required. Never accepts cookies or credentials. Mapping returns admission; poll action get for state and paginated items. Locked, DRM and unsupported items retain their states.',
+      `Get, open browser login, start mapping, or stop an OnlyFans/Fansly profile. sources lists what can be mapped for it as key, url and category: for OnlyFans the profile, its chat (messages, photos, videos) once a map has found it, and the purchased tabs of a purchased URL. Repeat action map with the url and category of each source you want. OnlyFans profiles accept the categories media (default), photos, videos and posts; Fansly has only media (default) and posts. Reuses the dedicated Desktop browser session; user login and existing access are required. Never accepts cookies or credentials. Mapping returns admission; poll action get for state and paginated items. Locked, DRM and unsupported items retain their states. ${mapsOnly('download_browser_profile')}`,
       z.object({
         platform: browserPlatform,
         url: mcpWebUrl,
@@ -319,7 +321,7 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'download_browser_profile',
-      'Queue accessible mapped OnlyFans/Fansly items through the existing browser-session downloader. Pass up to 1000 itemIds from browser_profile_command, all with state available; one locked item rejects the call. newOnly=true skips items that are already saved, and without itemIds it queues every available item of this url that is not saved yet. Finish or stop mapping first. Returns the number of queued items; read list_tasks for them and cancel with manage_task. No authentication or media restrictions are bypassed.',
+      'Queue accessible mapped OnlyFans/Fansly items through the existing browser-session downloader. Pass up to 1000 itemIds from browser_profile_command, all with state available; one locked item rejects the call. newOnly=true skips items that are already saved, and without itemIds it queues every available item of this url that is not saved yet. Finish or stop mapping first. Returns count, the number of items queued by this call without those that were queued before; read list_tasks for them and cancel with manage_task. An error next to count means that queueing stopped there with up to remaining items left: solve the problem it names, then call again with newOnly=true. No authentication or media restrictions are bypassed.',
       z.object({
         platform: browserPlatform,
         url: mcpWebUrl,
@@ -327,18 +329,33 @@ export function createMcpSocialTools() {
         newOnly: z.boolean().default(false),
         customDownloadPath: destination
       }),
-      async ({ platform, itemIds, ...input }) => {
+      async ({ platform, itemIds, ...input }, signal) => {
         if (!(itemIds || input.newOnly)) {
           throw new Error('Pass itemIds, or newOnly=true to queue every available new item')
         }
         const selected = itemIds ?? (await newBrowserItems(platform, input.url))
-        if (!selected.length) {
-          return { count: 0 }
+        const batches = downloadBatches(selected)
+        let count = 0
+        for (const [index, batch] of batches.entries()) {
+          const request = { ...input, itemIds: batch }
+          try {
+            signal.throwIfAborted()
+            const queued =
+              platform === 'onlyfans'
+                ? await downloadEngine.downloadOnlyFansProfile(request)
+                : await downloadEngine.downloadFanslyProfile(request)
+            count += queued.count
+          } catch (error) {
+            // The earlier parts are queued already, so report them next to the failure.
+            if (index === 0) {
+              throw error
+            }
+            const reason = error instanceof Error ? error.message : 'Queueing failed.'
+            const remaining = batches.slice(index).flat().length
+            return { count, remaining, error: sanitizeOutput(reason) }
+          }
         }
-        const request = { ...input, itemIds: selected }
-        return platform === 'onlyfans'
-          ? downloadEngine.downloadOnlyFansProfile(request)
-          : downloadEngine.downloadFanslyProfile(request)
+        return { count }
       },
       { openWorldHint: true }
     )

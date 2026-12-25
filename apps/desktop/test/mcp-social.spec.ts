@@ -345,4 +345,56 @@ describe('Desktop social MCP boundaries', () => {
     await expect(download({ itemIds: ['locked id'] })).rejects.toThrow()
     expect(engine.downloadFanslyProfile).toHaveBeenCalledTimes(2)
   })
+  it('queues a whole large browser map and says what is left when a later part fails', async () => {
+    const url = 'https://fansly.com/test'
+    engine.fanslyProfileCommand.mockResolvedValue({
+      state: 'complete',
+      items: Array.from({ length: 12_000 }, (_, id) => ({ id: `${id}`, state: 'available' }))
+    })
+    engine.downloadFanslyProfile.mockReset()
+    engine.downloadFanslyProfile.mockImplementation(async ({ itemIds }: { itemIds: string[] }) => {
+      if (itemIds.length > 10_000) {
+        throw new Error('Too many items')
+      }
+      return { count: itemIds.length }
+    })
+    const input = { platform: 'fansly', url, newOnly: true }
+    expect(await invoke('download_browser_profile', input)).toEqual({ count: 12_000 })
+    const queued = engine.downloadFanslyProfile.mock.calls.flatMap(([request]) => request.itemIds)
+    expect(new Set(queued).size).toBe(12_000)
+
+    engine.downloadFanslyProfile
+      .mockReset()
+      .mockResolvedValueOnce({ count: 10_000 })
+      .mockRejectedValueOnce(new Error('Finish or stop Fansly mapping before downloading.'))
+    expect(await invoke('download_browser_profile', input)).toEqual({
+      count: 10_000,
+      remaining: 2000,
+      error: expect.stringContaining('Finish or stop Fansly mapping')
+    })
+    // Nothing was queued, so the call fails as a whole.
+    engine.downloadFanslyProfile.mockReset().mockRejectedValueOnce(new Error('Finish mapping'))
+    await expect(invoke('download_browser_profile', input)).rejects.toThrow('Finish mapping')
+
+    const controller = new AbortController()
+    engine.downloadFanslyProfile.mockReset().mockImplementationOnce(async () => {
+      controller.abort()
+      return { count: 10_000 }
+    })
+    expect(await invoke('download_browser_profile', input, controller.signal)).toMatchObject({
+      count: 10_000,
+      remaining: 2000
+    })
+    expect(engine.downloadFanslyProfile).toHaveBeenCalledTimes(1)
+  })
+  it.each([
+    ['map_social_profile', 'download_social_profile_items'],
+    ['inspect_instagram_profile', 'download_instagram_profile'],
+    ['browser_profile_command', 'download_browser_profile']
+  ])('says that %s downloads nothing and names %s', (name, next) => {
+    const description = tools.find((tool) => tool.definition.name === name)?.definition.description
+    expect(description).toContain('downloads nothing')
+    expect(description).toContain(next)
+    expect(description).toContain('control_map_queue')
+  })
 })
