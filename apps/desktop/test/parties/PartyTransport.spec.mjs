@@ -3,7 +3,10 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
-import { resumeDownloadGroups } from '../../src/renderer/src/runtime/DownloadGroupsClient.entry.js'
+import {
+  onlyFansRecovery,
+  resumeDownloadGroups
+} from '../../src/renderer/src/runtime/DownloadGroupsClient.entry.js'
 import {
   bindPartyDocument,
   isPartyClientAvailable,
@@ -186,6 +189,22 @@ it.effect('resumes groups of downloads through the bound document', () =>
       const fixture = yield* makeMergedTransport('visible', undefined, {
         ...transcriptMounts,
         parties: handlers(OuterRpcs, {
+          'DownloadGroups.OnlyFansRecovery': ({ itemIds, action }) =>
+            Effect.succeed({
+              checking: false,
+              files: [{ id: '1', state: 'missing' }],
+              requests: [
+                {
+                  id: 'pending',
+                  action,
+                  itemIds,
+                  phase: 'waiting',
+                  queued: 0,
+                  skipped: [],
+                  failed: []
+                }
+              ]
+            }),
           'DownloadGroups.Resume': (payload) =>
             Effect.sync(() => {
               received.push(payload)
@@ -200,6 +219,11 @@ it.effect('resumes groups of downloads through the bound document', () =>
       yield* Effect.addFinalizer(() => Effect.sync(release))
       expect(yield* fromPromise(() => resumeDownloadGroups(request))).toEqual({ resumed: 3 })
       expect(received).toEqual([request])
+      const selection = { url: 'https://onlyfans.com/example', action: 'restore', itemIds: ['1'] }
+      expect(yield* fromPromise(() => onlyFansRecovery(selection))).toMatchObject({
+        files: [{ id: '1', state: 'missing' }],
+        requests: [{ action: 'restore', itemIds: ['1'], phase: 'waiting' }]
+      })
     })
   )
 )

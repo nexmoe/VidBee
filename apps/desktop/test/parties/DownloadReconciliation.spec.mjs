@@ -16,7 +16,18 @@ import {
   recoverySlot,
   restoreMissingDownload
 } from '../../src/main/lib/legacy/DownloadReconciliation.driver.ts'
+import {
+  restoreOnlyFansFile,
+  verifyOnlyFansFiles
+} from '../../src/main/lib/legacy/DownloadReconciliation.entry.ts'
+import { makeOnlyFansRecovery } from '../../src/main/lib/legacy/OnlyFansRecovery.driver.ts'
 import { probePhysicalFile } from '../../src/main/lib/parties/PartyFilesNode.ts'
+import { setDesktopTaskQueueRef } from '../../src/main/lib/queue-ref.ts'
+
+const desktop = vi.hoisted(() => ({ home: '' }))
+vi.mock('electron', () => ({
+  app: { getPath: (name) => (name === 'downloads' ? `${desktop.home}/Downloads` : desktop.home) }
+}))
 
 const roots = []
 const profiles = []
@@ -35,9 +46,8 @@ const temporaryDirectory = async () => {
 }
 const makeQueue = () => {
   const tasks = new Map()
-  const completions = () => [...tasks.values()].filter((task) => task.status === 'completed')
-  const list = vi.fn(({ limit, cursor }) => {
-    const all = completions()
+  const list = vi.fn(({ status, limit, cursor = null }) => {
+    const all = [...tasks.values()].filter((task) => !status || task.status === status)
     const start = cursor === null ? 0 : all.findIndex((task) => task.id === cursor) + 1
     const page = all.slice(start, start + limit)
     return { tasks: page, nextCursor: start + limit < all.length ? page.at(-1).id : null }
@@ -366,3 +376,258 @@ it('reports active and failed recoveries without inserting duplicates', async ()
   queue.complete(id, '/fixture.mp4')
   expect(recoverySlot(queue, task)).toBe('replaced')
 })
+
+const profileUrl = 'https://onlyfans.com/example'
+const evidenceFixture = async (probe) => {
+  const root = await temporaryDirectory()
+  const queue = makeQueue()
+  const worker = makeDownloadReconciliation(probe)
+  const start = async (taskId, mediaId = '1', directory = root, source = profileUrl) => {
+    await queue.add({
+      id: taskId,
+      input: {
+        kind: 'video',
+        url: source,
+        options: {
+          onlyFansProfile: source,
+          onlyFansMediaId: mediaId,
+          customDownloadPath: directory
+        }
+      }
+    })
+  }
+  const save = async (taskId, path, ...rest) => {
+    await start(taskId, ...rest)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, 'data')
+    return queue.complete(taskId, path)
+  }
+  const noPaths = async () => []
+  const verify = (items = [{ id: '1', downloaded: true }], paths = noPaths) =>
+    worker.verifyOnlyFans(queue, profileUrl, items, root, paths)
+  const restore = (directory, paths = noPaths) =>
+    worker.restoreOnlyFans(queue, profileUrl, '1', root, paths, directory)
+  return { root, queue, start, save, verify, restore }
+}
+
+it('verifies a deletion on demand and restores it once into the selected directory', async () => {
+  const { root, queue, save, verify, restore } = await evidenceFixture()
+  const path = join(root, 'a.mp4')
+  const receipt = await save('original', path)
+  // The map can still say that nothing was downloaded.
+  const stale = [{ id: '1', downloaded: false }]
+  expect(await verify(stale)).toEqual([{ id: '1', state: 'present', path }])
+  expect(await restore()).toBe(false)
+  await rm(path)
+  expect(await verify(stale)).toEqual([{ id: '1', state: 'missing', path }])
+  const selected = join(root, 'selected')
+  expect((await Promise.all([restore(selected), restore(selected)])).filter(Boolean)).toHaveLength(
+    1
+  )
+  expect(queue.add).toHaveBeenCalledTimes(2)
+  expect(queue.add.mock.calls[1][0].input.options).toEqual({
+    onlyFansProfile: profileUrl,
+    onlyFansMediaId: '1',
+    customDownloadPath: selected,
+    downloadPath: selected,
+    recoveryOf: 'original'
+  })
+  expect(queue.get('original')).toBe(receipt)
+  expect(await verify()).toEqual([{ id: '1', state: 'active' }])
+  expect(await restore(selected)).toBe(false)
+
+  const replacementId = queue.add.mock.calls[1][0].id
+  const replacement = join(selected, 'a.mp4')
+  await mkdir(selected)
+  await writeFile(replacement, 'data')
+  queue.complete(replacementId, replacement)
+  expect(await verify()).toEqual([{ id: '1', state: 'present', path: replacement }])
+  await rm(replacement)
+  expect(await restore()).toBe(true)
+  expect(queue.add.mock.calls[2][0].input.options).toMatchObject({
+    customDownloadPath: selected,
+    recoveryOf: replacementId
+  })
+  // A failed recovery is tried again in the newly selected folder instead of queued twice.
+  const failedId = queue.add.mock.calls[2][0].id
+  queue.get(failedId).status = 'failed'
+  expect(await verify()).toEqual([{ id: '1', state: 'missing', path: replacement }])
+  expect(await restore(root)).toBe(true)
+  expect(queue.retryManual).toHaveBeenCalledWith(
+    failedId,
+    expect.objectContaining({ customDownloadPath: root })
+  )
+  expect(queue.add).toHaveBeenCalledTimes(3)
+})
+
+it('finds a copy in any destination and ignores other profiles', async () => {
+  const { root, save, verify, restore } = await evidenceFixture()
+  const kept = join(root, 'first', 'a.mp4')
+  const deleted = join(root, 'second', 'a.mp4')
+  await save('first', kept, '1', dirname(kept), 'https://www.onlyfans.com/Example/')
+  await save('second', deleted, '1', dirname(deleted))
+  await save('stranger', join(root, 'b.mp4'), '2', root, 'https://onlyfans.com/other')
+  await rm(deleted)
+  expect(await verify()).toEqual([{ id: '1', state: 'present', path: kept }])
+  expect(await restore()).toBe(false)
+  expect(await verify([{ id: '2', downloaded: false }])).toEqual([{ id: '2', state: 'never' }])
+})
+
+it('separates lost history from media that was never saved, reading the queue in one batch', async () => {
+  const { root, queue, start, save, verify, restore } = await evidenceFixture()
+  const items = Array.from({ length: 40 }, (_, index) => ({
+    id: String(index + 1),
+    downloaded: index % 2 === 0
+  }))
+  await start('failed', '2')
+  queue.get('failed').status = 'failed'
+  await start('running', '3')
+  const saved = join(root, 'four.mp4')
+  await save('four', saved, '4')
+  // Completed before output paths were recorded.
+  await start('pathless', '6')
+  queue.complete('pathless', '')
+  const evidence = await verify([...items, { id: '2', downloaded: true }, items[0]])
+  expect(evidence.map(({ id }) => id)).toEqual(items.map(({ id }) => id))
+  expect(evidence.slice(0, 8)).toEqual([
+    { id: '1', state: 'unverified' },
+    { id: '2', state: 'unverified' },
+    { id: '3', state: 'active' },
+    { id: '4', state: 'present', path: saved },
+    { id: '5', state: 'unverified' },
+    { id: '6', state: 'unverified' },
+    { id: '7', state: 'unverified' },
+    { id: '8', state: 'never' }
+  ])
+  expect(queue.list).toHaveBeenCalledTimes(2)
+  expect(await restore()).toBe(false)
+  expect(await verify([])).toEqual([])
+})
+
+it('never treats a disconnected drive as a deletion', async () => {
+  const drive = { connected: true }
+  const external = '/fixture/drive/a.mp4'
+  const { root, queue, start, save, verify, restore } = await evidenceFixture(
+    async (path, expected, home) => {
+      if (path !== external) {
+        return probePhysicalFile(path, expected, home)
+      }
+      return drive.connected
+        ? { state: 'present', device: 54n, stamp: '1:54:1:4:1:1' }
+        : { state: expected === 1n ? 'missing' : 'unavailable' }
+    }
+  )
+  await start('external')
+  queue.complete('external', external)
+  const local = join(root, 'a.mp4')
+  await save('local', local)
+  await rm(local)
+  drive.connected = false
+  // Another copy was deleted, but the one on the drive can still exist.
+  expect(await verify()).toEqual([{ id: '1', state: 'unavailable', path: external }])
+  expect(await restore()).toBe(false)
+  drive.connected = true
+  expect(await verify()).toEqual([{ id: '1', state: 'present', path: external }])
+  drive.connected = false
+  const stamped = async (task) =>
+    task.id === 'external' ? [{ path: external, stamp: '1:54:1:4:1:1' }] : []
+  expect(await verify(undefined, stamped)).toEqual([
+    { id: '1', state: 'unavailable', path: external }
+  ])
+  expect(await restore(undefined, stamped)).toBe(false)
+  expect(queue.add).toHaveBeenCalledTimes(2)
+})
+
+it('uses the recorded drive for an absent file only', async () => {
+  const { root, queue, save, verify } = await evidenceFixture()
+  const path = join(root, 'a.mp4')
+  await save('original', path)
+  const { device } = await probePhysicalFile(path)
+  const elsewhere = vi.fn(async () => [{ path, stamp: `1:${device + 1n}:1:4:1:1` }])
+  expect((await verify(undefined, elsewhere))[0].state).toBe('present')
+  expect(elsewhere).not.toHaveBeenCalled()
+  // A new session has not seen the file, so only the library knows which drive held it.
+  await rm(path)
+  const session = makeDownloadReconciliation()
+  const check = (paths) =>
+    session.verifyOnlyFans(queue, profileUrl, [{ id: '1', downloaded: true }], root, paths)
+  expect((await check(elsewhere))[0].state).toBe('unavailable')
+  expect((await check(async () => []))[0].state).toBe('missing')
+})
+
+it('connects both requests to the desktop queue', async () => {
+  const { root, queue, save } = await evidenceFixture()
+  desktop.home = root
+  setDesktopTaskQueueRef(queue)
+  const path = join(root, 'Downloads', 'a.mp4')
+  await save('original', path)
+  const items = [{ id: '1', downloaded: false }]
+  expect(await verifyOnlyFansFiles(profileUrl, items)).toEqual([
+    { id: '1', state: 'present', path }
+  ])
+  await rm(path)
+  expect(await verifyOnlyFansFiles(profileUrl, items)).toEqual([
+    { id: '1', state: 'missing', path }
+  ])
+  expect(await restoreOnlyFansFile(profileUrl, '1', join(root, 'selected'))).toBe(true)
+  expect(queue.add.mock.calls[1][0].input.options.customDownloadPath).toBe(join(root, 'selected'))
+  expect(await verifyOnlyFansFiles(profileUrl, items)).toEqual([{ id: '1', state: 'active' }])
+})
+
+it('does not restore when another download starts during the check', async () => {
+  const { root, queue, start, save, restore } = await evidenceFixture()
+  const path = join(root, 'a.mp4')
+  await save('original', path)
+  await rm(path)
+  const racing = async () => {
+    if (queue.get('racing') === undefined) {
+      await start('racing', '1', join(root, 'other'))
+    }
+    return []
+  }
+  expect(await restore(undefined, racing)).toBe(false)
+  expect(queue.add).toHaveBeenCalledTimes(2)
+})
+
+it.each([true, false])(
+  'rechecks the selected file after mapping releases the browser (returned: %s)',
+  async (returned) => {
+    const { root, save, queue, verify, restore } = await evidenceFixture()
+    const path = join(root, 'file.mp4')
+    const original = await save('saved', path)
+    await rm(path)
+    let mapping = true
+    const desktop = makeOnlyFansRecovery({
+      closing: () => false,
+      directory: () => root,
+      mapping: () => mapping,
+      items: () => [{ id: '1', state: 'available', downloaded: true }],
+      verify: (_url, items) => verify(items),
+      restore: (_url, _id, directory) => restore(directory),
+      enqueue: () => {
+        throw new Error('Unexpected new download')
+      }
+    })
+    const read = () => desktop.command({ url: profileUrl, action: 'status' })
+    expect(desktop.command({ url: profileUrl, action: 'verify' }).checking).toBe(true)
+    await vi.waitFor(() => expect(read().files).toEqual([{ id: '1', path, state: 'missing' }]))
+    const waiting = desktop.command({ url: profileUrl, action: 'restore', itemIds: ['1'] })
+    expect(waiting.requests[0].phase).toBe('waiting')
+    if (returned) {
+      await writeFile(path, 'data')
+    }
+    mapping = false
+    // No renderer polling during release.
+    await vi.waitFor(() => expect(queue.list.mock.calls.length).toBeGreaterThan(2), {
+      timeout: 3000
+    })
+    await vi.waitFor(() => expect(read().requests[0].phase).toBe('done'))
+    expect(read().requests[0]).toMatchObject({
+      queued: returned ? 0 : 1,
+      skipped: returned ? [{ id: '1', reason: 'present' }] : [],
+      failed: []
+    })
+    expect(queue.add).toHaveBeenCalledTimes(returned ? 1 : 2)
+    expect(queue.get('saved')).toBe(original)
+  }
+)

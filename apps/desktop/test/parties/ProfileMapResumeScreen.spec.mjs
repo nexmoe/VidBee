@@ -340,3 +340,35 @@ it('says when a command did not reach the queue and keeps the run on screen', as
   )
   expect(button('pause')).toBeDefined()
 })
+
+it.each([1, 2])(
+  'shows an OnlyFans source while keeping counts for a batch of %i',
+  async (total) => {
+    const source = 'https://onlyfans.com/sample/media'
+    fixture.client = {
+      'Parties.MapQueue': async () => ({
+        autoDownload: true,
+        queue: {
+          runId: 'check',
+          url: total === 1 ? source : null,
+          partyId: total === 1 ? null : 'fixture',
+          total,
+          processed: 0,
+          current: { account: source, site: null, category: 'Posts', labelKey: null },
+          phase: 'mapping',
+          errorCount: 0,
+          errors: [],
+          stopping: false,
+          problem: null
+        }
+      })
+    }
+    const { host, button } = await open(source)
+    await vi.waitFor(() => expect(button('pause')).toBeDefined())
+    expect(host.textContent).toContain('Posts')
+    expect(host.textContent).toContain(total === 1 ? 'onlyFans.mapping' : 'profileMapBatch.mapping')
+    if (total === 1) {
+      expect(host.textContent).not.toContain('profileMapBatch.mapping')
+    }
+  }
+)

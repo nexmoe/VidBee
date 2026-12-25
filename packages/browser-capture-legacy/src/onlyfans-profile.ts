@@ -22,6 +22,7 @@ export const onlyFansPurchasedResponse=(url:URL,userId:string):boolean=>Pure.onl
 export type { ChatVideoAttachment, BrowserProfileAdapter } from '@vidbee/browser-capture/onlyfans-profile'
 const queueFailure=(cause:unknown)=>DownloadHostFailure.make({operation:'profile queue',cause,legacyMessage:cause instanceof Error?cause.message:String(cause)})
 export interface SavedProfileRecovery {
+  readonly enqueueNew?: (input: OnlyFansDownload) => Promise<{count: number}>
   readonly missing: (url: string, mediaId: string) => boolean
   readonly restore: (task: Readonly<import('@vidbee/task-queue-legacy').Task>) => Promise<string | undefined>
 }
@@ -43,10 +44,22 @@ export class OnlyFansProfiles {
     this.adapter=adapter
     this.runtime=makeProfileRuntime(storageDir,defaultDownloadDir,adapter,recovery?.missing)
   }
+  /** Includes mapping on other sources and the final session cleanup window. */
+  isMapping(): boolean {
+    return runLegacySync(this.runtime, Effect.flatMap(BrowserProfiles, profiles => profiles.mapping), captureError)
+  }
+  historicalProfile(url: string): OnlyFansProfile {
+    return runLegacySync(this.runtime, Effect.flatMap(BrowserProfiles, profiles => profiles.get(url, false)), captureError)
+  }
   get(url:string):OnlyFansProfile { return runLegacySync(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.get(url)),captureError) }
   list():OnlyFansProfile[] { return runLegacySync(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.list),captureError) }
   command(input:OnlyFansCommand):Promise<OnlyFansProfile> {return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.command(input)),captureError)}
-  enqueue(queue:TaskQueueAPI,input:OnlyFansDownload):Promise<{count:number}> {return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.enqueue(queueBridge(queue,this.recovery),input)),captureError)}
+  enqueue(queue: TaskQueueAPI, input: OnlyFansDownload): Promise<{count: number}> {
+    if (input.newOnly && this.recovery?.enqueueNew) return this.recovery.enqueueNew(input)
+    return this.enqueueVerified(queue, input)
+  }
+  /** Submit a selection after the desktop has checked file evidence across destinations. */
+  enqueueVerified(queue:TaskQueueAPI,input:OnlyFansDownload):Promise<{count:number}> {return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.enqueue(queueBridge(queue,this.recovery),input)),captureError)}
   download(profileUrl:string,mediaId:string,destination:string,signal:AbortSignal,progress:(bytes:number,total:number)=>void):Promise<{filePath:string,size:number}> {
     const waiting=waitingOf(progress)
     return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.download(profileUrl,mediaId,destination,signal,{emit:(bytes,total)=>Effect.sync(()=>progress(bytes,total)),waiting:waiting===undefined?undefined:(ms,line)=>Effect.sync(()=>waiting(ms,line))})),captureError)

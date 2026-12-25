@@ -1,3 +1,4 @@
+import { onlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import { Button } from '@vidbee/ui/components/ui/button'
 import type { TFunction } from 'i18next'
 import { type Ref, useId } from 'react'
@@ -61,6 +62,13 @@ export function ProfileMapBatchStatus({
   const otherCheck = scope !== 'directory' && owner !== '' && owner !== scope
   const otherProfile = otherCheck && state.partyId === null
   const separateProfile = otherProfile && scope.startsWith('party:')
+  const singleOnlyFans =
+    state.phase === 'mapping' &&
+    !state.stopping &&
+    state.total === 1 &&
+    state.partyId === null &&
+    state.url &&
+    onlyFansProfile(state.url)
   const description = otherCheck ? scopeId : undefined
   const className = 'space-y-2 rounded-md border p-3 text-sm'
   const content = (
@@ -72,11 +80,13 @@ export function ProfileMapBatchStatus({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p id={progressRef ? statusId : undefined} role="status">
-          {t(`profileMapBatch.${state.stopping ? 'stopping' : state.phase}`, {
-            processed: state.processed,
-            total: state.total,
-            errors: state.errorCount
-          })}
+          {singleOnlyFans
+            ? t('onlyFans.mapping')
+            : t(`profileMapBatch.${state.stopping ? 'stopping' : state.phase}`, {
+                processed: state.processed,
+                total: state.total,
+                errors: state.errorCount
+              })}
           {state.current && !separateProfile && (
             <span className="block break-all text-muted-foreground">
               {labelText(t, state.current)}

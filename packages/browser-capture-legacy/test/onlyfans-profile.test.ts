@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { isOutputComplete } from '@vidbee/task-queue-legacy'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from '@effect/vitest'
+import { vi } from 'vitest'
 import {
   chatVideoByOrdinal,
   OnlyFansBrowserExecutor,
@@ -435,6 +436,35 @@ describe('OnlyFans browser mapping', () => {
     expect(profiles.get(url).items[0].downloaded).toBe(true)
     await profiles.stop()
   })
+
+  it.each(['idle', 'deadline'])('releases the browser at the %s limit with a partial map', async (limit) => {
+    const { profiles, page, events, response } = setup(true, false, true)
+    const url = 'https://onlyfans.com/my/chats/chat/7'
+    const started = Date.now()
+    let now = started
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      page.evaluate.mockImplementationOnce(async () => {
+        expect(profiles.isMapping()).toBe(true)
+        expect(profiles.get(url).pages).toBe(0)
+        expect(profiles.get(url).lastResponseAt).toBeUndefined()
+        now += limit === 'idle' ? 8 * 60000 : 2 * 60 * 60000
+        if (limit === 'deadline') {
+          events.emit('response', response('https://onlyfans.com/api2/v2/chats/7/messages', {
+            ...fixture, hasMore: true
+          }))
+        }
+        return true
+      })
+      await profiles.command({ url, action: 'map' })
+      await vi.waitFor(() => expect(profiles.isMapping()).toBe(false), { timeout: 6000 })
+      expect(profiles.get(url)).toMatchObject({state: 'partial', pages: limit === 'idle' ? 0 : 1})
+      expect(profiles.get(url).lastResponseAt).toBe(limit === 'idle' ? undefined : now)
+    } finally {
+      clock.mockRestore()
+      await profiles.stop()
+    }
+  }, 9000)
 
   it('scrolls chat history upward and retains a partial map on stop', async () => {
     const { profiles, page } = setup(true, false, true)

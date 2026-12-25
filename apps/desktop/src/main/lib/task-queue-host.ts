@@ -1,7 +1,14 @@
+import type { OnlyFansDownload } from '@vidbee/downloader-core/onlyfans-profile'
 import { browserDownloadKey, instagramDownloadKey } from './legacy/DownloadReconciliation.driver'
-import { recoverSavedDownload, savedDownloadIsMissing } from './legacy/DownloadReconciliation.entry'
+import {
+  recoverSavedDownload,
+  restoreOnlyFansFile,
+  savedDownloadIsMissing,
+  verifyOnlyFansFiles
+} from './legacy/DownloadReconciliation.entry'
 import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
 import { announceBrowserMaps, announceInstagramMaps } from './legacy/MappingEnds.driver'
+import { makeOnlyFansRecovery } from './legacy/OnlyFansRecovery.driver'
 import { stopRemoteCaptionLifetime } from './legacy/RemoteCaptionLifetime.entry'
 /**
  * Desktop host for @vidbee/task-queue-legacy (NEX-131, A1 artifact).
@@ -241,13 +248,32 @@ export const getDesktopFanslyProfiles = (): FanslyProfiles => {
 }
 
 let onlyFansProfiles: OnlyFansProfiles | null = null
+let recovery: ReturnType<typeof makeOnlyFansRecovery> | undefined
+
+/** The single-source checker and Map all share the admissions of explicit selections. */
+export const getDesktopOnlyFansRecovery = () => {
+  recovery ??= makeOnlyFansRecovery({
+    closing: () => queueQuitting,
+    items: (url) => getDesktopOnlyFansProfiles().historicalProfile(url).items,
+    mapping: () => getDesktopOnlyFansProfiles().isMapping(),
+    directory: resolveDesktopDownloadDir,
+    verify: verifyOnlyFansFiles,
+    restore: restoreOnlyFansFile,
+    enqueue: (input) => getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input)
+  })
+  return recovery
+}
+
 export const getDesktopOnlyFansProfiles = (): OnlyFansProfiles => {
   onlyFansProfiles ??= announceBrowserMaps(
     new OnlyFansProfiles(
       path.join(app.getPath('userData'), 'onlyfans-profiles'),
       resolveDesktopDownloadDir,
       undefined,
-      browserRecovery
+      {
+        ...browserRecovery,
+        enqueueNew: (input: OnlyFansDownload) => getDesktopOnlyFansRecovery().automatic(input)
+      }
     )
   )
   return onlyFansProfiles

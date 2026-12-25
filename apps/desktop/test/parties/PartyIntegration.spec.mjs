@@ -94,7 +94,10 @@ const cloudModels = { defaultModelId: 'fixture', models: [] }
 const mounts = {
   parties: Layer.merge(
     partyHandlers,
-    downloadGroupHandlers(() => Effect.succeed(0))
+    downloadGroupHandlers({
+      resume: () => Effect.succeed(0),
+      recovery: () => Effect.succeed({ checking: false, files: [], requests: [] })
+    })
   ),
   subscriptions: () =>
     strictHandlers(SubscriptionRpcs, {

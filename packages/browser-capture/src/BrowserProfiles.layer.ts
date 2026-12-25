@@ -508,6 +508,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           for (const id of listedIds) MutableHashSet.add(seen, id);
           profile.pages += 1;
           lastResponse = yield* timers.now;
+          if (adapter.key === "onlyfans") profile.lastResponseAt = lastResponse;
           if (adapter.sideList?.(url) === true) return;
           finished = finished || (yield* attempt("feed complete", () => adapter.complete(payload)));
         });
@@ -751,6 +752,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         profile.state = "mapping";
         profile.category = input.category;
         profile.pages = 0;
+        if (adapter.key === "onlyfans") delete profile.lastResponseAt;
         profile.error = undefined;
         yield* save(profile);
         const done = yield* Deferred.make<void, CaptureError>();
@@ -1259,6 +1261,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         else yield* timing.turn("profile.stop.noContext");
       });
       return BrowserProfiles.of({
+        mapping: Effect.sync(() => active !== null),
         get,
         list: list(),
         command,

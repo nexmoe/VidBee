@@ -80,6 +80,7 @@ export const OnlyFansProfileSchema = S.Struct({
   category: OnlyFansScanSchema.pipe(S.optional, S.mutableKey),
   updatedAt: S.Finite.pipe(S.mutableKey),
   pages: S.Finite.pipe(S.mutableKey),
+  lastResponseAt: S.Finite.pipe(S.optional, S.mutableKey),
   items: S.Array(OnlyFansItemSchema).pipe(S.mutable, S.mutableKey),
   error: S.String.pipe(S.optional, S.mutableKey),
 });
@@ -88,6 +89,39 @@ export const OnlyFansCommandSchema = S.Struct({
   action: OnlyFansAction.pipe(S.mutableKey),
   category: OnlyFansScanSchema.pipe(S.withDecodingDefault(Effect.succeed("media")), S.mutableKey),
 });
+/** A desktop selection is retained independently of the lifetime of the profile dialog. */
+export const OnlyFansRecoveryRequestSchema = S.Struct({
+  url: ProfileUrl,
+  action: LiteralKit(["status", "verify", "download", "restore", "cancel"]),
+  itemIds: S.optional(S.Array(NumericId).check(S.isMinLength(1), S.isMaxLength(10_000))),
+  customDownloadPath: S.optional(S.String),
+  requestId: S.optional(S.String),
+});
+const RecoveryIssue = S.Struct({ id: NumericId, reason: S.String });
+export const OnlyFansRecoveryViewSchema = S.Struct({
+  checking: S.Boolean,
+  files: S.Array(
+    S.Struct({
+      id: NumericId,
+      state: LiteralKit(["present", "missing", "unverified", "unavailable", "never", "active"]),
+      path: S.optional(S.String),
+    })
+  ),
+  requests: S.Array(
+    S.Struct({
+      id: S.String,
+      action: LiteralKit(["download", "restore"]),
+      itemIds: S.Array(NumericId),
+      phase: LiteralKit(["waiting", "running", "done", "cancelled"]),
+      queued: S.Finite,
+      skipped: S.Array(RecoveryIssue),
+      failed: S.Array(RecoveryIssue),
+    })
+  ),
+});
+export type OnlyFansRecoveryRequest = typeof OnlyFansRecoveryRequestSchema.Type;
+export type OnlyFansRecoveryView = typeof OnlyFansRecoveryViewSchema.Type;
+
 export const OnlyFansDownloadSchema = S.Struct({
   newOnly: S.Boolean.pipe(S.optional, S.mutableKey),
   url: ProfileUrl.pipe(S.mutableKey),

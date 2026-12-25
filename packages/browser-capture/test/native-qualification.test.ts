@@ -14,6 +14,7 @@ const profiles = Layer.succeed(BrowserProfiles, {
   enqueue: Effect.fn("fixture.enqueue")(() => unused),
   get: Effect.fn("fixture.get")(() => unused),
   list: unused,
+  mapping: Effect.succeed(false),
   stop: Effect.void,
 });
 const options = Layer.succeed(ProfileExecutorOptions, {

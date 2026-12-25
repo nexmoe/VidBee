@@ -7,6 +7,8 @@ import { getDesktopTaskQueueRef, peekDesktopTaskQueueRef } from '../queue-ref'
 import {
   downloadReconciliation,
   type IndexedPath,
+  type OnlyFansFileEvidence,
+  type OnlyFansFileItem,
   recoverySlot,
   restoreMissingDownload
 } from './DownloadReconciliation.driver'
@@ -67,4 +69,32 @@ export const recoverSavedDownload = (
       return downloadReconciliation.inspect(completion, localDownloads(), undefined, paths)
     },
     options
+  )
+
+/** Check the saved files of one mapped profile now. This never writes to the queue or the disk. */
+export const verifyOnlyFansFiles = async (
+  profileUrl: string,
+  items: readonly OnlyFansFileItem[]
+): Promise<OnlyFansFileEvidence[]> =>
+  downloadReconciliation.verifyOnlyFans(
+    getDesktopTaskQueueRef(),
+    profileUrl,
+    items,
+    localDownloads(),
+    indexedPaths
+  )
+
+/** Queue a deleted file again, in the selected folder if there is one. False means nothing was queued. */
+export const restoreOnlyFansFile = async (
+  profileUrl: string,
+  id: string,
+  directory?: string
+): Promise<boolean> =>
+  downloadReconciliation.restoreOnlyFans(
+    getDesktopTaskQueueRef(),
+    profileUrl,
+    id,
+    localDownloads(),
+    indexedPaths,
+    directory?.trim() ? path.resolve(directory) : undefined
   )

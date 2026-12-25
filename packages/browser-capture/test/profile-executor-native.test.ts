@@ -52,6 +52,7 @@ const makeFixture = (mode: "ordinary" | "finish-throw" | "cancel", failure?: Cap
     list: unused,
     command: Effect.fn("fixture.command")(() => unused),
     enqueue: Effect.fn("fixture.enqueue")(() => unused),
+    mapping: Effect.succeed(false),
     stop: Effect.void,
     download: Effect.fn("fixture.download")(function* (
       _profile: string,
