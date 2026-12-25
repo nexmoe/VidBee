@@ -14,7 +14,9 @@ const engine = vi.hoisted(() => ({
   getPlaylistInfo: vi.fn(),
   startSelectedPlaylistDownload: vi.fn()
 }))
+const queue = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('../src/main/lib/download-facade', () => ({ downloadEngine: engine }))
+vi.mock('../src/main/lib/task-queue-host', () => ({ getDesktopTaskQueue: () => queue }))
 vi.mock('../src/main/settings.compatibility', () => ({
   settingsManager: { getAll: () => ({ oneClickQuality: 'worst', oneClickContainer: 'mkv' }) }
 }))
@@ -230,6 +232,37 @@ describe('Downloads MCP', () => {
     playlistOf(5001)
     await expect(invoke('start_playlist_download', { url, type: 'video' })).rejects.toThrow(
       /5001 entries.*5000.*startIndex and endIndex, or entryIds/
+    )
+  })
+
+  // The queue answers media that it already has with the first task, which keeps its own group.
+  it('counts entries that a task already had apart from the new downloads', async () => {
+    const groups: Record<string, string | undefined> = {
+      old: 'first',
+      single: undefined,
+      new: 'group'
+    }
+    queue.get.mockImplementation((id: string) =>
+      id in groups ? { input: { playlistId: groups[id] } } : undefined
+    )
+    const downloadIds = ['old', 'single', 'new', 'new', 'finished-and-removed']
+    engine.startSelectedPlaylistDownload.mockResolvedValue({
+      groupId: 'group',
+      totalCount: 6,
+      entries: downloadIds.map((downloadId, index) => ({
+        downloadId,
+        entryId: `e${index}`,
+        title: 'Part',
+        index: index + 1
+      }))
+    })
+    const result = await invoke('start_playlist_download', { url, type: 'video' })
+    expect(result).toMatchObject({ totalCount: 6, queuedCount: 2, existingCount: 3 })
+    expect(result).toHaveProperty(
+      'entries',
+      [false, false, true, false, true].map((created, index) =>
+        expect.objectContaining({ downloadId: downloadIds[index], created })
+      )
     )
   })
 

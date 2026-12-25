@@ -332,6 +332,17 @@ describe('deleting a download with several files', () => {
     expect(history.removeHistoryItem).not.toHaveBeenCalled()
   })
 
+  it('keeps a file that another item may have saved without recording it', async () => {
+    select(members[0] ?? '')
+    const collection = { id: 'collection', fileCount: 300, outputDirectory: directory }
+    history.getHistory.mockReturnValue([collection])
+    await expect(previewed()).rejects.toThrow(
+      'may use them because its list of files is incomplete'
+    )
+    history.getHistory.mockReturnValue([{ ...collection, outputDirectory: `${directory}-other` }])
+    expect(await previewed()).toMatchObject({ expectedPath: members[0] })
+  })
+
   it('refuses when any file changed after the preview', async () => {
     const input = await previewed()
     await writeFile(members[2] ?? '', 'changed')

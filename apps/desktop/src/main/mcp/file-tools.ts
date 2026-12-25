@@ -169,7 +169,7 @@ async function deletionPlan(downloadId: string) {
   const main = files.find((file) => file.filePath === item.filePath) ?? files[0]
   if (!main) {
     throw new Error(
-      `${keptFiles.length > 0 ? 'Another library item or a running download still uses these files' : 'The files are no longer on disk'}, so there is nothing to delete. To remove only the record, call remove_download_history_item.`
+      `${keptFiles.length > 0 ? 'Another library item or a running download uses these files, or may use them because its list of files is incomplete' : 'The files are no longer on disk'}, so there is nothing to delete. To remove only the record, call remove_download_history_item.`
     )
   }
   const state = [downloadId, files, keptFiles, missingFiles, plan.unlisted]
@@ -256,7 +256,7 @@ export function createMcpFileTools() {
     ),
     defineMcpSchemaTool(
       'preview_delete_download_file',
-      'List exactly what delete_download_file would delete, without changing anything. A download can hold several files, for example an album, a post with several pictures or a collection: files names each one with its size, and totalBytes is their sum. keptFiles stay because another library item or a running download still uses them. missingFiles are already gone, or on a drive that is not connected. unlistedCount files were saved but not recorded; they stay in outputDirectory. An imported item names the original file of the user, not a copy. Show the user what will be deleted. Deletion also removes history, transcripts and prompt runs. In Parties the linked accounts, file links and appearance answers stay, but the files become unavailable there unless another copy exists. Next, pass filePath as expectedPath, and revision, to delete_download_file.',
+      'List exactly what delete_download_file would delete, without changing anything. A download can hold several files, for example an album, a post with several pictures or a collection: files names each one with its size, and totalBytes is their sum. keptFiles stay because another library item or a running download uses them, or may use them because its list of files is incomplete. missingFiles are already gone, or on a drive that is not connected. unlistedCount files were saved but not recorded; they stay in outputDirectory. An imported item names the original file of the user, not a copy. Show the user what will be deleted. Deletion also removes history, transcripts and prompt runs. In Parties the linked accounts, file links and appearance answers stay, but the files become unavailable there unless another copy exists. Next, pass filePath as expectedPath, and revision, to delete_download_file.',
       S.Struct({ downloadId: id }),
       async ({ downloadId }) => (await deletionPlan(downloadId)).preview,
       read

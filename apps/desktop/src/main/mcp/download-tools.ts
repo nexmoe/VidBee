@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { OneClickContainerOption } from '@vidbee/downloader-core/format-preferences'
 import * as HashSet from 'effect/HashSet'
+import * as MutableHashSet from 'effect/MutableHashSet'
 import * as S from 'effect/Schema'
 import { PlaylistDownloadOptions, VideoFormat } from '../../shared/types/Desktop.model'
 import {
@@ -8,6 +9,7 @@ import {
   buildVideoFormatPreference
 } from '../../shared/utils/format-preferences'
 import { downloadEngine } from '../lib/download-facade'
+import { getDesktopTaskQueue } from '../lib/task-queue-host'
 import { settingsManager } from '../settings.compatibility'
 import { type DesktopMcpTool, defineMcpSchemaTool, mcpPage } from './tool'
 
@@ -210,7 +212,7 @@ export function createMcpDownloadTools() {
     ),
     defineMcpSchemaTool(
       'start_playlist_download',
-      `Queue a playlist, or a part of it, as one group. Without a selection the whole playlist is queued; get_playlist_info gives its entryCount. For a part pass entryIds from get_playlist_info, or an inclusive one-based startIndex and endIndex. One call queues at most ${MAX_PLAYLIST_ENTRIES} entries, and every call makes a new group, so do not split a playlist that fits in one call. Omitted, format and containerFormat (type video only) follow the saved settings of the Desktop window. customDownloadPath must be absolute. totalCount is the number of selected entries and queuedCount the number that entered the queue; compare them before retrying. entries lists the first ${LISTED_PLAYLIST_ENTRIES} queued downloads. To follow all of them call list_tasks with groupKey "playlist:" plus groupId (entries whose mediaKind is recording share another group and are missing there), or list_download_history with playlistId set to groupId for the finished ones. Each downloadId is a task id for get_task and link_party_media.`,
+      `Queue a playlist, or a part of it, as one group. Without a selection the whole playlist is queued; get_playlist_info gives its entryCount. For a part pass entryIds from get_playlist_info, or an inclusive one-based startIndex and endIndex. One call queues at most ${MAX_PLAYLIST_ENTRIES} entries, and every call makes a new group, so do not split a playlist that fits in one call. Omitted, format and containerFormat (type video only) follow the saved settings of the Desktop window. customDownloadPath must be absolute. totalCount is the number of selected entries, queuedCount the number of new downloads and existingCount the number whose media a task already had, so that nothing new was queued for them; if the two add up to less than totalCount, the rest could not be queued. entries lists the first ${LISTED_PLAYLIST_ENTRIES} downloads; created=false marks one that a task already had. To follow all new downloads call list_tasks with groupKey "playlist:" plus groupId (entries whose mediaKind is recording share another group and are missing there), or list_download_history with playlistId set to groupId for the finished ones; existing downloads stay in the group of their first request. Each downloadId is a task id for get_task and link_party_media. Queueing thousands of entries can take minutes, and Desktop may not answer meanwhile. If your client gave up on the call, call again with the same options once Desktop answers: nothing is queued twice.`,
       playlist,
       async ({ url, entryIds, startIndex, endIndex, customDownloadPath, ...options }, signal) => {
         signal.throwIfAborted()
@@ -265,6 +267,25 @@ export function createMcpDownloadTools() {
             return selected
           }
         )
+        // The queue answers media that it already has with the task of the first request. That task
+        // keeps its own group, so nobody finds it under this one.
+        const queue = getDesktopTaskQueue()
+        const seen = MutableHashSet.empty<string>()
+        const downloads = result.entries.map(({ downloadId, entryId, title, index }) => {
+          const task = queue.get(downloadId)
+          const created =
+            !MutableHashSet.has(seen, downloadId) &&
+            (task === undefined || task.input.playlistId === result.groupId)
+          MutableHashSet.add(seen, downloadId)
+          return {
+            downloadId,
+            entryId: publicText(entryId),
+            title: publicText(title),
+            index,
+            created
+          }
+        })
+        const queuedCount = downloads.filter((download) => download.created).length
         return {
           groupId: result.groupId,
           playlistId: publicText(result.playlistId),
@@ -273,15 +294,9 @@ export function createMcpDownloadTools() {
           totalCount: result.totalCount,
           startIndex: result.startIndex,
           endIndex: result.endIndex,
-          queuedCount: result.entries.length,
-          entries: result.entries
-            .slice(0, LISTED_PLAYLIST_ENTRIES)
-            .map(({ downloadId, entryId, title, index }) => ({
-              downloadId,
-              entryId: publicText(entryId),
-              title: publicText(title),
-              index
-            }))
+          queuedCount,
+          existingCount: downloads.length - queuedCount,
+          entries: downloads.slice(0, LISTED_PLAYLIST_ENTRIES)
         }
       },
       { openWorldHint: true }

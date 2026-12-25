@@ -13,7 +13,7 @@ Each row names the procedure after its group prefix in `apps/desktop/src/shared/
 | Procedure | Agent route or gap |
 | --- | --- |
 | StartDownload | `download_media` or `create_task` |
-| StartPlaylistDownload | `start_playlist_download` queues the whole playlist, a one-based inclusive range or chosen entry IDs as one group, up to 5000 entries per call. The reply lists the first 100 downloads and counts all of them. Compare totalCount with queuedCount before retrying. |
+| StartPlaylistDownload | `start_playlist_download` queues the whole playlist, a one-based inclusive range or chosen entry IDs as one group, up to 5000 entries per call. The reply lists the first 100 downloads and counts all of them. queuedCount counts new downloads and existingCount those that a task already had; if they add up to less than totalCount, the rest was not queued. |
 | GetActiveDownloads | `list_active_downloads` pages live tasks and pending metadata IDs independently. Restart paging when a job appears to be missing. |
 | GetQueueStatus | `get_download_queue_status` returns the host’s running and queued counts. |
 | PauseDownload | `manage_task` pause |
