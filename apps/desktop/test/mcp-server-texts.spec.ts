@@ -116,6 +116,19 @@ describe('Texts of the Desktop MCP server', () => {
     expect(text).toContain('control_map_queue action=resume')
   })
 
+  // A pause by hand leaves no reason, and a cancelled batch never becomes complete.
+  it('does not wait for a batch that was cancelled or resume one that was paused by hand', () => {
+    expectOrder(
+      texts.grow_party_library,
+      'list_party_download_batches',
+      'complete or cancelled',
+      'control_party_downloads action=resume',
+      'without a reason',
+      'ask the user',
+      'control_party_downloads action=retry'
+    )
+  })
+
   it('reviews the new files only after a scan that follows the downloads', () => {
     expectOrder(
       texts.grow_party_library,
