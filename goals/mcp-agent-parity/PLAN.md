@@ -23,16 +23,16 @@ description: Census the Desktop surface, map Parties first, then the remaining d
 | 13 | Decide how agents receive Desktop events. | done | [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md) |
 | 14 | Add an all-domain parity guard test over RPC procedures and IPC handlers. | todo | |
 | 15 | Implement bounded event replay over stateless MCP. Map event sources, document recovery reads and test cursor continuity, overflow and restart. | todo | [event delivery decision](../../explorations/mcp-agent-parity/decisions/2026-12-19-event-replay.md) |
-| 16 | Census party actions the window performs outside the Parties RPC, and check each against its tool. | doing | |
-| 17 | Give a party its own download folder in the window and through MCP: read, set, clear, optional move. | todo | [layout](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-layout.md), [existing files](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-existing-files.md), [scope](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-scope.md) |
-| 18 | Move the mapping queue into the main process and share it between the window and MCP. | todo | [shared queue decision](../../explorations/mcp-agent-parity/decisions/2026-12-24-shared-mapping-queue.md) |
-| 19 | Close the remaining gaps from the step 16 census. | todo | |
+| 16 | Census party actions the window performs outside the Parties RPC, and check each against its tool. | done | [Party actions](history/2026-12-24-party-actions.md) |
+| 17 | Give a party its own download folder in the window and through MCP: read, set, clear, optional move. | done | [ledger](history/2026-12-24-party-actions.md#folders), [layout](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-layout.md), [existing files](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-existing-files.md), [scope](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-scope.md) |
+| 18 | Move the mapping queue into the main process and share it between the window and MCP. | done | [ledger](history/2026-12-24-party-actions.md#mapping-queue), [shared queue decision](../../explorations/mcp-agent-parity/decisions/2026-12-24-shared-mapping-queue.md) |
+| 19 | Close the remaining gaps from the step 16 census. | done | [Tools and open rows](history/2026-12-24-party-actions.md#open) |
 
 ## Current boundary
 
 Downloads, History and Files have command and query routes or recorded exclusions. Transcript, Settings and BrowserCookies now have routes for all 40 commands and queries. The two Downloads streams, three Transcript streams and Settings change stream remain part of step 15. Step 12 covers the remaining domains.
 
-Parties are mapped, implemented, rehearsed live in an isolated offline instance and covered by goldens. A networked map and live window refresh remain unproven.
+Parties are mapped, implemented, rehearsed live in an isolated offline instance and covered by goldens. Party folders, the shared mapping queue and pasted links reached the window and the tools together on 2026-12-24. The [party actions ledger](history/2026-12-24-party-actions.md) names what stays open, mostly for steps 12 and 15. A map of a real site remains unproven here, because every rehearsal runs offline.
 
 ## Choices
 
