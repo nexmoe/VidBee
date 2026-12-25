@@ -316,6 +316,7 @@ export const makeQueueSupplierOracle = Effect.fnUntraced(function* ({
       "@vidbee/task-queue-legacy": { isLibraryTaskKind },
       "../../compatibility/shared/live-log": {},
       "../../compatibility/shared/utils/pending-download": {},
+      "../../shared/PartySourceUrls.model": {},
       "../settings.compatibility": settings,
       "../utils/logger": { scopedLoggers: { download: logger } },
       "./cancelled-download-parts": {},

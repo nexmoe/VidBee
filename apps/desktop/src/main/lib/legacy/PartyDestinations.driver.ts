@@ -181,16 +181,14 @@ function* taskAccounts({ input, taskId }: Context, host?: RouteHost): Generator<
   }
 }
 
+const isRouted = ({ options, kind }: Context['input']) =>
+  options !== undefined && !options.socialInspect && routed.includes(kind)
+
 /** Find the folder for one task among the saved routes. */
 export function routeTask(saved: Routes, context: Context, host?: RouteHost): Context {
   const { input } = context
   const options = input.options
-  if (
-    !options ||
-    options.socialInspect ||
-    !routed.includes(input.kind) ||
-    Object.keys(saved).length === 0
-  ) {
+  if (!(options && isRouted(input)) || Object.keys(saved).length === 0) {
     return context
   }
   const at = (changes: Record<string, unknown>): Context => ({
@@ -246,8 +244,9 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
 }
 
 // Apply the saved folders at dispatch, including manual retries restored from the queue.
+// The saved folders are read only for a task that they can apply to.
 export const routePartyTask = (root: string, context: Context, host?: RouteHost): Context =>
-  routeTask(routes(root), context, host)
+  isRouted(context.input) ? routeTask(routes(root), context, host) : context
 
 /** Refuse a folder that cannot take a file before anything is saved. A missing folder is created. */
 export const prepareFolder = (directory: string) =>

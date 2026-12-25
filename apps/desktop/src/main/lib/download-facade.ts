@@ -109,12 +109,15 @@ const NON_TERMINAL: ReadonlySet<Task['status']> = new Set([
  */
 export const generalFolder = Symbol('general folder')
 
-const settingsFor = (options: object) => {
-  const settings = settingsManager.getAll()
-  return generalFolder in options && typeof options[generalFolder] === 'string'
-    ? { ...settings, downloadPath: options[generalFolder] }
-    : settings
-}
+/** The settings of one start. They name the folder that takes the place of the general one. */
+const settingsFor = (options: object) => ({
+  getAll: () => {
+    const saved = settingsManager.getAll()
+    return generalFolder in options && typeof options[generalFolder] === 'string'
+      ? { ...saved, downloadPath: options[generalFolder] }
+      : saved
+  }
+})
 
 const ensureDirectoryExists = (dir?: string): void => {
   if (!dir) {
@@ -160,7 +163,8 @@ const reserveSequentialIndex = (dir: string): number => {
 }
 
 const applySequentialFilename = (options: DownloadOptions): DownloadOptions => {
-  const settings = settingsFor(options)
+  const settingsManager = settingsFor(options)
+  const settings = settingsManager.getAll()
   if (!settings.sequentialFilenames || options.customFilenameTemplate?.trim()) {
     return options
   }
@@ -182,7 +186,8 @@ const hydrateMediaDownloadMetadata = async (options: DownloadOptions): Promise<D
 const savedProfileSource = Symbol('saved profile source')
 
 const buildTaskInput = (id: string, options: DownloadOptions): TaskInput => {
-  const settings = settingsFor(options)
+  const settingsManager = settingsFor(options)
+  const settings = settingsManager.getAll()
   const downloadPath = options.customDownloadPath?.trim() || settings.downloadPath || ''
   return {
     url: options.url,
@@ -669,6 +674,7 @@ class DownloadFacade extends EventEmitter {
     this.emit('download-queued', buildPendingDownloadItem(id, options))
     const pending = { cancelled: false, identity }
     this.pendingStarts.set(id, pending)
+    const settingsManager = settingsFor(options)
     void (async () => {
       try {
         await startDesktopTaskQueue()
@@ -687,7 +693,7 @@ class DownloadFacade extends EventEmitter {
         const pathResolvedOptions =
           resolveSocialSource(hydratedOptions.url) && !hydratedOptions.singleVideo
             ? hydratedOptions
-            : applyAutoVideoDownloadPath(hydratedOptions, settingsFor(hydratedOptions))
+            : applyAutoVideoDownloadPath(hydratedOptions, settingsManager.getAll())
         const finalOptions = applySequentialFilename(pathResolvedOptions)
         ensureDirectoryExists(finalOptions.customDownloadPath)
         // Pass the renderer-generated id through so optimistic-UI rows merge
@@ -734,12 +740,16 @@ class DownloadFacade extends EventEmitter {
       return
     }
     try {
-      const options = dispatchInput(task).options ?? {}
+      const options = task.input.options ?? {}
       let configured = ''
       if (typeof options.customDownloadPath === 'string') {
         configured = options.customDownloadPath
       } else if (typeof options.downloadPath === 'string') {
         configured = options.downloadPath
+      }
+      const routed = dispatchInput(task).options?.customDownloadPath
+      if (typeof routed === 'string') {
+        configured = routed
       }
       const downloadDir = configured.trim()
       const log = await this.queue.getTaskLog(task.id)
@@ -891,9 +901,7 @@ class DownloadFacade extends EventEmitter {
   async startPlaylistDownload(options: PlaylistDownloadOptions): Promise<PlaylistDownloadResult> {
     this.subscribeOnce()
     await startDesktopTaskQueue()
-    const loadPlaylist = this.getPlaylistInfo.bind(this)
-    const { url } = options
-    const playlist = await loadPlaylist(url)
+    const playlist = await this.getPlaylistInfo(options.url)
     const groupId = `playlist_group_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     if (playlist.entryCount === 0) {
       logger.warn('Playlist has no entries:', options.url)
@@ -927,14 +935,15 @@ class DownloadFacade extends EventEmitter {
       selected = options[playlistSelector](playlist.entries)
     }
 
-    const settings = settingsFor(options)
+    const settingsManager = settingsFor(options)
+    const settings = settingsManager.getAll()
     const resolvedDownloadPath =
       options.customDownloadPath?.trim() ||
       path.join(settings.downloadPath, 'Playlists', sanitizePathSegment(playlist.title))
     ensureDirectoryExists(resolvedDownloadPath)
 
     // The entries of a channel carry no author. Its address decides whose folder they go to.
-    const channel = parsePartyProfile(url)
+    const channel = parsePartyProfile(options.url)
     const entries: PlaylistDownloadResult['entries'] = []
     const playlistGroupKey = `playlist:${groupId}`
     for (const entry of planPlaylistDownloadOrder(selected)) {
@@ -961,8 +970,8 @@ class DownloadFacade extends EventEmitter {
               playlistTitle: playlist.title,
               playlistSize: selected.length,
               mediaKind: entry.mediaKind,
-              origin: 'manual',
-              ...(channel ? { playlistUrl: channel.url } : {})
+              ...(channel ? { playlistUrl: channel.url } : {}),
+              origin: 'manual'
             }
           },
           priority: PRIORITY_USER,
