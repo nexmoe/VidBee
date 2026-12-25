@@ -68,12 +68,12 @@ const makeExecutor = () => {
   return { executor, site }
 }
 
-const setup = async (t: TestContext) => {
+const setup = async (t: TestContext, maxConcurrency = 1) => {
   const { executor, site } = makeExecutor()
   const queue = new TaskQueueAPI({
     persist: new MemoryPersistAdapter(),
     ...fakeTimers(),
-    maxConcurrency: 1,
+    maxConcurrency,
     filePresent: () => true,
     executor
   })
@@ -154,6 +154,52 @@ test('a group that fails again after resume pauses again', async (t) => {
   await settle()
   assertStopped('vsco', 9)
   assert.equal(announced.length, 2)
+})
+
+test('groups that fail side by side pause without breaking a download that just started', async (t) => {
+  // These downloads end at once, so nearly every pause meets one that is starting.
+  const { add, announced, queue, site, statuses } = await setup(t, 4)
+  const batches = ['one', 'two', 'three']
+  const all = () => queue.list({ limit: 100 }).tasks
+  const quiet = async () => {
+    const busy = () => all().some((task) => task.status === 'queued' || task.status === 'running')
+    for (let round = 0; round < 50 && busy(); round += 1) {
+      await settle()
+    }
+    await settle()
+  }
+  const assertPaused = () => {
+    assert.deepEqual(
+      all().filter((task) => task.lastError && task.lastError.rawMessage !== CHALLENGE),
+      []
+    )
+    for (const batchId of batches) {
+      const failed = statuses(batchId).filter((status) => status === 'failed').length
+      const paused = statuses(batchId).filter((status) => status === 'paused').length
+      assert.equal(failed + paused, 30)
+      assert.ok(failed >= 5 && paused > 0, `${failed} posts failed`)
+    }
+  }
+  await Promise.all(
+    Array.from({ length: 90 }, (_, post) =>
+      add(`https://vsco.co/someone/media/${post}`, batches[post % 3] ?? '')
+    )
+  )
+  await quiet()
+  assertPaused()
+  assert.equal(announced.length, 3)
+
+  // Failing again during the resume lets the counter and the resume pause the same downloads.
+  const groups = batches.map((batchId) => `batch:${batchId}`)
+  await Effect.runPromise(resumeFailedGroups(groups, 'browser-check'))
+  await quiet()
+  assertPaused()
+  assert.equal(announced.length, 6)
+
+  site.blocked = false
+  assert.equal(await Effect.runPromise(resumeFailedGroups(groups, 'browser-check')), 90)
+  await quiet()
+  assert.ok(all().every((task) => task.status === 'completed'))
 })
 
 test('resume is refused before the queue is watched', async () => {

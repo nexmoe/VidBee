@@ -32,7 +32,6 @@ import {
   resolveDownloadTaskKind,
   shouldUseGalleryDl
 } from '@vidbee/downloader-core'
-import { pausedCauseKey } from '@vidbee/downloader-core/DownloadFailure.model'
 import type { MappingJob } from '@vidbee/downloader-core/MappingJob.model'
 import { isMappedProfilePostUrl } from '@vidbee/downloader-core/mapped-profile-source'
 import type { OnlyFansCommand, OnlyFansDownload } from '@vidbee/downloader-core/onlyfans-profile'
@@ -85,7 +84,6 @@ import {
 } from './legacy/DispatchFolders.driver'
 import { applyAutoVideoDownloadPath } from './path-resolver'
 import { projectProgressForRenderer, projectTaskForRenderer } from './projection'
-import { retryOptions } from './retry-options'
 import { getSocialProfileManager } from './social-profile-manager'
 import { socialSessionManager } from './social-session-manager'
 import {
@@ -918,14 +916,6 @@ class DownloadFacade extends EventEmitter {
    */
   resumeDownload(id: string): boolean {
     this.subscribeOnce()
-    const waiting = this.queue.get(id)
-    if (waiting && pausedCauseKey(waiting.statusReason) !== null) {
-      // A download that waits for its site may need the sign-in that was set up in the meantime.
-      void this.queue.resume(id, retryOptions(waiting)).catch((err) => {
-        logger.error('download-facade: resumeDownload failed', err)
-      })
-      return true
-    }
     if (!this.queue.get(id)) {
       return false
     }

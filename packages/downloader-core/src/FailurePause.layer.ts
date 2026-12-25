@@ -84,6 +84,12 @@ export const make = Effect.gen(function* () {
     return found;
   });
 
+  /** Whether a download of this group still waits after repeated failures. */
+  const isWaiting = Effect.fnUntraced(function* (group: string) {
+    const paused = yield* members(HashSet.make(group), "paused");
+    return A.some(paused, (task) => pausedCauseKey(task.statusReason) !== null);
+  });
+
   /** One refused command must not keep the other downloads from their pause or their retry. */
   const attempt = <E>(command: Effect.Effect<void, E>): Effect.Effect<boolean> =>
     command.pipe(
@@ -101,7 +107,9 @@ export const make = Effect.gen(function* () {
       // A download that started since the list was read runs to its end.
       const status = (yield* queue.get(task.id))?.status;
       if (status !== "queued" && status !== "retry-scheduled") continue;
-      if (yield* attempt(queue.pause(task.id, pauseReason(causeKey)))) waits = true;
+      const accepted = yield* attempt(queue.pause(task.id, pauseReason(causeKey)));
+      // It can also start or end while the pause waits for its turn in the queue.
+      if (accepted && (yield* queue.get(task.id))?.status === "paused") waits = true;
     }
     const state = stateOf(group);
     if (!waits || state.announced || state.round !== round) return;
@@ -109,12 +117,21 @@ export const make = Effect.gen(function* () {
     yield* queue.announce({ cause: causeFromKey(causeKey), latest });
   });
 
+  /** The user goes on without Resume, and nothing waits any more: five new failures count until the next pause. */
+  const startOver = Effect.fnUntraced(function* (group: string) {
+    const { announced, round, streak } = stateOf(group);
+    if (!announced && streak.tripped === null) return;
+    if (!(yield* isWaiting(group))) MutableHashMap.set(groups, group, { ...idle, round });
+  });
+
   const observe = Effect.fn("FailurePause.observe")(function* (event: TransitionEvent) {
-    if (event.to !== "completed" && event.to !== "failed" && event.to !== "retry-scheduled") return;
+    const started = event.to === "queued" && (event.from === null || event.reason === "manual");
+    if (!started && event.to !== "completed" && event.to !== "failed" && event.to !== "retry-scheduled") return;
     const task = yield* queue.get(event.taskId);
     if (task === undefined || task.parentId !== null || !isLibraryTaskKind(task.kind)) return;
     const group = groupOf(task);
     if (group === null) return;
+    if (started) return yield* startOver(group);
     const state = stateOf(group);
     if (event.to === "completed") {
       if (state.streak !== emptyStreak)

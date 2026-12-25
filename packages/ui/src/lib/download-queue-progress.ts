@@ -1,6 +1,9 @@
 interface QueueRecord {
   id: string
+  /** Status in the queue. A resumed item keeps its last `subStatus` until it starts. */
+  internalStatus?: string
   status: string
+  subStatus?: string
   entryType: 'active' | 'history'
   batchId?: string
   playlistId?: string
@@ -8,8 +11,10 @@ interface QueueRecord {
 }
 
 export interface DownloadQueueProgress {
-  /** Unfinished live items: downloading, processing or queued. */
+  /** Unfinished live items: downloading, processing, queued or paused. */
   active: number
+  /** The part of `active` that waits until someone resumes it. */
+  paused: number
   /** completed + failed + cancelled. */
   finished: number
   completed: number
@@ -22,6 +27,9 @@ export interface DownloadQueueProgress {
 
 const isFinished = (status: string): boolean =>
   status === 'completed' || status === 'error' || status === 'cancelled'
+
+const isPaused = (record: QueueRecord): boolean =>
+  record.status === 'pending' && (record.internalStatus ?? record.subStatus) === 'paused'
 
 /** Summarize the live queue and finished items from its active batches. */
 export const getDownloadQueueProgress = (
@@ -66,6 +74,7 @@ export const getDownloadQueueProgress = (
   const finished = completed + failed + cancelled
   return {
     active: activeRecords.length,
+    paused: activeRecords.filter(isPaused).length,
     finished,
     completed,
     failed,

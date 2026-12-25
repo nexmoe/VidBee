@@ -1235,12 +1235,14 @@ const shiftFailureNoticeSite = shiftSite([
   [downloadItemSite, 60, 99_999, 1],
   [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 96, 99_999, 6],
   [mappingHistorySite, 86, 202, 2],
-  [mappingHistorySite, 203, 99_999, 7],
+  [mappingHistorySite, 203, 268, 9],
+  [mappingHistorySite, 269, 99_999, 1],
   [`${rendererRoot}hooks/use-download-events.ts`, 26, 164, -7],
   [`${rendererRoot}hooks/use-download-events.ts`, 208, 99_999, -38],
-  [`${rendererRoot}lib/map-auto-download.ts`, 97, 97, 3],
-  [`${rendererRoot}lib/map-auto-download.ts`, 107, 145, 1],
-  [`${rendererRoot}lib/map-auto-download.ts`, 146, 163, 2],
+  [`${rendererRoot}lib/map-auto-download.ts`, 97, 97, 7],
+  [`${rendererRoot}lib/map-auto-download.ts`, 107, 145, 5],
+  [`${rendererRoot}lib/map-auto-download.ts`, 146, 163, 6],
+  [`${rendererRoot}lib/map-auto-download.ts`, 164, 173, 4],
 ]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
@@ -1271,7 +1273,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 149, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 153, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];

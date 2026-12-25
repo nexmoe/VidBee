@@ -1,3 +1,4 @@
+import { pausedCauseKey } from '@vidbee/downloader-core/DownloadFailure.model'
 import type { Task, TaskInput } from '@vidbee/task-queue-legacy'
 import { settingsManager } from '../settings.compatibility'
 import { toSharedSettings } from './command-utils'
@@ -24,3 +25,13 @@ export const retryOptions = (task: Pick<Task, 'input'>): TaskInput['options'] =>
     }
   }
 }
+
+/**
+ * What the queue asks when a paused download goes on without new options. One that waited because
+ * its site refused five in a row gets the sign-in that was set up in the meantime; one the user
+ * paused keeps what it has.
+ */
+export const resumeOptions = (
+  task: Pick<Task, 'input' | 'statusReason'>
+): TaskInput['options'] | undefined =>
+  pausedCauseKey(task.statusReason) === null ? undefined : retryOptions(task)

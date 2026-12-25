@@ -40,8 +40,14 @@ const waiting = (cause: string, more: Partial<NoticeRecord> = {}): NoticeRecord 
   ...more,
 });
 
+const index = (records: ReadonlyArray<NoticeRecord>) => indexFailures({ records });
+
 const show = (records: ReadonlyArray<NoticeRecord>, dismissed: NoticeDismissals = {}) =>
-  groupNotices({ dismissed, index: indexFailures(records), records });
+  groupNotices({ dismissed, index: index(records), records });
+
+/** The index of posts that all stand under the header of one saved profile. */
+const indexProfile = (records: ReadonlyArray<NoticeRecord>) =>
+  indexFailures({ records, savedHeader: () => "saved-profile" });
 
 describe("isPausedRecord", () => {
   it("follows the status of the queue after a resume", () => {
@@ -88,16 +94,33 @@ describe("groupNotices", () => {
     expect(show([failed(CHECK, 1)]).shown).toEqual([]);
   });
 
-  it("joins the batches that share a header", () => {
-    const { shown } = show([failed(COOKIES, 1), failed(COOKIES, 2, { batchId: "two" })]);
+  it("joins the batches that share the header of a saved profile", () => {
+    const records = [failed(COOKIES, 1), failed(COOKIES, 2, { batchId: "two" })];
+    const { shown } = groupNotices({ dismissed: {}, index: indexProfile(records), records });
     expect(shown.length).toBe(1);
     expect(shown[0]?.failed).toBe(2);
     expect(A.map(shown[0]?.entries ?? [], (entry) => entry.group)).toEqual(["batch:one", "batch:two"]);
+    expect(show(records).shown).toEqual([]);
+  });
+
+  it("leaves the conversions of a download out of its group", () => {
+    const { shown } = show([failed(CHECK, 1), failed(CHECK, 2), failed(CHECK, 3, { parentId: "video" })]);
+    expect(shown[0]).toMatchObject({ failed: 2, latest: 2 });
+  });
+
+  it("counts the failures that no shown notice can retry", () => {
+    const strange = (word: string, at: number) => failed(`ERROR: The ${word} is broken`, at);
+    const known = [failed(CHECK, 1), failed(CHECK, 2)];
+    expect(show(known).uncovered).toBe(0);
+    expect(show([...known, failed("ERROR: Video unavailable", 3)]).uncovered).toBe(1);
+    expect(show([...known, strange("wheel", 3), strange("door", 4)]).uncovered).toBe(2);
+    expect(show(known, { "batch:one browser-check": 2 }).uncovered).toBe(2);
+    expect(show([failed("ERROR: Video unavailable", 3), failed("HTTP Error 410: Gone", 4)]).uncovered).toBe(2);
   });
 
   it("keeps the notice of a group while a filter hides its other rows", () => {
     const records = [failed(CHECK, 1), failed(CHECK, 2), waiting("browser-check")];
-    const { shown } = groupNotices({ dismissed: {}, index: indexFailures(records), records: [failed(CHECK, 1)] });
+    const { shown } = groupNotices({ dismissed: {}, index: index(records), records: [failed(CHECK, 1)] });
     expect(shown[0]).toMatchObject({ failed: 2, paused: 1 });
   });
 
@@ -118,9 +141,9 @@ describe("groupNotices", () => {
 
 describe("dismissNotice", () => {
   const dismissFirst = (records: ReadonlyArray<NoticeRecord>, dismissed: NoticeDismissals = {}): NoticeDismissals => {
-    const index = indexFailures(records);
-    const notice = groupNotices({ dismissed, index, records }).shown[0];
-    return notice === undefined ? dismissed : dismissNotice({ dismissed, index, notice });
+    const failures = index(records);
+    const notice = groupNotices({ dismissed, index: failures, records }).shown[0];
+    return notice === undefined ? dismissed : dismissNotice({ dismissed, index: failures, notice });
   };
 
   it("hides a notice until the cause makes another download fail", () => {
@@ -159,22 +182,31 @@ describe("dismissNotice", () => {
 });
 
 describe("hasOpenNotice", () => {
-  const open = (index: FailureIndex, dismissed: NoticeDismissals = {}) => hasOpenNotice({ dismissed, index });
+  const open = (failures: FailureIndex, dismissed: NoticeDismissals = {}) =>
+    hasOpenNotice({ dismissed, index: failures });
 
   it("needs a group with several downloads and a notice that nobody dismissed", () => {
-    const group = indexFailures([failed(CHECK, 1), failed(CHECK, 2)]);
+    const group = index([failed(CHECK, 1), failed(CHECK, 2)]);
     expect(open(group)).toBe(true);
     expect(open(group, { "batch:one browser-check": 2 })).toBe(false);
-    expect(open(indexFailures([failed(CHECK, 1)]))).toBe(false);
-    expect(open(indexFailures([failed("ERROR: Video unavailable", 1), failed("HTTP Error 410: Gone", 2)]))).toBe(false);
+    expect(open(index([failed(CHECK, 1)]))).toBe(false);
+    expect(open(index([failed("ERROR: Video unavailable", 1), failed("HTTP Error 410: Gone", 2)]))).toBe(false);
+  });
+
+  it("agrees with the list about posts under the header of a saved profile", () => {
+    const records = [failed(CHECK, 1), failed(CHECK, 2, { batchId: "two" })];
+    expect(open(indexProfile(records))).toBe(true);
+    expect(indexProfile(records).latestSingle).toBe(0);
+    expect(open(index(records))).toBe(false);
+    expect(index(records).latestSingle).toBe(2);
   });
 
   it("reports the newest failure outside such a group", () => {
     const single = { batchId: undefined, url: "https://example.com/v" };
-    expect(indexFailures([failed(CHECK, 8), failed(CHECK, 9)]).latestSingle).toBe(0);
-    expect(indexFailures([failed(CHECK, 8), failed(CHECK, 9), failed(CHECK, 5, single)]).latestSingle).toBe(5);
-    expect(indexFailures([failed("ERROR: Video unavailable", 7)]).latestSingle).toBe(7);
-    expect(indexFailures([{ createdAt: 3, status: "error", url: "https://example.com/v" }]).latestSingle).toBe(3);
+    expect(index([failed(CHECK, 8), failed(CHECK, 9)]).latestSingle).toBe(0);
+    expect(index([failed(CHECK, 8), failed(CHECK, 9), failed(CHECK, 5, single)]).latestSingle).toBe(5);
+    expect(index([failed("ERROR: Video unavailable", 7)]).latestSingle).toBe(7);
+    expect(index([{ createdAt: 3, status: "error", url: "https://example.com/v" }]).latestSingle).toBe(3);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   parseDismissals,
   printDismissals
 } from '../lib/DownloadNotices.model'
+import { type SavedProfiles, savedProfileGroupOf } from '../lib/download-list-rows'
 import { downloadsArrayAtom } from './downloads'
 
 const DISMISSED_STORAGE_KEY = 'vidbee.downloadNotices.dismissed'
@@ -32,8 +33,17 @@ const dismissedAtom = atom(readDismissals())
 
 export const noticeDismissalsAtom = atom((get) => get(dismissedAtom))
 
+/** Home reads the saved profiles when it opens. Their headers join posts from several batches. */
+export const savedProfilesAtom = atom<SavedProfiles>({})
+
 /** Every cause of failure that a group in the download list shares. */
-export const failureIndexAtom = atom((get) => indexFailures(get(downloadsArrayAtom)))
+export const failureIndexAtom = atom((get) => {
+  const saved = get(savedProfilesAtom)
+  return indexFailures({
+    records: get(downloadsArrayAtom),
+    savedHeader: (record) => savedProfileGroupOf(record, saved)?.id ?? null
+  })
+})
 
 /** Hide a notice until its cause makes another download fail. */
 export const dismissNoticeAtom = atom(null, (get, set, notice: DownloadNotice) => {
@@ -46,27 +56,49 @@ export const dismissNoticeAtom = atom(null, (get, set, notice: DownloadNotice) =
   saveDismissals(next)
 })
 
-/** Downloads that could not start by themselves after a map. */
+/** Downloads that could not start by themselves after a map. `id` is the map, `owner` its profile. */
 export interface StartFailure {
+  id: string
   message: string
   owner: string
 }
 
-export const startFailuresAtom = atom<readonly StartFailure[]>([])
+/** Several kinds of media of one profile that did not start for the same reason. */
+export interface StartFailureGroup {
+  ids: readonly string[]
+  message: string
+  owner: string
+}
 
-/** Show on Home that the downloads of a mapped profile did not start. */
+const startFailuresAtom = atom<readonly StartFailure[]>([])
+
+/** One notice for all failures that would read the same. */
+export const startFailureGroupsAtom = atom((get) => {
+  const groups: StartFailureGroup[] = []
+  for (const { id, message, owner } of get(startFailuresAtom)) {
+    const index = groups.findIndex((group) => group.owner === owner && group.message === message)
+    if (index < 0) {
+      groups.push({ ids: [id], message, owner })
+    } else {
+      groups[index] = { ids: [...groups[index].ids, id], message, owner }
+    }
+  }
+  return groups
+})
+
+/** Show on Home that the downloads of a map did not start. */
 export const reportStartFailure = (failure: StartFailure): void => {
   getDefaultStore().set(startFailuresAtom, (current) => [
-    ...current.filter((entry) => entry.owner !== failure.owner),
+    ...current.filter((entry) => entry.id !== failure.id),
     failure
   ])
 }
 
-/** Remove the notice of a profile, because it was dismissed or its downloads started. */
-export const clearStartFailure = (owner: string): void => {
+/** Remove the notice of these maps, because it was dismissed or their downloads started. */
+export const clearStartFailures = (ids: readonly string[]): void => {
   getDefaultStore().set(startFailuresAtom, (current) =>
-    current.some((entry) => entry.owner === owner)
-      ? current.filter((entry) => entry.owner !== owner)
+    current.some((entry) => ids.includes(entry.id))
+      ? current.filter((entry) => !ids.includes(entry.id))
       : current
   )
 }

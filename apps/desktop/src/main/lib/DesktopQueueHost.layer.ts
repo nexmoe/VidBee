@@ -316,6 +316,7 @@ const make = Effect.fnUntraced(function* () {
     const options = desktopQueueGraphOptions({
       idleQueueKickMs: policy.idleQueueKickMs,
       maxConcurrency: cap,
+      resumeOptions: policy.resumeOptions,
       sourceAdmission: true,
     });
     const dependencies = Layer.mergeAll(

@@ -31,8 +31,15 @@ Benjamin confirmed these with the whole design.
 - Dismiss hides a notice until its reason causes another failure. A paused group stays paused, and its header keeps a Resume button.
 - Each group counts its own five failures, also when two groups use one site.
 - A paused group and its notice survive a restart.
-- An automatic download after mapping shows as its new group. If it cannot start, Home shows a notice.
+- An automatic download after mapping shows as its new group. If it cannot start, Home shows a notice, one per profile and reason.
 - Downloads recognize the VSCO browser check, as profile mapping already does.
+
+## Rules that follow
+
+- Posts resumed after a repeated failure get the current sign-in and proxy, from every Resume button. Posts the user paused keep their own.
+- A party batch pauses by the same rule. Its page shows the reason and continues the batch. No desktop notification is sent for it.
+- When a saved profile joins several batches under one header, each batch keeps its own notice.
+- A group header offers its retry button only for failures that no open notice covers.
 
 ## Findings
 
@@ -45,4 +52,4 @@ Benjamin confirmed these with the whole design.
 
 - 2026-12-25 — Benjamin settled the notice, the pause rule and the scope of toasts.
 - 2026-12-25 — Benjamin settled the pause causes, Resume, the red dot and the cookie window, then confirmed the whole design.
-- 2026-12-25 — Built. The rules are tested in [failure-pause.test.ts](../../packages/downloader-core/test/failure-pause.test.ts), [download-notices.spec.ts](../../apps/desktop/test/download-notices.spec.ts) and, with the real list, [renderer-download-notices.spec.ts](../../apps/desktop/test/renderer-download-notices.spec.ts).
+- 2026-12-25 — Built. The rules are tested in [failure-pause.test.ts](../../packages/downloader-core/test/failure-pause.test.ts), [failure-pause-driver.test.ts](../../apps/desktop/test/failure-pause-driver.test.ts), [download-notices.spec.ts](../../apps/desktop/test/download-notices.spec.ts), [start-failure-notices.spec.mjs](../../apps/desktop/test/start-failure-notices.spec.mjs) and, with the real list, [renderer-download-notices.spec.ts](../../apps/desktop/test/renderer-download-notices.spec.ts).

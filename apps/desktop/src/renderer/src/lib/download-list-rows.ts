@@ -53,27 +53,58 @@ export interface DownloadListModel {
   contextIds: Set<string>
 }
 
+/** What the saved profiles know about the posts in the download list. */
+export interface SavedProfiles {
+  /** Creator of each saved OnlyFans chat. */
+  onlyFansChatOwners?: ReadonlyMap<string, string>
+  /** Saved profile of each post URL. */
+  savedProfileGroups?: ReadonlyMap<string, SavedSocialProfileGroup>
+}
+
+interface SavedGroupEntry extends SavedProfiles {
+  group: SavedSocialProfileGroup | null
+}
+
+// The list and the notices ask for every row at each change. Rows are replaced, never changed.
+const savedGroupByRecord = new WeakMap<DownloadRecord, SavedGroupEntry>()
+
+/** The saved profile whose header a download stands under. */
+export const savedProfileGroupOf = (
+  record: DownloadRecord,
+  { onlyFansChatOwners, savedProfileGroups }: SavedProfiles
+): SavedSocialProfileGroup | null => {
+  const known = savedGroupByRecord.get(record)
+  if (
+    known &&
+    known.onlyFansChatOwners === onlyFansChatOwners &&
+    known.savedProfileGroups === savedProfileGroups
+  ) {
+    return known.group
+  }
+  const group =
+    savedProfileGroups?.get(record.url) ?? resolveCreatorProfileGroup(record, onlyFansChatOwners)
+  savedGroupByRecord.set(record, { group, onlyFansChatOwners, savedProfileGroups })
+  return group
+}
+
 /**
  * Build visible rows plus a pre-expand id index.
  * Collapsed playlist members stay in `locations` so transfer can expand that one group.
  */
-export const buildDownloadListModel = (input: {
-  records: DownloadRecord[]
-  savedProfileGroups?: ReadonlyMap<string, SavedSocialProfileGroup>
-  onlyFansChatOwners?: ReadonlyMap<string, string>
-  filtered: DownloadRecord[]
-  contexts: DownloadRecord[]
-  isExpanded: (groupId: string) => boolean
-}): DownloadListModel => {
+export const buildDownloadListModel = (
+  input: SavedProfiles & {
+    records: DownloadRecord[]
+    filtered: DownloadRecord[]
+    contexts: DownloadRecord[]
+    isExpanded: (groupId: string) => boolean
+  }
+): DownloadListModel => {
   const ordered = buildDownloadListModelOrdered({
     records: input.records,
     filtered: input.filtered,
     contexts: input.contexts,
     isExpanded: input.isExpanded,
-    resolveSavedGroup: (record) =>
-      input.savedProfileGroups?.get(record.url) ??
-      resolveCreatorProfileGroup(record, input.onlyFansChatOwners) ??
-      null,
+    resolveSavedGroup: (record) => savedProfileGroupOf(record, input),
     resolvePlatform: (url) => resolveDownloadPlatform(url)
   })
   const locations = new Map<string, DownloadListLocation>()

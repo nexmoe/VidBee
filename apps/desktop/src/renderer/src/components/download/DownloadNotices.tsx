@@ -12,10 +12,10 @@ import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { cookieSetupRequestAtom } from '../../store/cookie-setup'
 import {
-  clearStartFailure,
+  clearStartFailures,
   dismissNoticeAtom,
-  type StartFailure,
-  startFailuresAtom
+  type StartFailureGroup,
+  startFailureGroupsAtom
 } from '../../store/download-notices'
 import type { DownloadRecord } from '../../store/downloads'
 import { settingsAtom } from '../../store/settings'
@@ -159,7 +159,7 @@ export function DownloadNotices({ records }: { records: DownloadRecord[] }) {
 }
 
 /** One mapped profile whose downloads did not start by themselves. */
-function StartFailureNotice({ failure }: { failure: StartFailure }) {
+function StartFailureNotice({ failure }: { failure: StartFailureGroup }) {
   const { t } = useTranslation()
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
   const cookieFailureKind = getCookieSetupFailureKind(failure.message)
@@ -170,7 +170,7 @@ function StartFailureNotice({ failure }: { failure: StartFailure }) {
     >
       <Button
         className="h-7 px-2.5 text-xs"
-        onClick={() => clearStartFailure(failure.owner)}
+        onClick={() => clearStartFailures(failure.ids)}
         size="sm"
         type="button"
         variant="ghost"
@@ -194,14 +194,14 @@ function StartFailureNotice({ failure }: { failure: StartFailure }) {
 
 /** Notices for automatic downloads after a map that could not start, so no group holds them. */
 export function StartFailureNotices() {
-  const failures = useAtomValue(startFailuresAtom)
+  const failures = useAtomValue(startFailureGroupsAtom)
   if (failures.length === 0) {
     return null
   }
   return (
     <div className="mx-6 mt-4 space-y-1.5">
       {failures.map((failure) => (
-        <StartFailureNotice failure={failure} key={failure.owner} />
+        <StartFailureNotice failure={failure} key={failure.ids[0]} />
       ))}
     </div>
   )

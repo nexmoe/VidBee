@@ -104,6 +104,26 @@ describe("download notices in the list", () => {
     });
   }, 180_000);
 
+  it("keeps the header retry away while a notice covers every failure, and the waiting posts out of the active count", async () => {
+    const mixed = [
+      failed("d1", "south", CHECK),
+      failed("d2", "south", CHECK),
+      waiting("d3", "south", "browser-check"),
+      row("d4", "south", { entryType: "active", status: "downloading" }),
+    ];
+    const retry = 'playlist.groupRetryFailed:{"count":2}';
+    await mountHistory(mixed, async (document) => {
+      const [notice] = noticesOf(document);
+      const header = document.querySelector('[data-download-group-id="south"]') ?? document;
+      expect(labels(header)).not.toContain(retry);
+      expect(document.body.textContent).toContain('download.queueActive:{"active":1}');
+      expect(document.body.textContent).toContain('playlist.groupPaused:{"count":1}');
+      await settle(() => buttonNamed(notice ?? document, "downloadNotice.dismiss").click());
+      expect(noticesOf(document)).toEqual([]);
+      expect(labels(document)).toContain(retry);
+    });
+  }, 180_000);
+
   it("leaves a single failed download to its own row", async () => {
     await mountHistory([failed("s1", undefined, CHECK), row("s2", undefined)], async (document, trace) => {
       expect(noticesOf(document)).toEqual([]);

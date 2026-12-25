@@ -45,12 +45,13 @@ const numbered = (count: number, overrides: Partial<Task> = {}) =>
 
 const makeHost = () => {
   const state: {
+    early: string | null;
     notices: ReadonlyArray<GroupPause>;
     refused: string | null;
     started: ReadonlyArray<string>;
     tasks: ReadonlyArray<Task>;
     whenStarted: ((id: string) => Effect.Effect<void>) | null;
-  } = { notices: [], refused: null, started: [], tasks: [], whenStarted: null };
+  } = { early: null, notices: [], refused: null, started: [], tasks: [], whenStarted: null };
   const find = (id: string) => Option.getOrUndefined(A.findFirst(state.tasks, (task) => task.id === id));
   const change = (id: string, next: Partial<Task>) => {
     state.tasks = A.map(state.tasks, (task) => (task.id === id ? { ...task, ...next } : task));
@@ -98,6 +99,7 @@ const queueLayer = Layer.effect(
       }),
       pause: Effect.fnUntraced(function* (id, reason) {
         if (id === state.refused) return yield* Effect.die("refused");
+        if (id === state.early) return change(id, { status: "running" });
         change(id, { status: "paused", statusReason: reason });
       }),
       resume: start,
@@ -126,6 +128,15 @@ const end = Effect.fnUntraced(function* (id: string, to: TaskStatus, message: st
 });
 const fail = Effect.fnUntraced(function* (selected: ReadonlyArray<string>, message: string) {
   for (const id of selected) yield* end(id, "failed", message);
+});
+
+/** The user adds a download, or starts one again. */
+const begin = Effect.fnUntraced(function* (id: string, from: TaskStatus | null) {
+  const host = yield* Host;
+  const pause = yield* FailurePause;
+  host.change(id, { status: "queued", statusReason: from === null ? null : "manual" });
+  const reason = from === null ? null : "manual";
+  yield* pause.observe({ type: "transition", taskId: id, from, to: "queued", reason, attempt: 1, at: 1 });
 });
 
 const testLayer = pauseLayer.pipe(Layer.provide(queueLayer), Layer.provideMerge(Layer.sync(Host, makeHost)));
@@ -255,6 +266,47 @@ layer(testLayer, { buildPerTest: true })("FailurePause", (it) => {
       const forAnother = yield* pause.resume([GROUP], "network");
       const forThis = yield* pause.resume([GROUP], "browser-check");
       expect([forAnother, forThis]).toEqual([0, 3]);
+    })
+  );
+
+  it.effect(
+    "counts from zero when the user goes on without Resume",
+    Effect.fnUntraced(function* () {
+      const { change, ids, state } = yield* Host;
+      state.tasks = numbered(7);
+      yield* fail(["t1", "t2", "t3", "t4", "t5"], CLOUDFLARE);
+      expect(ids("paused")).toEqual(["t6", "t7"]);
+      yield* begin("t1", "failed");
+      yield* fail(["t1"], CLOUDFLARE);
+      // Something still waits for this reason, so one more failure keeps the group stopped.
+      state.tasks = A.append(state.tasks, entry("early", { createdAt: 20 }));
+      yield* fail(["t2"], CLOUDFLARE);
+      expect(ids("paused")).toEqual(["t6", "t7", "early"]);
+      for (const id of ["t6", "t7", "early"]) change(id, { status: "cancelled", statusReason: "user" });
+
+      state.tasks = A.appendAll(
+        state.tasks,
+        A.makeBy(7, (index) => entry(`n${index + 1}`, { createdAt: 30 + index }))
+      );
+      yield* begin("n1", null);
+      yield* fail(["n1", "n2", "n3", "n4"], CLOUDFLARE);
+      expect(ids("paused")).toEqual([]);
+      expect(state.notices).toHaveLength(1);
+      yield* fail(["n5"], CLOUDFLARE);
+      expect(ids("paused")).toEqual(["n6", "n7"]);
+      expect(state.notices).toHaveLength(2);
+    })
+  );
+
+  it.effect(
+    "tells nothing when the last waiting download started before its pause",
+    Effect.fnUntraced(function* () {
+      const { ids, state } = yield* Host;
+      state.tasks = numbered(6);
+      state.early = "t6";
+      yield* fail(["t1", "t2", "t3", "t4", "t5"], CLOUDFLARE);
+      expect(ids("running")).toEqual(["t6"]);
+      expect(state.notices).toEqual([]);
     })
   );
 

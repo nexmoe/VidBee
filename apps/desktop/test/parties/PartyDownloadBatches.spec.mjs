@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
+import { failureCause } from '@vidbee/downloader-core/DownloadFailure.model'
 import * as Deferred from 'effect/Deferred'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
@@ -51,6 +52,7 @@ const fixture = Effect.fnUntraced(function* (rows) {
   const app = { storage, db: yield* storage.open, rows, stale: [] }
   const calls = []
   const statuses = {}
+  const errors = {}
   const port = {
     prepare: (_, item) =>
       Effect.succeed({ state: item.key === 'busy' ? 'duplicate' : 'eligible', target }),
@@ -59,7 +61,8 @@ const fixture = Effect.fnUntraced(function* (rows) {
         calls.push({ key: item.key, destination, task, retry })
         return statuses[item.key] ?? 'queued'
       }),
-    status: (task) => statuses[task] ?? 'queued'
+    status: (task) => statuses[task] ?? 'queued',
+    cause: (task) => failureCause(errors[task])
   }
   const api = makeDownloadBatches(port)
   const preview = (scope = all) => api.preview(app, scope, 1)
@@ -67,7 +70,7 @@ const fixture = Effect.fnUntraced(function* (rows) {
     const selection = yield* preview({ ...all, accountIds })
     return yield* api.start(app, selection, 1)
   })
-  return { app, api, port, statuses, calls, preview, start }
+  return { app, api, port, statuses, errors, calls, preview, start }
 })
 
 it.effect(
@@ -330,5 +333,111 @@ it.effect(
     expect(yield* api.control(app, pause)).toMatchObject({ phase: 'paused', changed: true })
     expect(yield* api.list(app, { phase: 'paused' })).toMatchObject([{ id }])
     expect(yield* api.control(app, pause)).toMatchObject({ phase: 'paused', changed: false })
+  })
+)
+
+const browserCheck = 'HTTP Error 403: Cloudflare challenge'
+/** Let every download that the last step admitted end, with an error or without one. */
+const settleAll = ({ calls, errors, statuses }, errorOf) => {
+  for (const { key, task } of calls) {
+    if (statuses[task]) {
+      continue
+    }
+    const error = errorOf(key)
+    statuses[task] = error ? 'failed' : 'completed'
+    errors[task] = error
+  }
+}
+
+it.effect(
+  'pauses a batch after five posts of one site failed in a row for one reason',
+  Effect.fnUntraced(function* () {
+    const f = yield* fixture([
+      ...group('a', 12),
+      ...group('b', 12).map((item) => ({ ...item, site: 'vsco' }))
+    ])
+    const { id } = yield* f.start()
+    const vsco = (key) => (key.startsWith('b') ? browserCheck : undefined)
+    // Posts of the other site finish in between and do not hide the failing one.
+    for (let round = 0; round < 2; round++) {
+      yield* f.api.step(f.app)
+      settleAll(f, vsco)
+    }
+    yield* f.api.step(f.app)
+    expect(yield* f.api.list(f.app, {})).toMatchObject([
+      { phase: 'running', failed: 4, completed: 4, active: 4 }
+    ])
+    settleAll(f, vsco)
+    yield* f.api.step(f.app)
+    expect(yield* f.api.list(f.app, {})).toMatchObject([
+      { phase: 'paused', reason: 'repeated', failed: 6, completed: 6, active: 0, pending: 12 }
+    ])
+    const admitted = f.calls.length
+    yield* f.api.step(f.app)
+    expect(f.calls).toHaveLength(admitted)
+
+    // Whoever goes on with the batch gets five new attempts.
+    expect(yield* f.api.control(f.app, { id, action: 'resume' })).toMatchObject({
+      phase: 'running',
+      reason: null
+    })
+    yield* f.api.step(f.app)
+    settleAll(f, vsco)
+    yield* f.api.step(f.app)
+    expect(yield* f.api.list(f.app, {})).toMatchObject([{ phase: 'running', failed: 8 }])
+  })
+)
+
+it.effect(
+  'keeps a batch running when posts fail for their own or for different reasons',
+  Effect.fnUntraced(function* () {
+    const f = yield* fixture(group('a', 24))
+    yield* f.start()
+    const reasons = [
+      'HTTP Error 404: Not Found',
+      browserCheck,
+      'Unable to extract the gallery',
+      browserCheck,
+      'getaddrinfo ENOTFOUND x.com'
+    ]
+    for (let round = 0; round < 5; round++) {
+      yield* f.api.step(f.app)
+      settleAll(f, (key) => reasons[Number(key.slice(1)) % reasons.length])
+    }
+    yield* f.api.step(f.app)
+    expect(yield* f.api.list(f.app, {})).toMatchObject([
+      { phase: 'running', failed: 20, active: 4 }
+    ])
+  })
+)
+
+it.effect(
+  'gives the place of a download that waits in the queue to another batch',
+  Effect.fnUntraced(function* () {
+    const f = yield* fixture([...group('a', 4), ...group('c', 4)])
+    const first = yield* f.start(['a'])
+    yield* f.api.step(f.app)
+    expect(f.calls.map(({ key }) => key)).toEqual(['a0', 'a1', 'a2', 'a3'])
+    const waiting = f.calls[2]
+    for (const { task } of f.calls) {
+      f.statuses[task] = 'repeated'
+    }
+    yield* f.start(['c'])
+    yield* f.api.step(f.app)
+    expect(f.calls.slice(4).map(({ key }) => key)).toEqual(['c0', 'c1', 'c2', 'c3'])
+    expect(yield* f.api.list(f.app, { id: first.id })).toMatchObject([
+      { phase: 'paused', reason: 'repeated', pending: 4, failed: 0, active: 0 }
+    ])
+
+    for (const { task } of f.calls) {
+      f.statuses[task] = 'completed'
+    }
+    f.statuses[waiting.task] = 'queued'
+    yield* f.api.control(f.app, { id: first.id, action: 'resume' })
+    yield* f.api.step(f.app)
+    // The same queue task goes on. Nothing is added twice.
+    expect(f.calls.slice(8).map(({ key, task }) => [key, task])).toEqual(
+      f.calls.slice(0, 4).map(({ key, task }) => [key, task])
+    )
   })
 )

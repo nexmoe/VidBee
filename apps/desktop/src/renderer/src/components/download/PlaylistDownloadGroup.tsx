@@ -52,7 +52,7 @@ export function PlaylistDownloadGroup({
   isPlaylist = true
 }: PlaylistDownloadGroupProps) {
   const { t } = useTranslation()
-  const { waiting } = useGroupNotices(records)
+  const { uncovered, waiting } = useGroupNotices(records)
   const resume = useResumeNotices()
   const percentAtom = useMemo(
     () =>
@@ -184,7 +184,7 @@ export function PlaylistDownloadGroup({
               {t('download.resume')}
             </Button>
           )}
-          {errorCount > 0 && onRetryFailed && (
+          {uncovered > 0 && onRetryFailed && (
             <Button
               aria-label={t('playlist.groupRetryFailed', { count: errorCount })}
               className="h-6 gap-1 rounded-full px-2 text-xs"

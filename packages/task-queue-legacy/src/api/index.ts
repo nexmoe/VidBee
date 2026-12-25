@@ -50,6 +50,8 @@ export interface TaskQueueAPIOptions {
   /** Watchdog idle thresholds. */
   runningIdleMs?: number
   processingIdleMs?: number
+  /** Options for a paused task that is resumed without new ones; undefined keeps the stored options. */
+  resumeOptions?: ((task: Readonly<Task>) => TaskInput['options'] | undefined) | undefined
   /** Random source for backoff jitter. Test seam. */
   rng?: () => number
   /** Process kill function for ProcessRegistry. Test seam. */

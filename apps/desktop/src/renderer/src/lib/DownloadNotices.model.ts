@@ -40,6 +40,7 @@ export interface NoticeRecord {
   readonly downloadedAt?: number | undefined;
   readonly error?: string | undefined;
   readonly internalStatus?: string | undefined;
+  readonly parentId?: string | undefined;
   readonly playlistId?: string | undefined;
   readonly status: string;
   readonly statusReason?: string | null | undefined;
@@ -92,14 +93,14 @@ export interface GroupCause {
 }
 
 /**
- * Every open cause in the download list. `sizes` counts the downloads of each group that has one, and `latestSingle`
- * is the time of the newest failure that no group notice can show.
+ * Every open cause in the download list. `shared` holds the groups under a header with several downloads, because only
+ * those have notices, and `latestSingle` is the time of the newest failure outside of them.
  *
  * **Example** (Nothing failed)
  *
  * ```ts
  * import { indexFailures } from "./DownloadNotices.model.js"
- * indexFailures([]).causes.length // => 0
+ * indexFailures({ records: [] }).causes.length // => 0
  * ```
  *
  * @category models
@@ -108,7 +109,7 @@ export interface GroupCause {
 export interface FailureIndex {
   readonly causes: ReadonlyArray<GroupCause>;
   readonly latestSingle: number;
-  readonly sizes: MutableHashMap.MutableHashMap<string, number>;
+  readonly shared: MutableHashSet.MutableHashSet<string>;
 }
 
 /**
@@ -160,6 +161,7 @@ export interface DownloadNotice {
 
 /**
  * The notices of one header: `shown` stand under it, `waiting` were dismissed while their downloads still wait.
+ * `uncovered` counts the failed downloads that no shown notice can retry.
  *
  * **Example** (Keep a Resume button)
  *
@@ -173,6 +175,7 @@ export interface DownloadNotice {
  */
 export interface GroupNotices {
   readonly shown: ReadonlyArray<DownloadNotice>;
+  readonly uncovered: number;
   readonly waiting: ReadonlyArray<DownloadNotice>;
 }
 
@@ -186,7 +189,8 @@ interface RecordFacts {
 const factsByRecord = new WeakMap<NoticeRecord, RecordFacts>();
 
 const readFacts = (record: NoticeRecord): RecordFacts => {
-  const group = failureGroup(record);
+  // A conversion stands under its download, and the queue never pauses it with the group.
+  const group = record.parentId === undefined || record.parentId === "" ? failureGroup(record) : null;
   if (record.status === "error") {
     return {
       failedAt: record.completedAt ?? record.downloadedAt ?? record.createdAt,
@@ -215,38 +219,45 @@ const withRecord = (entry: GroupCause, record: NoticeRecord, failedAt: number | 
     : { ...entry, failed, latest: failedAt, detail: failureLine(record.error ?? ""), url: record.url };
 };
 
-const sizeOf = (sizes: FailureIndex["sizes"], group: string): number =>
-  Option.getOrElse(MutableHashMap.get(sizes, group), () => 0);
+const addOne = (counts: MutableHashMap.MutableHashMap<string, number>, key: string): void => {
+  MutableHashMap.set(counts, key, Option.getOrElse(MutableHashMap.get(counts, key), () => 0) + 1);
+};
 
 /**
  * Collect every cause that groups of the download list share. A failure of one post, such as a deleted one, has none.
+ * `savedHeader` names the header of a post that belongs to a saved profile. Such a header can hold many groups with one
+ * download each.
  *
  * **Example** (Two posts behind one browser check)
  *
  * ```ts
  * import { indexFailures } from "./DownloadNotices.model.js"
  * const failed = { status: "error", error: "ChallengeError: Cloudflare challenge", batchId: "vsco-1", createdAt: 1 }
- * const index = indexFailures([
- *   { ...failed, url: "https://vsco.co/someone/media/1" },
- *   { ...failed, url: "https://vsco.co/someone/media/2" },
- * ])
+ * const index = indexFailures({
+ *   records: [
+ *     { ...failed, url: "https://vsco.co/someone/media/1" },
+ *     { ...failed, url: "https://vsco.co/someone/media/2" },
+ *   ],
+ * })
  * index.causes[0]?.failed // => 2
  * ```
  *
  * @category constructors
  * @since 0.0.0
  */
-export const indexFailures = (records: ReadonlyArray<NoticeRecord>): FailureIndex => {
-  const sizes = MutableHashMap.empty<string, number>();
+export const indexFailures = <T extends NoticeRecord>(input: {
+  readonly records: ReadonlyArray<T>;
+  readonly savedHeader?: ((record: T) => string | null) | undefined;
+}): FailureIndex => {
   const causes = MutableHashMap.empty<string, GroupCause>();
-  const failures: Array<RecordFacts> = [];
-  for (const record of records) {
+  const headers = MutableHashMap.empty<string, number>();
+  const members: Array<{ readonly facts: RecordFacts; readonly header: string }> = [];
+  for (const record of input.records) {
     const facts = factsOf(record);
     const { failedAt, group, key } = facts;
-    if (group !== null) {
-      MutableHashMap.set(sizes, group, Option.getOrElse(MutableHashMap.get(sizes, group), () => 0) + 1);
-    }
-    if (failedAt !== null) failures.push(facts);
+    const header = group === null ? "" : (input.savedHeader?.(record) ?? record.batchId ?? record.playlistId ?? "");
+    if (header !== "") addOne(headers, header);
+    if (failedAt !== null || key !== null) members.push({ facts, header });
     if (group === null || key === null) continue;
     const id = entryId({ group, key });
     const entry = Option.getOrElse(
@@ -255,12 +266,14 @@ export const indexFailures = (records: ReadonlyArray<NoticeRecord>): FailureInde
     );
     MutableHashMap.set(causes, id, withRecord(entry, record, failedAt));
   }
-  const alone = A.filter(failures, ({ group }) => group === null || sizeOf(sizes, group) < 2);
-  return {
-    causes: causes.pipe(MutableHashMap.values, A.fromIterable),
-    latestSingle: A.reduce(alone, 0, (latest, { failedAt }) => Math.max(latest, failedAt ?? 0)),
-    sizes,
-  };
+  const shared = MutableHashSet.empty<string>();
+  let latestSingle = 0;
+  for (const { facts, header } of members) {
+    const size = Option.getOrElse(MutableHashMap.get(headers, header), () => 0);
+    if (facts.group !== null && size > 1) MutableHashSet.add(shared, facts.group);
+    else latestSingle = Math.max(latestSingle, facts.failedAt ?? 0);
+  }
+  return { causes: causes.pipe(MutableHashMap.values, A.fromIterable), latestSingle, shared };
 };
 
 const isDismissed = (entry: GroupCause, dismissed: NoticeDismissals): boolean => {
@@ -301,6 +314,18 @@ const withoutClutter = (notices: ReadonlyArray<DownloadNotice>): ReadonlyArray<D
   return [...A.filter(notices, (notice) => !isUnclear(notice)), merge(null, entries)];
 };
 
+/** The failed rows whose cause no notice offers to retry. A notice for several reasons has no such button. */
+const countUncovered = (records: ReadonlyArray<NoticeRecord>, shown: ReadonlyArray<DownloadNotice>): number => {
+  const covered = MutableHashSet.fromIterable(
+    A.flatMap(shown, (notice) => (notice.cause === null ? [] : A.map(notice.entries, entryId)))
+  );
+  return A.countBy(records, (record) => {
+    const { failedAt, group, key } = factsOf(record);
+    if (failedAt === null) return false;
+    return group === null || key === null || !MutableHashSet.has(covered, entryId({ group, key }));
+  });
+};
+
 /**
  * The notices for the rows under one header. The most urgent comes first: paused downloads, then reasons that say
  * what to do, then the most failures. A header with a single download has none, because its row already shows the
@@ -310,7 +335,7 @@ const withoutClutter = (notices: ReadonlyArray<DownloadNotice>): ReadonlyArray<D
  *
  * ```ts
  * import { groupNotices, indexFailures } from "./DownloadNotices.model.js"
- * groupNotices({ dismissed: {}, index: indexFailures([]), records: [] }).shown.length // => 0
+ * groupNotices({ dismissed: {}, index: indexFailures({ records: [] }), records: [] }).shown.length // => 0
  * ```
  *
  * @category constructors
@@ -321,19 +346,16 @@ export const groupNotices = (input: {
   readonly index: FailureIndex;
   readonly records: ReadonlyArray<NoticeRecord>;
 }): GroupNotices => {
-  if (input.index.causes.length === 0) return { shown: [], waiting: [] };
   const groups = MutableHashSet.empty<string>();
   for (const record of input.records) {
     const { group } = factsOf(record);
-    if (group !== null) MutableHashSet.add(groups, group);
+    if (group !== null && MutableHashSet.has(input.index.shared, group)) MutableHashSet.add(groups, group);
   }
-  const several =
-    input.records.length > 1 || A.some(A.fromIterable(groups), (group) => sizeOf(input.index.sizes, group) > 1);
-  if (!several) return { shown: [], waiting: [] };
   const entries = A.filter(input.index.causes, (entry) => MutableHashSet.has(groups, entry.group));
   const open = A.filter(entries, (entry) => !isDismissed(entry, input.dismissed));
   const hidden = A.filter(entries, (entry) => entry.paused > 0 && isDismissed(entry, input.dismissed));
-  return { shown: A.sort(withoutClutter(mergeByCause(open)), byImportance), waiting: mergeByCause(hidden) };
+  const shown = A.sort(withoutClutter(mergeByCause(open)), byImportance);
+  return { shown, uncovered: countUncovered(input.records, shown), waiting: mergeByCause(hidden) };
 };
 
 /**
@@ -343,7 +365,7 @@ export const groupNotices = (input: {
  *
  * ```ts
  * import { hasOpenNotice, indexFailures } from "./DownloadNotices.model.js"
- * hasOpenNotice({ dismissed: {}, index: indexFailures([]) }) // => false
+ * hasOpenNotice({ dismissed: {}, index: indexFailures({ records: [] }) }) // => false
  * ```
  *
  * @category predicates
@@ -352,7 +374,7 @@ export const groupNotices = (input: {
 export const hasOpenNotice = (input: { readonly dismissed: NoticeDismissals; readonly index: FailureIndex }): boolean =>
   A.some(
     input.index.causes,
-    (entry) => sizeOf(input.index.sizes, entry.group) > 1 && !isDismissed(entry, input.dismissed)
+    (entry) => MutableHashSet.has(input.index.shared, entry.group) && !isDismissed(entry, input.dismissed)
   );
 
 /**
@@ -364,7 +386,7 @@ export const hasOpenNotice = (input: { readonly dismissed: NoticeDismissals; rea
  * ```ts
  * import { dismissNotice, indexFailures } from "./DownloadNotices.model.js"
  * const notice = { cause: null, detail: "", entries: [], failed: 0, latest: 0, paused: 0, url: "" }
- * dismissNotice({ dismissed: { "batch:old cookies": 1 }, index: indexFailures([]), notice }) // => {}
+ * dismissNotice({ dismissed: { "batch:old cookies": 1 }, index: indexFailures({ records: [] }), notice }) // => {}
  * ```
  *
  * @category utilities
