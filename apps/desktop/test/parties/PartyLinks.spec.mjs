@@ -241,8 +241,7 @@ it('refuses everything that is not an ordinary web address', () =>
       'file:///etc/passwd',
       'ytsearch5:cats',
       '/etc/hosts',
-      'not a link',
-      'https://rei:secret@example.test/clip.mp4'
+      'not a link'
     ]
     const result = await add(...refused, post)
     expect(result.started).toHaveLength(1)

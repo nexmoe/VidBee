@@ -1,6 +1,11 @@
 import * as A from 'effect/Array'
 import * as HashSet from 'effect/HashSet'
-import type { AddLinksResult, LinkResult } from '../../../../shared/Parties.model'
+import * as S from 'effect/Schema'
+import {
+  type AddLinksResult,
+  type LinkResult,
+  MediaAddress
+} from '../../../../shared/Parties.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
 
 /** One request accepts at most this many downloads. */
@@ -10,9 +15,10 @@ export const LINK_PARTY_LIMIT = 20
 /** How long Undo stays on screen after media was linked, in milliseconds. */
 export const UNDO_DURATION = 10_000
 
-/** One request accepts at most this many pasted links, each of a bounded length. */
+/** One request accepts at most this many pasted links. */
 const PASTE_BATCH = 50
-const PASTE_LENGTH = 2048
+/** A single address that is too long would fail the whole request. */
+const isMediaAddress = S.is(MediaAddress)
 
 /** What a link action did. After a failure it still names the downloads whose requests succeeded. */
 export type LinkOutcome = LinkResult & {
@@ -113,15 +119,12 @@ export const addMediaLinks = async (
   partyId: string,
   urls: readonly string[]
 ): Promise<PasteOutcome> => {
-  const batches = A.chunksOf(
-    urls.filter((url) => url.length <= PASTE_LENGTH),
-    PASTE_BATCH
-  )
+  const batches = A.chunksOf(urls.filter(isMediaAddress), PASTE_BATCH)
   let total: PasteOutcome = {
     started: [],
     unlinked: [],
     link: { linked: 0, waiting: 0, missing: 0, already: [], restored: [], taskIds: [] },
-    skipped: urls.filter((url) => url.length > PASTE_LENGTH).map(failed)
+    skipped: urls.filter((url) => !isMediaAddress(url)).map(failed)
   }
   try {
     const client = await partyClient()

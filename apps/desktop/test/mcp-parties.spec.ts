@@ -240,6 +240,34 @@ describe('Party MCP parity', () => {
     expect(mocks.operations.AddLinks).not.toHaveBeenCalled()
   })
 
+  it('takes a signed media address that is longer than an account address', async () => {
+    const urls = [8192, 8193].map((length) => {
+      const start = 'https://media.example.test/clip.mp4?signature='
+      return start + 's'.repeat(length - start.length)
+    })
+    await expect(invoke('add_party_links', { partyId: 'p', urls: [urls[1]] })).rejects.toThrow(
+      /8192/
+    )
+    expect(mocks.operations.AddLinks).not.toHaveBeenCalled()
+    await invoke('add_party_links', { partyId: 'p', urls: [urls[0]] })
+    expect(mocks.operations.AddLinks).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a sign-in inside a link and says why without repeating it', async () => {
+    const urls = ['https://x.com/rei/status/1', 'https://rei:hush@media.example.test/clip.mp4']
+    const refusal = await invoke('add_party_links', { partyId: 'p', urls }).then(
+      () => '',
+      (error: Error) => error.message
+    )
+    expect(refusal).toMatch(/user name or password/)
+    expect(refusal).toMatch(/party's page/)
+    expect(refusal).not.toContain('hush')
+    await expect(
+      invoke('add_party_links', { partyId: 'p', urls: ['https://rei@media.example.test/a.mp4'] })
+    ).rejects.toThrow(/user name or password/)
+    expect(mocks.operations.AddLinks).not.toHaveBeenCalled()
+  })
+
   it('marks only batch listing as read-only because previews stage a selection', () => {
     for (const name of [
       'preview_party_downloads',

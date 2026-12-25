@@ -255,7 +255,7 @@ it.live('undo cancels only downloads that the paste started and that still run',
 it.live('sends many pasted links in bounded requests and keeps what a failure left behind', () =>
   screen(createElement(Page), async () => {
     const urls = Array.from({ length: 51 }, (_, index) => `https://example.test/${index}.mp4`)
-    const long = `https://example.test/${'a'.repeat(2048)}`
+    const long = `https://example.test/${'a'.repeat(8192)}`
     fixture.client['Parties.AddLinks']
       .mockResolvedValueOnce(added(['one']))
       .mockRejectedValueOnce({ code: 'folder' })

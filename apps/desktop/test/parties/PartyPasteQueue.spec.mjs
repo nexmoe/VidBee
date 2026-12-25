@@ -228,11 +228,14 @@ const save = async (queue, id, url, change = {}, output = {}) => {
   return { input, filePath }
 }
 const ids = (queue) => queue.list({ limit: 1000 }).tasks.map((task) => task.id)
-const pasteAndLink = async (url) => {
-  paste(url)
+const linkedIds = async () => {
   const link = fixture.client['Parties.LinkMedia']
   await wait(() => expect(link).toHaveBeenCalledTimes(1))
   return link.mock.calls[0][0].taskIds
+}
+const pasteAndLink = async (url) => {
+  paste(url)
+  return linkedIds()
 }
 
 it.live('reuses a saved YouTube video with the same one-click settings', () =>
@@ -267,6 +270,50 @@ for (const url of [
       await save(queue, 'saved', url)
       const linked = await pasteAndLink(url)
       expect({ linked, tasks: ids(queue) }).toEqual({ linked: ['saved'], tasks: ['saved'] })
+    })
+  )
+}
+
+// The queue keeps no identity for posts, so it would start each address of one post again.
+for (const [first, second] of [
+  [
+    'https://x.com/northline/status/1234567890123456789',
+    'https://twitter.com/northline/status/1234567890123456789?s=20'
+  ],
+  ['https://www.instagram.com/p/StageSet/', 'https://www.instagram.com/p/StageSet/?igsh=c2hhcmU'],
+  ['https://vk.com/photo1_2', 'https://vk.com/photo1_2']
+]) {
+  it.live(`downloads one post once when ${second} follows ${first}`, () =>
+    run(async ({ queue }) => {
+      const result = await fixture.client['Parties.AddLinks']({
+        partyId: 'band',
+        urls: [first, second]
+      })
+      expect(ids(queue)).toEqual(result.started)
+      expect(result).toMatchObject({
+        started: [expect.any(String)],
+        existing: [],
+        link: { linked: 1 },
+        skipped: []
+      })
+      expect(fixture.client['Parties.LinkMedia']).toHaveBeenCalledTimes(1)
+    })
+  )
+}
+
+const signature = 's'.repeat(2100)
+for (const [kind, url] of [
+  ['a user name and password', 'https://rei:secret@media.example.test/clip.mp4'],
+  ['a long signature', `https://media.example.test/clip.mp4?signature=${signature}`]
+]) {
+  it.live(`downloads a media address with ${kind}`, () =>
+    run(async ({ queue }) => {
+      paste(url)
+      await wait(() =>
+        expect(queue.list({ limit: 10 }).tasks.map((row) => row.input.url)).toEqual([url])
+      )
+      expect(await linkedIds()).toEqual(ids(queue))
+      expect(fixture.toast.error).not.toHaveBeenCalled()
     })
   )
 }
