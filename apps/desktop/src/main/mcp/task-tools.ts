@@ -59,7 +59,7 @@ const downloadSchema = z.object({
     .max(20)
     .optional()
     .describe(
-      'Party ids from find_parties. The download joins the library of each of them when it has finished. Not for type subtitles.'
+      'Party ids from find_parties. The download joins the library of each of them when it has finished. This does not choose the folder: the file goes to customDownloadPath or the general download folder, and a folder set with set_party_folder counts only for posts of linked accounts. To save any other link into the folder of a party use add_party_links instead. Not for type subtitles.'
     ),
   subtitles: agentSettingsSchema
     .pick({
