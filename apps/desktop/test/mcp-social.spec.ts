@@ -10,7 +10,7 @@ const engine = vi.hoisted(() => ({
   mapSocialProfile: vi.fn(),
   stopSocialProfile: vi.fn(),
   openSocialProfileLogin: vi.fn(),
-  downloadSocialProfileItems: vi.fn(),
+  queueSocialProfileItems: vi.fn(),
   inspectSocialMedia: vi.fn(),
   downloadSocialMedia: vi.fn(),
   listInstagramProfiles: vi.fn(),
@@ -115,7 +115,7 @@ describe('Desktop social MCP boundaries', () => {
     ).not.toContain('media/129')
   })
   it('rejects unsafe destinations, oversized selections and secret fields before admission', async () => {
-    engine.downloadSocialProfileItems.mockClear()
+    engine.queueSocialProfileItems.mockClear()
     for (const extra of [
       { destination: 'relative/path' },
       { ids: items.map((item) => item.id) },
@@ -130,7 +130,7 @@ describe('Desktop social MCP boundaries', () => {
         })
       ).rejects.toThrow()
     }
-    expect(engine.downloadSocialProfileItems).not.toHaveBeenCalled()
+    expect(engine.queueSocialProfileItems).not.toHaveBeenCalled()
   })
   it('states which platforms are mapped without site authentication', () => {
     const golden: { result: { tools: { name: string; description: string }[] } } = JSON.parse(
@@ -215,7 +215,7 @@ describe('Desktop social MCP boundaries', () => {
     )
   })
   it('names the tasks a mapped-post request admitted', async () => {
-    engine.downloadSocialProfileItems.mockImplementation(
+    engine.queueSocialProfileItems.mockImplementation(
       async (_url, _category, _ids, _folder, admitted) => {
         admitted(['task-1'])
         admitted(['task-2', 'task-3'])
@@ -232,7 +232,7 @@ describe('Desktop social MCP boundaries', () => {
   })
   it('keeps the tasks of a mapped-post request that fails half way', async () => {
     const input = { url: profile.profileUrl, category: 'gallery', ids: ['0', '1'] }
-    engine.downloadSocialProfileItems.mockImplementation(
+    engine.queueSocialProfileItems.mockImplementation(
       async (_url, _category, _ids, _folder, admitted) => {
         admitted(['task-1'])
         throw new Error('The queue is full')
@@ -243,7 +243,7 @@ describe('Desktop social MCP boundaries', () => {
       ids: ['task-1'],
       error: 'The queue is full'
     })
-    engine.downloadSocialProfileItems.mockRejectedValue(new Error('No longer in the map'))
+    engine.queueSocialProfileItems.mockRejectedValue(new Error('No longer in the map'))
     await expect(invoke('download_social_profile_items', input)).rejects.toThrow(
       'No longer in the map'
     )

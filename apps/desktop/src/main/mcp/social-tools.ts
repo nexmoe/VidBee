@@ -178,7 +178,7 @@ export function createMcpSocialTools() {
       async ({ url, category: key, ids, destination: folder }) => {
         const taskIds: string[] = []
         try {
-          const { count } = await downloadEngine.downloadSocialProfileItems(
+          const { count } = await downloadEngine.queueSocialProfileItems(
             url,
             key,
             ids,
