@@ -53,7 +53,7 @@ const forTool: Record<string, Record<string, string>> = {
   },
   control_map_queue: {
     runId:
-      'Only for pause, resume, retry and cancel: the run you mean, from queue.runId of get_map_queue or of the answer to start.'
+      'Only for pause, resume, retry and cancel: the run you mean, from queue.runId of get_map_queue or of the answer to start with accepted=true. A refused start returns the run that blocks it.'
   },
   move_party_media: { id: item },
   clear_party_ignore: {
