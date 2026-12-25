@@ -21,6 +21,10 @@ import { settingsManager } from '../settings.compatibility'
 import { call } from './party-tool-runtime'
 import { defineMcpTool, mcpId, mcpLimit, mcpOffset, mcpPage, mcpWebUrl } from './tool'
 
+/** Tasks of the gallery downloader have no download identity, so the queue cannot match a repeat. */
+const GALLERY_REPEATS =
+  'Posts that go through the gallery downloader are the exception: those of X, Reddit, TikTok, Threads, Pinterest, VSCO, LinkedIn and VK, Facebook photos, and Instagram posts other than reels. They get a new task each time, which keeps files already in its folder instead of fetching them again; search list_download_history for the post first to avoid a second task.'
+
 const downloadSchema = z.object({
   url: mcpWebUrl,
   type: z
@@ -97,7 +101,7 @@ async function linkToParties(taskId: string, partyIds: string[], signal: AbortSi
   } catch (error) {
     const reason = error instanceof Error ? sanitizeOutput(error.message) : 'Linking failed.'
     return {
-      error: `${reason} The download was queued without the link; call link_party_media with this task id to add it.`
+      error: `${reason} The download itself is not affected. To add the link, call link_party_media with this task id and party ids from find_parties.`
     }
   }
 }
@@ -124,13 +128,22 @@ async function admitMedia(
   const settings = settingsManager.getAll()
   const queue = getDesktopTaskQueue()
   if (input.type === 'subtitles') {
-    const { url, type, title, language, format, customDownloadPath, ...mediaOptions } = input
+    const {
+      url: requested,
+      type,
+      title,
+      language,
+      format,
+      customDownloadPath,
+      ...mediaOptions
+    } = input
     if (Object.values(mediaOptions).some((value) => value !== undefined)) {
       throw new Error(
         'Subtitle-only downloads accept url, type, title, language, format and customDownloadPath'
       )
     }
     const options = subtitleDownloadSchema.parse({ language, format })
+    const url = await downloadEngine.resolveUrl(requested)
     const prepared = {
       url,
       kind: type,
@@ -239,14 +252,14 @@ export function createMcpTaskTools() {
     ),
     defineMcpTool(
       'download_media',
-      'Queue one media URL: type video (the default), audio, or subtitles only. Video/audio support format selection, audio tracks, clipping, filenames, folders, tags and subtitle settings; anything omitted uses the saved settings, credentials, folder and file naming of the Desktop window. Pass partyIds to link the download to parties at once; parties then reports the link, and waiting counts it until the file is finished. A task.id can also be linked later with link_party_media, without waiting for completion. Use type: subtitles with optional language and format: srt (default) or vtt to fetch existing website captions without media or ASR; it also accepts title and customDownloadPath. Captions appear in the library and transcript detail; use the returned task ID as get_transcript.downloadId. Returns admission: created=false means that task already had this media. Poll get_task for completion and output.filePath.',
+      `Queue one media URL: type video (the default), audio, or subtitles only. Video/audio support format selection, audio tracks, clipping, filenames, folders, tags and subtitle settings; anything omitted uses the saved settings, credentials, folder and file naming of the Desktop window. Pass partyIds to link the download to parties at once; parties then reports the link, and waiting counts it until the file is finished. A task.id can also be linked later with link_party_media, without waiting for completion. Use type: subtitles with optional language and format: srt (default) or vtt to fetch existing website captions without media or ASR; it also accepts title and customDownloadPath. Captions appear in the library and transcript detail; use the returned task ID as get_transcript.downloadId. Returns admission: created=false means that task already had this media. ${GALLERY_REPEATS} Poll get_task for completion and output.filePath.`,
       downloadSchema,
       downloadMedia,
       { openWorldHint: true }
     ),
     defineMcpTool(
       'download_batch',
-      'Queue up to 50 media URLs serially with common options, which are those of download_media: type defaults to video, and partyIds links every download to these parties. Use type: subtitles to fetch the existing captions of many videos, for example YouTube transcripts, without media. Each result reports admission or error independently; duplicate downloads are reused. For the entries of a playlist use start_playlist_download, for saved posts of a mapped profile download_social_profile_items.',
+      `Queue up to 50 media URLs serially with common options, which are those of download_media: type defaults to video, and partyIds links every download to these parties. Use type: subtitles to fetch the existing captions of many videos, for example YouTube transcripts, without media. Each result reports admission or error independently; media that a task already has is reported with created=false and not queued again. ${GALLERY_REPEATS} For the entries of a playlist use start_playlist_download, for saved posts of a mapped profile download_social_profile_items.`,
       z.object({
         urls: z.array(mcpWebUrl).min(1).max(50),
         options: downloadSchema.omit({ url: true }).optional()

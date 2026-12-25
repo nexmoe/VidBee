@@ -238,7 +238,7 @@ const mcpSubscriptionProperties = [
     'categories',
     {
       description:
-        'Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media. test_subscription returns those of a URL as resolved.availableCategories and get_subscription those of a saved one. Omitted on create, all are followed; at least one is needed.',
+        'Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media. test_subscription returns those of a URL as resolved.availableCategories, get_subscription the ones a saved subscription follows. Other names are refused. Omitted on create, or when an update moves the subscription to another site, all are followed; at least one is needed.',
       maxItems: 16,
       type: 'array',
       items: { type: 'string', pattern: '^[a-z][a-z-]*$' }

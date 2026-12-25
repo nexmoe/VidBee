@@ -93,6 +93,13 @@ describe('Desktop download MCP', () => {
       task: { id: expect.any(String) },
       parties: { error: expect.stringMatching(/Party missing.*link_party_media/) }
     })
+    mocks.queue.findDuplicateDownload.mockReturnValueOnce(task('known'))
+    const known = await invoke('download_media', { url, partyIds: ['gone'] })
+    expect(known).toMatchObject({
+      created: false,
+      parties: { error: expect.stringContaining('The download itself is not affected') }
+    })
+    expect(JSON.stringify(known)).not.toContain('queued')
     mocks.link.mockClear()
     expect(await invoke('download_media', { url })).not.toHaveProperty('parties')
     expect(mocks.link).not.toHaveBeenCalled()
@@ -113,6 +120,9 @@ describe('Desktop download MCP', () => {
     expect(mocks.resolveUrl).toHaveBeenCalledExactlyOnceWith(short)
     expect(mocks.queue.findDuplicateDownload.mock.lastCall?.[0].url).toBe(full)
     expect(mocks.prepare.mock.lastCall?.[1].url).toBe(full)
+    await invoke('download_media', { url: short, type: 'subtitles' })
+    expect(mocks.queue.findDuplicateDownload.mock.lastCall?.[0].url).toBe(full)
+    expect(mocks.queue.add.mock.lastCall?.[0].input.url).toBe(full)
   })
 
   it('uses the saved container for video only and the queue group of the site', async () => {

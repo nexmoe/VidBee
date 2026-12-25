@@ -9,7 +9,7 @@ import { CurationRequest } from '../../shared/PartyCuration.model'
 import { downloadEngine } from '../lib/download-facade'
 import { PartyChosenPath } from '../lib/parties/PartyChosenPath'
 import { partyOperations } from '../lib/parties/PartyOperations'
-import { admitInstagramMap } from './instagram-admission'
+import { admitInstagramMap, endedInstagramMap } from './instagram-admission'
 import { createMcpPartyFolderTools } from './party-folder-tools'
 import { createMcpPartyMappingTools } from './party-mapping-tools'
 import {
@@ -82,8 +82,10 @@ const browserCategories = {
   fansly: ['media', 'posts']
 } as const
 
-const AFTER_MAPPING =
-  'Poll until the map ends. Its posts then appear in list_party_mapped_posts; to download what is new, call preview_party_downloads with policy new and then start_party_downloads with its token.'
+/** Mapped posts are read from tables that only a library scan fills, so an agent has to ask for one. */
+const AFTER_MAP =
+  'Call refresh_parties and read get_party_status until scanning is false: only this scan adds the mapped posts to the party. Then read list_party_mapped_posts, or call preview_party_downloads with policy new and start_party_downloads with its token to download what is new.'
+const AFTER_MAPPING = `Poll until the map ends. ${AFTER_MAP}`
 
 /**
  * Pick the mapper the Desktop "open account controls" button uses for this profile URL:
@@ -146,18 +148,19 @@ async function mapAccount(
     }
   }
   const categories = ['posts', 'reels', 'stories', 'highlights', 'tagged'] as const
-  const selected = input.category
-    ? categories.filter((entry) => entry === input.category)
-    : ['posts' as const]
-  if (!selected.length) {
+  const category = categories.find((entry) => entry === (input.category ?? 'posts'))
+  if (!category) {
     throw new Error(`Use one of ${categories.join(', ')} for this account.`)
   }
-  await admitInstagramMap(url, [...selected])
+  const inspection = await admitInstagramMap(url, [category])
+  const admission = { mapper: 'instagram', url, categories: [category] }
+  if (inspection) {
+    const next = `The map has already ended. ${AFTER_MAP}`
+    return { ...admission, next, ...endedInstagramMap(inspection, category) }
+  }
   return {
-    mapper: 'instagram',
-    url,
+    ...admission,
     started: true,
-    categories: selected,
     poll: { tool: 'inspect_instagram_profile', url },
     next: AFTER_MAPPING
   }
@@ -238,7 +241,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'map_party_account',
-      'Start mapping one category of one linked account; accountId comes from list_party_profiles. Instagram accepts posts (default), reels, stories, highlights and tagged; OnlyFans media (default), photos, videos and posts; Fansly media (default) and posts; other sites have their own categories, and a call without one returns started=false with the list when there are several. Returns at once with the tool to poll. A map can take minutes and continues after the call. When it has ended, its posts appear in list_party_mapped_posts. This tool downloads nothing: to queue what is new, call preview_party_downloads with policy new, then start_party_downloads with its token. To map every category of an account or of a whole party use control_map_queue.',
+      'Start mapping one category of one linked account; accountId comes from list_party_profiles. Instagram accepts posts (default), reels, stories, highlights and tagged; OnlyFans media (default), photos, videos and posts; Fansly media (default) and posts; other sites have their own categories, and a call without one returns started=false with the list when there are several. Returns at once with the tool to poll. A map can take minutes and continues after the call. An Instagram map that fails at once returns started=false with state, errorCode, retryAfter (milliseconds since 1970) and what to do next; one that is over at once returns ended=true. When the map has ended, call refresh_parties and read get_party_status until scanning is false: only this scan adds the mapped posts to the party. Then list_party_mapped_posts shows them. This tool downloads nothing: to queue what is new, call preview_party_downloads with policy new after that scan, then start_party_downloads with its token. To map every category of an account or of a whole party use control_map_queue.',
       S.Struct({
         partyId: requests.Get.fields.partyId,
         accountId: requests.Get.fields.partyId,

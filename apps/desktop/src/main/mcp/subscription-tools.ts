@@ -27,7 +27,7 @@ const subscriptionSchema = z.object({
   tags: z.array(z.string().max(100)).max(30).optional(),
   ...preferences.shape,
   categories: preferences.shape.categories.describe(
-    'Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media. test_subscription returns those of a URL as resolved.availableCategories and get_subscription those of a saved one. Omitted on create, all are followed; at least one is needed.'
+    'Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media. test_subscription returns those of a URL as resolved.availableCategories, get_subscription the ones a saved subscription follows. Other names are refused. Omitted on create, or when an update moves the subscription to another site, all are followed; at least one is needed.'
   ),
   checkIntervalMs: preferences.shape.checkIntervalMs.describe(
     'Time between automatic checks in milliseconds, from 1800000 (30 minutes) to 604800000 (7 days). null returns to the default interval.'

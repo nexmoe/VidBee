@@ -444,11 +444,20 @@ describe('Party MCP parity', () => {
       category: 'media'
     })
 
-    mocks.engine.inspectInstagramProfile.mockResolvedValue({})
+    mocks.engine.inspectInstagramProfile.mockResolvedValue({
+      categories: [{ category: 'reels', state: 'ready' }]
+    })
     mocks.operations.Profiles.mockImplementation(() => profiles('https://www.instagram.com/rei/'))
     expect(
       await invoke('map_party_account', { partyId: 'p', accountId: 'a', category: 'reels' })
-    ).toMatchObject({ mapper: 'instagram', categories: ['reels'] })
+    ).toMatchObject({
+      mapper: 'instagram',
+      categories: ['reels'],
+      started: true,
+      ended: true,
+      state: 'ready',
+      next: expect.stringMatching(/already ended.*refresh_parties.*get_party_status/)
+    })
     expect(mocks.engine.inspectInstagramProfile).toHaveBeenCalledWith(
       'https://www.instagram.com/rei/',
       ['reels']
@@ -474,6 +483,62 @@ describe('Party MCP parity', () => {
       invoke('map_party_account', { partyId: 'p', accountId: 'a', category: 'photos' })
     ).rejects.toThrow('Use one of media, posts')
     expect(mocks.engine.fanslyProfileCommand).not.toHaveBeenCalled()
+  })
+
+  it('reports the failure an Instagram map records on its category', async () => {
+    mocks.operations.Profiles.mockImplementation(() =>
+      Effect.succeed({
+        rows: [{ accountId: 'a', url: 'https://www.instagram.com/rei/' }],
+        next: null
+      })
+    )
+    const map = (summary: object) => {
+      mocks.engine.inspectInstagramProfile.mockResolvedValueOnce({
+        categories: [
+          { category: 'posts', ...summary },
+          { category: 'reels', state: 'ready' }
+        ]
+      })
+      return invoke('map_party_account', { partyId: 'p', accountId: 'a' })
+    }
+    const retryAfter = Date.UTC(2030, 0, 1)
+    const limited = await map({ state: 'unavailable', errorCode: 'rate-limited', retryAfter })
+    expect(limited).toMatchObject({
+      started: false,
+      state: 'unavailable',
+      errorCode: 'rate-limited',
+      retryAfter,
+      next: expect.stringContaining('2030-01-01T00:00:00.000Z')
+    })
+    expect(limited).not.toHaveProperty('poll')
+    expect(await map({ state: 'auth-required', errorCode: 'auth-required' })).toMatchObject({
+      started: false,
+      state: 'auth-required',
+      next: expect.stringContaining('sign in')
+    })
+    expect(await map({ state: 'cancelled' })).toMatchObject({ started: false, state: 'cancelled' })
+  })
+
+  it('asks for polling only while an Instagram map runs', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.engine.inspectInstagramProfile.mockReturnValueOnce(new Promise(() => undefined))
+      mocks.operations.Profiles.mockImplementation(() =>
+        Effect.succeed({
+          rows: [{ accountId: 'a', url: 'https://www.instagram.com/rei/' }],
+          next: null
+        })
+      )
+      const running = invoke('map_party_account', { partyId: 'p', accountId: 'a' })
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(await running).toMatchObject({
+        started: true,
+        poll: { tool: 'inspect_instagram_profile' },
+        next: expect.stringMatching(/^Poll.*refresh_parties.*scanning is false/)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('starts paging over once when the library changed between two pages', async () => {

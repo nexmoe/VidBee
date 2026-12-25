@@ -20,7 +20,7 @@ import { settingsManager } from '../settings.compatibility'
 import { isOutsideDownloadPath } from './agent-tool-approval'
 import { enqueueAsrModelDownload } from './asr-model-task'
 import { getDatabaseConnection } from './database'
-import { downloadGroupKey, prepareDownloadTaskInput } from './download-facade'
+import { downloadEngine, downloadGroupKey, prepareDownloadTaskInput } from './download-facade'
 import { historyManager } from './history-manager'
 import { getDesktopSubscriptions, removeDesktopSubscription } from './subscriptions-host'
 import { getDesktopTaskQueue } from './task-queue-host'
@@ -137,7 +137,9 @@ export async function createAgentTask(
   if (!(['video', 'audio'].includes(kind) && input.url)) {
     throw new Error('Media tasks require a URL and video/audio kind')
   }
-  const url = webUrl(input.url)
+  // Share-sheet links hide which post they name, so a duplicate shows only after expansion.
+  const url = await downloadEngine.resolveUrl(webUrl(input.url))
+  signal?.throwIfAborted()
   const settings = settingsManager.getAll()
   const id = randomUUID()
   const options = {
@@ -346,6 +348,43 @@ export async function testAgentSubscription(
   }
 }
 
+/**
+ * Match the followed parts of a profile with the source they are for. The store keeps the known
+ * names of a list and drops the others without a word, so a wrong name has to fail here. A
+ * subscription that moves to another site follows every part of it unless the caller chose some.
+ */
+async function followedCategories(
+  categories: SubscriptionUpdateInput['categories'],
+  probed: ReturnType<ReturnType<typeof getDesktopSubscriptions>['resolve']> | undefined,
+  id: string
+): Promise<SubscriptionUpdateInput['categories']> {
+  if (!(categories || (probed && id))) {
+    return categories
+  }
+  const api = getDesktopSubscriptions()
+  const saved = id ? await api.get({ id }) : undefined
+  const source = probed ?? api.resolve({ rawUrl: saved?.sourceUrl ?? '' })
+  if (!categories) {
+    const moved = saved?.platform !== source.platform
+    return moved && (saved?.categories?.length || source.availableCategories.length)
+      ? source.availableCategories
+      : undefined
+  }
+  const allowed = source.availableCategories
+  if (!allowed.length) {
+    throw new Error(
+      'categories only applies to a followed profile, and this subscription is a feed. Leave categories out.'
+    )
+  }
+  const unknown = categories.filter((entry) => !allowed.includes(entry))
+  if (unknown.length) {
+    throw new Error(
+      `Unknown categories for ${source.platform}: ${unknown.join(', ')}. Use ${allowed.join(', ')}.`
+    )
+  }
+  return categories
+}
+
 /** Manage saved feeds only after validating URL changes; preserve omitted configuration fields. */
 export async function manageAgentSubscription(
   input: {
@@ -433,6 +472,10 @@ export async function manageAgentSubscription(
   }
   const probe = input.url ? await probeSubscription(input.url, signal) : null
   signal?.throwIfAborted()
+  const categories = await followedCategories(patch.categories, probe?.resolved, id)
+  if (categories) {
+    patch.categories = categories
+  }
   if (probe) {
     Object.assign(patch, probe.resolved)
   }

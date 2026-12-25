@@ -154,7 +154,7 @@ export function createMcpDownloadTools() {
     ),
     defineMcpSchemaTool(
       'resolve_download_url',
-      'Expand a TikTok short link to the post it names, to read or compare it. Use it only for short links: the result keeps just the v, list, index and t query parameters, so another URL can stop working. The download tools expand short links themselves.',
+      'Expand a TikTok short link to the post it names, to read or compare it. Use it only for short links: the result keeps just the v, list, index and t query parameters, so another URL can stop working. create_task, download_media, download_batch and download_social_media expand short links themselves.',
       S.Struct({ url }),
       async ({ url }) => publicUrl(await downloadEngine.resolveUrl(webUrl(url))),
       lookup

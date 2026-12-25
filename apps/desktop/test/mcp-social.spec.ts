@@ -230,6 +230,24 @@ describe('Desktop social MCP boundaries', () => {
       })
     ).toEqual({ count: 3, ids: ['task-1', 'task-2', 'task-3'] })
   })
+  it('keeps the tasks of a mapped-post request that fails half way', async () => {
+    const input = { url: profile.profileUrl, category: 'gallery', ids: ['0', '1'] }
+    engine.downloadSocialProfileItems.mockImplementation(
+      async (_url, _category, _ids, _folder, admitted) => {
+        admitted(['task-1'])
+        throw new Error('The queue is full')
+      }
+    )
+    expect(await invoke('download_social_profile_items', input)).toEqual({
+      count: 1,
+      ids: ['task-1'],
+      error: 'The queue is full'
+    })
+    engine.downloadSocialProfileItems.mockRejectedValue(new Error('No longer in the map'))
+    await expect(invoke('download_social_profile_items', input)).rejects.toThrow(
+      'No longer in the map'
+    )
+  })
   it('says which categories need a sign-in', async () => {
     for (const [profileUrl, category, requiresAuth] of [
       ['https://www.threads.net/@test', 'media', true],
@@ -287,6 +305,17 @@ describe('Desktop social MCP boundaries', () => {
       })
     ).rejects.toThrow(/media and posts/)
     expect(engine.fanslyProfileCommand).not.toHaveBeenCalled()
+  })
+  it('names the profile itself before a map has found a chat', async () => {
+    const saved = { profileUrl: 'https://onlyfans.com/test', state: 'idle', items: [] }
+    const sources = [{ key: 'profile', url: 'https://onlyfans.com/test', category: 'media' }]
+    engine.onlyFansProfileCommand.mockResolvedValue(saved)
+    engine.listOnlyFansProfiles.mockResolvedValue([saved])
+    const input = { platform: 'onlyfans', url: 'https://onlyfans.com/test/media', action: 'get' }
+    expect(await invoke('browser_profile_command', input)).toMatchObject({ sources })
+    expect(await invoke('list_browser_profiles', { platform: 'onlyfans' })).toMatchObject({
+      items: [{ sources }]
+    })
   })
   it('selects every new unlocked browser item when no ids are given', async () => {
     const url = 'https://fansly.com/test'

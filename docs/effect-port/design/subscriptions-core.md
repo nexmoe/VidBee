@@ -1149,7 +1149,7 @@ Candidates for the owner’s review, not fixes in this phase:
 | `store.ts:466–472`, `api.ts:280–283,490–546` | Parent/child deletion is non-atomic; RSS work can persist children or admit tasks after removal |
 | `api.ts:572–578` | Initial profile update/event precedes try/finally; early failure can leave controller registration |
 | `api.ts:197–200,389–398` | Stop does not join checks/batches; removal-flush reference resets before release settles |
-| `api.ts:245–270` | Update validates categories against old platform and does not recompute source kind/owner after platform/source changes |
+| `api.ts:245–270` | Update validates categories against the old platform (since 2026-12 against the platform of the patch, when it has one) and does not recompute source kind/owner after platform/source changes |
 | `store.ts:323–358` | List loads all children before profile slicing to 300; get returns full history |
 | `feed-resolver.ts:95–155` | Unanchored platform regexes, legacy YouTube handle feed form, scheme/fragment-insensitive duplicate key, path/query-order sensitivity |
 | `feed-items.ts:31–50` | Whitespace preferred identity drops an item rather than trying another ID; object preferred identity reaches `.trim()` failure; fallback clock samples per usable undated item |

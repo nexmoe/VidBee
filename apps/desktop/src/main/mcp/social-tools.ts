@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { MappingJob } from '@vidbee/downloader-core/MappingJob.model'
 import { resolveMappedProfileSource } from '@vidbee/downloader-core/mapped-profile-source'
+import { onlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import type { InstagramProfileInspection } from '@vidbee/downloader-core/types'
 import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-media'
 import type { SocialMappedProfile } from '@vidbee/downloader-core-legacy/social-media-service'
@@ -74,10 +75,15 @@ function browserSources(
   url: string,
   profile?: { creatorUsername?: string; chatId?: string; linkedChatId?: string } | null
 ) {
-  return resolveProfileMappingSources(url, {
+  const { options } = resolveProfileMappingSources(url, {
     creatorUsername: profile?.creatorUsername,
     chatId: profile?.linkedChatId ?? profile?.chatId
-  }).options.map(({ key, url, category }) => ({ key, url, category }))
+  })
+  const creator = onlyFansProfile(url)
+  // The window shows no tabs for a creator without a known chat; the profile itself can be mapped.
+  return options.length || !creator
+    ? options.map(({ key, url, category }) => ({ key, url, category }))
+    : [{ key: 'profile', url: creator.profileUrl, category: 'media' as const }]
 }
 
 /** Unlocked items of a saved map that are not saved yet, up to what one request accepts. */
@@ -167,20 +173,28 @@ export function createMcpSocialTools() {
     ),
     defineMcpTool(
       'download_social_profile_items',
-      'Queue up to 100 saved mapped post IDs, from get_social_profile with a category, through the Desktop platform downloader. Returns the admitted count and the task ids. A post that is already queued or downloaded may add no task. Use the ids with get_task for progress, manage_task for cancellation and link_party_media to add the downloads to a party. Repeat with further saved pages for a whole profile.',
+      'Queue up to 100 saved mapped post IDs, from get_social_profile with a category, through the Desktop platform downloader. Returns the admitted count and the task ids. A post that is already queued or downloaded may add no task. An error next to ids means that queueing stopped there: the tasks of these ids run, but the remaining posts were not queued. Read the url of each task with get_task and call again with the posts that have none. Use the ids with get_task for progress, manage_task for cancellation and link_party_media to add the downloads to a party. Repeat with further saved pages for a whole profile.',
       z.object({ url: mcpWebUrl, category, ids: selectedIds, destination }),
       async ({ url, category: key, ids, destination: folder }) => {
         const taskIds: string[] = []
-        const { count } = await downloadEngine.downloadSocialProfileItems(
-          url,
-          key,
-          ids,
-          folder,
-          (admitted) => {
-            taskIds.push(...admitted)
+        try {
+          const { count } = await downloadEngine.downloadSocialProfileItems(
+            url,
+            key,
+            ids,
+            folder,
+            (admitted) => {
+              taskIds.push(...admitted)
+            }
+          )
+          return { count, ids: taskIds }
+        } catch (error) {
+          if (!taskIds.length) {
+            throw error
           }
-        )
-        return { count, ids: taskIds }
+          const reason = error instanceof Error ? error.message : 'Queueing failed.'
+          return { count: taskIds.length, ids: taskIds, error: sanitizeOutput(reason) }
+        }
       },
       { openWorldHint: true }
     ),
