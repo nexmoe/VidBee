@@ -2397,6 +2397,7 @@
     "discard": "Descartar progresso",
     "storageError": "Não foi possível salvar o progresso. Verifique o espaço disponível e tente novamente.",
     "invalid": "Não foi possível ler o progresso salvo. Descarte-o para recomeçar.",
+    "unavailable": "Não foi possível ler ou salvar a verificação das contas. Verifique o espaço disponível e tente novamente.",
     "previousFailure": "A verificação falhou na última tentativa.",
     "cancel": "Cancelar verificações",
     "loading": "Carregando contas…",

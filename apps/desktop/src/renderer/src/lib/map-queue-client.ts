@@ -56,7 +56,10 @@ const savedByWindow = (key: string): string | null => {
   }
 }
 
-/** Offer the main process what this window saved before. It takes that once, and only when it has nothing itself. */
+/**
+ * Offer the main process what this window saved before. It takes the choice when nobody has chosen there, and the run
+ * when it has none. What it leaves is out of date, so nothing stays here after an answer.
+ */
 const giveSavedQueue = async (): Promise<void> => {
   const batch = savedByWindow(SAVED_BATCH_KEY)
   const choice = savedByWindow(SAVED_CHOICE_KEY)
@@ -121,7 +124,11 @@ const control = async (input: MapQueueChange): Promise<void> => {
       publish({ autoDownload, queue })
     }
   } catch (error) {
-    toast.error(i18n.t(`parties.error_${failureCode(error)}`))
+    const code = failureCode(error)
+    // The queue works without the party library, so this failure is about the queue itself.
+    toast.error(
+      i18n.t(code === 'unavailable' ? 'profileMapBatch.unavailable' : `parties.error_${code}`)
+    )
   }
   await poll()
 }
@@ -164,10 +171,10 @@ export const knownMapAutoDownload = (): boolean =>
 export const useMapAutoDownload = (): boolean =>
   useSyncExternalStore(subscribe, knownMapAutoDownload)
 
-/** Ask for the choice now, because an agent may have changed it since the last poll. */
+/** Ask for the choice now, because an agent may have changed it since the last poll. An unknown choice downloads nothing. */
 export const readMapAutoDownload = async (): Promise<boolean> => {
   await refresh().catch(() => undefined)
-  return knownMapAutoDownload()
+  return status !== undefined && knownMapAutoDownload()
 }
 
 export const setMapAutoDownload = (enabled: boolean): Promise<void> => {

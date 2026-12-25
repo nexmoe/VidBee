@@ -2397,6 +2397,7 @@
     "discard": "Effacer la progression",
     "storageError": "Impossible d’enregistrer la progression. Vérifiez l’espace disponible et réessayez.",
     "invalid": "Impossible de lire la progression enregistrée. Effacez-la pour recommencer.",
+    "unavailable": "Impossible de lire ou d’enregistrer la vérification des comptes. Vérifiez l’espace disponible et réessayez.",
     "previousFailure": "Cette vérification a échoué la dernière fois.",
     "cancel": "Annuler la vérification",
     "loading": "Chargement des comptes…",

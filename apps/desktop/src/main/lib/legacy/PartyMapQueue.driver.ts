@@ -94,7 +94,7 @@ const browserOptions = (url: string, profile: OnlyFansProfile) =>
 /** Never the id of a window or of the MCP server, so their paging stays apart. */
 const queueClient = -2
 
-/** Snapshot the linked accounts of a party in the order of the account list. */
+/** Snapshot the linked accounts of a party in the order of the account list. Fails when the party does not exist. */
 export const linkedMapAccounts: MapQueuePort['accounts'] = Effect.fn('PartyMapQueue.accounts')(
   function* (partyId: string) {
     const accounts: MapAccount[] = []
@@ -103,7 +103,12 @@ export const linkedMapAccounts: MapQueuePort['accounts'] = Effect.fn('PartyMapQu
     do {
       const input = { partyId, limit: 100, ...(cursor ? { cursor } : {}) }
       const page: Page = yield* withPartyHost((host) =>
-        host.read((app) => app.directory.profiles(queueClient, input))
+        host.read((app) =>
+          Effect.andThen(
+            app.directory.requireParty(partyId),
+            app.directory.profiles(queueClient, input)
+          )
+        )
       ).pipe(Effect.mapError((failure) => problem('failed', failure.code)))
       for (const row of page.rows) {
         if (!MutableHashSet.has(seen, row.url)) {

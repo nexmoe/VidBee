@@ -134,10 +134,12 @@ it('reports the end of each kind of map, whoever asked for it', async () => {
         return this.mapped
       }
     })
-    expect(await instagram.inspectStoredProfile()).toEqual(['posts'])
+    // Reading what is saved is how windows and agents poll a map. It ends nothing.
+    expect(await instagram.inspectStoredProfile(account, {}, [])).toEqual(['posts'])
+    expect(await instagram.inspectStoredProfile(account, {}, ['posts'])).toEqual(['posts'])
     await settles(1)
     instagram.mapped = []
-    await expect(instagram.inspectStoredProfile()).rejects.toThrow('Rate limited')
+    await expect(instagram.inspectStoredProfile(account)).rejects.toThrow('Rate limited')
     await settles(2)
 
     const social = announceSocialMaps(

@@ -55,6 +55,7 @@ export interface MapQueuePort {
   ) => Effect.Effect<void, MapProblem>;
   readonly sources: (account: MapAccount) => Stream.Stream<MapSource, MapProblem>;
   readonly store: {
+    /** Null when no file exists. A failure means that the file may still be good, so it stays where it is. */
     readonly read: Effect.Effect<string | null, CheckpointProblem>;
     /** Move an unreadable file out of the way of the next write. */
     readonly setAside: Effect.Effect<void>;
@@ -69,7 +70,7 @@ export interface MapQueuePort {
  */
 export interface PartyMapQueue {
   readonly control: (input: MapQueueChange) => Effect.Effect<MapQueueResult, PartyFailure>;
-  readonly status: Effect.Effect<MapQueueStatus>;
+  readonly status: Effect.Effect<MapQueueStatus, PartyFailure>;
   readonly stop: Effect.Effect<void>;
 }
 
@@ -96,9 +97,10 @@ const guarded = <Value, Error>(job: Effect.Effect<Value, Error>) =>
   Effect.catchDefect(job, (defect) =>
     Effect.logWarning("A mapping step ended unexpectedly", defect).pipe(Effect.andThen(Effect.fail(unexpected)))
   );
+const anyFailed = (batch: MapBatch | null) => A.some(batch?.entries ?? [], (entry) => entry.failed.length > 0);
 // Only failures are left when every account is settled and each waiting download has already failed.
 const onlyFailures = (batch: MapBatch) =>
-  A.some(batch.entries ?? [], (entry) => entry.failed.length > 0) &&
+  anyFailed(batch) &&
   A.every(
     batch.entries ?? [],
     (entry) => entry.complete && A.every(entry.pending, (step) => has(entry.failed, step.key))
@@ -212,19 +214,20 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   const load = opening.withPermit(
     Effect.gen(function* () {
       if (opened) return;
-      const text = yield* Effect.option(port.store.read);
-      const saved = O.flatMap(text, (value) =>
-        value === null ? O.some<SavedMapQueue>({ version: 1, autoDownload: null, batch: null }) : decode(value)
-      );
+      // The next request reads again. Only a file that was read and makes no sense is set aside.
+      const text = yield* Effect.catch(port.store.read, () => fail("unavailable"));
+      const saved =
+        text === null ? O.some<SavedMapQueue>({ version: 1, autoDownload: null, batch: null }) : decode(text);
       if (O.isSome(saved)) {
         choice = saved.value.autoDownload;
         if (saved.value.batch !== null) adopt(saved.value.batch);
       } else {
         choice = O.getOrElse(
-          O.map(O.flatMap(text, decodeChoice), (value) => value.autoDownload),
+          O.map(decodeChoice(text), (value) => value.autoDownload),
           () => null
         );
         yield* port.store.setAside;
+        if (choice !== null) yield* trySave;
         show({ problem: "invalid" });
       }
       opened = true;
@@ -331,7 +334,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     let problem = unsaved || failure?._tag === "CheckpointProblem" ? ("storageError" as const) : null;
     if (discarding) phase = "cancelled";
     else if (failure?._tag === "MapProblem") complain(null, failure);
-    if (discarding || (phase === "finished" && errors.length === 0)) {
+    if (discarding || (phase === "finished" && !anyFailed(batch))) {
       const settled = counts();
       const kept = batch;
       batch = null;
@@ -354,6 +357,8 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     stopping = false;
     discarding = false;
     unsaved = false;
+    // Without entries the only error is that the accounts could not be read, and this run reads them again.
+    if (batch?.entries === null) errors = [];
     show({ phase: batch?.entries === null ? "loading" : "mapping" });
     // Started at once so that a pause always reaches `settle`, but the first step waits until `worker` is set.
     worker = yield* Effect.andThen(Effect.yieldNow, run).pipe(
@@ -365,6 +370,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     );
     return true;
   });
+  const running = () => worker;
   // The mapper may need a moment to let go of its site. The run stays visible as stopping until then.
   const interrupt = (active: Fiber.Fiber<void>) => {
     stopping = true;
@@ -381,7 +387,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   });
   const retry = Effect.gen(function* () {
     if (worker !== undefined || ending() || batch === null || batch.entries === null) return false;
-    if (!A.some(batch.entries, (entry) => entry.failed.length > 0)) return false;
+    if (!anyFailed(batch)) return false;
     batch = {
       ...batch,
       entries: A.map(batch.entries, (entry) => ({
@@ -394,16 +400,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     errors = [];
     return yield* begin;
   });
-  const cancel = Effect.gen(function* () {
-    if (worker !== undefined) {
-      if (stopping) return false;
-      discarding = true;
-      // Without this write a restart would bring the cancelled run back, so keep it as paused instead.
-      const saved = yield* trySave;
-      unsaved = !saved;
-      if (unsaved) discarding = false;
-      return interrupt(worker);
-    }
+  const discard = Effect.gen(function* () {
     if (view === null) return false;
     discarding = true;
     const saved = yield* trySave;
@@ -417,29 +414,53 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     errors = [];
     return true;
   });
+  const cancel = Effect.gen(function* () {
+    if (worker === undefined) return yield* discard;
+    if (stopping) return false;
+    discarding = true;
+    // Without this write a restart would bring the cancelled run back, so keep it as paused instead.
+    const saved = yield* trySave;
+    unsaved = !saved;
+    if (unsaved) discarding = false;
+    // The run may have ended by itself during the write.
+    const active = running();
+    return active === undefined ? yield* discard : interrupt(active);
+  });
+  // After a failed write the choice still counts until the application closes, but the caller has to know.
   const choose = (enabled: boolean) =>
     Effect.suspend(() => {
       choice = enabled;
       return save;
     }).pipe(
-      Effect.catch(() => Effect.logWarning("The automatic download choice lasts until the application closes")),
+      Effect.catch(() => fail("unavailable")),
       Effect.as(true)
     );
   const adoptWindow = Effect.fnUntraced(function* (input: Extract<MapQueueChange, { readonly action: "import" }>) {
-    if (batch !== null || view !== null || choice !== null) return false;
-    choice = input.autoDownload ?? null;
-    if (input.batch !== undefined) {
+    // An agent may have started a run before the window's first request. The choice of the window counts for it too.
+    const chosen = choice === null && input.autoDownload !== undefined;
+    const free = worker === undefined && batch === null && view?.phase !== "paused";
+    const taken = free && input.batch !== undefined;
+    if (!(chosen || taken)) return false;
+    const before = { owner, view, errors };
+    if (chosen) choice = input.autoDownload;
+    if (taken) {
       const saved = decodeWindow(input.batch);
       if (O.isSome(saved)) adopt(fromWindow(saved.value, port.describe));
-      else show({ problem: "invalid" });
+      else {
+        owner = { partyId: null, url: null };
+        view = null;
+        errors = [];
+        show({ problem: "invalid" });
+      }
     }
     const kept = yield* trySave;
     if (kept) return true;
     // The window keeps its copy after a failure and offers it again.
-    choice = null;
-    batch = null;
-    view = null;
-    errors = [];
+    if (chosen) choice = null;
+    if (taken) {
+      batch = null;
+      ({ owner, view, errors } = before);
+    }
     return yield* fail("unavailable");
   });
   const apply = (input: MapQueueChange): Effect.Effect<boolean, PartyFailure> => {

@@ -35,8 +35,12 @@ export const announceInstagramMaps = <
 ): T => {
   // `inspect` goes through this method as well.
   const { inspectStoredProfile } = inspector
-  inspector.inspectStoredProfile = (...input) =>
-    announceAfter(inspectStoredProfile.apply(inspector, input))
+  inspector.inspectStoredProfile = (...input) => {
+    const inspection = inspectStoredProfile.apply(inspector, input)
+    const [, , categories] = input
+    // Without a category it only reads what earlier maps saved. Windows and agents poll that way.
+    return categories?.length === 0 ? inspection : announceAfter(inspection)
+  }
   return inspector
 }
 

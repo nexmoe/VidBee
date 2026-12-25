@@ -2397,6 +2397,7 @@
     "discard": "İlerlemeyi sil",
     "storageError": "İlerleme kaydedilemedi. Boş alanı kontrol edip tekrar deneyin.",
     "invalid": "Kaydedilen ilerleme okunamadı. Baştan başlamak için ilerlemeyi silin.",
+    "unavailable": "Hesap kontrolü okunamadı veya kaydedilemedi. Boş alanı kontrol edip tekrar deneyin.",
     "previousFailure": "Önceki kontrol başarısız oldu.",
     "cancel": "Kontrolü iptal et",
     "loading": "Hesaplar yükleniyor…",

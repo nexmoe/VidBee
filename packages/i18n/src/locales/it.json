@@ -2397,6 +2397,7 @@
     "discard": "Scarta i progressi",
     "storageError": "Impossibile salvare i progressi. Controlla lo spazio disponibile e riprova.",
     "invalid": "Impossibile leggere i progressi salvati. Scartali per ricominciare.",
+    "unavailable": "Impossibile leggere o salvare la verifica degli account. Controlla lo spazio disponibile e riprova.",
     "previousFailure": "L’ultimo tentativo di verifica non è riuscito.",
     "cancel": "Annulla la verifica",
     "loading": "Caricamento degli account…",

@@ -1,7 +1,7 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from '@effect/vitest'
+import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import type { OnlyFansCommand } from '@vidbee/downloader-core/onlyfans-profile'
 import * as Effect from 'effect/Effect'
 import * as Stream from 'effect/Stream'
@@ -24,7 +24,7 @@ import {
 } from '../../src/main/lib/parties/PartyMapQueue.model'
 import type { MapQueueChange } from '../../src/shared/PartyMapQueue.model'
 
-const party = vi.hoisted(() => ({ profiles: vi.fn() }))
+const party = vi.hoisted(() => ({ profiles: vi.fn(), requireParty: vi.fn() }))
 vi.mock('../../src/main/lib/download-facade', () => ({ downloadEngine: {} }))
 vi.mock('../../src/main/lib/parties/PartyHost.entry', () => ({
   withPartyHost: (run: (host: unknown) => unknown) =>
@@ -43,20 +43,32 @@ type Step = (account: MapAccount, wanted: () => Promise<boolean>) => Promise<unk
 const step = (key: string, run: Step) => ({ key, run })
 
 const memory = (value: string | null = null) => {
-  const file = { value, aside: null as string | null, broken: false }
+  const file = {
+    value,
+    aside: null as string | null,
+    broken: false,
+    unreadable: false,
+    /** Holds writes back until it resolves. */
+    slow: undefined as Promise<void> | undefined
+  }
   const store: MapQueuePort['store'] = {
-    read: Effect.sync(() => file.value),
+    read: Effect.suspend(() =>
+      file.unreadable ? Effect.fail(CheckpointProblem.make({})) : Effect.succeed(file.value)
+    ),
     setAside: Effect.sync(() => {
       file.aside = file.value
       file.value = null
     }),
     write: (text) =>
-      Effect.suspend(() => {
+      Effect.gen(function* () {
+        const { slow } = file
+        if (slow !== undefined) {
+          yield* Effect.promise(() => slow)
+        }
         if (file.broken) {
-          return Effect.fail(CheckpointProblem.make({}))
+          return yield* CheckpointProblem.make({})
         }
         file.value = text
-        return Effect.void
       })
   }
   return { file, store }
@@ -236,10 +248,12 @@ describe('one shared mapping queue', () => {
     expect((await Effect.runPromise(open([], { store }).status)).autoDownload).toBe(false)
   })
 
-  it('names the reason when the accounts of a party cannot be read', async () => {
+  it('names the reason when the accounts of a party cannot be read, and forgets it once they can', async () => {
     let broken = true
     const map = vi.fn(async () => undefined)
+    const { file, store } = memory()
     const queue = open([step('posts', map)], {
+      store,
       accounts: () =>
         broken
           ? Effect.fail(MapProblem.make({ code: 'failed', state: 'recovery', message: null }))
@@ -250,10 +264,58 @@ describe('one shared mapping queue', () => {
     expect((await view(queue))?.errors).toMatchObject([
       { label: null, code: 'failed', state: 'recovery' }
     ])
+    await send(queue, { action: 'resume' })
+    await reaches(queue, 'paused')
+    expect((await view(queue))?.errorCount).toBe(1)
     broken = false
     await send(queue, { action: 'resume' })
     await reaches(queue, 'finished')
     expect(map).toHaveBeenCalledOnce()
+    expect(await view(queue)).toMatchObject({ processed: 1, errorCount: 0, errors: [] })
+    expect(saved(file).batch).toBeNull()
+    expect(await view(open([], { store }))).toBeNull()
+  })
+
+  it('cancels a run that ends while the cancellation is being saved', async () => {
+    const { file, store } = memory()
+    const map = vi.fn(async () => undefined)
+    const write = Promise.withResolvers<void>()
+    const queue = open([step('posts', map)], {
+      store: {
+        ...store,
+        write: (text) => {
+          // The last write of a run drops its batch.
+          if (saved({ value: text }).batch === null) {
+            file.slow = write.promise
+          }
+          return store.write(text)
+        }
+      }
+    })
+    await send(queue, startParty)
+    await vi.waitFor(() => expect(file.slow).toBeDefined())
+    const cancelled = send(queue, { action: 'cancel' })
+    write.resolve()
+    expect(await cancelled).toMatchObject({ accepted: true, queue: null })
+    expect(saved(file).batch).toBeNull()
+    expect((await send(queue, startParty)).accepted).toBe(true)
+    await reaches(queue, 'finished')
+  })
+
+  it('says when the download choice could not be saved, and uses it until then', async () => {
+    const { file, store } = memory()
+    const queue = open([], { store })
+    file.broken = true
+    await expect(send(queue, { action: 'autoDownload', enabled: false })).rejects.toMatchObject({
+      code: 'unavailable'
+    })
+    expect((await Effect.runPromise(queue.status)).autoDownload).toBe(false)
+    file.broken = false
+    expect(await send(queue, { action: 'autoDownload', enabled: false })).toMatchObject({
+      accepted: true,
+      autoDownload: false
+    })
+    expect(saved(file).autoDownload).toBe(false)
   })
 })
 
@@ -442,6 +504,36 @@ describe('the checkpoint of a run', () => {
     const { store } = memory('{"version":1,"autoDownload":false,"batch":{"entries":7}}')
     const status = await Effect.runPromise(open([], { store }).status)
     expect(status).toMatchObject({ autoDownload: false, queue: { problem: 'invalid' } })
+    // The unreadable file is out of the way now, so the choice must be in the new one.
+    expect(await Effect.runPromise(open([], { store }).status)).toEqual({
+      autoDownload: false,
+      queue: null
+    })
+  })
+
+  it('leaves a checkpoint alone that cannot be read for a moment', async () => {
+    const entry = { complete: false, done: [], failed: [], pending: [] }
+    const value = JSON.stringify({
+      version: 1,
+      autoDownload: false,
+      batch: {
+        partyId: 'party-1',
+        url: null,
+        enabled: false,
+        entries: [{ ...entry, account: accounts[0] }]
+      }
+    })
+    const { file, store } = memory(value)
+    file.unreadable = true
+    const queue = open([], { store })
+    await expect(Effect.runPromise(queue.status)).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(send(queue, startParty)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(file).toMatchObject({ value, aside: null })
+    file.unreadable = false
+    expect(await Effect.runPromise(queue.status)).toMatchObject({
+      autoDownload: false,
+      queue: { partyId: 'party-1', phase: 'paused', problem: null }
+    })
   })
 
   it('stops before the next mapper when progress cannot be saved', async () => {
@@ -507,6 +599,47 @@ describe('the hand-over from the window', () => {
     expect(calls).toEqual(['stories'])
   })
 
+  it('takes the download choice also when an agent has already started a run', async () => {
+    const { file, store } = memory()
+    const release = Promise.withResolvers<void>()
+    const download = vi.fn(() => Effect.void)
+    const map = vi.fn(async () => {
+      await release.promise
+      return true
+    })
+    const queue = open([step('posts', map)], { download, store })
+    await send(queue, { action: 'start', partyId: 'party-2' })
+    await vi.waitFor(() => expect(map).toHaveBeenCalledOnce())
+    file.broken = true
+    await expect(
+      send(queue, { action: 'import', batch, autoDownload: false })
+    ).rejects.toMatchObject({ code: 'unavailable' })
+    expect(await Effect.runPromise(queue.status)).toMatchObject({
+      autoDownload: true,
+      queue: { partyId: 'party-2', phase: 'mapping' }
+    })
+    file.broken = false
+    expect(await send(queue, { action: 'import', batch, autoDownload: false })).toMatchObject({
+      accepted: true,
+      autoDownload: false,
+      queue: { partyId: 'party-2', phase: 'mapping' }
+    })
+    release.resolve()
+    await reaches(queue, 'finished')
+    expect(download).not.toHaveBeenCalled()
+    expect(saved(file)).toMatchObject({ autoDownload: false, batch: null })
+  })
+
+  it('takes the saved run beside a choice that was made first', async () => {
+    const queue = open([])
+    await send(queue, { action: 'autoDownload', enabled: false })
+    expect(await send(queue, { action: 'import', batch, autoDownload: true })).toMatchObject({
+      accepted: true,
+      autoDownload: false,
+      queue: { partyId: 'party-1', phase: 'paused' }
+    })
+  })
+
   it('leaves the run with the window when it cannot be saved, and reports an unreadable one', async () => {
     const { file, store } = memory()
     file.broken = true
@@ -519,6 +652,18 @@ describe('the hand-over from the window', () => {
     expect(await send(queue, { action: 'import', batch: '{broken' })).toMatchObject({
       accepted: true,
       queue: { phase: 'paused', problem: 'invalid' }
+    })
+  })
+
+  it('does not blame an earlier run of an agent for an unreadable one of the window', async () => {
+    const queue = open([step('posts', async () => undefined)])
+    await send(queue, { action: 'start', partyId: 'party-2' })
+    await reaches(queue, 'finished')
+    expect((await send(queue, { action: 'import', batch: '{broken' })).queue).toMatchObject({
+      partyId: null,
+      phase: 'paused',
+      problem: 'invalid',
+      total: 0
     })
   })
 })
@@ -827,6 +972,16 @@ describe('the sites of the queue', () => {
     expect((await readdir(folder)).sort()).toEqual(['map-queue.invalid.json', 'map-queue.json'])
     expect(await readFile(join(folder, 'map-queue.invalid.json'), 'utf8')).toBe('{broken')
   })
+
+  it('does not move a checkpoint that exists but cannot be read', async () => {
+    const { file, folder, queue } = await openDesktop()
+    // Reading a folder fails like a file without permission does, also for a privileged user.
+    await mkdir(file)
+    await expect(view(queue)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(await readdir(folder)).toEqual(['map-queue.json'])
+    await rmdir(file)
+    expect(await view(queue)).toBeNull()
+  })
 })
 
 describe('the accounts of a party', () => {
@@ -840,6 +995,23 @@ describe('the accounts of a party', () => {
       next: next < accounts.length ? String(next) : null
     }
   }
+
+  beforeEach(() => {
+    party.requireParty.mockReset().mockReturnValue(Effect.void)
+  })
+
+  it('refuses a party that does not exist instead of mapping nothing', async () => {
+    party.requireParty.mockReturnValue(Effect.fail({ _tag: 'PartyFailure', code: 'missing' }))
+    party.profiles.mockReturnValue(Effect.succeed({ rows: [], next: null }))
+    const queue = open([], { accounts: linkedMapAccounts })
+    await send(queue, { action: 'start', partyId: 'party-404' })
+    await reaches(queue, 'paused')
+    expect((await view(queue))?.errors).toMatchObject([
+      { label: null, code: 'failed', state: 'missing' }
+    ])
+    expect((await send(queue, { action: 'cancel' })).queue).toBeNull()
+    party.profiles.mockReset()
+  })
 
   it('reads every page and starts again when the library changes in between', async () => {
     party.profiles

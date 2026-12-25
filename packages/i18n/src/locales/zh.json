@@ -2397,6 +2397,7 @@
     "discard": "放弃已保存的进度",
     "storageError": "无法保存进度。请检查可用空间后重试。",
     "invalid": "无法读取已保存的进度。请放弃进度后重新开始。",
+    "unavailable": "无法读取或保存账号检查。请检查可用空间后重试。",
     "previousFailure": "上次检查失败。",
     "cancel": "取消检查",
     "loading": "正在加载账号…",

@@ -2397,6 +2397,7 @@
     "discard": "Discard progress",
     "storageError": "Could not save progress. Check the available space and try again.",
     "invalid": "Could not read saved progress. Discard it to start again.",
+    "unavailable": "Could not read or save the account checks. Check the available space and try again.",
     "previousFailure": "This check failed last time.",
     "cancel": "Cancel checks",
     "loading": "Loading accounts…",

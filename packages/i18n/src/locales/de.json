@@ -2397,6 +2397,7 @@
     "discard": "Fortschritt verwerfen",
     "storageError": "Der Fortschritt konnte nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.",
     "invalid": "Der gespeicherte Fortschritt ist nicht lesbar. Verwirf ihn, um neu zu beginnen.",
+    "unavailable": "Die Kontenprüfung konnte nicht gelesen oder gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.",
     "previousFailure": "Die letzte Prüfung ist fehlgeschlagen.",
     "cancel": "Prüfung abbrechen",
     "loading": "Konten werden geladen…",

@@ -154,6 +154,36 @@ it('keeps the saved work in the window until the main process has taken it', asy
   expect(window.localStorage.getItem(batchKey)).toBeNull()
 })
 
+it('hands the download choice over although an agent was first with a run', async () => {
+  saveInWindow()
+  const release = Promise.withResolvers()
+  const { download, queue } = connect(() => release.promise)
+  await Effect.runPromise(queue.control({ action: 'start', partyId: 'other' }))
+  const { button } = await open('directory')
+  await vi.waitFor(() => expect(button('pause')).toBeDefined())
+  expect((await Effect.runPromise(queue.status)).autoDownload).toBe(false)
+  expect(window.localStorage.length).toBe(0)
+  release.resolve()
+  await vi.waitFor(async () =>
+    expect((await Effect.runPromise(queue.status)).queue?.phase).toBe('finished')
+  )
+  expect(download).not.toHaveBeenCalled()
+})
+
+it('downloads nothing after a map while the shared choice cannot be read', async () => {
+  const { queue } = connect(vi.fn())
+  const answer = fixture.client['Parties.MapQueue']
+  fixture.client['Parties.MapQueue'] = () =>
+    Promise.reject(PartyFailure.make({ code: 'unavailable' }))
+  vi.resetModules()
+  const { readMapAutoDownload } = await import('../../src/renderer/src/lib/map-queue-client')
+  expect(await readMapAutoDownload()).toBe(false)
+  fixture.client['Parties.MapQueue'] = answer
+  expect(await readMapAutoDownload()).toBe(true)
+  await Effect.runPromise(queue.control({ action: 'autoDownload', enabled: false }))
+  expect(await readMapAutoDownload()).toBe(false)
+})
+
 it('shows a run an agent started, also after the window was closed in between', async () => {
   const release = Promise.withResolvers()
   const { queue } = connect(() => release.promise)
