@@ -236,6 +236,32 @@ describe('one shared mapping queue', () => {
     expect((await send(queue, { action: 'cancel', runId: second })).accepted).toBe(false)
   })
 
+  it('refuses a cancel that waits behind the start of another run', async () => {
+    const { file, store } = memory()
+    const release = Promise.withResolvers<void>()
+    const map = vi.fn().mockRejectedValueOnce(failed('Offline')).mockReturnValue(release.promise)
+    const queue = open([step('posts', map)], { store })
+    const first = (await send(queue, startParty)).queue?.runId
+    await reaches(queue, 'finished')
+    const write = Promise.withResolvers<void>()
+    file.slow = write.promise
+    // The slow write of the choice keeps both later requests waiting.
+    const answers = Promise.all([
+      send(queue, { action: 'autoDownload', enabled: false }),
+      send(queue, { action: 'start', partyId: 'party-2' }),
+      send(queue, { action: 'cancel', runId: first })
+    ])
+    write.resolve()
+    const [, started, cancelled] = await answers
+    expect(started).toMatchObject({ accepted: true, queue: { partyId: 'party-2' } })
+    expect(cancelled).toMatchObject({
+      accepted: false,
+      queue: { runId: started.queue?.runId, stopping: false }
+    })
+    release.resolve()
+    await reaches(queue, 'finished')
+  })
+
   it('settles a run that is paused before its first step', async () => {
     const map = vi.fn(async () => undefined)
     const queue = open([step('posts', map)])
