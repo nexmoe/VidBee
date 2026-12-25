@@ -118,7 +118,9 @@ it.live(
     yield* started(1)
     expect((yield* host.currentStatus(agent)).revision).toBe(before.revision + 1)
 
-    const left = yield* Effect.forkChild(host.setFolder({ partyId: 'q', action: 'clear' }))
+    const left = yield* Effect.forkChild(
+      host.setFolder({ partyId: 'q', action: 'choose', moveExisting: true })
+    )
     yield* Effect.sleep('50 millis')
     yield* Fiber.interrupt(left)
     const during = yield* host.currentStatus(agent)

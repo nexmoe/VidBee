@@ -22,6 +22,7 @@ import { enqueueAsrModelDownload } from './asr-model-task'
 import { getDatabaseConnection } from './database'
 import { downloadEngine, downloadGroupKey, prepareDownloadTaskInput } from './download-facade'
 import { historyManager } from './history-manager'
+import { endedStart } from './legacy/StartOutcomes.driver'
 import { getDesktopSubscriptions, removeDesktopSubscription } from './subscriptions-host'
 import { getDesktopTaskQueue } from './task-queue-host'
 import { startTranscriptionForDownload } from './transcript-host'
@@ -82,8 +83,23 @@ export async function listAgentTasks(input: {
   return { tasks: page.tasks.map(taskSummary), nextCursor: page.nextCursor }
 }
 
+/** A start that reads its page is not in the queue yet, and one that failed there never gets in. */
+function startSummary(id: string): Record<string, unknown> | undefined {
+  if (downloadEngine.getPendingStart(id)) {
+    return { id, status: 'starting' }
+  }
+  const reason = endedStart(id)
+  return reason === undefined
+    ? undefined
+    : { id, status: 'failed', error: { message: sanitizeOutput(reason) } }
+}
+
 /** Include persisted failure logs and explicit automatic retry state for diagnosis. */
 export async function getAgentTask(id: string): Promise<Record<string, unknown>> {
+  const start = getDesktopTaskQueue().get(id) ? undefined : startSummary(id)
+  if (start) {
+    return start
+  }
   const task = requireTask(id)
   const children = getDesktopTaskQueue().list({ parentId: id, limit: 20 })
   const log = await getDesktopTaskQueue().getTaskLog(id)

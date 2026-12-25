@@ -2779,6 +2779,21 @@
     "unlinked": "Link removed. The file stays on disk.",
     "pasteHint": "Paste a media link here to download it for this party."
   },
+  "partyFolders": {
+    "title": "Download folder",
+    "general": "General folder",
+    "party": "Same as this party",
+    "partyHint": "New downloads from linked accounts and links pasted here are saved in this folder, sorted by site. An account's own folder comes first. A single link added elsewhere is recognized only if its address or a finished mapping names the account.",
+    "accountHint": "New files from this account are saved directly in the folder you choose.",
+    "choose": "Choose folder…",
+    "useGeneral": "Use general folder",
+    "useParty": "Use the party's folder",
+    "moveParty": "Also move this party's existing files",
+    "moveAccount": "Also move this account's existing files",
+    "saved": "Folder updated.",
+    "kept": "Files left in place on purpose: {{count}}.",
+    "cleared": "Folder removed. Saved files stay where they are."
+  },
   "partyDownloads": {
     "title": "Download posts",
     "description": "Choose posts, then check file sizes and free space before starting.",

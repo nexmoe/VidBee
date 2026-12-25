@@ -279,7 +279,12 @@ const fixture = (scenario, shape, mode) => {
     './DownloadsControl.driver': Control,
     './download-queue-events': QueueEvents,
     './legacy/DownloadsCleanup.entry': entry,
+    './legacy/DispatchFolders.driver': {
+      shareSequentialNumbers: () => undefined,
+      numberForFolder: (input) => input
+    },
     './task-queue-host': {
+      dispatchInput: ({ input }) => input,
       getDesktopTaskQueue: () => {
         trace.push(['queue'])
         queueAcquisitions += 1

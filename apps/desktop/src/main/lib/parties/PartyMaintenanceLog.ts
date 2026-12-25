@@ -19,6 +19,7 @@ const kept = 10;
 const Files = S.Struct({
   moved: S.optionalKey(S.Int),
   incomplete: S.optionalKey(S.Int),
+  kept: S.optionalKey(S.Int),
   cancelled: S.optionalKey(S.Boolean),
 });
 const files = S.decodeUnknownOption(Files);
@@ -64,7 +65,7 @@ export const makeMaintenanceLog = () => {
   ): Effect.fn.Return<A, PartyFailure> {
     const entry: Entry = { kind, subject, since: yield* Clock.currentTimeMillis };
     const leave = Effect.fnUntraced(function* (
-      ended: Pick<MaintenanceOutcome, "startedAt" | "result" | "error" | "moved" | "incomplete">
+      ended: Pick<MaintenanceOutcome, "startedAt" | "result" | "error" | "moved" | "incomplete" | "kept">
     ) {
       const position = line.indexOf(entry);
       if (position < 0) return;

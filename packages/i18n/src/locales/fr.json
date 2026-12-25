@@ -2779,6 +2779,21 @@
     "unlinked": "Association supprimée. Le fichier reste sur le disque.",
     "pasteHint": "Collez ici un lien vers un média pour le télécharger pour cette entité."
   },
+  "partyFolders": {
+    "title": "Dossier de téléchargement",
+    "general": "Dossier général",
+    "party": "Le même que cette entité",
+    "partyHint": "Les nouveaux téléchargements des comptes associés et des liens collés ici sont enregistrés dans ce dossier, classés par site. Le dossier propre à un compte est prioritaire. Un lien isolé ajouté ailleurs n’est reconnu que si son adresse ou une analyse terminée indique le compte.",
+    "accountHint": "Les nouveaux fichiers de ce compte sont enregistrés directement dans le dossier choisi.",
+    "choose": "Choisir un dossier…",
+    "useGeneral": "Utiliser le dossier général",
+    "useParty": "Utiliser le dossier de l’entité",
+    "moveParty": "Déplacer aussi les fichiers existants de cette entité",
+    "moveAccount": "Déplacer aussi les fichiers existants de ce compte",
+    "saved": "Dossier mis à jour.",
+    "kept": "Fichiers laissés volontairement à leur place : {{count}}.",
+    "cleared": "Dossier retiré. Les fichiers enregistrés restent à leur place."
+  },
   "partyDownloads": {
     "title": "Télécharger des publications",
     "description": "Choisissez les publications, puis vérifiez la taille des fichiers et l’espace libre avant de commencer.",

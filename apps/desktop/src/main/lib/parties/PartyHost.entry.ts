@@ -1,5 +1,4 @@
 import { isDownloadTaskKind } from "@vidbee/task-queue/types";
-import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -18,9 +17,16 @@ import { makeMaintenanceLog } from "./PartyMaintenanceLog.js";
 import { isCurrentCompletion, scanLibrary } from "./PartyScan.js";
 import { makePartyServices } from "./PartyServices.js";
 import { isAgent } from "./PartySession.js";
-import { fail } from "./PartyStore.js";
+import { fail, TextId } from "./PartyStore.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
-import type { AddLinksResult, PartyFailure, Portrait, Request, Status } from "../../../shared/Parties.model.js";
+import type {
+  AddLinksResult,
+  LinkResult,
+  PartyFailure,
+  Portrait,
+  Request,
+  Status,
+} from "../../../shared/Parties.model.js";
 import type { FolderResult, PartyFolders } from "../../../shared/PartyFolders.model.js";
 import type { MaintenanceKind } from "../../../shared/PartyMaintenance.model.js";
 import type { MapQueueResult, MapQueueStatus } from "../../../shared/PartyMapQueue.model.js";
@@ -66,13 +72,15 @@ export interface PartyDesktop {
       db: PartyServices["db"],
       input: Request<"SetFolder">
     ) => Effect.Effect<FolderResult, PartyFailure>;
+    /** Save which accounts follow a party folder, so that a dispatch needs no open library. */
+    readonly refresh: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
   readonly links?: {
-    /** Start or find the downloads of post links. The caller links the returned downloads to the party. */
+    /** Start or find the downloads of post links. Each one is linked before the next address is read. */
     readonly add: (
-      db: PartyServices["db"],
-      input: Request<"AddLinks">
-    ) => Effect.Effect<Omit<AddLinksResult, "link">, PartyFailure>;
+      input: Request<"AddLinks">,
+      link: (taskIds: ReadonlyArray<string>) => Effect.Effect<LinkResult, PartyFailure>
+    ) => Effect.Effect<AddLinksResult, PartyFailure>;
   };
   /** The shared mapping queue works without an open library, except for reading a party's accounts at a start. */
   readonly mapQueue?: {
@@ -147,6 +155,11 @@ export const makePartyHost = (desktop: PartyDesktop) => {
   const gate = Semaphore.makeUnsafe(64);
   const exclusive = gate.withPermits(64);
   const events = Semaphore.makeUnsafe(1);
+  // A stale projection sends new downloads to a former folder. It must not close the library.
+  const refreshFolders = (db: PartyServices["db"]) =>
+    (desktop.folders?.refresh(db) ?? Effect.void).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("Party folders could not be refreshed", cause))
+    );
   const acquire = opening.withPermit(
     Effect.gen(function* () {
       if (stopped) return yield* fail("cancelled");
@@ -168,6 +181,8 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       // Draft recovery must not prevent browsing the graph. Resume independently
       // rejects a draft from a different database or cleanup generation.
       if (desktop.curation !== undefined) yield* desktop.curation.reconcile(db).pipe(Effect.ignore);
+      // Also covers a restored backup and a transfer that was interrupted before its refresh.
+      yield* refreshFolders(db);
       services = instance;
       return instance;
     })
@@ -472,6 +487,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       Effect.gen(function* () {
         const app = yield* acquire;
         const result = yield* app.directory.apply(client, token, desktop.changes?.commit);
+        yield* refreshFolders(app.db);
         const id = runningId;
         if (
           id !== undefined &&
@@ -717,20 +733,26 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       ),
     linkMedia,
     folders: (input: Request<"Folders">) => read((app) => desktop.folders?.read(app.db, input) ?? fail("unavailable")),
-    setFolder: (input: Request<"SetFolder">) =>
-      maintain(
-        "setFolder",
-        Effect.flatMap(acquire, (app) => desktop.folders?.change(app.db, input) ?? fail("unavailable")),
-        { partyId: input.partyId, ...(input.accountId === undefined ? {} : { accountId: input.accountId }) }
-      ),
+    setFolder: (input: Request<"SetFolder">) => {
+      const change = (app: PartyServices) =>
+        (desktop.folders?.change(app.db, input) ?? fail("unavailable")).pipe(
+          // An open window reads the folder again when the revision changes, also after a change by an agent.
+          Effect.tap(({ cancelled }) => (cancelled ? Effect.void : app.db.write(app.db.advance())))
+        );
+      // Only moving files needs the library for itself. The claims behind the projection cannot change under a permit.
+      return input.action === "choose" && input.moveExisting
+        ? maintain("setFolder", Effect.flatMap(acquire, change), {
+            partyId: input.partyId,
+            ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
+          })
+        : read(change);
+    },
     addLinks: Effect.fn("PartyHost.addLinks")(function* (input: Request<"AddLinks">) {
-      const added = yield* read((app) => desktop.links?.add(app.db, input) ?? fail("unavailable"));
-      const taskIds = Arr.dedupe([...added.started, ...added.existing]);
-      const link =
-        taskIds.length === 0
-          ? { linked: 0, waiting: 0, missing: 0, already: [] }
-          : yield* linkMedia({ partyIds: [input.partyId], taskIds, linked: true });
-      return { ...added, link };
+      yield* read((app) => app.db.one(TextId, "SELECT id FROM party WHERE id=?", input.partyId));
+      // Reading an address can take minutes. Library maintenance must not wait for it.
+      return yield* desktop.links?.add(input, (taskIds) =>
+        linkMedia({ partyIds: [input.partyId], taskIds, linked: true })
+      ) ?? fail("unavailable");
     }),
     mapQueue: Effect.suspend(() => desktop.mapQueue?.status ?? fail("unavailable")),
     controlMapQueue: (input: Request<"ControlMapQueue">) => desktop.mapQueue?.control(input) ?? fail("unavailable"),

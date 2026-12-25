@@ -2779,6 +2779,21 @@
     "unlinked": "Bağlantı kaldırıldı. Dosya diskte kalır.",
     "pasteHint": "Bu kayıt için indirmek üzere buraya bir medya bağlantısı yapıştırın."
   },
+  "partyFolders": {
+    "title": "İndirme klasörü",
+    "general": "Genel klasör",
+    "party": "Bu kayıtla aynı",
+    "partyHint": "Bağlı hesaplardan ve buraya yapıştırılan bağlantılardan yapılan yeni indirmeler, siteye göre ayrılarak bu klasöre kaydedilir. Bir hesabın kendi klasörü varsa önce o kullanılır. Başka bir yerden eklenen tek bir bağlantı, yalnızca adresi veya tamamlanmış bir tarama hesabı gösteriyorsa tanınır.",
+    "accountHint": "Bu hesabın yeni dosyaları doğrudan seçtiğiniz klasöre kaydedilir.",
+    "choose": "Klasör seç…",
+    "useGeneral": "Genel klasörü kullan",
+    "useParty": "Kaydın klasörünü kullan",
+    "moveParty": "Bu kaydın mevcut dosyalarını da taşı",
+    "moveAccount": "Bu hesabın mevcut dosyalarını da taşı",
+    "saved": "Klasör güncellendi.",
+    "kept": "Bilerek yerinde bırakılan dosya sayısı: {{count}}.",
+    "cleared": "Klasör ayarı kaldırıldı. Kayıtlı dosyalar oldukları yerde kalır."
+  },
   "partyDownloads": {
     "title": "Gönderileri indir",
     "description": "Gönderileri seçin. Başlamadan önce dosya boyutlarını ve boş alanı kontrol edin.",

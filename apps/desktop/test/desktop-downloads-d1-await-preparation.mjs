@@ -9,6 +9,8 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Fiber from 'effect/Fiber'
+import * as MutableHashMap from 'effect/MutableHashMap'
+import * as Option from 'effect/Option'
 import * as Scheduler from 'effect/Scheduler'
 import { transform } from 'esbuild'
 import { toSharedSettings } from '../src/main/download-engine/args-builder.ts'
@@ -26,6 +28,9 @@ const current = await compile(
 )
 const entryCode = await compile(
   readFileSync(new URL('../src/main/lib/legacy/DownloadsCleanup.entry.ts', import.meta.url), 'utf8')
+)
+const foldersCode = await compile(
+  readFileSync(new URL('../src/main/lib/legacy/DispatchFolders.driver.ts', import.meta.url), 'utf8')
 )
 const load = (code, imports) => {
   const module = { exports: {} }
@@ -183,6 +188,7 @@ const run = async (mode, scenario, shape) => {
       },
       './path-resolver': { applyAutoVideoDownloadPath },
       './DownloadsControl.driver': Control,
+      './legacy/DispatchFolders.driver': { shareSequentialNumbers: () => undefined },
       './legacy/DownloadsCleanup.entry': entry,
       '../utils/logger': { scopedLoggers: { download: { warn: f.host.warn } } }
     })
@@ -320,12 +326,21 @@ for (const scenario of ['held', 'mutate-held']) {
   })
 }
 
-const placementFacade = (settings) =>
+const placementFacade = (
+  settings,
+  dispatchInput = ({ input }) => input,
+  list = (directory) => [directory === '/root' ? '6.mp4' : '2.mp4']
+) =>
   load(current, {
+    './legacy/DispatchFolders.driver': load(foldersCode, {
+      'effect/MutableHashMap': MutableHashMap,
+      'effect/Option': Option
+    }),
+    './task-queue-host': { dispatchInput },
     'node:events': { EventEmitter },
     'node:fs': {
       mkdirSync: () => undefined,
-      readdirSync: (directory) => [directory === '/root' ? '6.mp4' : '2.mp4']
+      readdirSync: list
     },
     '@vidbee/downloader-core': { resolveDownloadTaskKind },
     '@vidbee/downloader-core/social-media': { resolveSocialSource },
@@ -362,4 +377,26 @@ test('awaited preparation puts files and queue groups where the window does', as
   assert.equal(facade.downloadGroupKey(post), 'social:x')
   assert.equal(facade.downloadGroupKey({ ...post, singleVideo: true }), undefined)
   assert.equal(facade.downloadGroupKey(video), undefined)
+})
+
+test('awaited preparation numbers a file in the folder that the queue will use', async () => {
+  const saved = { '/root': 6, '/party': 40 }
+  const facade = placementFacade(
+    { downloadPath: '/root', downloadWithoutChannelSubfolders: false, sequentialFilenames: true },
+    ({ input }) => ({ ...input, options: { ...input.options, customDownloadPath: '/party' } }),
+    (directory) => [`${saved[directory] ?? 2}.mp4`]
+  )
+  const video = { url: 'https://youtube.com/watch?v=x', type: 'video' }
+  const post = { url: 'https://x.com/person/status/123', type: 'video' }
+  const names = []
+  for (const [id, options] of [
+    ['video', video],
+    ['post', post],
+    ['again', video]
+  ]) {
+    const input = await facade.prepareDownloadTaskInput(id, options)
+    names.push(input.options.customFilenameTemplate)
+    assert.equal(input.options.numberedIn, '/party')
+  }
+  assert.deepEqual(names, ['41.%(ext)s', '42.%(ext)s', '43.%(ext)s'])
 })

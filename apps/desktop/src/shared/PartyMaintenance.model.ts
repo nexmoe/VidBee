@@ -98,6 +98,7 @@ export const MaintenanceOutcome = S.Struct({
   error: S.optionalKey(S.String),
   moved: S.optionalKey(count),
   incomplete: S.optionalKey(count),
+  kept: S.optionalKey(count),
 }).pipe(
   $I.annoteSchema("MaintenanceOutcome", {
     description: "The result of one maintenance operation with its party, file counts or failure code.",

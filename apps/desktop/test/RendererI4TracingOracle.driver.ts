@@ -77,6 +77,7 @@ const nativePorts: Readonly<Record<string, string>> = {
     export const applyDesktopQueueConcurrency = () => {};
     export const resolveDesktopDownloadDir = () => "";
     export const sourceAdmission = {};
+    export const dispatchInput = (task) => task.input;
     export const galleryDlManager = {};
     export const toSharedSettings = () => ports().getRuntimeSettings();
     export const fetchPlaylistInfo = async () => ports().playlist();

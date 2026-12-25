@@ -423,7 +423,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'link_party_media',
       'LinkMedia',
-      'Link up to 500 downloads to up to 20 parties by hand, or remove those links with linked=false. This acts at once, without a preview. It claims no account and answers no appearance. linked counts finished downloads, waiting counts unfinished ones whose files join after they finish, and missing counts ids that no longer exist. already lists, per party, the downloads that were linked before this call. To undo a link, call again with linked=false for each party with only the ids that are not in its already list. Linking again restores files that were unlinked before.'
+      'Link up to 500 downloads, also those started by add_party_links, to up to 20 parties by hand, or remove those links with linked=false. This acts at once, without a preview. It claims no account and answers no appearance. linked counts finished downloads, waiting counts unfinished ones whose files join after they finish, and missing counts ids that no longer exist. already lists, per party, the downloads that were linked before this call. To undo a link, call again with linked=false for each party with only the ids that are not in its already list. Linking again restores files that were unlinked before.'
     ),
     procedure(
       'unlink_party_item',
@@ -522,7 +522,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'move_party_media',
-      "Move a party's files into directory: every file of one linked account (scope.accountId, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version). Returns moved, cancelled and incomplete counts. If the call times out, read recentMaintenance in get_party_status before you repeat it. The window asks with a folder dialog; here directory replaces it.",
+      "Move files of a party (partyId from find_parties) into directory: every file of one linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were. If the call times out, read recentMaintenance in get_party_status before you repeat it. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
       S.Struct({ ...requests.MoveMedia.fields, directory: absolute }),
       ({ directory, ...input }, signal) =>
         run(

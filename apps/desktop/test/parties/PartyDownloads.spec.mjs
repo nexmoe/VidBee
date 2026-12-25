@@ -5,6 +5,11 @@ import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { vi } from 'vitest'
+import {
+  accountKey,
+  memberKey,
+  partyKey
+} from '../../src/main/lib/legacy/PartyDestinations.driver.js'
 import { makePartyDownloads } from '../../src/main/lib/legacy/PartyDownloads.driver.js'
 import { setDesktopTaskQueueRef } from '../../src/main/lib/queue-ref.js'
 
@@ -182,6 +187,36 @@ it('routes an Instagram gallery to its saved folder and refuses a removed destin
       }
     })
   }))
+
+it.each([false, true])(
+  'previews and starts a mapped post in the folder of its party, account folder: %s',
+  (own) =>
+    fixture(async ({ root, map, tasks, prepare, admit }) => {
+      const band = join(root, 'band')
+      const account = join(root, 'account')
+      mkdirSync(band)
+      mkdirSync(account)
+      const saved = {
+        [partyKey('p')]: band,
+        [memberKey('x', 'atlas')]: 'p',
+        ...(own ? { [accountKey('x', 'atlas')]: account } : {})
+      }
+      writeFileSync(join(root, 'party-destinations.json'), JSON.stringify(saved))
+      map('social', social)
+      const { state, target } = await prepare(row)
+      expect(state).toBe('eligible')
+      expect(target.path).toBe(own ? account : band)
+      expect(target.free).toBeGreaterThan(0)
+      expect(await admit(row, target)).toBe('queued')
+      expect(tasks.get('task').input.options).toMatchObject({
+        customDownloadPath: target.path,
+        downloadPath: target.path
+      })
+      // A subfolder of the party folder can be created later. The folder itself must be there.
+      rmSync(target.path, { recursive: true })
+      expect(await admit(row, target, 'next')).not.toBe('queued')
+    })
+)
 
 it.each(['fansly', 'onlyfans'])(
   'admits only available %s map members with distinct persisted queue identities',

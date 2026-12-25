@@ -10,12 +10,7 @@ import { I18nextProvider } from 'react-i18next'
 import { afterEach, expect, vi } from 'vitest'
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
-import {
-  classifyPastedLink,
-  linkMedia,
-  sameMediaLink,
-  undoLink
-} from '../../src/renderer/src/pages/parties/PartyMediaLinks.model.js'
+import { linkMedia, undoLink } from '../../src/renderer/src/pages/parties/PartyMediaLinks.model.js'
 import { usePartyPaste } from '../../src/renderer/src/pages/parties/usePartyPaste.js'
 import { downloadRecordsAtom } from '../../src/renderer/src/store/downloads.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
@@ -61,6 +56,14 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+const added = (started, extra) => ({
+  started,
+  existing: [],
+  link: { linked: 0, waiting: started.length, missing: 0, already: [] },
+  skipped: [],
+  ...extra
+})
+
 const screen = (element, check) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -82,12 +85,8 @@ const screen = (element, check) =>
         partial: false,
         revision: 1
       }))
-      Object.assign(fixture.download, {
-        resolveUrl: vi.fn(async (url) => url),
-        startDownload: vi.fn(async () => true),
-        startPlaylistDownload: vi.fn(),
-        cancelDownload: vi.fn(async () => true)
-      })
+      fixture.client['Parties.AddLinks'] = vi.fn(async ({ urls }) => added(urls))
+      fixture.download.cancelDownload = vi.fn(async () => true)
       yield* fromPromise(async () => {
         const i18n = createInstance()
         await i18n.init({ lng: 'en', resources: { en: { translation: en } } })
@@ -123,83 +122,36 @@ function Page() {
   )
 }
 
-it('separates single media from profiles and collections', () => {
-  const kinds = {
-    [talk]: 'media',
-    [post]: 'media',
-    'https://youtu.be/dQw4w9WgXcQ?list=RDdQw4w9WgXcQ': 'media',
-    'https://x.com/northline/status/123': 'media',
-    'https://www.instagram.com/northline/': 'profile',
-    'https://www.youtube.com/playlist?list=PL123': 'collection',
-    'https://www.reddit.com/r/music/': 'collection',
-    'https://vk.com/photo1_2': 'media',
-    'https://vk.ru/video-1_2': 'media',
-    'https://vk.com/clip1_2': 'media',
-    'https://vk.ru/northline': 'profile',
-    'https://example.test/clip.mp4': 'media'
-  }
-  for (const [url, kind] of Object.entries(kinds)) {
-    expect(classifyPastedLink(url).kind, url).toBe(kind)
-  }
-  expect(classifyPastedLink(`${talk}&list=RDx&index=2&start_radio=1`)).toEqual({
-    kind: 'media',
-    url: talk
-  })
-  expect(classifyPastedLink('https://www.facebook.com/photo/?fbid=123&set=a.456')).toEqual({
-    kind: 'media',
-    url: 'https://www.facebook.com/photo/?fbid=123'
-  })
-  expect(sameMediaLink(`${talk}&list=RDx`, talk)).toBe(true)
-  expect(sameMediaLink(`${post}?igsh=abc`, post)).toBe(true)
-  expect(sameMediaLink('https://m.vk.com/photo1_2', 'https://vk.ru/photo1_2')).toBe(true)
-  expect(sameMediaLink(undefined, post)).toBe(false)
-  expect(sameMediaLink('https://www.instagram.com/p/Other/', post)).toBe(false)
-})
-
-it.live('downloads pasted links once and links them to the open party', () =>
+it.live('downloads pasted links in the main process and links them to the open party', () =>
   screen(createElement(Page), async () => {
+    fixture.client['Parties.AddLinks'].mockResolvedValue(added(['one', 'two']))
     expect(paste(`${talk}\n${post}`).defaultPrevented).toBe(true)
     await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
-    const calls = fixture.download.startDownload.mock.calls
-    expect(calls.map(([, { url }]) => url)).toEqual([talk, post])
-    const ids = calls.map(([id]) => id)
-    expect(fixture.client['Parties.LinkMedia']).toHaveBeenCalledExactlyOnceWith({
-      partyIds: ['band'],
-      taskIds: ids,
-      linked: true
+    expect(fixture.client['Parties.AddLinks']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'band',
+      urls: [talk, post]
     })
-    const [message, { action }] = fixture.toast.success.mock.calls[0]
+    const [message, { action, duration }] = fixture.toast.success.mock.calls[0]
     expect(message).toBe('Downloading for Northline. Links: 2.')
+    expect(duration).toBe(10_000)
     action.onClick()
     await wait(() => expect(fixture.download.cancelDownload).toHaveBeenCalledTimes(2))
-    expect(fixture.client['Parties.LinkMedia']).toHaveBeenLastCalledWith({
+    expect(fixture.client['Parties.LinkMedia']).toHaveBeenCalledExactlyOnceWith({
       partyIds: ['band'],
-      taskIds: ids,
+      taskIds: ['one', 'two'],
       linked: false
     })
+    await wait(() => expect(fixture.toast.success).toHaveBeenLastCalledWith(m.undone))
   })
 )
 
-it.live('downloads a VK item opened from a list as one item and keeps its list key', () =>
+it.live('undo removes the link of a saved copy and keeps its download', () =>
   screen(createElement(Page), async () => {
-    // yt-dlp sends the list key to VK. Some videos open only with it.
-    const urls = [
-      'https://vk.com/video-1_2?list=ln-abc123',
-      'https://vk.com/photo-1_2?list=album-1_3'
-    ]
-    paste(urls.join('\n'))
-    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
-    expect(fixture.download.startDownload.mock.calls.map(([, { url }]) => url)).toEqual(urls)
-    expect(fixture.download.startPlaylistDownload).not.toHaveBeenCalled()
-  })
-)
-
-it.live('links the saved copy when the pasted media was already downloaded', () =>
-  screen(createElement(Page), async (store) => {
-    fixture.download.startDownload.mockResolvedValue(false)
-    store.set(
-      downloadRecordsAtom,
-      new Map([['history:old', { id: 'old', url: `${post}?igsh=x`, status: 'completed' }]])
+    fixture.client['Parties.AddLinks'].mockResolvedValue(
+      added([], {
+        existing: ['old'],
+        link: { linked: 1, waiting: 0, missing: 0, already: [] }
+      })
     )
     paste(post)
     await wait(() =>
@@ -209,58 +161,81 @@ it.live('links the saved copy when the pasted media was already downloaded', () 
     )
     fixture.toast.success.mock.calls[0][1].action.onClick()
     await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(2))
+    expect(fixture.client['Parties.LinkMedia'].mock.calls[0][0].taskIds).toEqual(['old'])
     expect(fixture.download.cancelDownload).not.toHaveBeenCalled()
   })
 )
 
-const link = (extra) => async () => ({ linked: 1, waiting: 0, missing: 0, already: [], ...extra })
-
-it.live('links the usable copy and offers no undo for a link the party already had', () =>
-  screen(createElement(Page), async (store) => {
-    fixture.download.startDownload.mockResolvedValue(false)
-    fixture.client['Parties.LinkMedia'].mockImplementation(
-      link({ already: [{ partyId: 'band', taskIds: ['video'] }] })
-    )
-    const rows = [
-      { id: 'failed', status: 'error', type: 'video' },
-      { id: 'audio', status: 'completed', type: 'audio' },
-      { id: 'video', status: 'completed', type: 'video' }
-    ]
-    store.set(
-      downloadRecordsAtom,
-      new Map(rows.map((row) => [`history:${row.id}`, { ...row, url: post }]))
+it.live('offers no undo for a link that the party already had', () =>
+  screen(createElement(Page), async () => {
+    fixture.client['Parties.AddLinks'].mockResolvedValue(
+      added([], {
+        existing: ['video'],
+        link: {
+          linked: 1,
+          waiting: 0,
+          missing: 0,
+          already: [{ partyId: 'band', taskIds: ['video'] }]
+        }
+      })
     )
     paste(post)
     await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
-    expect(fixture.client['Parties.LinkMedia'].mock.calls[0][0].taskIds).toEqual(['video'])
     expect(fixture.toast.success.mock.calls[0][1].action).toBeUndefined()
   })
 )
 
 it.live('says so when a pasted link added nothing', () =>
   screen(createElement(Page), async () => {
-    fixture.client['Parties.LinkMedia'].mockImplementation(link({ linked: 0, missing: 1 }))
+    fixture.client['Parties.AddLinks'].mockResolvedValue(
+      added([], {
+        existing: ['gone'],
+        link: { linked: 0, waiting: 0, missing: 1, already: [] }
+      })
+    )
     paste(post)
     await wait(() => expect(fixture.toast.error.mock.calls[0]?.[0]).toBe(m.noFiles))
     expect(fixture.toast.success).not.toHaveBeenCalled()
   })
 )
 
-it.live('cancels only the downloads that the paste started', () =>
+it.live('undo cancels only downloads that the paste started and that still run', () =>
   screen(createElement(Page), async (store) => {
-    store.set(
-      downloadRecordsAtom,
-      new Map([['active:running', { id: 'running', url: talk, status: 'downloading' }]])
+    fixture.client['Parties.AddLinks'].mockResolvedValue(
+      added(['fresh', 'finished'], { existing: ['running'] })
     )
-    fixture.download.startPlaylistDownload.mockResolvedValue({
-      entries: [{ downloadId: 'running' }, { downloadId: 'fresh' }]
-    })
     paste('https://onlyfans.com/123/northline')
     await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    store.set(
+      downloadRecordsAtom,
+      new Map([
+        ['active:running', { id: 'running', url: talk, status: 'downloading' }],
+        ['history:finished', { id: 'finished', url: post, status: 'completed' }]
+      ])
+    )
     fixture.toast.success.mock.calls[0][1].action.onClick()
     await wait(() =>
       expect(fixture.download.cancelDownload).toHaveBeenCalledExactlyOnceWith('fresh')
     )
+  })
+)
+
+it.live('sends many pasted links in bounded requests and keeps what a failure left behind', () =>
+  screen(createElement(Page), async () => {
+    const urls = Array.from({ length: 51 }, (_, index) => `https://example.test/${index}.mp4`)
+    const long = `https://example.test/${'a'.repeat(2048)}`
+    fixture.client['Parties.AddLinks']
+      .mockResolvedValueOnce(added(['one']))
+      .mockRejectedValueOnce({ code: 'folder' })
+    paste([...urls, long].join('\n'))
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(
+      fixture.client['Parties.AddLinks'].mock.calls.map(([{ urls: batch }]) => batch.length)
+    ).toEqual([50, 1])
+    expect(fixture.toast.error.mock.calls).toEqual([
+      [m.failed, { description: long }],
+      [en.parties.error_folder]
+    ])
   })
 )
 
@@ -276,6 +251,8 @@ it.live('undoes only the links that the action added', () =>
 
 it.live('leaves text fields and dialogs alone and routes other links safely', () =>
   screen(createElement(Page), async () => {
+    const profile = 'https://www.instagram.com/northline/'
+    const playlist = 'https://www.youtube.com/playlist?list=PL123'
     const [search, check] = document.querySelectorAll('input')
     expect(paste(talk, search).defaultPrevented).toBe(false)
     expect(paste('no link here').defaultPrevented).toBe(false)
@@ -284,19 +261,27 @@ it.live('leaves text fields and dialogs alone and routes other links safely', ()
     document.body.append(dialog)
     expect(paste(talk).defaultPrevented).toBe(false)
     dialog.remove()
-    paste('https://www.instagram.com/northline/')
+    expect(fixture.client['Parties.AddLinks']).not.toHaveBeenCalled()
+    fixture.client['Parties.AddLinks'].mockResolvedValueOnce(
+      added([], {
+        skipped: [
+          { url: profile, reason: 'profile', message: null },
+          { url: playlist, reason: 'collection', message: null }
+        ]
+      })
+    )
+    paste(`${profile}\n${playlist}`)
     await wait(() =>
       expect(fixture.navigate).toHaveBeenCalledExactlyOnceWith({
         to: '/parties/$partyId',
         params: { partyId: 'band' },
-        search: { link: 'https://www.instagram.com/northline/' }
+        search: { link: profile }
       })
     )
-    paste('https://www.youtube.com/playlist?list=PL123')
-    await wait(() => expect(fixture.toast.error.mock.calls[0]?.[0]).toBe(m.collection))
-    expect(fixture.download.startDownload).not.toHaveBeenCalled()
+    expect(fixture.toast.error.mock.calls).toEqual([[m.collection, { description: playlist }]])
+    expect(fixture.toast.success).not.toHaveBeenCalled()
     expect(paste(talk, check).defaultPrevented).toBe(true)
-    await wait(() => expect(fixture.download.startDownload).toHaveBeenCalledTimes(1))
+    await wait(() => expect(fixture.client['Parties.AddLinks']).toHaveBeenCalledTimes(2))
   })
 )
 

@@ -180,6 +180,66 @@ describe('Party MCP parity', () => {
     expect(mocks.operations.ExportGraph).not.toHaveBeenCalled()
   })
 
+  it('sets a party folder without the dialog of the window', async () => {
+    let chosen: unknown
+    mocks.operations.SetFolder.mockImplementation(() =>
+      Effect.map(PartyChosenPath, (path) => {
+        chosen = Option.getOrNull(path)
+        return { moved: 0, cancelled: false }
+      })
+    )
+    const account = { partyId: 'p', accountId: 'a' }
+    await invoke('set_party_folder', { ...account, action: 'set', directory: '/tmp/northline' })
+    expect(chosen).toBe('/tmp/northline')
+    expect(mocks.operations.SetFolder).toHaveBeenLastCalledWith(
+      { ...account, action: 'choose', moveExisting: false },
+      MCP_PARTY_CLIENT
+    )
+    await invoke('set_party_folder', { ...account, action: 'clear' })
+    expect(chosen).toBeNull()
+    expect(mocks.operations.SetFolder).toHaveBeenLastCalledWith(
+      { ...account, action: 'clear' },
+      MCP_PARTY_CLIENT
+    )
+    mocks.operations.SetFolder.mockClear()
+    for (const input of [
+      { partyId: 'p', action: 'set' },
+      { partyId: 'p', action: 'set', directory: 'northline' },
+      { partyId: 'p', action: 'choose', directory: '/tmp/northline' },
+      { partyId: 'p', action: 'clear', moveExisting: true },
+      { partyId: 'p', action: 'clear', directory: '/tmp/northline' }
+    ]) {
+      await expect(invoke('set_party_folder', input)).rejects.toThrow()
+    }
+    expect(mocks.operations.SetFolder).not.toHaveBeenCalled()
+  })
+
+  it('explains a folder that cannot be used', async () => {
+    mocks.operations.SetFolder.mockReturnValueOnce(
+      Effect.fail(PartyFailure.make({ code: 'folder' }))
+    )
+    await expect(
+      invoke('set_party_folder', { partyId: 'p', action: 'set', directory: '/tmp/northline' })
+    ).rejects.toThrow(/folder/i)
+  })
+
+  it('marks the tool that downloads from the web', () => {
+    const hint = (name: string) =>
+      tools.find(({ definition }) => definition.name === name)?.definition.annotations
+        ?.openWorldHint
+    expect(hint('add_party_links')).toBe(true)
+    expect(hint('set_party_folder')).toBe(false)
+  })
+
+  it('bounds the links of one request', async () => {
+    const url = 'https://x.com/northline/status/1'
+    await expect(invoke('add_party_links', { partyId: 'p', urls: [] })).rejects.toThrow()
+    await expect(
+      invoke('add_party_links', { partyId: 'p', urls: Array.from({ length: 51 }, () => url) })
+    ).rejects.toThrow()
+    expect(mocks.operations.AddLinks).not.toHaveBeenCalled()
+  })
+
   it('marks only batch listing as read-only because previews stage a selection', () => {
     for (const name of [
       'preview_party_downloads',

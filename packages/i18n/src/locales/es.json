@@ -2779,6 +2779,21 @@
     "unlinked": "Vínculo eliminado. El archivo sigue en el disco.",
     "pasteHint": "Pega aquí un enlace para descargarlo para esta entidad."
   },
+  "partyFolders": {
+    "title": "Carpeta de descargas",
+    "general": "Carpeta general",
+    "party": "La misma que esta entidad",
+    "partyHint": "Las nuevas descargas de las cuentas vinculadas y de los enlaces que pegues aquí se guardan en esta carpeta, ordenadas por sitio. Si una cuenta tiene su propia carpeta, se usa esa. Un enlace suelto añadido en otro lugar solo se reconoce si su dirección o un análisis terminado indica la cuenta.",
+    "accountHint": "Los archivos nuevos de esta cuenta se guardan directamente en la carpeta que elijas.",
+    "choose": "Elegir carpeta…",
+    "useGeneral": "Usar la carpeta general",
+    "useParty": "Usar la carpeta de la entidad",
+    "moveParty": "Mover también los archivos existentes de esta entidad",
+    "moveAccount": "Mover también los archivos existentes de esta cuenta",
+    "saved": "Carpeta actualizada.",
+    "kept": "Archivos que se dejaron en su sitio a propósito: {{count}}.",
+    "cleared": "Carpeta quitada. Los archivos guardados se quedan donde están."
+  },
   "partyDownloads": {
     "title": "Descargar publicaciones",
     "description": "Elige las publicaciones y comprueba el tamaño de los archivos y el espacio libre antes de empezar.",

@@ -33,7 +33,12 @@ import type { Candidate, DownloadPort, Outcome, Target } from '../parties/PartyD
 import type { PartyServices } from '../parties/PartyServices'
 import { peekDesktopTaskQueueRef } from '../queue-ref'
 import { previewSavedDownload } from './DownloadReconciliation.entry'
-import { profileDestination, routePartyTask } from './PartyDestinations.driver'
+import {
+  isInside,
+  partyDestination,
+  profileDestination,
+  routePartyTask
+} from './PartyDestinations.driver'
 
 type Request = Parameters<TaskQueueAPI['add']>[0]
 type Settings = ReturnType<typeof settingsManager.getAll>
@@ -474,11 +479,14 @@ export function makePartyDownloads(root: string): DownloadPort {
     const settings = preview && snapshot ? snapshot : settingsManager.getAll()
     const configured = settings.downloadPath?.trim()
     const base = configured || join(app.getPath('downloads'), 'VidBee')
-    const custom = yield* Effect.try({
-      try: () => profileDestination(root, row.profile),
+    const { custom, party } = yield* Effect.try({
+      try: () => ({
+        custom: profileDestination(root, row.profile),
+        party: partyDestination(root, row.profile)
+      }),
       catch: invalid
     })
-    const directory = custom ?? base
+    const directory = custom ?? party ?? base
     let requests: readonly Request[]
     if (row.receipt === null) {
       const browser = row.site === 'onlyfans' || row.site === 'fansly'
@@ -564,12 +572,11 @@ export function makePartyDownloads(root: string): DownloadPort {
       ]
     }
     const routed = requests.map((request) => {
-      const input = routePartyTask(root, {
-        input: request.input,
-        taskId: id,
-        attemptId: '',
-        attemptNumber: 0
-      }).input
+      const input = routePartyTask(
+        root,
+        { input: request.input, taskId: id, attemptId: '', attemptNumber: 0 },
+        { general: () => base }
+      ).input
       const options = input.options ?? {}
       const path =
         (input === request.input ? custom : options.customDownloadPath) ||
@@ -611,7 +618,13 @@ export function makePartyDownloads(root: string): DownloadPort {
     }
     const automatic =
       !(custom || row.receipt) && path === requests[0].input.options?.customDownloadPath
-    const anchor = automatic ? configured || app.getPath('downloads') : path
+    // The usual subfolders are created on demand below a party folder or the general folder.
+    const anchor =
+      party && !custom && isInside(party, path)
+        ? party
+        : automatic
+          ? configured || app.getPath('downloads')
+          : path
     return { duplicate: false, requests: pending, path, anchor } as const
   })
   const prepare = Effect.fnUntraced(function* (services: PartyServices, row: Candidate) {

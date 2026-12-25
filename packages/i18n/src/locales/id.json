@@ -2779,6 +2779,21 @@
     "unlinked": "Tautan dihapus. File tetap ada di disk.",
     "pasteHint": "Tempel tautan media di sini untuk mengunduhnya bagi entitas ini."
   },
+  "partyFolders": {
+    "title": "Folder unduhan",
+    "general": "Folder umum",
+    "party": "Sama dengan entitas ini",
+    "partyHint": "Unduhan baru dari akun tertaut dan tautan yang ditempel di sini disimpan di folder ini, dikelompokkan per situs. Folder milik akun sendiri didahulukan. Satu tautan yang ditambahkan di tempat lain hanya dikenali jika alamatnya atau pemetaan yang sudah selesai menyebutkan akunnya.",
+    "accountHint": "Berkas baru dari akun ini disimpan langsung di folder yang Anda pilih.",
+    "choose": "Pilih folder…",
+    "useGeneral": "Gunakan folder umum",
+    "useParty": "Gunakan folder entitas",
+    "moveParty": "Pindahkan juga berkas entitas ini yang sudah ada",
+    "moveAccount": "Pindahkan juga berkas akun ini yang sudah ada",
+    "saved": "Folder diperbarui.",
+    "kept": "Berkas yang sengaja dibiarkan di tempatnya: {{count}}.",
+    "cleared": "Folder dihapus dari pengaturan. Berkas yang tersimpan tetap di tempatnya."
+  },
   "partyDownloads": {
     "title": "Unduh postingan",
     "description": "Pilih postingan, lalu periksa ukuran berkas dan ruang kosong sebelum memulai.",
