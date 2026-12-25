@@ -8,7 +8,10 @@ import { I18nextProvider } from 'react-i18next'
 import { vi } from 'vitest'
 import de from '../../../../packages/i18n/src/locales/de.json' with { type: 'json' }
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
-import { profileMapQueue } from '../../src/renderer/src/lib/batch-profile-mapping.js'
+import {
+  mapAllPartyAccounts,
+  profileMapQueue
+} from '../../src/renderer/src/lib/map-queue-client.js'
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
 import { PartyMapAccounts } from '../../src/renderer/src/pages/parties/PartyMapAccounts.js'
@@ -35,19 +38,13 @@ vi.mock('../../src/renderer/src/components/download/DownloadDialog.js', () => ({
 }))
 // Pasting has its own spec. It needs the desktop bridge, which this screen does not.
 vi.mock('../../src/renderer/src/pages/parties/usePartyPaste.js', () => ({ usePartyPaste: vi.fn() }))
-vi.mock('../../src/renderer/src/lib/batch-profile-mapping.js', () => ({
+vi.mock('../../src/renderer/src/lib/map-queue-client.js', () => ({
   profileMapBusy: (state) => state?.phase === 'mapping' || state?.phase === 'paused',
-  profileMapQueue: {
-    start: vi.fn(),
-    pause: vi.fn(),
-    resume: vi.fn(),
-    retry: vi.fn(),
-    cancel: vi.fn()
-  },
-  useProfileMapQueue: () => fixture.mapping
-}))
-vi.mock('../../src/renderer/src/lib/map-auto-download.js', () => ({
-  useMapAutoDownload: () => false
+  profileMapScope: ({ partyId, url }) => (partyId === null ? url : `party:${partyId}`),
+  profileMapQueue: { pause: vi.fn(), resume: vi.fn(), retry: vi.fn(), cancel: vi.fn() },
+  mapAllPartyAccounts: vi.fn(),
+  useMapAutoDownload: () => false,
+  useProfileMapQueue: () => fixture.mapping ?? null
 }))
 vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
   ZoomPanImage: () => null
@@ -145,10 +142,14 @@ const workspace = (id, check) =>
   )
 
 const accountCheck = {
-  scope: 'party:owner',
+  partyId: 'owner',
+  url: null,
   phase: 'mapping',
   processed: 0,
   total: 3,
+  current: null,
+  problem: null,
+  errorCount: 0,
   errors: [],
   stopping: false
 }
@@ -255,7 +256,7 @@ it.live('identifies a different account check before resuming, retrying or disca
       const id = panel.getAttribute('aria-describedby')
       expect(document.getElementById(id)?.textContent).toBe(text)
       expect(panel.textContent).not.toContain(profile)
-      expect(panel.textContent).not.toContain(accountCheck.scope)
+      expect(panel.textContent).not.toContain(`party:${accountCheck.partyId}`)
       for (const action of panel.querySelectorAll('button')) {
         expect(action.getAttribute('aria-describedby')).toBe(id)
       }
@@ -266,19 +267,24 @@ it.live('identifies a different account check before resuming, retrying or disca
     expect(profileMapQueue.resume).toHaveBeenCalledTimes(1)
     button(copy.discard).click()
     expect(profileMapQueue.cancel).toHaveBeenCalledTimes(1)
-    const errors = [{ id: 1, label: 'Publisher', message: 'Offline' }]
-    const failed = await show({ phase: 'finished', errors }, 'retry')
+    const label = { account: 'Publisher', site: 'x', category: null, labelKey: null }
+    const errors = [{ id: 1, label, code: 'failed', state: null, message: 'Offline' }]
+    const failed = await show({ phase: 'finished', errorCount: 1, errors }, 'retry')
+    expect(failed.textContent).toContain('Publisher · X · Offline')
     describe(failed, copy.otherParty)
     button(copy.retry).click()
     expect(profileMapQueue.retry).toHaveBeenCalledTimes(1)
-    const separate = await show({ scope: profile, current: profile }, 'pause')
+    const separate = await show(
+      { partyId: null, url: profile, current: { ...label, account: profile } },
+      'pause'
+    )
     describe(separate, copy.otherProfile)
     button(copy.pause).click()
     expect(profileMapQueue.pause).toHaveBeenCalledTimes(1)
-    const own = await show({ phase: 'paused', scope: 'party:checks' }, 'resume')
+    const own = await show({ phase: 'paused', partyId: 'checks' }, 'resume')
     expect(own.hasAttribute('aria-describedby')).toBe(false)
     expect(own.querySelector('button[aria-describedby]')).toBeNull()
-    expect(profileMapQueue.start).not.toHaveBeenCalled()
+    expect(mapAllPartyAccounts).not.toHaveBeenCalled()
   })
 )
 

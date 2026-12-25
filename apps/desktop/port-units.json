@@ -128,7 +128,7 @@
       "environments": ["web"]
     },
     {
-      "file": "apps/desktop/src/renderer/src/lib/profile-map-queue.ts",
+      "file": "apps/desktop/src/renderer/src/lib/map-queue-client.ts",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["web"]
@@ -140,7 +140,7 @@
       "environments": ["web"]
     },
     {
-      "file": "apps/desktop/src/renderer/src/lib/batch-profile-mapping.ts",
+      "file": "apps/desktop/src/renderer/src/lib/party-site.ts",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["web"]
@@ -7394,6 +7394,24 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/parties/MappingEnds.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyMapQueue.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/parties/PartyMapQueue.model.ts",
+      "partition": "strict",
+      "capability": "parties",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/mcp/party-tools.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
@@ -7467,6 +7485,18 @@
     },
     {
       "file": "apps/desktop/src/main/lib/legacy/PartyDesktop.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/PartyMapQueue.driver.ts",
+      "partition": "legacy",
+      "capability": "parties",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/MappingEnds.driver.ts",
       "partition": "legacy",
       "capability": "parties",
       "environments": ["node"]

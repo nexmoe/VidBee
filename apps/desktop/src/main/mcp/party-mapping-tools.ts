@@ -1,10 +1,14 @@
 import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
-import { absolute, call, read } from './party-tool-runtime'
+import { absolute, call, type FailureHints, read } from './party-tool-runtime'
 import { type DesktopMcpTool, defineMcpSchemaTool } from './tool'
 
 /** An empty struct has no object root in JSON Schema, so a tool without input takes a record without keys. */
 const noInput = S.Record(S.String, S.Never)
+const queueHints: FailureHints = {
+  unavailable:
+    'The saved mapping queue cannot be read or written. Ask the user to check that the drive with the VidBeep data has free space and is writable, then read get_map_queue again.'
+}
 const actions = ['start', 'pause', 'resume', 'retry', 'cancel', 'set_auto_download'] as const
 /** ControlMapQueue is a union; MCP needs an object root, so every action shares one struct. */
 const queueInput = S.Struct({
@@ -41,14 +45,14 @@ export function createMcpPartyMappingTools(): DesktopMcpTool[] {
   return [
     defineMcpSchemaTool(
       'get_map_queue',
-      'Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, current is the step under way and errors says which account and category failed and why. Poll it every few seconds until the phase is finished, cancelled or paused. A finished map appears in list_party_mapped_posts after the library scan that follows it.',
+      'Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, and current is the step under way. Poll it every few seconds until the phase is finished, cancelled or paused. stopping=true means that a pause or cancel waits for the current step to end. errors names the account and category that failed and why, for the first 100 of errorCount failures. An error without a label means that the accounts of the party could not be read: with state missing the party does not exist, so cancel the run; otherwise read get_party_status, then resume. finished with total 0 means that the party has no linked accounts. problem=invalid means that saved progress could not be read: cancel it, then start again. problem=storageError means that progress could not be saved: resume or cancel once the disk has space and is writable. A finished map appears in list_party_mapped_posts after the library scan that follows it. If this tool fails with unavailable, the saved queue is unchanged.',
       noInput,
-      (_input, signal) => call('MapQueue', {}, signal),
+      (_input, signal) => call('MapQueue', {}, signal, queueHints),
       read
     ),
     defineMcpSchemaTool(
       'control_map_queue',
-      "Control the shared mapping queue. start maps every category of all accounts linked to partyId, or of the one profile at url; with autoDownload on it also downloads what is new. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused one. set_auto_download with enabled changes the choice for the window's maps too. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account.",
+      "Control the shared mapping queue. start maps every category of all accounts linked to partyId (from find_parties), or of the one profile at url (from list_party_profiles, or any supported profile address); with autoDownload on it also downloads what is new. It returns at once: follow the run with get_map_queue, which also reports an unknown party. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused or finished one. set_auto_download with enabled changes the choice for the window's maps too: turning it off also stops further downloads of the current run, turning it on counts for runs started afterwards. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account. If saving fails with unavailable, a choice set by set_auto_download lasts only until VidBeep closes.",
       queueInput,
       (input, signal) => {
         if (input.action === 'start') {
@@ -61,7 +65,8 @@ export function createMcpPartyMappingTools(): DesktopMcpTool[] {
                   ...(input.destination === undefined ? {} : { destination: input.destination })
                 }
               : { action: 'start', partyId: input.partyId },
-            signal
+            signal,
+            queueHints
           )
         }
         return call(
@@ -69,7 +74,8 @@ export function createMcpPartyMappingTools(): DesktopMcpTool[] {
           input.action === 'set_auto_download'
             ? { action: 'autoDownload', enabled: input.enabled === true }
             : { action: input.action },
-          signal
+          signal,
+          queueHints
         )
       }
     )

@@ -109,9 +109,9 @@ const browserCategories = {
   fansly: ['media', 'posts']
 } as const
 
-/** Mapped posts are read from tables that only a library scan fills, so an agent has to ask for one. */
+/** The scan that adds mapped posts to a party follows a few seconds after a map. Asking for it leaves no gap to misread. */
 const AFTER_MAP =
-  'Call refresh_parties and read get_party_status until scanning is false: only this scan adds the mapped posts to the party. Then read list_party_mapped_posts, or call preview_party_downloads with policy new and start_party_downloads with its token to download what is new.'
+  'A library scan adds the mapped posts to the party a few seconds after the map. Call refresh_parties to start it now, and read get_party_status until scanning is false. Then read list_party_mapped_posts, or call preview_party_downloads with policy new and start_party_downloads with its token to download what is new.'
 const AFTER_MAPPING = `Poll until the map ends. ${AFTER_MAP}`
 
 /**
@@ -304,7 +304,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'map_party_account',
-      'Start mapping one category of one linked account; accountId comes from list_party_profiles. Instagram accepts posts (default), reels, stories, highlights and tagged; OnlyFans media (default), photos, videos and posts; Fansly media (default) and posts; other sites have their own categories, and a call without one returns started=false with the list when there are several. Returns at once with the tool to poll. A map can take minutes and continues after the call. An Instagram map that fails at once returns started=false with state, errorCode, retryAfter (milliseconds since 1970) and what to do next; one that is over at once returns ended=true. When the map has ended, call refresh_parties and read get_party_status until scanning is false: only this scan adds the mapped posts to the party. Then list_party_mapped_posts shows them. This tool downloads nothing: to queue what is new, call preview_party_downloads with policy new after that scan, then start_party_downloads with its token. To map every category of an account or of a whole party use control_map_queue.',
+      'Start mapping one category of one linked account; accountId comes from list_party_profiles. Instagram accepts posts (default), reels, stories, highlights and tagged; OnlyFans media (default), photos, videos and posts; Fansly media (default) and posts; other sites have their own categories, and a call without one returns started=false with the list when there are several. Returns at once with the tool to poll. A map can take minutes and continues after the call. An Instagram map that fails at once returns started=false with state, errorCode, retryAfter (milliseconds since 1970) and what to do next; one that is over at once returns ended=true. A library scan adds the mapped posts to the party a few seconds after the map has ended: call refresh_parties to start it now, and read get_party_status until scanning is false. Then list_party_mapped_posts shows them. This tool downloads nothing: to queue what is new, call preview_party_downloads with policy new after that scan, then start_party_downloads with its token. To map every category of an account or of a whole party use control_map_queue.',
       S.Struct({
         partyId: requests.Get.fields.partyId,
         accountId: requests.Get.fields.partyId,

@@ -2455,6 +2455,7 @@
     "discard": "Descartar progreso",
     "storageError": "No se pudo guardar el progreso. Comprueba el espacio disponible y vuelve a intentarlo.",
     "invalid": "No se pudo leer el progreso guardado. Descártalo para empezar de nuevo.",
+    "unavailable": "No se pudo leer o guardar la revisión de cuentas. Comprueba el espacio disponible y vuelve a intentarlo.",
     "previousFailure": "Esta revisión falló la última vez.",
     "cancel": "Cancelar revisión",
     "loading": "Cargando cuentas…",

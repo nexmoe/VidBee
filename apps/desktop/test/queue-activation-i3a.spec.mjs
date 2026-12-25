@@ -27,6 +27,7 @@ import {
   DesktopQueuePolicy
 } from '../src/main/lib/DesktopQueueHost.model.ts'
 import { DesktopQueueHost } from '../src/main/lib/DesktopQueueHost.service.ts'
+import * as MappingEnds from '../src/main/lib/legacy/MappingEnds.driver.ts'
 import * as GalleryReports from '../src/main/lib/parties/GalleryReports.ts'
 import * as PartyFilesNode from '../src/main/lib/parties/PartyFilesNode.ts'
 
@@ -224,6 +225,7 @@ const baseHost = (objects, supplied = {}, revision = 'f28d553c', sourceOverride 
   const nativeRequire = createRequire(import.meta.url)
   const modules = {
     '../settings.compatibility': { settingsManager: objects.settings },
+    './legacy/MappingEnds.driver': MappingEnds,
     './parties/GalleryReports': GalleryReports,
     './parties/PartyFilesNode': PartyFilesNode,
     electron: { app: objects.paths },

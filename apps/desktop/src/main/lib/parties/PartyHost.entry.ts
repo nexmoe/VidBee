@@ -78,7 +78,11 @@ export interface PartyDesktop {
   readonly mapQueue?: {
     readonly status: Effect.Effect<MapQueueStatus, PartyFailure>;
     readonly control: (input: Request<"ControlMapQueue">) => Effect.Effect<MapQueueResult, PartyFailure>;
+    /** Leave a paused run behind. Quitting waits for this, so it must end within a short time. */
+    readonly stop: Effect.Effect<void>;
   };
+  /** Call the listener when any mapper has saved and released a profile, whoever started it. */
+  readonly observeMaps?: (listener: () => void) => () => void;
   readonly observeReports: (listener: (report: MemberReport) => void) => () => void;
   readonly pictures?: {
     readonly observe: (listener: (picture: AccountPicture) => void) => () => void;
@@ -562,6 +566,21 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       )
     );
   });
+  // Mapped posts reach the library only through a scan. An unopened library reads them with its first one.
+  let mapped: Fiber.Fiber<void> | undefined;
+  const detachMaps = desktop.observeMaps?.(() => {
+    if (stopped || mapped !== undefined || !(services !== undefined || storage.initialized())) return;
+    // Maps of one account often end close together, so one scan reads them all.
+    mapped = Effect.sleep("3 seconds").pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          mapped = undefined;
+          schedule();
+        })
+      ),
+      Effect.runFork
+    );
+  });
   const reconciliationPaths = (task: Readonly<Task>) =>
     gate.withPermit(
       Effect.suspend(() =>
@@ -624,7 +643,10 @@ export const makePartyHost = (desktop: PartyDesktop) => {
     stopped = true;
     detach();
     detachPictures?.();
+    detachMaps?.();
+    if (mapped !== undefined) yield* Fiber.interrupt(mapped);
     unsubscribe?.();
+    if (desktop.mapQueue !== undefined) yield* desktop.mapQueue.stop;
     if (downloadWorker !== undefined) yield* Fiber.interrupt(downloadWorker);
     if (reconciliation !== undefined) yield* Fiber.interrupt(reconciliation);
     yield* cancelScan;

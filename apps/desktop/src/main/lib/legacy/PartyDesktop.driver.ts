@@ -12,10 +12,13 @@ import { getDatabaseConnection } from '../database'
 import { downloadEngine } from '../download-facade'
 import { ffmpegManager } from '../ffmpeg-manager'
 import { galleryDlManager } from '../gallery-dl-manager'
+import { historyManager } from '../history-manager'
 import { installGalleryReports } from '../parties/GalleryReports'
+import { observeMappingEnds } from '../parties/MappingEnds'
 import { PartyChosenPath } from '../parties/PartyChosenPath'
 import { makePartyFiles } from '../parties/PartyFiles.driver'
 import type { PartyDesktop } from '../parties/PartyHost.entry'
+import { makePartyMapQueue } from '../parties/PartyMapQueue'
 import { getDesktopTaskQueueRef } from '../queue-ref'
 import { thumbnailCache } from '../thumbnail-cache'
 import { ytdlpManager } from '../ytdlp-manager'
@@ -34,6 +37,7 @@ import {
 } from './PartyDestinations.driver'
 import { makePartyDownloads } from './PartyDownloads.driver'
 import { exportPartyGraph } from './PartyExport.driver'
+import { linkedMapAccounts, makeMapQueuePort } from './PartyMapQueue.driver'
 import { pathFailure } from './PartyPathFailure'
 import { makeAccountPictures, makePartyPortraits } from './PartyPortrait.driver'
 import { makePartyStorage } from './PartyStorage.driver'
@@ -41,7 +45,7 @@ import { makePartyStorage } from './PartyStorage.driver'
 const urls = S.decodeUnknownSync(S.Array(S.Struct({ url: S.String })))
 
 /** Borrow the recovered queue and its existing SQLite connection. Never start a queue on a page read. */
-export const makePartyDesktop = (userData: string): PartyDesktop => {
+export const makePartyDesktop = (userData: string, closing: () => boolean): PartyDesktop => {
   const files = makePartyFiles()
   const storage = makePartyStorage(userData)
   const portraits = makePartyPortraits(() => ffmpegManager.ensureInitialized())
@@ -85,6 +89,16 @@ export const makePartyDesktop = (userData: string): PartyDesktop => {
       }
     ),
     storage,
+    mapQueue: makePartyMapQueue(
+      makeMapQueuePort({
+        accounts: linkedMapAccounts,
+        closing,
+        engine: downloadEngine,
+        file: join(userData, 'map-queue.json'),
+        history: () => historyManager.getHistory()
+      })
+    ),
+    observeMaps: observeMappingEnds,
     collection: {
       read: (job) =>
         readCollection(job, () => {

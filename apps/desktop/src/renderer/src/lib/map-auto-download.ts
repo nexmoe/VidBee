@@ -7,59 +7,21 @@ import {
   instagramAutoDownload,
   socialAutoDownloadIds
 } from '@vidbee/ui/lib/map-auto-download'
-import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import i18n from '../i18n'
 import { ipcServices } from './ipc'
+import { knownMapAutoDownload, readMapAutoDownload } from './map-queue-client'
 
 /**
  * Downloads what a map found once the map finishes, so a mapped profile does not
  * wait for someone to come back and select its media. Only maps started from the
- * profile dialogs are followed; subscriptions queue their own new items.
+ * profile dialogs are followed; subscriptions queue their own new items, and the shared
+ * mapping queue downloads what its own maps find.
  */
 
-const PREFERENCE_KEY = 'vidbee.mapAutoDownload'
 const POLL_MS = 1500
 /** A map that has not ended by then is no longer followed. */
 const GIVE_UP_MS = 12 * 60 * 60 * 1000
-const listeners = new Set<() => void>()
-
-/** The choice for this window; storage only carries it to the next one. */
-let preference: boolean | undefined
-
-export const readMapAutoDownload = (): boolean => {
-  if (preference === undefined) {
-    try {
-      preference = globalThis.localStorage?.getItem(PREFERENCE_KEY) !== 'off'
-    } catch {
-      preference = true
-    }
-  }
-  return preference
-}
-
-export const setMapAutoDownload = (enabled: boolean): void => {
-  preference = enabled
-  try {
-    globalThis.localStorage?.setItem(PREFERENCE_KEY, enabled ? 'on' : 'off')
-  } catch {
-    // Without storage the choice lasts until the window closes.
-  }
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-const subscribe = (listener: () => void): (() => void) => {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-/** On unless the person turned it off in a profile dialog. */
-export const useMapAutoDownload = (): boolean =>
-  useSyncExternalStore(subscribe, readMapAutoDownload)
 
 const following = new Set<string>()
 
@@ -82,7 +44,7 @@ const follow = (
   pending: () => Promise<boolean>,
   settle: () => Promise<void>
 ): void => {
-  if (!readMapAutoDownload() || following.has(key)) {
+  if (!knownMapAutoDownload() || following.has(key)) {
     return
   }
   following.add(key)
@@ -96,7 +58,7 @@ const follow = (
         await wait(POLL_MS)
       }
       // The choice is read again here: turning it off mid-map cancels the download.
-      if (readMapAutoDownload()) {
+      if (await readMapAutoDownload()) {
         await settle()
       }
     } catch (error) {
@@ -116,7 +78,7 @@ export const downloadInstagramWhenMapped = (
   category: InstagramProfileCategory,
   customDownloadPath?: string
 ): void => {
-  if (!readMapAutoDownload()) {
+  if (!knownMapAutoDownload()) {
     return
   }
   const since = Date.now()
@@ -128,7 +90,7 @@ export const downloadInstagramWhenMapped = (
       return
     }
     const input = instagramAutoDownload(inspection, category, since)
-    if (!(input && readMapAutoDownload())) {
+    if (!(input && (await readMapAutoDownload()))) {
       return
     }
     try {

@@ -2455,6 +2455,7 @@
     "discard": "Buang progres",
     "storageError": "Progres tidak dapat disimpan. Periksa ruang penyimpanan dan coba lagi.",
     "invalid": "Progres tersimpan tidak dapat dibaca. Buang progres untuk memulai lagi.",
+    "unavailable": "Pemeriksaan akun tidak dapat dibaca atau disimpan. Periksa ruang penyimpanan dan coba lagi.",
     "previousFailure": "Pemeriksaan ini gagal sebelumnya.",
     "cancel": "Batalkan pemeriksaan",
     "loading": "Memuat akun…",

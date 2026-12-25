@@ -57,11 +57,6 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useImportLocalMedia } from '../../hooks/use-import-local-media'
 import { cancelMappingJob, refreshMappingJobs, useMappingJobs } from '../../hooks/use-mapping-jobs'
-import {
-  mapAllProfileSources,
-  profileMapBusy,
-  useProfileMapQueue
-} from '../../lib/batch-profile-mapping'
 import { browserProfileCommand, browserProfileDownload } from '../../lib/browser-profile-command'
 import { resolveDownloadTargetUrl } from '../../lib/download-url'
 import { ipcEvents, ipcServices } from '../../lib/ipc'
@@ -71,6 +66,12 @@ import {
   downloadInstagramWhenMapped,
   downloadSocialWhenMapped
 } from '../../lib/map-auto-download'
+import {
+  mapAllProfileSources,
+  profileMapBusy,
+  profileMapScope,
+  useProfileMapQueue
+} from '../../lib/map-queue-client'
 import { addDownloadAtom, removeDownloadAtom } from '../../store/downloads'
 import {
   loadSettingsAtom,
@@ -502,7 +503,8 @@ export function DownloadDialog({
   const mappingJobs = useMappingJobs()
   const profileBatch = useProfileMapQueue()
   const batchMapping = profileMapBusy(profileBatch)
-  const instagramBatchPhase = profileBatch?.scope === profileUrl ? profileBatch.phase : undefined
+  const instagramBatchPhase =
+    profileBatch && profileMapScope(profileBatch) === profileUrl ? profileBatch.phase : undefined
   const inspectedProfileUrl = profileInspection?.profile.profileUrl
   const profileCategoryJobs = useMemo(
     () =>
@@ -1599,9 +1601,7 @@ export function DownloadDialog({
                 })
               }
             }}
-            onMapAll={() =>
-              mapAllProfileSources(profileUrl, profileUrl, profileDownloadPathRef.current)
-            }
+            onMapAll={() => mapAllProfileSources(profileUrl, profileDownloadPathRef.current)}
             onMapCategory={(category) => {
               void (profileQueueKnown ? queueInstagramCategory : inspectInstagramProfile)(
                 profileUrl,
@@ -1708,7 +1708,7 @@ export function DownloadDialog({
             </>
           }
           onClose={() => setOnlyFansUrl(null)}
-          onMapAll={(directory) => mapAllProfileSources(onlyFansUrl, onlyFansUrl, directory)}
+          onMapAll={(directory) => mapAllProfileSources(onlyFansUrl, directory)}
           onMapStarted={followOnlyFansMap}
           url={onlyFansUrl}
         />
@@ -1792,9 +1792,7 @@ export function DownloadDialog({
             setSocialProfileUrl(null)
             setSocialProfileDestination('')
           }}
-          onMapAll={(directory) =>
-            mapAllProfileSources(socialProfileUrl, socialProfileUrl, directory)
-          }
+          onMapAll={(directory) => mapAllProfileSources(socialProfileUrl, directory)}
           onSubscribe={(profileUrl) => profileSubscribe.openSubscribe(profileUrl)}
           openLogin={(profileUrl) => ipcServices.download.openSocialProfileLogin(profileUrl)}
           stopProfile={async (profileUrl) => {

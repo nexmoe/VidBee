@@ -2,9 +2,9 @@ import { Checkbox } from '@renderer/components/ui/checkbox'
 import { Label } from '@renderer/components/ui/label'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { setMapAutoDownload, useMapAutoDownload } from '../../lib/map-auto-download'
+import { setMapAutoDownload, useMapAutoDownload } from '../../lib/map-queue-client'
 
-/** One choice shared by every profile dialog: download what a map finds when it finishes. */
+/** One choice shared by every window and agent: download what a map finds when it finishes. */
 export function MapAutoDownloadToggle() {
   const { t } = useTranslation()
   const id = useId()
@@ -15,7 +15,7 @@ export function MapAutoDownloadToggle() {
         checked={enabled}
         id={id}
         onCheckedChange={(checked) => {
-          setMapAutoDownload(checked === true)
+          void setMapAutoDownload(checked === true)
         }}
       />
       <Label className="cursor-pointer text-sm" htmlFor={id}>

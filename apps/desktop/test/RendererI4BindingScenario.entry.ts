@@ -194,9 +194,6 @@ for (const key of [
 ]) {
   Object.defineProperty(globalThis, key, { configurable: true, value: Reflect.get(browser, key) })
 }
-// This scenario pins the calls a map makes on its own. The follow-up download of
-// a finished map is covered by packages/ui/test/map-auto-download.test.ts.
-browser.localStorage.setItem('vidbee.mapAutoDownload', 'off')
 Object.assign(globalThis, {
   window: browser,
   self: browser,
@@ -1603,6 +1600,10 @@ const wire = (raw: unknown) => {
     finish(request, [])
   } else if (selectedApp && tag === 'Downloads.CancelMappingJob') {
     finish(request, false)
+  } else if (selectedApp && tag === 'Parties.MapQueue') {
+    // This scenario pins the calls a map makes on its own, so the shared choice is off. The
+    // follow-up download is covered by packages/ui/test/map-auto-download.test.ts.
+    finish(request, { autoDownload: false, queue: null })
   } else if (selectedApp && profileList) {
     finish(request, showSavedProfiles ? profileList.reply : [])
   } else if (selectedApp && tag === 'Transcript.ImportLocal') {
