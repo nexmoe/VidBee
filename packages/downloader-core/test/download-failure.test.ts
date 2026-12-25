@@ -80,6 +80,11 @@ describe("failureGroup", () => {
     [{ url: "https://youtube.com/watch?v=1", playlistId: "p1" }, "playlist:p1"],
     [{ url: "https://onlyfans.com/123/Creator" }, "creator:onlyfans:creator"],
     [{ url: "https://onlyfans.com/my/chats/chat/42" }, "creator:onlyfans:chat:42"],
+    [
+      { url: "https://onlyfans.com/my/collections/user-lists/purchased/posts/7?postType=photos#media=12" },
+      "creator:onlyfans:purchased:7",
+    ],
+    [{ url: "https://onlyfans.com/my/collections/user-lists/purchased" }, null],
     [{ url: "https://www.fansly.com/Creator/posts" }, "creator:fansly:creator"],
     [{ url: "https://fansly.com/post/12" }, null],
     [{ url: "https://youtube.com/watch?v=1" }, null],

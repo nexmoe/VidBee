@@ -37,9 +37,12 @@ Benjamin confirmed these with the whole design.
 ## Rules that follow
 
 - Posts resumed after a repeated failure get the current sign-in and proxy, from every Resume button. Posts the user paused keep their own.
-- A party batch pauses by the same rule. Its page shows the reason and continues the batch. No desktop notification is sent for it.
-- When a saved profile joins several batches under one header, each batch keeps its own notice.
-- A group header offers its retry button only for failures that no open notice covers.
+- A party batch still stops at the first sign-in, rate limit, connection or disk error. For any other repeated reason it stops after five failures in a row of one site. Its page shows what stopped it and continues the batch.
+- A party batch sends no desktop notification. Posts from OnlyFans and Fansly also form a creator group in Home, and that group sends its one notification.
+- When a saved profile joins several batches under one header, one notice per reason covers them all. Each batch still counts its own five failures and remembers its own dismissal.
+- A group header offers its retry button only for failures that no open notice covers, and counts only those.
+- New videos of a feed subscription count as single downloads. They do not pause each other and have no notice.
+- Home learns of a mapping run that an agent started once Home or a party page is open.
 
 ## Findings
 

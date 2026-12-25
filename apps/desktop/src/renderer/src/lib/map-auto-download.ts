@@ -25,6 +25,15 @@ const GIVE_UP_MS = 12 * 60 * 60 * 1000
 
 const following = new Set<string>()
 
+/** Each map by the name that a notice about its downloads carries. */
+export const mapIds = {
+  browser: (url: string): string => `browser:${url}`,
+  instagram: (username: string, category: string): string =>
+    `instagram:@${username.toLowerCase()}:${category}`,
+  social: (platform: string, owner: string, category: string): string =>
+    `social:${platform}:${owner.toLowerCase()}:${category}`
+}
+
 /** The new group in the download list shows a start. Home shows a notice when there is none. */
 const failed = (id: string, owner: string, error: unknown): void => {
   reportStartFailure({
@@ -41,7 +50,7 @@ const wait = (ms: number): Promise<void> =>
 
 /**
  * Runs `settle` once per key after `pending` reports the map has ended. `settle` returns false
- * when the map never ran, so an earlier notice about its downloads still holds.
+ * when the map did not finish, so an earlier notice about its downloads still holds.
  */
 const follow = (
   key: string,
@@ -94,21 +103,26 @@ export const downloadInstagramWhenMapped = (
     } catch {
       return
     }
-    const input = instagramAutoDownload(inspection, category, since)
-    if (!(input && (await readMapAutoDownload()))) {
+    const mapped = inspection.categories.find((entry) => entry.category === category)
+    const finished =
+      (mapped?.state === 'ready' || mapped?.state === 'empty') && (mapped.mappedAt ?? 0) >= since
+    if (!(finished && (await readMapAutoDownload()))) {
       return
     }
-    const owner = `@${inspection.profile.username}`
-    const id = `instagram:${owner.toLowerCase()}:${category}`
+    const { username } = inspection.profile
+    const id = mapIds.instagram(username, category)
+    const input = instagramAutoDownload(inspection, category, since)
     try {
-      await ipcServices.download.startInstagramProfileDownload({
-        ...input,
-        newOnly: true,
-        customDownloadPath
-      })
+      if (input) {
+        await ipcServices.download.startInstagramProfileDownload({
+          ...input,
+          newOnly: true,
+          customDownloadPath
+        })
+      }
       clearStartFailures([id])
     } catch (error) {
-      failed(id, owner, error)
+      failed(id, `@${username}`, error)
     }
   })()
 }
@@ -147,7 +161,7 @@ export const downloadSocialWhenMapped = (
   const owner = mapped.owner.toLowerCase()
   let ran = false
   follow(
-    `social:${mapped.platform}:${owner}:${category}`,
+    mapIds.social(mapped.platform, owner, category),
     () => `@${mapped.owner}`,
     async () => {
       const jobs = await ipcServices.download.listMappingJobs()
@@ -170,7 +184,7 @@ export const downloadSocialWhenMapped = (
       if (ids.length > 0) {
         await ipcServices.download.downloadSocialProfileItems(url, category, ids, destination)
       }
-      return true
+      return profile.categories[category]?.state === 'complete'
     }
   )
 }
@@ -213,7 +227,7 @@ export const downloadBrowserProfileWhenMapped = (
     }
   }
   follow(
-    `browser:${url}`,
+    mapIds.browser(url),
     () => browserProfileOwner(url, latest),
     async () => {
       latest = await command({ url, action: 'get' })
@@ -223,7 +237,7 @@ export const downloadBrowserProfileWhenMapped = (
       for (const itemIds of downloadBatches(latest ? browserAutoDownloadIds(latest) : [])) {
         await send(itemIds)
       }
-      return true
+      return latest?.state === 'complete'
     }
   )
 }

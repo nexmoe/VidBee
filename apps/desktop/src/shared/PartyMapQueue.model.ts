@@ -48,7 +48,8 @@ export type MapLabel = typeof MapLabel.Type;
 
 /**
  * Why one queue step failed. `incomplete` means the site returned only a part, `chatMissing` that no chat of the
- * creator is saved yet, and `previousFailure` that the reason was not kept from an earlier session.
+ * creator is saved yet, `downloadFailed` that the map worked but the downloads of its media did not start, and
+ * `previousFailure` that the reason was not kept from an earlier session.
  *
  * **Example** (Ask for a sign-in)
  *
@@ -67,9 +68,14 @@ export const MapErrorCode = LiteralKit([
   "unsupported",
   "invalid",
   "chatMissing",
+  "downloadFailed",
   "previousFailure",
   "failed",
-]).pipe($I.annoteSchema("MapErrorCode", { description: "The reason why one account or category was not mapped." }));
+]).pipe(
+  $I.annoteSchema("MapErrorCode", {
+    description: "The reason why one account or category was not mapped or downloaded.",
+  })
+);
 /**
  * Decoded failure reason. See {@link MapErrorCode} for the codec.
  *

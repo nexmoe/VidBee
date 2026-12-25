@@ -54,6 +54,10 @@ export const startFailurePause = ({ announce, options, queue }: FailurePauseHost
   }
 }
 
+/** The user goes on with these downloads on another page: their groups count five new failures. */
+export const startOverFailedGroups = (taskIds: readonly string[]): Effect.Effect<void> =>
+  Effect.suspend(() => active?.startOver(taskIds) ?? Effect.void)
+
 /** Start the downloads of these groups again that failed or wait for this cause. */
 export const resumeFailedGroups: (
   groups: readonly string[],

@@ -30,7 +30,11 @@ const connect = (map) => {
     accounts: () => Effect.succeed([{ url, name: 'Fixture', site: 'instagram' }]),
     closing: () => false,
     describe: (_url, key) => ({ category: key, labelKey: null }),
-    download: (_account, key) => Effect.sync(() => download(key)),
+    download: (_account, key) =>
+      Effect.try({
+        try: () => download(key),
+        catch: ({ message }) => MapProblem.make({ code: 'failed', state: null, message })
+      }),
     sources: () =>
       Stream.fromIterable(
         categories.map((key) => ({
@@ -59,9 +63,7 @@ const connect = (map) => {
   }
   return { control, download, queue }
 }
-const open = async (scope) => {
-  // A fresh module is a reloaded window: it knows nothing about earlier runs.
-  vi.resetModules()
+const show = async (scope) => {
   const { ProfileMapBatchStatus } = await import(
     '../../src/renderer/src/components/download/ProfileMapBatchStatus'
   )
@@ -79,6 +81,11 @@ const open = async (scope) => {
       (node) => node.textContent === `profileMapBatch.${key}`
     )
   return { button, close, host }
+}
+const open = (scope) => {
+  // A fresh module is a reloaded window: it knows nothing about earlier runs.
+  vi.resetModules()
+  return show(scope)
 }
 const saveInWindow = () => {
   window.localStorage.setItem(choiceKey, 'off')
@@ -168,6 +175,48 @@ it('hands the download choice over although an agent was first with a run', asyn
     expect((await Effect.runPromise(queue.status)).queue?.phase).toBe('finished')
   )
   expect(download).not.toHaveBeenCalled()
+})
+
+it('tells Home which downloads of a run did not start, also after its page was closed', async () => {
+  const release = Promise.withResolvers()
+  const map = vi.fn(() => release.promise)
+  const { download, queue } = connect(map)
+  const broken = (key) => {
+    if (key === 'posts' || key === 'reels') {
+      throw new Error('The folder is gone')
+    }
+  }
+  download.mockImplementation(broken)
+  const page = await open('party:fixture')
+  const { getDefaultStore } = await import('jotai')
+  const { clearStartFailures, startFailureGroupsAtom } = await import(
+    '../../src/renderer/src/store/download-notices'
+  )
+  const { mapAllPartyAccounts, profileMapQueue } = await import(
+    '../../src/renderer/src/lib/map-queue-client'
+  )
+  const notices = () => getDefaultStore().get(startFailureGroupsAtom)
+  await mapAllPartyAccounts('fixture')
+  await vi.waitFor(() => expect(page.button('pause')).toBeDefined())
+  page.close()
+  release.resolve()
+  await vi.waitFor(() => expect(notices()).toHaveLength(1), { timeout: 5000 })
+  expect(notices()).toMatchObject([{ message: 'The folder is gone', owner: 'Fixture' }])
+  expect(notices()[0].ids).toHaveLength(2)
+
+  // A dismissed notice stays away until the downloads fail again.
+  clearStartFailures(notices()[0].ids)
+  const again = await show('party:fixture')
+  await vi.waitFor(() => expect(again.button('retry')).toBeDefined())
+  expect(notices()).toEqual([])
+  const { runId } = (await Effect.runPromise(queue.status)).queue
+  await profileMapQueue.retry(runId)
+  await vi.waitFor(() => expect(notices()).toHaveLength(1), { timeout: 5000 })
+
+  download.mockImplementation(() => undefined)
+  await profileMapQueue.retry(runId)
+  await vi.waitFor(() => expect(notices()).toEqual([]), { timeout: 5000 })
+  expect(map).toHaveBeenCalledTimes(categories.length)
 })
 
 it('downloads nothing after a map while the shared choice cannot be read', async () => {

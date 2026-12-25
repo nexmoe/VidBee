@@ -90,6 +90,8 @@ export interface FailurePauseShape {
    * failed for another cause, or that a person paused, stay as they are. Returns how many downloads started again.
    */
   readonly resume: (groups: ReadonlyArray<string>, causeKey: string) => Effect.Effect<number>;
+  /** The user goes on with these downloads in another place, so their groups count five new failures. */
+  readonly startOver: (taskIds: ReadonlyArray<string>) => Effect.Effect<void>;
 }
 
 /**

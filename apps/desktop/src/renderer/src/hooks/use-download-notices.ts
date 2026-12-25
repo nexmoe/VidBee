@@ -9,7 +9,7 @@ import { failureIndexAtom, noticeDismissalsAtom } from '../store/download-notice
 import type { DownloadRecord } from '../store/downloads'
 
 /** The notices for the rows under one group header. */
-export const useGroupNotices = (records: DownloadRecord[]): GroupNotices => {
+export const useGroupNotices = (records: DownloadRecord[]): GroupNotices<DownloadRecord> => {
   const index = useAtomValue(failureIndexAtom)
   const dismissed = useAtomValue(noticeDismissalsAtom)
   return useMemo(() => groupNotices({ dismissed, index, records }), [dismissed, index, records])

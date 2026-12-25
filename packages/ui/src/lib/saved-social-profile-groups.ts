@@ -78,6 +78,15 @@ export const resolveCreatorProfileGroup = (
         title: owner ? `@${owner}` : (titleHandle(record.title) ?? `@${segments[3]}`)
       }
     }
+    const purchased = /^\/my\/collections\/user-lists\/purchased\/posts\/(\d+)\/?$/.exec(
+      parsed.pathname
+    )
+    if (purchased) {
+      return {
+        id: `creator-profile:onlyfans:purchased:${purchased[1]}`,
+        title: titleHandle(record.title) ?? `@${purchased[1]}`
+      }
+    }
     // Post permalinks are `/<postId>/<username>`.
     const username = segments.length === 2 && /^\d+$/.test(segments[0]) ? segments[1] : null
     if (username) {

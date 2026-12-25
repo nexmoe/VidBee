@@ -108,14 +108,15 @@ describe("groupNotices", () => {
     expect(shown[0]).toMatchObject({ failed: 2, latest: 2 });
   });
 
-  it("counts the failures that no shown notice can retry", () => {
+  it("collects the failures that no shown notice can retry", () => {
     const strange = (word: string, at: number) => failed(`ERROR: The ${word} is broken`, at);
     const known = [failed(CHECK, 1), failed(CHECK, 2)];
-    expect(show(known).uncovered).toBe(0);
-    expect(show([...known, failed("ERROR: Video unavailable", 3)]).uncovered).toBe(1);
-    expect(show([...known, strange("wheel", 3), strange("door", 4)]).uncovered).toBe(2);
-    expect(show(known, { "batch:one browser-check": 2 }).uncovered).toBe(2);
-    expect(show([failed("ERROR: Video unavailable", 3), failed("HTTP Error 410: Gone", 4)]).uncovered).toBe(2);
+    expect(show(known).uncovered).toEqual([]);
+    const gone = failed("ERROR: Video unavailable", 3);
+    expect(show([...known, gone]).uncovered).toEqual([gone]);
+    expect(show([...known, strange("wheel", 3), strange("door", 4)]).uncovered.length).toBe(2);
+    expect(show(known, { "batch:one browser-check": 2 }).uncovered.length).toBe(2);
+    expect(show([failed("ERROR: Video unavailable", 3), failed("HTTP Error 410: Gone", 4)]).uncovered.length).toBe(2);
   });
 
   it("keeps the notice of a group while a filter hides its other rows", () => {

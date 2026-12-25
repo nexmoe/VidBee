@@ -117,21 +117,27 @@ export const make = Effect.gen(function* () {
     yield* queue.announce({ cause: causeFromKey(causeKey), latest });
   });
 
-  /** The user goes on without Resume, and nothing waits any more: five new failures count until the next pause. */
-  const startOver = Effect.fnUntraced(function* (group: string) {
+  /** Five new failures count until the next pause, and a pause in progress stops. */
+  const reset = (group: string): void => {
+    MutableHashMap.set(groups, group, { ...idle, round: stateOf(group).round + 1 });
+  };
+
+  /** The user goes on without the group's Resume, and nothing waits any more. */
+  const goOn = Effect.fnUntraced(function* (group: string) {
     const { announced, round, streak } = stateOf(group);
     if (!announced && streak.tripped === null) return;
     if (!(yield* isWaiting(group))) MutableHashMap.set(groups, group, { ...idle, round });
   });
 
   const observe = Effect.fn("FailurePause.observe")(function* (event: TransitionEvent) {
-    const started = event.to === "queued" && (event.from === null || event.reason === "manual");
+    const byUser = event.from === null || event.reason === "manual" || event.reason === "resume";
+    const started = event.to === "queued" && byUser;
     if (!started && event.to !== "completed" && event.to !== "failed" && event.to !== "retry-scheduled") return;
     const task = yield* queue.get(event.taskId);
     if (task === undefined || task.parentId !== null || !isLibraryTaskKind(task.kind)) return;
     const group = groupOf(task);
     if (group === null) return;
-    if (started) return yield* startOver(group);
+    if (started) return yield* goOn(group);
     const state = stateOf(group);
     if (event.to === "completed") {
       if (state.streak !== emptyStreak)
@@ -147,7 +153,7 @@ export const make = Effect.gen(function* () {
   });
 
   const resumeGroup = Effect.fnUntraced(function* (group: string, again: ReadonlyArray<Readonly<Task>>) {
-    MutableHashMap.set(groups, group, { ...idle, round: stateOf(group).round + 1 });
+    reset(group);
     let resumed = 0;
     for (const task of again) {
       const { tripped } = stateOf(group).streak;
@@ -181,7 +187,15 @@ export const make = Effect.gen(function* () {
     return resumed;
   });
 
-  return FailurePause.of({ observe, resume });
+  const startOver = Effect.fn("FailurePause.startOver")(function* (taskIds: ReadonlyArray<string>) {
+    for (const id of taskIds) {
+      const task = yield* queue.get(id);
+      const group = task === undefined ? null : groupOf(task);
+      if (group !== null && MutableHashMap.has(groups, group)) reset(group);
+    }
+  });
+
+  return FailurePause.of({ observe, resume, startOver });
 });
 
 /**

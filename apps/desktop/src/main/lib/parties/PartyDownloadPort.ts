@@ -78,4 +78,6 @@ export type DownloadPort = {
   readonly status: (taskId: string) => Outcome;
   /** Why a download failed, when other posts of its site can fail for the same reason. */
   readonly cause: (taskId: string) => Option.Option<FailureCause>;
+  /** The user goes on with these downloads, so what the queue counted for their groups no longer holds. */
+  readonly startOver?: (taskIds: ReadonlyArray<string>) => Effect.Effect<void>;
 };
