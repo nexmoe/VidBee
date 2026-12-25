@@ -4,6 +4,7 @@ import { uuidV4Unsafe } from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Match from "effect/Match";
 import * as O from "effect/Option";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
@@ -468,34 +469,31 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     }
     return yield* fail("unavailable");
   });
-  const apply = (input: MapQueueChange): Effect.Effect<boolean, PartyFailure> => {
-    switch (input.action) {
-      case "start":
-        if ("partyId" in input) return start(input.partyId, null);
-        return start(null, {
-          url: input.url,
-          name: input.url,
-          site: null,
-          ...(input.destination === undefined ? {} : { destination: input.destination }),
-        });
-      case "resume":
-        return Effect.suspend(() =>
+  const apply = Match.type<MapQueueChange>().pipe(
+    Match.withReturnType<Effect.Effect<boolean, PartyFailure>>(),
+    Match.discriminatorsExhaustive("action")({
+      start: (input) =>
+        "partyId" in input
+          ? start(input.partyId, null)
+          : start(null, {
+              url: input.url,
+              name: input.url,
+              site: null,
+              ...(input.destination === undefined ? {} : { destination: input.destination }),
+            }),
+      resume: () =>
+        Effect.suspend(() =>
           batch !== null && worker === undefined && view?.phase === "paused" && !ending()
             ? begin
             : Effect.succeed(false)
-        );
-      case "retry":
-        return retry;
-      case "pause":
-        return Effect.sync(() => worker !== undefined && !stopping && interrupt(worker));
-      case "cancel":
-        return cancel;
-      case "autoDownload":
-        return choose(input.enabled);
-      case "import":
-        return adoptWindow(input);
-    }
-  };
+        ),
+      retry: () => retry,
+      pause: () => Effect.sync(() => worker !== undefined && !stopping && interrupt(worker)),
+      cancel: () => cancel,
+      autoDownload: (input) => choose(input.enabled),
+      import: adoptWindow,
+    })
+  );
   return {
     status: Effect.map(load, report),
     control: Effect.fn("PartyMapQueue.control")(function* (input: MapQueueChange) {
