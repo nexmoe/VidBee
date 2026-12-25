@@ -49,7 +49,7 @@ Each row names the procedure after its group prefix in `apps/desktop/src/shared/
 | Watch | `get_task` and `list_active_downloads` provide current state. Event replay remains in step 15. |
 | WatchDeeplink | Event replay in step 15. This transient event cannot be recovered by reading queue state. |
 
-Each page reflects the live queue. An earlier job leaving can shift a later job behind the offset. Restart at offset 0 before concluding a job is missing. After `map_party_account`, match profile URL and category before cancelling a job. A job disappearing can mean completion, cancellation or failure. Read the saved map for the outcome. Browser maps use `browser_profile_command` get or stop. The restartable batch queue added in PR #45 belongs to the renderer. Its saved checkpoints and deferred downloads remain a separate gap. Agents still queue downloads explicitly per the [Party decision](2026-12-16-parties.md#window-only).
+Each page reflects the live queue. An earlier job leaving can shift a later job behind the offset. Restart at offset 0 before concluding a job is missing. After `map_party_account`, match profile URL and category before cancelling a job. A job disappearing can mean completion, cancellation or failure. Read the saved map for the outcome. Browser maps use `browser_profile_command` get or stop. The restartable batch queue added in PR #45 belonged to the renderer until 2026-12-24. The main process now keeps it, and agents follow and control it with `get_map_queue` and `control_map_queue`. See the [Party actions](2026-12-24-party-actions.md#mapping-queue).
 
 ## History
 

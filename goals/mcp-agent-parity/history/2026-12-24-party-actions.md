@@ -31,7 +31,7 @@ One queue in the main process, after the [shared queue decision](../../../explor
 | Map all accounts of a party, or every category of one account | `control_map_queue` start with `partyId` or `url` |
 | Choose the folder that automatic downloads of this run use | `control_map_queue` start with `destination` |
 | See phase, progress, current account, errors and the party a run belongs to | `get_map_queue` |
-| Pause, resume, retry failed accounts, cancel or discard | `control_map_queue` |
+| Pause, resume, retry failed accounts, cancel or discard | `control_map_queue`, with `runId` so that the action never reaches a run that someone else started since |
 | Turn “download what a map finds” on or off | `control_map_queue` set_auto_download, `get_map_queue` autoDownload |
 | Map one category of one account | `map_party_account` |
 | See that a category needs a sign-in | `get_social_profile` requiresAuth |
