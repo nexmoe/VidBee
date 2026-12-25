@@ -176,7 +176,8 @@
               "embedChapters": false,
               "filenameStyle": "pretty",
               "filenameViaVidBee": false,
-              "shareWatermark": false
+              "shareWatermark": false,
+              "tiktokSignIn": "auto"
             },
             "startedAt": "<timestamp>"
           }
@@ -314,7 +315,8 @@
               "embedChapters": false,
               "filenameStyle": "pretty",
               "filenameViaVidBee": false,
-              "shareWatermark": false
+              "shareWatermark": false,
+              "tiktokSignIn": "auto"
             },
             "startedAt": "<timestamp>"
           }
