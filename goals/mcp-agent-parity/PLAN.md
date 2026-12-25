@@ -63,3 +63,7 @@ Changes after `dd68cbde` touch only the golden harness, one tool description, go
 Golden results are in the [Party goldens](history/2026-12-18-goldens.md).
 
 Step 11 passed code, dependency, port and packet checks. The first aggregate test run stopped after Party timeouts and unsettled work. A repeat encountered a different gallery callback timeout. The complete Party suite then passed all 294 tests at the original limits and the Python readers passed with three skips. All remaining stages of the root test command passed separately, including subscriptions. See the [step 11 ledger](history/2026-12-19-settings.md) for the 265 packaged MCP comparisons and isolated reset proof.
+
+Steps 16 to 19 passed the static checks on 2026-12-25: `bun run check`, `bun run deps:check`, `bun run port:check`, `bun run packets:check` and the locale check. The stages of `bun run test` ran separately and side by side at their unchanged limits, and all passed on the sources before `d457b90a`. That commit changes one tool description and its test. The long desktop list and `test:subscriptions` passed again on it, and so did all MCP specs (13 files, 141 tests), the latter with a 40-second limit per test.
+
+Packaged proof is separate. All 672 golden cases matched, but the golden run ended with its known DNS audit failure. The packaged Party journeys and an offline rehearsal over MCP passed. See the [folder and queue goldens](history/2026-12-24-goldens.md).

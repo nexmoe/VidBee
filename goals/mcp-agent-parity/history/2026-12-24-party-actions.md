@@ -97,3 +97,6 @@ One queue in the main process, after the [shared queue decision](../../../explor
 - The queue keeps one run. A second start is refused while a run is active or paused.
 - `recentMaintenance` lives in memory and is empty after a restart.
 - `create_task` takes no `partyIds`. Link its task with `link_party_media`.
+- While two parties hold accounts with the same name on a site, neither account's own folder can change. Joining or unlinking one of them frees the name.
+- `control_map_queue` refuses addresses that contain a sign-in and addresses that no mapper supports.
+- Error texts and logs hide the user name and password of an address. A password with a plain space or quotation mark can stay readable, and so can one with an encoded "/", "?" or "#" inside an address that is itself encoded.
