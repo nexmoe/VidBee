@@ -1,3 +1,6 @@
+import { normalizeInstagramProfileUrl } from '@vidbee/downloader-core/instagram-url'
+import { resolveMappedProfileSource } from '@vidbee/downloader-core/mapped-profile-source'
+import { resolveDownloadWorkflow } from '@vidbee/ui/lib/download-workflow'
 import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
 import { MapQueueState } from '../../shared/PartyMapQueue.model'
@@ -11,12 +14,28 @@ const queueHints: FailureHints = {
     'The saved mapping queue cannot be read or written. Ask the user to check that the drive with the VidBeep data has free space and is writable, then read get_map_queue again.'
 }
 const actions = ['start', 'pause', 'resume', 'retry', 'cancel', 'set_auto_download'] as const
+/**
+ * Every agent can read the queue, so its address must not hold a password. Not every such address parses, and
+ * "user:12/password@host" even names a host and a port. So only an address of a profile that can be mapped counts.
+ */
+const mappable = S.makeFilter((address: string) => {
+  const url = URL.parse(address)
+  return (
+    (url !== null &&
+      ['http:', 'https:'].includes(url.protocol) &&
+      url.username + url.password === '' &&
+      (normalizeInstagramProfileUrl(address) !== null ||
+        resolveMappedProfileSource(address) !== null ||
+        resolveDownloadWorkflow(address).surface === 'browser-profile')) ||
+    'Provide the full http or https address of a supported profile, without a user name and password'
+  )
+})
 /** ControlMapQueue is a union; MCP needs an object root, so every action shares one struct. */
 const queueInput = S.Struct({
   action: S.Literals(actions),
   partyId: S.optionalKey(requests.Get.fields.partyId),
   url: S.optionalKey(
-    S.NonEmptyString.check(S.isMaxLength(2048)).annotate({
+    S.NonEmptyString.check(S.isMaxLength(2048), mappable).annotate({
       description: 'With start: one profile address, in place of partyId.'
     })
   ),

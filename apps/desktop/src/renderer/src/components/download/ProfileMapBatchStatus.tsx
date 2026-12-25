@@ -113,7 +113,8 @@ export function ProfileMapBatchStatus({
               {t('profileMapBatch.retry')}
             </Button>
           )}
-          {(busy || (state.phase === 'finished' && state.errorCount > 0)) && (
+          {/* The errors of a run that ended, also of a cancelled one, stay until someone discards it. */}
+          {(busy || state.errorCount > 0) && (
             <Button
               aria-describedby={description}
               disabled={state.stopping}

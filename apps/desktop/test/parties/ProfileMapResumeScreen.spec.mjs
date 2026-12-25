@@ -234,6 +234,49 @@ it('discards the run on screen, never one that an agent started since the last p
   release.resolve()
 })
 
+it('removes a run that was cancelled after an account failed, also from the page of another party', async () => {
+  const release = Promise.withResolvers()
+  const map = vi.fn().mockRejectedValueOnce(new Error('Sign in')).mockReturnValue(release.promise)
+  const { control, queue } = connect(map)
+  await Effect.runPromise(queue.control({ action: 'start', partyId: 'other' }))
+  await vi.waitFor(() => expect(map).toHaveBeenCalledTimes(2))
+  const screens = [
+    await open('party:other'),
+    await open('directory'),
+    await open('party:fixture'),
+    await open(url)
+  ]
+  for (const { button } of screens) {
+    await vi.waitFor(() => expect(button('cancel')).toBeDefined())
+  }
+  screens[0].button('cancel').click()
+  // The mapper still works, so nothing can be removed yet.
+  await vi.waitFor(() => expect(screens[0].button('cancel').disabled).toBe(true))
+  expect(screens[0].button('discard')).toBeUndefined()
+  release.resolve()
+  const { runId } = (await Effect.runPromise(queue.status)).queue
+  for (const { button, host } of screens) {
+    await vi.waitFor(() => expect(button('discard')).toBeDefined(), { timeout: 8000 })
+    expect(button('discard').disabled).toBe(false)
+    expect(host.textContent).toContain('profileMapBatch.cancelled')
+    // The queue refuses to retry a cancelled run.
+    for (const key of ['cancel', 'pause', 'resume', 'retry']) {
+      expect(button(key), key).toBeUndefined()
+    }
+  }
+  expect(
+    screens.map(({ host }) => host.textContent.includes('profileMapBatch.otherParty'))
+  ).toEqual([false, false, true, true])
+  const { button, host } = screens[2]
+  expect(
+    document.getElementById(button('discard').getAttribute('aria-describedby')).textContent
+  ).toBe('profileMapBatch.otherParty')
+  button('discard').click()
+  await vi.waitFor(() => expect(host.textContent).toBe(''))
+  expect(control).toHaveBeenLastCalledWith({ action: 'cancel', runId })
+  expect((await Effect.runPromise(queue.status)).queue).toBeNull()
+})
+
 it('says when a command did not reach the queue and keeps the run on screen', async () => {
   const { control, queue } = connect(() => new Promise(() => undefined))
   await Effect.runPromise(queue.control({ action: 'start', url }))

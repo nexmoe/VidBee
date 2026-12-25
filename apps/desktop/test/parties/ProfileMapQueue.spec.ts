@@ -292,6 +292,32 @@ describe('one shared mapping queue', () => {
     expect(await view(open([], { store }))).toBeNull()
   })
 
+  it('discards a run that was cancelled after a failure, but does not retry it', async () => {
+    const release = Promise.withResolvers<void>()
+    const held = vi.fn(() => release.promise)
+    const queue = open([
+      step('posts', () =>
+        Promise.reject(failed('Failed to parse: http://alice:s3cr/et@media.example.test:99999'))
+      ),
+      step('stories', held)
+    ])
+    await send(queue, startParty)
+    await vi.waitFor(() => expect(held).toHaveBeenCalledOnce())
+    await send(queue, { action: 'cancel' })
+    release.resolve()
+    await reaches(queue, 'cancelled')
+    expect(await view(queue)).toMatchObject({
+      stopping: false,
+      errorCount: 1,
+      errors: [{ message: 'Failed to parse: http://<redacted>@media.example.test:99999' }]
+    })
+    expect(await send(queue, { action: 'retry' })).toMatchObject({
+      accepted: false,
+      queue: { phase: 'cancelled' }
+    })
+    expect(await send(queue, { action: 'cancel' })).toMatchObject({ accepted: true, queue: null })
+  })
+
   it('reads the shared download choice while a run is active', async () => {
     const release = Promise.withResolvers<void>()
     const download = vi.fn(() => Effect.void)
