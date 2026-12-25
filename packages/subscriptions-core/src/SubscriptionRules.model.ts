@@ -373,8 +373,10 @@ export const normalizeSubscriptionCreate: {
  * **Details**
  *
  * Category replacement runs only when `categories` is present and truthy, and it reads `platform`
- * only on that path. An empty selection returns before the interval destructure, leaving the patch
- * unchanged. Otherwise the returned `update` is the same object produced by removing `checkIntervalMs`.
+ * only on that path. A patch that moves the subscription to another address carries the platform of
+ * that address, so its categories are judged by the platform of the patch before the saved one.
+ * An empty selection returns before the interval destructure, leaving the patch unchanged.
+ * Otherwise the returned `update` is the same object produced by removing `checkIntervalMs`.
  * A present interval is copied back, with `null` stored as an explicit `undefined`. The next check is
  * cleared when an interval is present, the category value is truthy, or `enabled` is exactly `true`.
  *
@@ -409,7 +411,7 @@ export const interpretSubscriptionUpdate: {
     catalog: ProfileCategoryCatalog
   ): SubscriptionUpdateInterpretation => {
     if (patch.categories !== undefined && Boolean(patch.categories)) {
-      const selected = selectProfileCategories(existing.platform, patch.categories, catalog);
+      const selected = selectProfileCategories(patch.platform ?? existing.platform, patch.categories, catalog);
       if (selected._tag === "InvalidCategorySelection") return selected;
       patch.categories = selected.categories;
     }

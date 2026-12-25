@@ -2256,6 +2256,41 @@ for (const scenario of [
   })
 }
 
+test('a followed saved-post request names each admitted task, and the saved one for a repeat', async () => {
+  const queued = async (platform, saved) => {
+    const f = savedFixture(platform, 'normal')
+    const tasks = new Map()
+    const { add } = f.queue
+    f.queue.add = async (request) => {
+      if (request.input.kind === 'video' && saved) {
+        return { id: saved }
+      }
+      tasks.set(request.id, { id: request.id })
+      return await add(request)
+    }
+    f.queue.get = (id) => tasks.get(id)
+    f.queue.findDuplicateDownload = ({ url, kind }) =>
+      saved && kind === 'video' && url === postUrls[platform] ? { id: saved } : undefined
+    const named = []
+    const result = await loadBase(f, currentFacadeCode).queueSocialProfileItems(
+      'profile',
+      'posts',
+      ['first', 'second'],
+      undefined,
+      (ids) => named.push(ids)
+    )
+    assert.equal(typeof result.count, 'number')
+    return { named, added: f.trace.filter(([event]) => event === 'add').map(([, { id }]) => id) }
+  }
+  const fresh = await queued('vsco')
+  assert.equal(fresh.added.length, 2)
+  assert.deepEqual(
+    fresh.named,
+    fresh.added.map((id) => [id])
+  )
+  assert.deepEqual((await queued('redgifs', 'saved')).named, [['saved'], ['saved']])
+  assert.deepEqual((await queued('x')).named, [['asset-0'], ['asset-0', 'asset-1']])
+})
 const observeSavedAdmission = async (compiled, platform, scenario) => {
   const f = savedFixture(platform, 'normal')
   let release

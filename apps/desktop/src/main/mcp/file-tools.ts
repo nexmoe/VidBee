@@ -129,14 +129,14 @@ export function createMcpFileTools() {
     ),
     defineMcpSchemaTool(
       'preview_delete_download_file',
-      'Inspect the exact local media file before irreversible deletion. Review filePath and bytes, including for local imports. Deletion also removes history, transcripts and prompt runs.',
+      'Inspect the exact local media file before irreversible deletion. Review filePath and bytes, including for local imports. Deletion also removes history, transcripts and prompt runs. In Parties the linked accounts, file links and appearance answers stay, but the file becomes unavailable there unless another copy exists.',
       S.Struct({ downloadId: id }),
       ({ downloadId }) => mediaFile(downloadId),
       read
     ),
     defineMcpSchemaTool(
       'delete_download_file',
-      'Permanently delete the previewed media file and its history, transcripts and prompt runs. Supply expectedPath and revision from preview_delete_download_file and confirm=true. To keep the file use remove_download_history_item.',
+      'Permanently delete the previewed media file and its history, transcripts and prompt runs. Supply expectedPath and revision from preview_delete_download_file and confirm=true. Links and appearance answers in Parties stay, but the file becomes unavailable there unless another copy exists; list_party_unavailable shows it. To keep the file use remove_download_history_item.',
       S.Struct({ downloadId: id, expectedPath: absolute, revision: id, confirm: S.Literal(true) }),
       async ({ downloadId, expectedPath, revision }, signal) => {
         const current = await mediaFile(downloadId)

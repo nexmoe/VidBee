@@ -7,7 +7,7 @@ const confirm = S.Literal(true)
 const read = { readOnlyHint: true, idempotentHint: true }
 const destructive = { destructiveHint: true }
 const warning =
-  'Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files.'
+  'Requires confirm=true. Also removes associated transcripts and prompt runs. Keeps media files. Linked accounts, linked files and appearance answers in Parties stay.'
 
 function safeTitle(title: string | undefined, source: string) {
   return title === source || (title && /https?:\/\//i.test(title)) ? undefined : title

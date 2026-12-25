@@ -99,7 +99,10 @@ category with `map_social_profile`, poll `get_social_profile`, and follow
 Instagram uses `list_instagram_profiles`, `inspect_instagram_profile`,
 `stop_instagram_profile` and `download_instagram_profile`. Omit `categories` from
 inspection to read current progress; supply categories to scan them. The scan
-call waits for its result and supports request cancellation. OnlyFans and Fansly
+call returns at once while the map runs. Poll without `categories` until
+`mapping` is absent, then read the `state` and `errorCode` of each category. Stop
+a map with `stop_instagram_profile`. With `wait=true` the call waits for the end
+of the map instead, and cancelling the request cancels the map. OnlyFans and Fansly
 use `list_browser_profiles`, `browser_profile_command` (get/open/map/stop) and
 `download_browser_profile`; login remains in their dedicated Desktop browser
 sessions and mapped locked/DRM states retain the existing download restrictions.

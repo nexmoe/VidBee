@@ -15,12 +15,19 @@ const engine = vi.hoisted(() => ({
   startSelectedPlaylistDownload: vi.fn()
 }))
 vi.mock('../src/main/lib/download-facade', () => ({ downloadEngine: engine }))
+vi.mock('../src/main/settings.compatibility', () => ({
+  settingsManager: { getAll: () => ({ oneClickQuality: 'worst', oneClickContainer: 'mkv' }) }
+}))
 
 import { createMcpDownloadTools } from '../src/main/mcp/download-tools'
 
 import { DownloadsRpcs } from '../src/shared/Downloads.rpc'
 import { FilesRpcs } from '../src/shared/Files.rpc'
 import { HistoryRpcs } from '../src/shared/History.rpc'
+import {
+  buildAudioFormatPreference,
+  buildVideoFormatPreference
+} from '../src/shared/utils/format-preferences'
 
 const tools = createMcpDownloadTools()
 const invoke = (name: string, input: unknown, signal = new AbortController().signal) => {
@@ -32,6 +39,7 @@ const invoke = (name: string, input: unknown, signal = new AbortController().sig
 }
 const url = 'https://example.org/watch?v=abc'
 const secret = 'private-value'
+const saved = { oneClickQuality: 'worst', oneClickContainer: 'mkv' } as const
 const sensitive = {
   ytDlpCommand: secret,
   ytDlpLog: secret,
@@ -151,7 +159,7 @@ describe('Downloads MCP', () => {
       const input = { url, type: 'video', customDownloadPath: '/tmp/media', ...selection }
       const result = await invoke('start_playlist_download', input)
       expect(engine.startSelectedPlaylistDownload).toHaveBeenLastCalledWith(
-        input,
+        { ...input, format: buildVideoFormatPreference(saved), containerFormat: 'mkv' },
         expect.any(Function)
       )
       expect(result).toMatchObject({
@@ -187,6 +195,47 @@ describe('Downloads MCP', () => {
     expect(engine.getPlaylistInfo).not.toHaveBeenCalled()
   })
 
+  it('queues a whole short playlist and asks for a selection of a longer one', async () => {
+    const entries = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ id: `${index}`, index: index + 1 }))
+    for (const [count, admitted] of [
+      [50, 50],
+      [51, null]
+    ] as const) {
+      engine.startSelectedPlaylistDownload.mockImplementationOnce(async (_, select) => {
+        const selected = select(entries(count))
+        return { entries: selected, totalCount: selected.length }
+      })
+      const result = invoke('start_playlist_download', { url, type: 'video' })
+      if (admitted) {
+        expect(await result).toMatchObject({ totalCount: admitted })
+      } else {
+        await expect(result).rejects.toThrow(/51 entries.*startIndex and endIndex, or entryIds/)
+      }
+    }
+  })
+
+  it('fills in the saved format preferences only where the caller left them out', async () => {
+    engine.startSelectedPlaylistDownload.mockResolvedValue({ entries: [], totalCount: 0 })
+    for (const [options, sent] of [
+      [
+        { type: 'audio' },
+        { format: buildAudioFormatPreference(saved), containerFormat: undefined }
+      ],
+      [
+        { type: 'audio', containerFormat: 'mp4' },
+        { format: buildAudioFormatPreference(saved), containerFormat: undefined }
+      ],
+      [
+        { type: 'video', format: '22', containerFormat: 'webm' },
+        { format: '22', containerFormat: 'webm' }
+      ]
+    ] as const) {
+      await invoke('start_playlist_download', { url, ...options })
+      expect(engine.startSelectedPlaylistDownload.mock.lastCall?.[0]).toMatchObject(sent)
+    }
+  })
+
   it('checks cancellation again after asynchronous input validation', async () => {
     const controller = new AbortController()
     const response = invoke('cancel_all_downloads', { confirm: true }, controller.signal)
@@ -203,7 +252,6 @@ describe('Downloads MCP', () => {
       await expect(invoke('cancel_all_downloads', input)).rejects.toThrow()
     }
     for (const options of [
-      {},
       { entryIds: [] },
       { entryIds: new Array(51).fill('e') },
       { startIndex: 1 },

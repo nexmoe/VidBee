@@ -11,7 +11,9 @@ import { defineMcpTool, mcpId, mcpLimit, mcpOffset, mcpWebUrl } from './tool'
 const preferences = SubscriptionUpdateInputSchema.pick({
   downloadType: true,
   downloadQuality: true,
-  downloadContainer: true
+  downloadContainer: true,
+  categories: true,
+  checkIntervalMs: true
 })
 const subscriptionSchema = z.object({
   url: mcpWebUrl.optional(),
@@ -23,7 +25,13 @@ const subscriptionSchema = z.object({
   onlyDownloadLatest: z.boolean().optional(),
   keywords: z.array(z.string().max(100)).max(30).optional(),
   tags: z.array(z.string().max(100)).max(30).optional(),
-  ...preferences.shape
+  ...preferences.shape,
+  categories: preferences.shape.categories.describe(
+    'Only for a followed profile: the parts to follow. Instagram offers posts, reels, stories, highlights and tagged; TikTok posts and stories; Snapchat stories and spotlight; X posts-with-media and media; Threads media. test_subscription returns those of a URL as resolved.availableCategories, get_subscription the ones a saved subscription follows. Other names are refused. Omitted on create, or when an update moves the subscription to another site, all are followed; at least one is needed.'
+  ),
+  checkIntervalMs: preferences.shape.checkIntervalMs.describe(
+    'Time between automatic checks in milliseconds, from 1800000 (30 minutes) to 604800000 (7 days). null returns to the default interval.'
+  )
 })
 
 /** Apply validated subscription preferences through the shared host after feed validation. */
@@ -67,14 +75,14 @@ export function createMcpSubscriptionTools() {
     ),
     defineMcpTool(
       'create_subscription',
-      'Validate a feed then save a subscription. autoDownload defaults false; enable it explicitly for automatic downloads.',
+      'Validate a feed then save a subscription. categories selects what to follow of a profile and checkIntervalMs how often to check it. autoDownload defaults false; enable it explicitly for automatic downloads.',
       subscriptionSchema.extend({ url: mcpWebUrl }),
       (input, signal) => writeSubscription(input, undefined, signal),
       { openWorldHint: true }
     ),
     defineMcpTool(
       'update_subscription',
-      'Patch a subscription; omitted preferences are retained and changed URLs are fetched before saving.',
+      'Patch a subscription, also its categories and checkIntervalMs; omitted preferences are retained and changed URLs are fetched before saving.',
       subscriptionSchema.extend({ id: mcpId }),
       ({ id, ...input }, signal) => writeSubscription(input, id, signal),
       { openWorldHint: true }
