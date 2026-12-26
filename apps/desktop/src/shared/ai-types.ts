@@ -23,6 +23,7 @@ export type AiProviderPresetId =
   | 'siliconflow'
   | 'stepfun'
   | 'together'
+  | 'trustedrouter'
   | 'volcengine'
   | 'xai'
   | 'zhipu'
@@ -36,6 +37,8 @@ export interface AiProviderPreset {
   baseUrl?: string
   /** Public site shown on the catalog card, not the API host. */
   website?: string
+  /** Fixed headers sent with every request to this provider. */
+  headers?: Record<string, string>
 }
 
 /** Persisted provider configuration. The API key never leaves the main process. */

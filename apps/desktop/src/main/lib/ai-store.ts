@@ -72,6 +72,7 @@ const PRESET_NAMES: Record<AiProviderPresetId, string> = {
   siliconflow: 'SiliconFlow',
   stepfun: 'StepFun',
   together: 'Together',
+  trustedrouter: 'TrustedRouter',
   volcengine: 'Volcengine',
   xai: 'xAI',
   zhipu: 'Zhipu'
