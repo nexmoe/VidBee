@@ -65,7 +65,7 @@ Create a transcript from a finished download, or import a local audio or video f
 
 Run AI prompts against the transcript without leaving VidBee. Built-in prompts can create bullet summaries, clean up grammar, generate FAQs, extract statistics, build mind maps, paraphrase text, or translate the transcript.
 
-- Connect OpenAI, Anthropic, Google, DeepSeek, Groq, Azure, Hugging Face, OpenRouter, xAI, Ollama, or LM Studio.
+- Connect OpenAI, Anthropic, Google, DeepSeek, Groq, Azure, Hugging Face, OpenRouter, TrustedRouter, xAI, Ollama, or LM Studio.
 - Add a custom provider with your own name, Base URL, model ID, and API key, then test the connection before using it.
 - Import SKILL.md files, manage installed skills, try suggested requests in chat, or restore the defaults.
 - Switch the active provider without changing your prompt library. API keys are stored on your computer.

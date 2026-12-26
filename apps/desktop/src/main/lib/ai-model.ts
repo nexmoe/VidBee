@@ -59,6 +59,7 @@ const OPENAI_COMPLETIONS_PRESETS = new Set<AiProviderPresetId>([
   'siliconflow',
   'stepfun',
   'together',
+  'trustedrouter',
   'volcengine',
   'xai',
   'zhipu'
@@ -168,8 +169,9 @@ const resolveCatalogPiModel = (input: {
     }
   }
 
+  const headers = getAiProviderPreset(input.presetId)?.headers
   return applyCatalogThinking(
-    createOpenAiCompatibleModel(modelId, baseUrl),
+    { ...createOpenAiCompatibleModel(modelId, baseUrl), ...(headers ? { headers } : {}) },
     findCatalogModel(input)
   )
 }

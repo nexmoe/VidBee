@@ -1,4 +1,8 @@
-import { aiProviderNeedsApiKey, resolveAiProviderBaseUrl } from '../../shared/ai-presets'
+import {
+  aiProviderNeedsApiKey,
+  getAiProviderPreset,
+  resolveAiProviderBaseUrl
+} from '../../shared/ai-presets'
 import type { AiProviderPresetId } from '../../shared/ai-types'
 import { scopedLoggers } from '../utils/logger'
 import type { CatalogModelOption } from './ai-model'
@@ -98,7 +102,10 @@ function modelsUrl(presetId: AiProviderPresetId, baseUrl: string): string {
  * @param apiKey Decrypted or typed key.
  */
 function remoteModelsHeaders(presetId: AiProviderPresetId, apiKey: string): Record<string, string> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  const headers: Record<string, string> = {
+    ...getAiProviderPreset(presetId)?.headers,
+    Accept: 'application/json'
+  }
   if (!apiKey) {
     return headers
   }

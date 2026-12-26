@@ -172,6 +172,15 @@ export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
     website: 'together.ai'
   },
   {
+    id: 'trustedrouter',
+    defaultModel: 'deepseek/deepseek-v4-flash',
+    needsApiKey: true,
+    requiresBaseUrl: false,
+    baseUrl: 'https://api.trustedrouter.com/v1',
+    website: 'trustedrouter.com',
+    headers: { 'X-Title': 'VidBee' }
+  },
+  {
     id: 'volcengine',
     defaultModel: 'doubao-1.5-pro-32k',
     needsApiKey: true,
